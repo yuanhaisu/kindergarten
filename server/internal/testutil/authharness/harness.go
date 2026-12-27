@@ -261,7 +261,7 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 		parentEntryQRSvc, buildSupportService(h), buildParentPortalService(h),
 		// 会话建立审计（#160 L205）落在 HTTP 边界，必须给 handler 真实的
 		// oplog 服务，否则登录/绑定/切换的审计在测试里无处可查。
-		service.NewOperationLogService(repository.NewOperationLogRepo(h.DB)))
+		service.NewOperationLogService(repository.NewOperationLogRepo(h.DB)), pairPlatformService(h))
 
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
@@ -291,6 +291,11 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 		auth.NewPlatformEpochStore(h.RedisClient, auth.PlatformEpochTTLFor(24*time.Hour, time.Hour))))
 	platformG.Use(middleware.CasbinRBAC(enforcer))
 	{
+		platformG.POST("/kindergartens", hnd.PlatformOnboardKindergarten)
+		platformG.GET("/kindergartens", hnd.PlatformListKindergartens)
+		platformG.GET("/logs", hnd.PlatformListLogs)
+		platformG.GET("/kindergartens/:id/miniapps", hnd.PlatformMiniapps)
+		platformG.PUT("/kindergartens/:id/miniapps", hnd.RegisterMiniapps)
 		platformG.GET("/users/:id/support", hnd.PlatformGetUserSupport)
 		platformG.DELETE("/users/:id/identities/:identity_id", hnd.PlatformUnbindUserIdentity)
 		platformG.PUT("/users/:id/phone", hnd.PlatformCorrectUserPhone)
@@ -331,6 +336,7 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 		// RequirePermission 兜底，这里保留 Casbin（admin → /api/v1/*）即可。
 		adminG := authed.Group("/admin")
 		{
+			adminG.GET("/kindergarten/miniapps", hnd.GardenMiniapps)
 			adminG.GET("/kindergarten/info", hnd.GetKindergartenInfo)
 			adminG.PUT("/kindergarten/info", hnd.UpdateKindergartenInfo)
 			// 家长端园所二维码（#176）：生产还叠 RequirePermission
@@ -371,7 +377,7 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 // 这些路由只依赖上述服务，无需为了一条测试缝拉起整棵依赖树。
 // 这里显式传全参而不是反射/零值构造：handler.NewHandler 增删参数时编译失败，
 // 强制同步，避免测试缝悄悄错位。
-func authOnlyHandler(h *Harness, adminSvc *service.AdminService, settingsSvc *service.SettingsService, publicBrandSvc *service.PublicBrandService, bindInviteSvc *service.BindInviteService, parentEntryQRSvc *service.ParentEntryQRService, supportSvc *service.IdentitySupportService, parentPortalSvc *service.ParentPortalService, oplogSvc *service.OperationLogService) *handler.Handler {
+func authOnlyHandler(h *Harness, adminSvc *service.AdminService, settingsSvc *service.SettingsService, publicBrandSvc *service.PublicBrandService, bindInviteSvc *service.BindInviteService, parentEntryQRSvc *service.ParentEntryQRService, supportSvc *service.IdentitySupportService, parentPortalSvc *service.ParentPortalService, oplogSvc *service.OperationLogService, platformSvc *service.PlatformService) *handler.Handler {
 	teachers := service.NewTeacherService(h.DB, repository.NewTeacherRepo(h.DB), repository.NewClassRepo(h.DB),
 		repository.NewUserRepo(h.DB), repository.NewUserRoleRepo(h.DB), repository.NewKindergartenRepo(h.DB),
 		repository.NewOperationLogRepo(h.DB), repository.NewTeacherInvitationRepo(h.DB), h.WeChat)
@@ -415,7 +421,7 @@ func authOnlyHandler(h *Harness, adminSvc *service.AdminService, settingsSvc *se
 		nil, // dietRecipeSvc
 		nil, // dietPlanSvc
 		nil, // dietAnalysisSvc
-		nil, // platformSvc
+		platformSvc,
 		nil, // planSvc
 		nil, // orderSvc
 		nil, // distSvc
@@ -424,7 +430,17 @@ func authOnlyHandler(h *Harness, adminSvc *service.AdminService, settingsSvc *se
 		bindInviteSvc,
 		parentEntryQRSvc,
 		supportSvc,
+		service.NewPairService(h.DB),
 	)
+}
+
+// 双端登记与列表使用真实的平台账号、园所、权益及审计仓储。
+func pairPlatformService(h *Harness) *service.PlatformService {
+	return service.NewPlatformService(h.DB, repository.NewPlatformAdminRepo(h.DB),
+		repository.NewKindergartenRepo(h.DB), repository.NewEntitlementRepo(h.DB),
+		repository.NewOrderRepo(h.DB), nil, nil, nil, nil, nil, nil, repository.NewPlatformLogRepo(h.DB),
+		nil, nil, nil, auth.NewPlatformEpochStore(h.RedisClient, auth.PlatformEpochTTLFor(24*time.Hour, time.Hour)),
+		h.Auth.TokenRevoker(), h.RedisClient, h.PlatformSecret, time.Hour, 24*time.Hour)
 }
 
 // buildSupportService 装配真实的身份支持服务（#172）：审计与业务写入共用
