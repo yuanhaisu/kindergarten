@@ -652,7 +652,8 @@ jobs:
             -run '^TestParentChild' | tee /tmp/dmp-child.json
           ! grep -q '"Action":"skip"' /tmp/dmp-child.json || exit 1
           for suffix in ExplicitSelectionNeverFallsBack DedicatedSelectionRequiresChoice GrowthRechecksSelectedChild \
-            DedicatedDisablesSelfBinding ConcurrentNumberBinding MessageRoleRevocation ReadAndMessageRevocation SelectionHTTP; do
+            DedicatedDisablesSelfBinding ConcurrentNumberBinding MessageRoleRevocation ReadAndMessageRevocation SelectionHTTP \
+            DepartedNumberCannotBind MarkReadRechecksRevokedScope UnbindRechecksParentRole; do
             grep -q "\"Action\":\"pass\".*\"Test\":\"TestParentChild$suffix\"" /tmp/dmp-child.json
           done
       - name: Dedicated registration and ownership (MySQL)

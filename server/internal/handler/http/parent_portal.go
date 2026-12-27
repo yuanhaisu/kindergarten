@@ -1594,23 +1594,24 @@ func (h *Handler) ParentUnbindStudent(c *gin.Context) {
 	if !ok {
 		return
 	}
-	sid, ok := parentStudentID(c, &id)
-	if !ok {
+	if _, ok := parentStudentID(c, &id); !ok {
 		return
 	}
-	pc, ok := h.resolveParentCtx(c, sid)
-	if !ok {
-		return
+	ctx := c.Request.Context()
+	pc, err := h.parentPortalSvc.ResolveUnbindContext(ctx, middleware.GetUserID(c), middleware.GetKindergartenID(c), id)
+	if err == nil {
+		err = h.parentPortalSvc.UnbindStudent(ctx, pc, id)
 	}
-	if err := h.parentPortalSvc.UnbindStudent(c.Request.Context(), pc, id); err != nil {
-		if errors.Is(err, service.ErrParentNotFound) {
-			response.ErrNotFound(c, "绑定记录不存在")
-			return
-		}
+	switch {
+	case err == nil:
+		response.OK(c, gin.H{})
+	case errors.Is(err, service.ErrParentNotFound):
+		response.ErrNotFound(c, "绑定记录不存在")
+	case errors.Is(err, service.ErrParentContext):
+		response.ErrForbidden(c, "未绑定家长身份，请联系管理员")
+	default:
 		response.ErrInternal(c, "解绑失败")
-		return
 	}
-	response.OK(c, gin.H{})
 }
 
 // ========== Feedback ==========

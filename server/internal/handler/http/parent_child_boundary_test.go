@@ -103,9 +103,22 @@ func checkChildSelectionHTTP(t *testing.T, channel string) {
 		send(http.MethodDelete, remove+selA, "", http.StatusUnprocessableEntity)
 		send(http.MethodGet, msgPath+selB, "", http.StatusOK)
 		send(http.MethodDelete, remove, "", http.StatusOK)
+		send(http.MethodDelete, remove, "", http.StatusNotFound)
+		send(http.MethodDelete, "/parent/students/999999999", "", http.StatusNotFound)
 		send(http.MethodGet, msgPath+selB, "", http.StatusForbidden)
 		send(http.MethodGet, "/parent/growth/feed"+selB, "", http.StatusForbidden)
 		send(http.MethodGet, "/parent/growth/feed", "", http.StatusOK)
+		// A historic relation can be removed even though this child is no longer selectable.
+		require.NoError(t, db.Model(&domain.Student{}).Where("id=?", a).Updates(map[string]any{
+			"student_no": "FORMER", "status": 3, "avatar": "removed-avatar",
+		}).Error)
+		send(http.MethodGet, "/parent/student/profile"+selA, "", http.StatusForbidden)
+		unlink := fmt.Sprintf("/parent/students/%d", a)
+		send(http.MethodDelete, unlink, "", http.StatusOK)
+		send(http.MethodDelete, unlink, "", http.StatusNotFound)
+		body := send(http.MethodPost, "/parent/students/bind", `{"student_no":"FORMER"}`, http.StatusNotFound)
+		require.NotContains(t, body, "removed-avatar")
+		require.NotContains(t, body, "甲")
 		return
 	}
 	for _, route := range []string{"/parent/growth/feed", "/parent/student/profile", msgPath} {
