@@ -195,6 +195,9 @@ func (s *ParentPortalService) resolveParentChild(
 	}
 	pc.Relation = pc.Relations[pc.CurrentStudent.ID]
 	pc.Class = pc.CurrentStudent.Class
+	if err := selectWriteTarget(ctx, pc.UserID, pc.KindergartenID, pc.CurrentStudent.ClassID, pc.CurrentStudent.ID, domain.ClientRoleParent); err != nil {
+		return nil, ErrParentForbidden
+	}
 	return pc, nil
 }
 
@@ -1540,9 +1543,27 @@ func parentLeaveMap(lr domain.LeaveRequest) map[string]any {
 	}
 }
 
+// A dedicated request is about the selected child even when the same
+// applicant has multiple children. An old application does not by itself
+// confer access after the family link is removed.
+func (s *ParentPortalService) applicantLeaves(ctx context.Context, pc *ParentPortalContext) *gorm.DB {
+	q := s.db.WithContext(ctx).Model(&domain.LeaveRequest{}).Where("kindergarten_id = ? AND applicant_id = ?", pc.KindergartenID, pc.UserID)
+	if m, ok := sessionFrom(ctx); ok {
+		if m.uid != pc.UserID || m.proof.Role != domain.ClientRoleParent || m.app.KindergartenID != pc.KindergartenID || pc.CurrentStudent == nil || pc.CurrentStudent.ID == 0 {
+			return q.Where("1=0")
+		}
+		q = q.Where(`student_id=? AND EXISTS(SELECT 1 FROM student_parents sp JOIN students st ON st.id=sp.student_id
+  JOIN classes c ON c.id=st.class_id AND c.kindergarten_id=st.kindergarten_id AND c.deleted_at IS NULL AND c.status=1
+  WHERE sp.student_id=leave_requests.student_id AND sp.user_id=leave_requests.applicant_id AND sp.deleted_at IS NULL
+  AND st.kindergarten_id=leave_requests.kindergarten_id AND st.status=1 AND st.deleted_at IS NULL)`, pc.CurrentStudent.ID)
+	}
+	return q
+}
+
 // parentLeaveStats 家长全量统计（不受列表 status 筛选影响）。
 func (s *ParentPortalService) parentLeaveStats(ctx context.Context, pc *ParentPortalContext) (map[string]int64, error) {
-	rows, err := s.leave.CountByStatusForApplicant(ctx, pc.KindergartenID, pc.UserID)
+	var rows []repository.LeaveStatusCount
+	err := s.applicantLeaves(ctx, pc).Select("status, COUNT(*) AS cnt").Group("status").Scan(&rows).Error
 	if err != nil {
 		return nil, err
 	}
@@ -1561,8 +1582,7 @@ func (s *ParentPortalService) parentLeaveStats(ctx context.Context, pc *ParentPo
 
 func (s *ParentPortalService) ListLeaves(ctx context.Context, pc *ParentPortalContext, status string, page, pageSize int) (map[string]any, error) {
 	offset := (page - 1) * pageSize
-	db := s.db.WithContext(ctx).Model(&domain.LeaveRequest{}).
-		Where("kindergarten_id = ? AND applicant_id = ?", pc.KindergartenID, pc.UserID)
+	db := s.applicantLeaves(ctx, pc)
 	switch status {
 	case "pending":
 		db = db.Where("status = ?", domain.LeaveStatusPending)
@@ -1628,8 +1648,8 @@ func (s *ParentPortalService) parentLeaveClassName(ctx context.Context, kinderga
 
 func (s *ParentPortalService) GetLeave(ctx context.Context, pc *ParentPortalContext, id uint64) (map[string]any, error) {
 	var lr domain.LeaveRequest
-	if err := s.db.WithContext(ctx).Preload("Student").Preload("Applicant").Preload("Reviewer").
-		Where("id = ? AND kindergarten_id = ? AND applicant_id = ?", id, pc.KindergartenID, pc.UserID).
+	if err := s.applicantLeaves(ctx, pc).Preload("Student").Preload("Applicant").Preload("Reviewer").
+		Where("id = ?", id).
 		First(&lr).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrParentNotFound
@@ -1696,6 +1716,9 @@ func (s *ParentPortalService) CreateLeave(ctx context.Context, pc *ParentPortalC
 		return nil, err
 	}
 
+	if _, dedicated := sessionFrom(ctx); dedicated && (pc.CurrentStudent == nil || pc.CurrentStudent.ID != req.StudentID) {
+		return nil, ErrParentForbidden
+	}
 	// Verify student belongs to this parent
 	studentFound := false
 	var studentClassID uint64
@@ -1739,7 +1762,7 @@ func (s *ParentPortalService) CreateLeave(ctx context.Context, pc *ParentPortalC
 
 func (s *ParentPortalService) UpdateLeave(ctx context.Context, pc *ParentPortalContext, id uint64, req ParentLeaveInput) error {
 	var lr domain.LeaveRequest
-	if err := s.db.WithContext(ctx).Where("id = ? AND kindergarten_id = ? AND applicant_id = ?", id, pc.KindergartenID, pc.UserID).First(&lr).Error; err != nil {
+	if err := s.applicantLeaves(ctx, pc).Where("id = ?", id).First(&lr).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return ErrParentNotFound
 		}
@@ -1768,14 +1791,32 @@ func (s *ParentPortalService) UpdateLeave(ctx context.Context, pc *ParentPortalC
 	if len(updates) == 0 {
 		return nil
 	}
+	if _, dedicated := sessionFrom(ctx); dedicated {
+		if req.StudentID != 0 && req.StudentID != lr.StudentID {
+			return ErrParentInvalidParams
+		}
+		res := s.applicantLeaves(ctx, pc).Where("id=? AND status=?", id, domain.LeaveStatusPending).Updates(updates)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			var count int64
+			if e := s.applicantLeaves(ctx, pc).Where("id=? AND status=?", id, domain.LeaveStatusPending).Count(&count).Error; e != nil {
+				return e
+			}
+			if count != 1 {
+				return ErrParentInvalidParams
+			}
+		}
+		return nil
+	}
 	return s.db.WithContext(ctx).Model(&lr).Updates(updates).Error
 }
 
 func (s *ParentPortalService) CancelLeave(ctx context.Context, pc *ParentPortalContext, id uint64) error {
 	// 条件更新一次完成鉴权 + 归属 + 状态守卫，避免先读后写被并发审批插队。
-	res := s.db.WithContext(ctx).Model(&domain.LeaveRequest{}).
-		Where("id = ? AND kindergarten_id = ? AND applicant_id = ? AND status = ?",
-			id, pc.KindergartenID, pc.UserID, domain.LeaveStatusPending).
+	res := s.applicantLeaves(ctx, pc).
+		Where("id = ? AND status = ?", id, domain.LeaveStatusPending).
 		Update("status", domain.LeaveStatusCanceled)
 	if res.Error != nil {
 		return res.Error
@@ -1785,9 +1826,7 @@ func (s *ParentPortalService) CancelLeave(ctx context.Context, pc *ParentPortalC
 	}
 	// 没改到：区分「不存在/不属于我」与「状态不允许」，后者是业务错误且不落库。
 	var existing domain.LeaveRequest
-	err := s.db.WithContext(ctx).
-		Where("id = ? AND kindergarten_id = ? AND applicant_id = ?", id, pc.KindergartenID, pc.UserID).
-		First(&existing).Error
+	err := s.applicantLeaves(ctx, pc).Where("id=?", id).First(&existing).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return ErrParentNotFound
 	}
@@ -4775,20 +4814,34 @@ func (s *ParentPortalService) UnbindStudent(ctx context.Context, pc *ParentPorta
 			if err := m.lockGrant(tx, pc.UserID, pc.KindergartenID, domain.ClientRoleParent); err != nil {
 				return err
 			}
+			if pc.CurrentStudent == nil || id != pc.CurrentStudent.ID {
+				return ErrParentNotFound
+			}
+			// The very change that unlinks the child revokes this writer. Apply
+			// both changes under its last valid proof, in one guarded statement.
+			res := tx.Exec(`UPDATE student_parents sp
+    JOIN students st ON st.id=sp.student_id AND st.kindergarten_id=? AND st.deleted_at IS NULL AND st.status=1
+    JOIN dedicated_contacts dc ON dc.user_id=sp.user_id AND dc.kindergarten_id=st.kindergarten_id
+    AND dc.role='parent' AND dc.id=? AND dc.auth_version=? AND dc.active=1 AND dc.confirmed=1
+    SET sp.deleted_at=NOW(3),dc.auth_version=dc.auth_version+1
+    WHERE sp.student_id=? AND sp.user_id=? AND sp.deleted_at IS NULL`,
+				pc.KindergartenID, m.proof.ContactID, m.proof.MemberVersion, id, pc.UserID)
+			if res.Error != nil {
+				return res.Error
+			}
+			if res.RowsAffected != 2 {
+				return ErrParentNotFound
+			}
+			return nil
 		}
-		students := tx.Model(&domain.Student{}).Select("id").Where("kindergarten_id = ?", pc.KindergartenID)
-		if !dedicated {
-			students = students.Where("EXISTS (SELECT 1 FROM kindergartens k WHERE k.id=students.kindergarten_id AND k.app_channel='shared' AND k.deleted_at IS NULL)")
-		}
+		students := tx.Model(&domain.Student{}).Select("id").Where("kindergarten_id = ?", pc.KindergartenID).
+			Where("EXISTS (SELECT 1 FROM kindergartens k WHERE k.id=students.kindergarten_id AND k.app_channel='shared' AND k.deleted_at IS NULL)")
 		res := tx.Where("student_id = ? AND user_id = ? AND student_id IN (?)", id, pc.UserID, students).Delete(&domain.StudentParent{})
 		if res.Error != nil {
 			return res.Error
 		}
 		if res.RowsAffected != 1 {
 			return ErrParentNotFound
-		}
-		if dedicated {
-			return repository.NewDedicatedContactRepo(tx).Touch(ctx, pc.KindergartenID, domain.ClientRoleParent, pc.UserID)
 		}
 		return nil
 	})

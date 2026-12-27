@@ -66,6 +66,10 @@ func ProvideGorm(cfg *config.Config) (*gorm.DB, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err = service.InstallDedicatedWriteGuard(db); err != nil {
+		_ = sqlDB.Close()
+		return nil, err
+	}
 	if err = validateDemoTarget(db); err != nil {
 		_ = sqlDB.Close()
 		return nil, err

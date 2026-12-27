@@ -14,11 +14,15 @@ import (
 
 	"kindergarten-server/internal/config"
 	"kindergarten-server/internal/domain"
+	"kindergarten-server/internal/testutil/testdb"
 )
 
 var consentRepoTestDB *gorm.DB
 
 func openConsentRepoTestDB(t *testing.T) *gorm.DB {
+	if os.Getenv(testdb.TestDSNEnv) != "" {
+		return testdb.Open(t)
+	}
 	t.Helper()
 	if consentRepoTestDB != nil {
 		return consentRepoTestDB
