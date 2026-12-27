@@ -9,6 +9,10 @@ import (
 	"kindergarten-server/internal/domain"
 )
 
+// ErrOpaqueIdentifierConflict 表示唯一索引命中但微信标识并不相同。
+// 不返回标识原值，不把冲突当作可创建新记录的未命中。
+var ErrOpaqueIdentifierConflict = errors.New("OPAQUE_IDENTIFIER_CONFLICT")
+
 // ClientRepo 小程序客户端注册表（#163）。
 //
 // 不提供删除方法：客户端退役只改 status，历史身份仍引用 app_id。
@@ -33,6 +37,10 @@ func (r *ClientRepo) FindByAppID(ctx context.Context, appID string) (*domain.Cli
 	}
 	if err != nil {
 		return nil, err
+	}
+	// MySQL 的排序规则会折叠大小写，注册表命中后仍须按原始字节校验。
+	if c.AppID != appID {
+		return nil, ErrOpaqueIdentifierConflict
 	}
 	return &c, nil
 }
