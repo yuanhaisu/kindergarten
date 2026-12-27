@@ -105,15 +105,37 @@ func TestUpgradePlanRequiresMeasuredPeersBeforeFirstReplacement(t *testing.T) {
 	compatible(t, c, before, nextParent)
 	require.ErrorIs(t, check(), ErrEvidence)
 	compatible(t, c, after, nextParent)
-	require.NoError(t, check())
+	require.ErrorIs(t, check(), ErrEvidence, "missing counterpart plan")
 	require.ErrorIs(t, c.CheckUpgrade(after, oldParent, nextParent), ErrEvidence)
+	wrong := plan
+	wrong.TeacherBefore = after.BuildSHA256
+	put(t, c, "upgrade-"+nextParent.BuildSHA256+".json", wrong)
+	require.ErrorIs(t, check(), ErrEvidence, "conflicting counterpart plan")
 	put(t, c, "upgrade-"+nextParent.BuildSHA256+".json", plan)
+	require.NoError(t, check())
 	require.NoError(t, c.CheckUpgrade(after, oldParent, nextParent))
 	require.NoError(t, c.CheckUpgrade(before, oldParent, nextParent))
 	require.NoError(t, c.CheckUpgrade(before, nextParent, after))
 	plan.ParentBefore = strings.Repeat("9", 64)
 	put(t, c, "upgrade-"+after.BuildSHA256+".json", plan)
 	require.ErrorIs(t, check(), ErrEvidence)
+}
+
+func TestReceiptRejectsUnbuildableNames(t *testing.T) {
+	c := testCatalog(t)
+	a := target("teacher")
+	for _, name := range []string{"甲园/老师", "甲园\\老师", "甲园<老师>", "甲\u200b园", "甲\ue001园", "甲\u0378园", "HTtp:老师", "HTTPS:老师", "token\u3000:fixture", "wx0123456789abcdef"} {
+		a.Name = name
+		publish(t, c, a, "v1", "a")
+		_, err := c.Resolve(a, "v1")
+		require.ErrorIs(t, err, ErrEvidence, "invalid public name %q", name)
+	}
+	for _, name := range []string{"小树苗·教师端", "Secret Garden", strings.Repeat("🌳", 64)} {
+		a.Name = name
+		publish(t, c, a, "v1", "a")
+		_, err := c.Resolve(a, "v1")
+		require.NoError(t, err)
+	}
 }
 
 func TestRejectsReplacedBrandAndExplicitFailure(t *testing.T) {

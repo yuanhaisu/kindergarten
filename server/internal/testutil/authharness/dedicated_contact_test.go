@@ -24,6 +24,28 @@ func (p *contactPermissions) ResolveAdminCodes(_ context.Context, _, _ uint64) (
 	return []string{p.allowed}, false, nil
 }
 
+func TestTeacherInvitationUnbindRejectsPreviousCode(t *testing.T) {
+	h := authharness.New(t)
+	f, teachers := teacherLifecycle(t, h)
+	engine, err := app.NewRouter(app.NewAppHandler(h.Handler), h.Enforcer, app.JWTSecret(h.Secret), app.PlatformJWTSecret(h.PlatformSecret), &contactPermissions{allowed: "teacher:manage"}, nil, nil, nil)
+	require.NoError(t, err)
+	h.Engine = engine
+	uid, kg := f.Teacher.ID, f.KG.ID
+	bound := seedIdentityFor(t, h, uid, f.AppID, uniqueOpenID("previous"))
+	issued, err := teachers.RegenerateTeacherInvitation(context.Background(), kg, 1, uid)
+	require.NoError(t, err)
+	path := fmt.Sprintf("/api/v1/admin/teachers/%d/identities/%d", uid, bound.ID)
+	res := h.Do(t, http.MethodDelete, path, adminSupportToken(t, h, kg), nil)
+	require.Equal(t, http.StatusOK, res.Status)
+	assertRowCount(t, h, &domain.OperationLog{}, 1, "kindergarten_id=? AND action='unbind_identity' AND target_id=?", kg, bound.ID)
+	rejected := submitInvitation(t, h, f.PendingTok, issued.Token)
+	require.Equal(t, 40020, rejected.EnvelopeCode(t))
+	assertRowCount(t, h, &domain.UserIdentity{}, 1, "user_id=?", f.PendingID)
+	fresh, err := teachers.RegenerateTeacherInvitation(context.Background(), kg, 1, uid)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, submitInvitation(t, h, f.PendingTok, fresh.Token).Status)
+}
+
 func TestDedicatedContactAdminHTTP(t *testing.T) {
 	h := authharness.New(t)
 	perms := &contactPermissions{}
@@ -57,6 +79,7 @@ func TestDedicatedContactAdminHTTP(t *testing.T) {
 		h.HardDelete(t, &domain.OperationLog{}, "kindergarten_id=?", kg.ID)
 		h.HardDelete(t, &domain.ClassShareDecision{}, "kindergarten_id=?", kg.ID)
 		h.HardDelete(t, &domain.DedicatedContact{}, "kindergarten_id=?", kg.ID)
+		require.NoError(t, h.DB.Exec("DELETE FROM dedicated_member_revisions WHERE kindergarten_id=?", kg.ID).Error)
 		require.NoError(t, h.DB.Exec("DELETE FROM dedicated_contact_history WHERE kindergarten_id=?", kg.ID).Error)
 	})
 	require.NoError(t, h.DB.Create(&domain.MiniappPair{KindergartenID: kg.ID, Revision: 1}).Error)
@@ -104,7 +127,21 @@ func TestDedicatedContactAdminHTTP(t *testing.T) {
 		none, err := repo.Member(context.Background(), kg.ID, tc.role, tc.id, false)
 		require.NoError(t, err)
 		require.Nil(t, none)
-		accepted := send(token, req(tc.phone))
+		payload := req(tc.phone)
+		version := uint64(0)
+		if tc.role == "parent" {
+			for _, status := range []int{2, 1} {
+				require.Equal(t, http.StatusOK, h.PutJSONWithToken(t, tc.path+"/status", token, map[string]any{"status": status}).Status)
+				version++
+			}
+			obsolete := send(token, payload)
+			require.Equal(t, http.StatusConflict, obsolete.Status)
+			require.Contains(t, string(obsolete.Body), "重新打开")
+			assertRowCount(t, h, &domain.DedicatedContact{}, 0, "kindergarten_id=? AND role=? AND user_id=?", kg.ID, tc.role, tc.id)
+			assertRowCount(t, h, &domain.OperationLog{}, 0, "kindergarten_id=? AND target_id=? AND action='confirm_contact'", kg.ID, tc.id)
+			payload["auth_version"] = version
+		}
+		accepted := send(token, payload)
 		require.Equal(t, http.StatusOK, accepted.Status)
 		require.Zero(t, accepted.EnvelopeCode(t))
 		member, err := repo.FindByUser(context.Background(), kg.ID, tc.role, tc.id, false)
@@ -112,8 +149,8 @@ func TestDedicatedContactAdminHTTP(t *testing.T) {
 		require.NotNil(t, member)
 		require.Equal(t, tc.phone, member.Phone)
 		require.True(t, member.Confirmed)
-		require.EqualValues(t, 1, member.AuthVersion)
-		stale := send(token, req(tc.phone))
+		require.Equal(t, version+1, member.AuthVersion)
+		stale := send(token, payload)
 		require.Equal(t, http.StatusConflict, stale.Status)
 		require.Contains(t, string(stale.Body), "重新打开")
 		require.NotContains(t, string(stale.Body), tc.phone)
@@ -167,4 +204,11 @@ func TestDedicatedContactAdminHTTP(t *testing.T) {
 		require.NotContains(t, log.Detail, teacherPhone)
 		require.NotContains(t, log.Detail, parentPhone)
 	}
+	require.Equal(t, http.StatusOK, h.PutJSONWithToken(t, teacherPath+"/status", token, map[string]any{"status": 2}).Status)
+	change := h.PutJSONWithToken(t, teacherPath, token, map[string]any{
+		"class_assignments": []map[string]any{{"class_id": st.ClassID, "title": "assistant"}},
+	})
+	require.Equal(t, http.StatusConflict, change.Status)
+	require.Equal(t, 40900, change.EnvelopeCode(t))
+	assertRowCount(t, h, &domain.ClassTeacher{}, 1, "class_id=? AND user_id=? AND title=?", st.ClassID, teacher.ID, domain.TeacherTitleHead)
 }

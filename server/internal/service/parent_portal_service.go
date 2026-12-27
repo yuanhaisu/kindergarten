@@ -4775,20 +4775,34 @@ func (s *ParentPortalService) UnbindStudent(ctx context.Context, pc *ParentPorta
 			if err := m.lockGrant(tx, pc.UserID, pc.KindergartenID, domain.ClientRoleParent); err != nil {
 				return err
 			}
+			if pc.CurrentStudent == nil || id != pc.CurrentStudent.ID {
+				return ErrParentNotFound
+			}
+			// The very change that unlinks the child revokes this writer. Apply
+			// both changes under its last valid proof, in one guarded statement.
+			res := tx.Exec(`UPDATE student_parents sp
+    JOIN students st ON st.id=sp.student_id AND st.kindergarten_id=? AND st.deleted_at IS NULL AND st.status=1
+    JOIN dedicated_contacts dc ON dc.user_id=sp.user_id AND dc.kindergarten_id=st.kindergarten_id
+    AND dc.role='parent' AND dc.id=? AND dc.auth_version=? AND dc.active=1 AND dc.confirmed=1
+    SET sp.deleted_at=NOW(3),dc.auth_version=dc.auth_version+1
+    WHERE sp.student_id=? AND sp.user_id=? AND sp.deleted_at IS NULL`,
+				pc.KindergartenID, m.proof.ContactID, m.proof.MemberVersion, id, pc.UserID)
+			if res.Error != nil {
+				return res.Error
+			}
+			if res.RowsAffected != 2 {
+				return ErrParentNotFound
+			}
+			return nil
 		}
-		students := tx.Model(&domain.Student{}).Select("id").Where("kindergarten_id = ?", pc.KindergartenID)
-		if !dedicated {
-			students = students.Where("EXISTS (SELECT 1 FROM kindergartens k WHERE k.id=students.kindergarten_id AND k.app_channel='shared' AND k.deleted_at IS NULL)")
-		}
+		students := tx.Model(&domain.Student{}).Select("id").Where("kindergarten_id = ?", pc.KindergartenID).
+			Where("EXISTS (SELECT 1 FROM kindergartens k WHERE k.id=students.kindergarten_id AND k.app_channel='shared' AND k.deleted_at IS NULL)")
 		res := tx.Where("student_id = ? AND user_id = ? AND student_id IN (?)", id, pc.UserID, students).Delete(&domain.StudentParent{})
 		if res.Error != nil {
 			return res.Error
 		}
 		if res.RowsAffected != 1 {
 			return ErrParentNotFound
-		}
-		if dedicated {
-			return repository.NewDedicatedContactRepo(tx).Touch(ctx, pc.KindergartenID, domain.ClientRoleParent, pc.UserID)
 		}
 		return nil
 	})

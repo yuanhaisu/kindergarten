@@ -60,3 +60,56 @@ func TestDedicatedContactScopeAndRevocation(t *testing.T) {
 	require.NoError(t, err)
 	require.EqualValues(t, 1, untouched.AuthVersion)
 }
+
+func TestDedicatedContactReviewScope(t *testing.T) {
+	ctx := context.Background()
+	tx := testdb.Open(t).Begin()
+	require.NoError(t, tx.Error)
+	t.Cleanup(func() { require.NoError(t, tx.Rollback().Error) })
+	repo := repository.NewDedicatedContactRepo(tx)
+	a, b := domain.Kindergarten{Name: "first", AppChannel: domain.AppChannelDedicated}, domain.Kindergarten{Name: "other", AppChannel: domain.AppChannelDedicated}
+	user := domain.User{Nickname: "historical", Phone: "13000000275"}
+	for _, row := range []any{&a, &b, &user} {
+		require.NoError(t, tx.Create(row).Error)
+	}
+	for _, role := range []domain.UserRole{
+		{KindergartenID: &a.ID, UserID: user.ID, Role: "parent"},
+		{KindergartenID: &a.ID, UserID: user.ID, Role: "teacher"},
+		{KindergartenID: &b.ID, UserID: user.ID, Role: "parent"},
+	} {
+		require.NoError(t, tx.Create(&role).Error)
+	}
+	ids := []uint64{user.ID, user.ID}
+	require.NoError(t, repo.TouchMembers(ctx, a.ID, "parent", ids))
+	require.NoError(t, repo.TouchMembers(ctx, a.ID, "parent", ids))
+	require.NoError(t, repo.TouchMembers(ctx, b.ID, "parent", ids))
+	check := func(kg uint64, role string, want uint64) {
+		t.Helper()
+		versions, err := repo.ReviewVersions(ctx, kg, role, ids)
+		require.NoError(t, err)
+		require.Equal(t, want, versions[user.ID])
+	}
+	check(a.ID, "parent", 2)
+	check(a.ID, "teacher", 0)
+	check(b.ID, "parent", 1)
+	legacy, err := repo.FindByPhone(ctx, a.ID, "parent", user.Phone, false)
+	require.NoError(t, err)
+	require.Nil(t, legacy)
+	seen, err := repo.PhoneSeen(ctx, a.ID, "parent", user.Phone)
+	require.NoError(t, err)
+	require.False(t, seen)
+	row := domain.DedicatedContact{KindergartenID: a.ID, UserID: user.ID, Role: "parent", Active: true, Phone: "13000000276"}
+	require.ErrorIs(t, repo.Store(ctx, &row), repository.ErrContactConflict)
+	row.AuthVersion = 1
+	require.ErrorIs(t, repo.Store(ctx, &row), repository.ErrContactConflict)
+	row.AuthVersion = 2
+	require.NoError(t, repo.Store(ctx, &row))
+	require.EqualValues(t, 3, row.AuthVersion)
+	require.NoError(t, repo.TouchMembers(ctx, a.ID, "parent", ids))
+	member, err := repo.Member(ctx, a.ID, "parent", user.ID, false)
+	require.NoError(t, err)
+	require.EqualValues(t, 4, member.AuthVersion)
+	check(a.ID, "parent", 0)
+	check(a.ID, "teacher", 0)
+	check(b.ID, "parent", 1)
+}

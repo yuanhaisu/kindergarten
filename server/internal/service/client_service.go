@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"kindergarten-server/internal/config"
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
 )
@@ -51,11 +52,18 @@ type ClientRepository interface {
 }
 
 type ClientService struct {
-	repo ClientRepository
+	repo          ClientRepository
+	dedicatedOnly bool
 }
 
 func NewClientService(repo ClientRepository) *ClientService {
 	return &ClientService{repo: repo}
+}
+
+// Keep the environment policy on every lookup, including a refresh after
+// another process has changed the shared client registry.
+func NewConfiguredClientService(repo ClientRepository, cfg *config.Config) *ClientService {
+	return &ClientService{repo: repo, dedicatedOnly: !cfg.Clients.AllowsShared()}
 }
 
 // SyncFromConfig 幂等同步配置中的客户端。
@@ -65,6 +73,13 @@ func NewClientService(repo ClientRepository) *ClientService {
 //   - 声明里的 app_id 已存在：不覆盖 status / release_version（DB 是运行时来源）；
 //   - 不存在才插入，初始 status=enabled。
 func (s *ClientService) SyncFromConfig(ctx context.Context, specs []ClientSpec) (*ClientSyncResult, error) {
+	if s.dedicatedOnly {
+		for _, spec := range specs {
+			if spec.AppID != "" {
+				return nil, ErrClientDisabled
+			}
+		}
+	}
 	if err := validateClientSpecs(specs); err != nil {
 		return nil, err
 	}
@@ -239,6 +254,9 @@ func (s *ClientService) ResolveEnabledByAppID(ctx context.Context, appID string)
 	if client == nil {
 		return nil, fmt.Errorf("%w: 客户端 %s 未注册", ErrClientNotFound, appID)
 	}
+	if s.dedicatedOnly && client.ScopeKind != domain.ClientScopeKindergarten {
+		return nil, ErrClientDisabled
+	}
 	if !client.IsEnabled() {
 		return nil, fmt.Errorf("%w: 客户端 %s 已停用", ErrClientDisabled, appID)
 	}
@@ -248,6 +266,9 @@ func (s *ClientService) ResolveEnabledByAppID(ctx context.Context, appID string)
 // FindEnabledForRole 只供共享入口使用，不替专属应用猜测所属园。
 // 0 条或多条都无法确定该用哪个小程序，必须报错而不是猜。
 func (s *ClientService) FindEnabledForRole(ctx context.Context, role string) (*domain.Client, error) {
+	if s.dedicatedOnly {
+		return nil, ErrClientDisabled
+	}
 	if role != domain.ClientRoleParent && role != domain.ClientRoleTeacher {
 		return nil, fmt.Errorf("角色 %s 不是小程序客户端角色", role)
 	}
