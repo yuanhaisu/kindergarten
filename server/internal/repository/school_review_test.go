@@ -2,10 +2,12 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"github.com/DATA-DOG/go-sqlmock"
 	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
 	"kindergarten-server/internal/domain"
+	"regexp"
 	"testing"
 	"time"
 )
@@ -47,6 +49,40 @@ func TestApprovedNoticeClock(t *testing.T) {
 	}
 }
 
+const gardenReviewLock = "SELECT `id`,`app_channel` FROM `kindergartens` WHERE `kindergartens`.`id` = ? ORDER BY `kindergartens`.`id` LIMIT ? FOR UPDATE"
+
+func TestReviewRequiresDedicatedGuard(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		mock.ExpectClose()
+		if err := db.Close(); err != nil {
+			t.Errorf("close mock database: %v", err)
+		}
+	})
+	g, err := gorm.Open(mysql.New(mysql.Config{Conn: db, SkipInitializeWithVersion: true}), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mock.ExpectBegin()
+	mock.ExpectQuery(regexp.QuoteMeta(gardenReviewLock)).
+		WithArgs(7, 1).WillReturnRows(sqlmock.NewRows([]string{"id", "app_channel"}).AddRow(7, domain.AppChannelDedicated))
+	// No query or write for the notice is allowed before authorisation.
+	mock.ExpectRollback()
+	now := time.Now()
+	err = NewAuditRepo(g).DecideNotice(context.Background(), &domain.ContentAudit{
+		KindergartenID: 7, TargetID: 9, Status: domain.AuditStatusApproved, ReviewedAt: &now,
+	})
+	if !errors.Is(err, ErrNoticeAuthorityChanged) {
+		t.Fatalf("unexpected result without dedicated guard: %v", err)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestReviewDecisionTransaction(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -73,6 +109,10 @@ func TestReviewDecisionTransaction(t *testing.T) {
 			}
 			now := time.Now()
 			mock.ExpectBegin()
+			// The garden must be locked first so its channel cannot change
+			// between choosing the review rules and updating the notice.
+			mock.ExpectQuery(regexp.QuoteMeta(gardenReviewLock)).
+				WithArgs(7, 1).WillReturnRows(sqlmock.NewRows([]string{"id", "app_channel"}).AddRow(7, domain.AppChannelShared))
 			mock.ExpectQuery("SELECT .*notices.*kindergarten_id = .*AND id = .*AND status = .*FOR UPDATE").WithArgs(7, 9, 4, 1).WillReturnRows(sqlmock.NewRows([]string{"id", "kindergarten_id", "status"}).AddRow(9, 7, 4))
 			mock.ExpectExec("UPDATE .*content_audits.*WHERE .*target_type = .*target_id = .*status = ").WillReturnResult(sqlmock.NewResult(0, tc.rows))
 			if tc.rows == 0 {

@@ -657,6 +657,16 @@ jobs:
             TestSharedRosterSupportRestrictsOtherScopes TestSharedRosterUnbindTeacherInvitations TestSharedRosterCorrectionAudit; do
             grep -q "\"Action\":\"pass\".*\"Test\":\"$test\"" /tmp/dmp-contacts.json
           done
+      - name: Notice review transaction and dispatch guard
+        working-directory: server
+        run: |
+          set -euo pipefail
+          go test -json ./internal/repository -count=1 -timeout=60s \
+            -run '^(TestReviewDecisionTransaction|TestApprovedNoticeClock|TestReviewRequiresDedicatedGuard)$' | tee /tmp/dmp-notice-review.json
+          ! grep -q '"Action":"skip"' /tmp/dmp-notice-review.json || exit 1
+          for test in TestReviewDecisionTransaction TestApprovedNoticeClock TestReviewRequiresDedicatedGuard; do
+            grep -q "\"Action\":\"pass\".*\"Test\":\"$test\"" /tmp/dmp-notice-review.json
+          done
       - name: Dedicated registration and ownership (MySQL)
         working-directory: server
         env:
