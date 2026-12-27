@@ -260,8 +260,7 @@ func (p *pairProcess) open(d *delivery, left, right string) {
 	d.compatible(d.publish("teacher", "1", left), d.publish("parent", "1", right))
 	p.action(d, "release", "teacher", 200)
 	p.action(d, "release", "parent", 200)
-	// Opening an isolated fixture checks its already verified local evidence.
-	d.must("open", "", "")
+	p.action(d, "open", "", 200)
 	// Compare HTTP snapshots across the restart, including timestamps as
 	// encoded for the platform, independent of the driver's local time zone.
 	p.call("GET", pairPath(d.kg.ID), p.platform, nil, 200, &d.pair)
@@ -352,8 +351,7 @@ func checkPairRestart(t *testing.T, reverse bool) {
 	require.NoError(t, os.Chmod(cfg.Keys, 0700))
 	garden := func() *delivery {
 		catalog := issuance.Catalog{Directory: cfg.Releases, Environment: "staging"}
-		keys := auth.NewWeChatClient("", "", "", "", "trial", nil).WithDedicated(cfg.Keys, "staging")
-		return &delivery{t: t, kg: pairGarden(t, h), catalog: catalog, registry: h.Pairs.WithDelivery(keys, catalog), receipts: map[string]issuance.Receipt{}}
+		return &delivery{t: t, kg: pairGarden(t, h), catalog: catalog, receipts: map[string]issuance.Receipt{}}
 	}
 	a, b := garden(), garden()
 	cfg.Shared = fmt.Sprintf("test-pair-shared-%d", a.kg.ID)
