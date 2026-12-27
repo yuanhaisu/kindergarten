@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
 
 	"kindergarten-server/internal/config"
@@ -482,17 +483,24 @@ func TestSingleResponseNotifiesCoveredStudentParents(t *testing.T) {
 	assert.Empty(t, f.messagesByRef(t, testB3ParentA, responseID), "只通知被回应提交的家庭")
 }
 
+// closedConnDB 只关闭借出的单个连接。主业务、夹具清理和后续用例仍需共享连接池。
+func (f *b3Fixture) closedConnDB(t *testing.T) *gorm.DB {
+	t.Helper()
+	pool, err := f.db.DB()
+	require.NoError(t, err)
+	conn, err := pool.Conn(context.Background())
+	require.NoError(t, err)
+	broken, err := gorm.Open(mysql.New(mysql.Config{Conn: conn}), &gorm.Config{Logger: f.db.Logger})
+	require.NoError(t, conn.Close())
+	require.NoError(t, err)
+	return broken
+}
+
 // ---------- 5.3 通知失败不回滚 ----------
 
 func TestTaskAndResponseSurviveNotificationFailure(t *testing.T) {
 	f := setupB3(t)
-
-	// 另开一条连接并关掉它：消息写入必然失败，但主业务用的是 f.db。
-	badDB := openTaskB1DB(t)
-	sqlDB, err := badDB.DB()
-	require.NoError(t, err)
-	require.NoError(t, sqlDB.Close())
-
+	badDB := f.closedConnDB(t)
 	f.svcT = NewTeacherPortalService(f.db, nil, nil, repository.NewMessageRepo(badDB), nil, nil, config.FaceConfig{})
 
 	out := f.createTask(t, testB3StudentA1, "B3 通知失败")
