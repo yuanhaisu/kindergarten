@@ -13,6 +13,7 @@ import (
 
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
+	"kindergarten-server/pkg/redact"
 )
 
 // 客户端身份支持操作（#172）：园所管理员或平台支持给家长「换微信」与
@@ -195,7 +196,7 @@ func (s *IdentitySupportService) UnbindIdentity(
 		if client != nil && client.AppID == row.AppID {
 			switch client.ScopeKind {
 			case domain.ClientScopeKindergarten:
-				if err := revokeContact(ctx, tx, client.ScopeID, client.Role, userID, nil); err != nil {
+				if err := revokeContact(ctx, tx, client.ScopeID, client.Role, user, nil); err != nil {
 					return err
 				}
 			case domain.ClientScopeShared:
@@ -388,8 +389,10 @@ func (s *IdentitySupportService) CorrectPhone(
 				return err
 			}
 		}
+		// Mask at the source for both audit stores, including historical
+		// numbers containing separators. Never log an unparseable raw value.
 		return s.writeAuditTx(ctx, tx, actor, "correct_phone", "user", userID,
-			fmt.Sprintf("phone %s -> %s", row.Phone, newPhone))
+			fmt.Sprintf("phone %s -> %s", redact.Phone(domain.NormalizeDedicatedPhone(row.Phone)), redact.Phone(newPhone)))
 	})
 	if err != nil {
 		return nil, err

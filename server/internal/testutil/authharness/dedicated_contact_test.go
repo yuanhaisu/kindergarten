@@ -189,4 +189,11 @@ func TestDedicatedContactAdminHTTP(t *testing.T) {
 		require.NotContains(t, log.Detail, teacherPhone)
 		require.NotContains(t, log.Detail, parentPhone)
 	}
+	require.Equal(t, http.StatusOK, h.PutJSONWithToken(t, teacherPath+"/status", token, map[string]any{"status": 2}).Status)
+	change := h.PutJSONWithToken(t, teacherPath, token, map[string]any{
+		"class_assignments": []map[string]any{{"class_id": st.ClassID, "title": "assistant"}},
+	})
+	require.Equal(t, http.StatusConflict, change.Status)
+	require.Equal(t, 40900, change.EnvelopeCode(t))
+	assertRowCount(t, h, &domain.ClassTeacher{}, 1, "class_id=? AND user_id=? AND title=?", st.ClassID, teacher.ID, domain.TeacherTitleHead)
 }

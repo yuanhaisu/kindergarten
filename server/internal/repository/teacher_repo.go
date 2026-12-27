@@ -111,7 +111,7 @@ func (r *TeacherRepo) ListClassTeachersForUsersInKindergarten(
 	var list []domain.ClassTeacher
 	err := r.db.WithContext(ctx).
 		Preload("Class").
-		Joins("INNER JOIN classes c ON c.id = class_teachers.class_id AND c.kindergarten_id = ?", kindergartenID).
+		Joins("INNER JOIN classes c ON c.id = class_teachers.class_id AND c.kindergarten_id = ? AND c.deleted_at IS NULL", kindergartenID).
 		Where("class_teachers.user_id IN ?", userIDs).
 		Order("class_teachers.user_id ASC, class_teachers.class_id ASC").
 		Find(&list).Error
