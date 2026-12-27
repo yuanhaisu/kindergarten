@@ -58,12 +58,26 @@ func NewClientService(repo ClientRepository) *ClientService {
 // SyncFromConfig 幂等同步配置中的客户端。
 //
 // 对每条声明：
-//   - 同角色下 app_id 不同的 enabled 行置 disabled（AppID 变更），行保留；
+//   - 只处理同角色下的共享记录，专属应用生命周期由园所配对管理；
 //   - 声明里的 app_id 已存在：不覆盖 status / release_version（DB 是运行时来源）；
 //   - 不存在才插入，初始 status=enabled。
 func (s *ClientService) SyncFromConfig(ctx context.Context, specs []ClientSpec) (*ClientSyncResult, error) {
 	if err := validateClientSpecs(specs); err != nil {
 		return nil, err
+	}
+	// Before touching either shared role, reject retired, dedicated and
+	// case-colliding IDs that belong to a different registration.
+	for _, spec := range specs {
+		if spec.AppID == "" {
+			continue
+		}
+		row, err := s.repo.FindByAppID(ctx, spec.AppID)
+		if err != nil {
+			return nil, fmt.Errorf("共享应用归属预检失败: %w", err)
+		}
+		if row != nil && (row.AppID != spec.AppID || row.ScopeKind != domain.ClientScopeShared || row.ScopeID != 0 || row.Role != spec.Role) {
+			return nil, ErrPairConflict
+		}
 	}
 	if err := s.validateExistingRows(ctx); err != nil {
 		return nil, err
@@ -243,6 +257,9 @@ func (s *ClientService) syncOne(ctx context.Context, spec ClientSpec, result *Cl
 	var existing *domain.Client
 	for i := range rows {
 		row := rows[i]
+		if row.ScopeKind != domain.ClientScopeShared || row.ScopeID != 0 {
+			continue
+		}
 		if row.AppID == spec.AppID {
 			existing = &row
 			continue
