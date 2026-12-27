@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"regexp"
 	"strings"
 	"time"
 
@@ -22,12 +21,8 @@ type PairAction struct {
 	ReleaseVersion string `json:"release_version"`
 }
 
-var privateText = regexp.MustCompile("(?i)([0-9]{11}|[A-Za-z0-9_+/=-]{24}|https?://|secret|access_token|password|bearer )")
-
-func pairReason(reason string) bool { return pairText(reason, 160) && !privateText.MatchString(reason) }
-
 func (r PairAction) valid() bool {
-	if r.Revision == 0 || !pairReason(r.Reason) {
+	if r.Revision == 0 || !validPairReason(r.Reason) {
 		return false
 	}
 	role := r.Role == domain.ClientRoleTeacher || r.Role == domain.ClientRoleParent

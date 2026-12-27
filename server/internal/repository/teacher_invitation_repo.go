@@ -19,6 +19,10 @@ func NewTeacherInvitationRepo(db *gorm.DB) *TeacherInvitationRepo {
 	return &TeacherInvitationRepo{db: db}
 }
 
+func (r *TeacherInvitationRepo) WithDB(tx *gorm.DB) *TeacherInvitationRepo {
+	return NewTeacherInvitationRepo(tx)
+}
+
 // ErrTeacherInvitationNotPending 邀请已被使用（或已被另一账号消费）。
 //
 // 绑定流程需要区分「不存在/过期」与「已被使用」：前者客户端提示重新索取
@@ -80,6 +84,7 @@ func (r *TeacherInvitationRepo) MarkUsed(ctx context.Context, expected *domain.T
 	}
 	if current.Status != domain.TeacherInvitationPending || current.UserID != expected.UserID ||
 		current.KindergartenID != expected.KindergartenID || current.Token != expected.Token ||
+		!current.CreatedAt.Equal(expected.CreatedAt) ||
 		!current.ExpiresAt.After(time.Now()) {
 		return ErrTeacherInvitationInvalid
 	}
@@ -94,9 +99,9 @@ func (r *TeacherInvitationRepo) MarkUsed(ctx context.Context, expected *domain.T
 	return nil
 }
 
-// DeleteByToken 作废指定 token（供重新生成时调用）。
-func (r *TeacherInvitationRepo) DeleteByToken(ctx context.Context, token string) error {
+// RevokePending 作废该教师在本园的全部待使用邀请，保留其他园所及已使用记录。
+func (r *TeacherInvitationRepo) RevokePending(ctx context.Context, userID, kindergartenID uint64) error {
 	return r.db.WithContext(ctx).
-		Where("token = ?", token).
+		Where("user_id = ? AND kindergarten_id = ? AND status = ?", userID, kindergartenID, domain.TeacherInvitationPending).
 		Delete(&domain.TeacherInvitation{}).Error
 }

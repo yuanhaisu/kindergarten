@@ -44,9 +44,23 @@ func supportIdentityList(ctx context.Context, db *gorm.DB, actor SupportActor, u
 // The account has one shared password login, so an admin must never change
 // that login or a shared identity on behalf of members of other gardens.
 func exclusiveRosterUser(tx *gorm.DB, kg uint64, role string, uid uint64) error {
+	return restrictRosterRoles(tx, kg, uid, []string{role})
+}
+
+// Shared account corrections deliberately go through parent support for a
+// same-garden teacher who is also a parent. Never extend that authority to
+// another garden, a staff admin, or a dedicated application.
+func sharedSupportScope(tx *gorm.DB, kg uint64, actor SupportActor, uid uint64) error {
+	role := actor.memberRole()
+	if !actor.ManagesBothRoles || (role != domain.ClientRoleParent && role != domain.ClientRoleTeacher) {
+		return exclusiveRosterUser(tx, kg, role, uid)
+	}
+	return restrictRosterRoles(tx, kg, uid, []string{domain.ClientRoleParent, domain.ClientRoleTeacher})
+}
+func restrictRosterRoles(tx *gorm.DB, kg, uid uint64, allowed []string) error {
 	var others []domain.UserRole
 	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-		Where("user_id=? AND (kindergarten_id IS NULL OR kindergarten_id<>? OR role<>?)", uid, kg, role).
+		Where("user_id=? AND (kindergarten_id IS NULL OR kindergarten_id<>? OR role NOT IN ?)", uid, kg, allowed).
 		Limit(1).Find(&others).Error
 	if err != nil {
 		return err
@@ -77,7 +91,7 @@ func localIdentityRemains(tx *gorm.DB, kg uint64, role string, uid uint64) error
 
 func expireRosterGrants(tx *gorm.DB, kg uint64, role string, uid uint64) error {
 	if role == domain.ClientRoleTeacher {
-		return tx.Where("kindergarten_id=? AND user_id=? AND status=?", kg, uid, domain.TeacherInvitationPending).Delete(&domain.TeacherInvitation{}).Error
+		return repository.NewTeacherInvitationRepo(tx).RevokePending(tx.Statement.Context, uid, kg)
 	}
 	// A new phone owner must not inherit class-photo consent. Append a
 	// revocation for this garden only, preserving the original decisions.
@@ -299,6 +313,14 @@ func updateRosterStatus(ctx context.Context, db *gorm.DB, actor SupportActor, ui
 		}
 		if err != nil {
 			return err
+		}
+		// Do not let an unused invitation cross a departure, even when an
+		// administrator repeats the disable command on legacy records.
+		if actor.Role == domain.ClientRoleTeacher && (status != 1 || row.Status != 1) &&
+			(kg.AppChannel == domain.AppChannelShared || row.Status == status) {
+			if err := expireRosterGrants(tx, kg.ID, actor.Role, uid); err != nil {
+				return err
+			}
 		}
 		if row.Status == status {
 			return nil

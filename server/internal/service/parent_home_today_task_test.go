@@ -162,17 +162,13 @@ func TestParentHomeOverview_TodayTaskDegradesOnQueryFailure(t *testing.T) {
 	f := setupB3(t)
 	ctx := context.Background()
 
-	broken := openTaskB1DB(t)
-	sqlDB, err := broken.DB()
-	require.NoError(t, err)
-	require.NoError(t, sqlDB.Close())
-
+	broken := f.closedConnDB(t)
 	svc := NewParentPortalService(broken,
 		repository.NewParentRepo(broken), repository.NewUserRoleRepo(broken),
 		repository.NewStudentRepo(broken), repository.NewClassRepo(broken),
 		nil, nil, repository.NewNoticeRepo(broken))
 
-	_, _, err = todayTaskState(ctx, broken, f.pcA1, time.Now().In(shanghaiLoc()))
+	_, _, err := todayTaskState(ctx, broken, f.pcA1, time.Now().In(shanghaiLoc()))
 	assert.Error(t, err, "底层查询失败必须上报，不能伪装成没有任务")
 
 	overview, err := svc.HomeOverview(ctx, f.pcA1)

@@ -53,6 +53,7 @@ const (
 
 // SupportActor 是审计所需的操作者上下文。
 type SupportActor struct {
+	ManagesBothRoles bool
 	// Role is fixed by the authenticated admin route. Existing callers default to parent.
 	Role             string
 	Kind             SupportActorKind
@@ -164,7 +165,7 @@ func (s *IdentitySupportService) UnbindIdentity(
 				return err
 			}
 			if kg.AppChannel == domain.AppChannelShared {
-				if err := exclusiveRosterUser(tx, kg.ID, actor.memberRole(), userID); err != nil {
+				if err := sharedSupportScope(tx, kg.ID, actor, userID); err != nil {
 					return err
 				}
 			}
@@ -302,7 +303,7 @@ func (s *IdentitySupportService) CorrectPhone(
 			if kg.AppChannel == domain.AppChannelDedicated {
 				return correctDedicatedPhone(ctx, tx, actor, actor.memberRole(), userID, domain.NormalizeDedicatedPhone(newPhone))
 			}
-			if err := exclusiveRosterUser(tx, kg.ID, actor.memberRole(), userID); err != nil {
+			if err := sharedSupportScope(tx, kg.ID, actor, userID); err != nil {
 				return err
 			}
 		}
@@ -356,6 +357,18 @@ func (s *IdentitySupportService) CorrectPhone(
 				return ErrSupportPhoneConflict
 			}
 			return err
+		}
+		if row.Phone != newPhone {
+			// An unused invitation issued before a correction must not follow
+			// the new owner. Only the platform can correct across shared gardens.
+			if actor.Kind == SupportActorPlatform {
+				gardens := tx.Model(&domain.Kindergarten{}).Select("id").Where("app_channel=?", domain.AppChannelShared)
+				if err := tx.Where("user_id=? AND status=? AND kindergarten_id IN (?)", userID, domain.TeacherInvitationPending, gardens).Delete(&domain.TeacherInvitation{}).Error; err != nil {
+					return err
+				}
+			} else if err := expireRosterGrants(tx, actor.KindergartenID, domain.ClientRoleTeacher, userID); err != nil {
+				return err
+			}
 		}
 		return s.writeAuditTx(ctx, tx, actor, "correct_phone", "user", userID,
 			fmt.Sprintf("phone %s -> %s", row.Phone, newPhone))
