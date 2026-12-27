@@ -378,6 +378,9 @@ jobs:
           dmp_forward_only 28 miniapp_releases 'Dedicated evidence shape mismatch' 'Preserve dedicated application verification'
           go run ./cmd/dbcheck miniapp_verifications
           test "$(dmp_sql 'SELECT COUNT(*) FROM miniapp_releases;')" = 0
+          dmp_forward_only 29 miniapp_consents 'Dedicated binding shape mismatch' 'Preserve dedicated binding receipts'
+          go run ./cmd/dbcheck miniapp_bindings
+          test "$(dmp_sql 'SELECT COUNT(*) FROM miniapp_bindings;')" = 0
           go run ./cmd/migrate up
           go run ./cmd/dbcheck pickup_verifications
           go run ./cmd/dbcheck --query "SHOW INDEX FROM pickup_verifications WHERE Key_name = 'idx_pickup_verifications_active_qr'" | grep -q active_qr_code_id
@@ -479,6 +482,9 @@ jobs:
         run: |
           set -o pipefail
           go test -json ./internal/testutil/authharness -count=1 -timeout 600s | tee /tmp/authharness.json
+          for test in TestDedicatedSessionVerifiesEveryAxis TestDedicatedSessionRequiresFreshSourceOnAnotherInstance TestDedicatedBindRequiresSameSourceAndIdentity TestDedicatedBindTeacherInviteConcurrentAndRevokedRetry TestDedicatedBindConsentIsPinnedToIdentityAndGarden; do
+            grep -q "\"Action\":\"pass\".*\"Test\":\"$test\"" /tmp/authharness.json
+          done
           if grep -q '"Action":"skip"' /tmp/authharness.json; then
             echo "::error::authharness 出现 skip：CI 不允许静默跳过（检查 KDG_TEST_MYSQL_DSN 与 MySQL service）"
             grep -E '"Action":"skip"' /tmp/authharness.json | tail -20
