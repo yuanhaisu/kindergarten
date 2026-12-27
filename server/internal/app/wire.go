@@ -22,6 +22,7 @@ func InjectEngine(cfg *config.Config) (*gin.Engine, error) {
 		ProvideGorm,
 		ProvideRedis,
 		ProvideWeChatClient,
+		ProvidePairService,
 		ProvideJWTSecret,
 		ProvidePlatformJWTSecret,
 		ProvideAccessTTL,

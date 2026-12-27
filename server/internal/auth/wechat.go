@@ -223,6 +223,15 @@ func (w *WeChatClient) accessToken(ctx context.Context, entry weChatCredential, 
 		return "", errors.New("invalid WeChat token response")
 	}
 	if result.ErrCode != 0 {
+		// Only an explicit credential check at the client_credential endpoint
+		// can revoke a registration. Never infer that from an expired token,
+		// a user login code, a transport error or quota exhaustion.
+		if force && entry.Version > 0 {
+			switch result.ErrCode {
+			case 40001, 40013, 40125:
+				return "", ErrDedicatedCredentialRejected
+			}
+		}
 		return "", weChatResponseError("access_token", result.ErrCode)
 	}
 

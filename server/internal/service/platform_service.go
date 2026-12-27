@@ -550,12 +550,24 @@ func (s *PlatformService) SetKindergartenStatus(ctx context.Context, id uint64, 
 	}
 	// 园所启停属于强一致清单：状态与审计同事务，审计失败时状态不变。
 	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var current domain.Kindergarten
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "status", "app_channel").First(&current, id).Error; err != nil {
+			return err
+		}
+		if current.AppChannel == domain.AppChannelDedicated && current.Status != status && status == domain.KindergartenStatusSuspended {
+			if err := tx.Model(&domain.MiniappPair{}).Where("kindergarten_id=?", id).Update("revision", gorm.Expr("revision+1")).Error; err != nil {
+				return err
+			}
+			if err := tx.Model(&domain.MiniappEndpoint{}).Where("kindergarten_id=?", id).Update("auth_version", gorm.Expr("auth_version+1")).Error; err != nil {
+				return err
+			}
+		}
 		if err := s.kgRepo.UpdateByIDTx(ctx, tx, id, map[string]any{"status": status}); err != nil {
 			return err
 		}
 		return s.logRepo.CreateTx(ctx, tx, &domain.PlatformOperationLog{
 			Operator: operator, Module: "kindergarten", Action: "update_status", TargetType: "kindergarten",
-			TargetID: id, KindergartenID: id, Detail: fmt.Sprintf("%s -> %s", kg.Status, status), IP: ip,
+			TargetID: id, KindergartenID: id, Detail: fmt.Sprintf("%s -> %s", current.Status, status), IP: ip,
 		})
 	}); err != nil {
 		return err

@@ -16,6 +16,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"kindergarten-server/internal/domain"
+	"kindergarten-server/internal/issuance"
 	"kindergarten-server/internal/repository"
 	"kindergarten-server/pkg/redact"
 )
@@ -34,7 +35,9 @@ var (
 )
 
 type PairService struct {
-	db *gorm.DB
+	db      *gorm.DB
+	keys    DedicatedVerifier
+	catalog issuance.Catalog
 }
 
 func NewPairService(db *gorm.DB) *PairService { return &PairService{db: db} }
@@ -69,17 +72,18 @@ type GardenPair struct {
 
 // GardenView uses an allowlist, independent of new fields in platform responses.
 func (s *PairService) GardenView(ctx context.Context, id uint64) (GardenPair, error) {
-	detail, err := s.Detail(ctx, id)
+	p, err := s.load(ctx, id, true)
 	if err != nil {
 		return GardenPair{}, err
 	}
-	view := func(a *AppDetail) GardenApp {
+	view := func(a *pairedApp) GardenApp {
 		if a == nil {
 			return GardenApp{}
 		}
-		return GardenApp{Name: a.Name, Available: detail.BusinessOpen && !a.Suspended && a.Verified && a.ReleaseVersion != ""}
+		_, err := s.live(p, a.Role)
+		return GardenApp{Name: a.Name, Available: err == nil}
 	}
-	return GardenPair{Teacher: view(detail.Teacher), Parent: view(detail.Parent)}, nil
+	return GardenPair{Teacher: view(p.teacher), Parent: view(p.parent)}, nil
 }
 
 type AppDetail struct {
@@ -122,7 +126,7 @@ func safePairText(s string, limit int) bool {
 }
 
 func validPairName(name string) bool {
-	return safePairText(name, 64)
+	return issuance.ValidName(name) && safePairText(name, 64)
 }
 
 func validPairReason(reason string) bool {
@@ -166,8 +170,8 @@ func (s *PairService) Register(ctx context.Context, kgID uint64, r PairRegistrat
 				return err
 			}
 		}
-		var err error
-		result, err = readPair(tx, kgID)
+		state, err := readState(tx, kgID)
+		result = s.snapshot(state)
 		if err != nil {
 			return err
 		}
@@ -196,7 +200,7 @@ func lockDedicatedGarden(tx *gorm.DB, kgID uint64) error {
 
 type pairAuditIPKey struct{}
 
-// WithPairAuditIP 沿用平台路由解析的来源地址，成功事务和失败审计共用请求上下文。
+// WithPairAuditIP 沿用平台路由解析的来源地址，请求取消后失败审计也保留来源。
 func WithPairAuditIP(ctx context.Context, ip string) context.Context {
 	return context.WithValue(ctx, pairAuditIPKey{}, ip)
 }
@@ -279,7 +283,9 @@ func (s *PairService) fail(ctx context.Context, id uint64, operator, action, rea
 	if errors.Is(cause, gorm.ErrDuplicatedKey) || (errors.As(cause, &sqlErr) && (sqlErr.Number == 1062 || sqlErr.Number == 1213)) {
 		cause = ErrPairConflict
 	}
-	if err := auditPair(s.db.WithContext(ctx), id, operator, action, reason, "failed", revision); err != nil {
+	auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	if err := auditPair(s.db.WithContext(auditCtx), id, operator, action, reason, "failed", revision); err != nil {
 		return ErrPairUnavailable
 	}
 	switch cause {
@@ -292,72 +298,9 @@ func (s *PairService) fail(ctx context.Context, id uint64, operator, action, rea
 
 // Detail reads a consistent snapshot of both endpoints. No key or key reference leaves this boundary.
 func (s *PairService) Detail(ctx context.Context, kgID uint64) (PairDetail, error) {
-	var detail PairDetail
-	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var kg domain.Kindergarten
-		if kgID == 0 {
-			return ErrPairForbidden
-		}
-		if err := tx.Select("id", "app_channel").First(&kg, kgID).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return ErrPairNotFound
-			}
-			return ErrPairUnavailable
-		}
-		if kg.AppChannel != domain.AppChannelDedicated {
-			return ErrPairForbidden
-		}
-		var err error
-		detail, err = readPair(tx, kgID)
-		return err
-	})
-	return detail, err
-}
-
-type pairedApp struct {
-	domain.MiniappEndpoint
-	AppID          string
-	ReleaseVersion string
-	Status         string
-}
-
-func readPair(tx *gorm.DB, id uint64) (PairDetail, error) {
-	var pair domain.MiniappPair
-	err := tx.Where("kindergarten_id = ?", id).First(&pair).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return PairDetail{}, nil
-	}
+	state, err := s.load(ctx, kgID, false)
 	if err != nil {
-		return PairDetail{}, ErrPairUnavailable
+		return PairDetail{}, err
 	}
-	var rows []pairedApp
-	err = tx.Table("miniapp_endpoints AS e").
-		Joins("JOIN clients AS c ON c.id=e.client_id AND c.scope_id=e.kindergarten_id AND c.role=e.role AND c.scope_kind=? AND c.deleted_at IS NULL", domain.ClientScopeKindergarten).
-		Where("e.kindergarten_id=?", id).Select("e.*,c.app_id,c.release_version,c.status").Scan(&rows).Error
-	if err != nil || len(rows) != 2 {
-		return PairDetail{}, ErrPairUnavailable
-	}
-	out := PairDetail{Revision: pair.Revision, BusinessOpen: pair.BusinessOpen}
-	for _, r := range rows {
-		if !validPairName(r.Name) {
-			return PairDetail{}, ErrPairUnavailable
-		}
-		a := &AppDetail{
-			AppRegistration: AppRegistration{AppID: r.AppID, Name: r.Name},
-			VerifiedAt:      r.VerifiedAt, Verified: r.VerifiedAt != nil && r.CredentialVersion != 0,
-			ReviewRef: r.ReviewRef, ReleaseVersion: r.ReleaseVersion,
-			BrandVersion: r.BrandVersion, BuildSHA256: r.BuildSHA256,
-			Suspended: r.Suspended, RollbackVersion: r.RollbackVersion,
-		}
-		switch r.Role {
-		case domain.ClientRoleTeacher:
-			out.Teacher = a
-		case domain.ClientRoleParent:
-			out.Parent = a
-		}
-	}
-	if out.Teacher == nil || out.Parent == nil {
-		return PairDetail{}, ErrPairUnavailable
-	}
-	return out, nil
+	return s.snapshot(state), nil
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 	"time"
 
 	mysqldrv "github.com/go-sql-driver/mysql"
@@ -16,6 +17,7 @@ import (
 	"kindergarten-server/internal/auth"
 	"kindergarten-server/internal/config"
 	handler "kindergarten-server/internal/handler/http"
+	"kindergarten-server/internal/issuance"
 	"kindergarten-server/internal/service"
 	ossx "kindergarten-server/internal/storage/oss"
 	"kindergarten-server/pkg/response"
@@ -87,12 +89,42 @@ func ProvideRedis(cfg *config.Config) *redis.Client {
 // ProvideWeChatClient 注入两端各自的微信凭据。
 // 返回类型保持 *auth.WeChatClient 单值，避免改动 Wire 的 provider 形状。
 func ProvideWeChatClient(cfg *config.Config, rdb *redis.Client) *auth.WeChatClient {
-	return auth.NewWeChatClient(
-		cfg.WeChat.TeacherAppID, cfg.WeChat.TeacherSecret,
-		cfg.WeChat.ParentAppID, cfg.WeChat.ParentSecret,
+	shared := cfg.WeChat
+	if !cfg.Clients.AllowsShared() {
+		shared = config.WeChatConfig{}
+	}
+	w := auth.NewWeChatClient(
+		shared.TeacherAppID, shared.TeacherSecret,
+		shared.ParentAppID, shared.ParentSecret,
 		cfg.WeChat.CodeEnvVersion,
 		rdb,
 	)
+	if !validDedicatedConfig(cfg) {
+		return w
+	}
+	return w.WithDedicated(cfg.Clients.DedicatedDirectory, cfg.Clients.Environment)
+}
+
+func validDedicatedConfig(cfg *config.Config) bool {
+	c := cfg.Clients
+	if !filepath.IsAbs(c.DedicatedDirectory) || !filepath.IsAbs(c.ReleaseDirectory) || filepath.Clean(c.DedicatedDirectory) == filepath.Clean(c.ReleaseDirectory) {
+		return false
+	}
+	switch c.Environment {
+	case "production":
+		return cfg.WeChat.CodeEnvVersion == "release"
+	case "staging":
+		return cfg.WeChat.CodeEnvVersion == "trial" || cfg.WeChat.CodeEnvVersion == "develop"
+	}
+	return false
+}
+
+func ProvidePairService(cfg *config.Config, db *gorm.DB, wx *auth.WeChatClient) *service.PairService {
+	s := service.NewPairService(db)
+	if !validDedicatedConfig(cfg) {
+		return s
+	}
+	return s.WithDelivery(wx, issuance.Catalog{Directory: cfg.Clients.ReleaseDirectory, Environment: cfg.Clients.Environment})
 }
 
 // TrustedProxies gin SetTrustedProxies 的来源列表，由 [server] trusted_proxies 提供。
@@ -215,15 +247,30 @@ func NewAppHandlerWithBackgroundWorkers(h *handler.Handler, scheduler *service.N
 		return nil, err
 	}
 	scheduler.Start()
-	return NewAppHandler(h).
+	handler := NewAppHandler(h).
 		WithCORS(cfg.App.AllowedCORSOrigins()).
-		WithInfra(db, rdb), nil
+		WithInfra(db, rdb)
+	handler.dedicatedOnly = !cfg.Clients.AllowsShared()
+	return handler, nil
 }
 
 // syncClientRegistry 把配置里的两端 AppID 幂等同步到 clients 表（#163）。
 // 失败阻断启动：配置与启用中的客户端不一致时，登录会出现「有入口无凭据」
 // 或「同角色两条 enabled 无法确定用哪条」。
 func syncClientRegistry(clients *service.ClientService, cfg *config.Config) error {
+	if !cfg.Clients.AllowsShared() {
+		wx := cfg.WeChat
+		if wx.TeacherAppID != "" || wx.TeacherSecret != "" || wx.ParentAppID != "" || wx.ParentSecret != "" || wx.AppID != "" || wx.Secret != "" {
+			return fmt.Errorf("shared WeChat configuration is forbidden outside test environments")
+		}
+		if !validDedicatedConfig(cfg) {
+			return fmt.Errorf("invalid dedicated miniapp environment or directories")
+		}
+		// Existing enabled shared clients must be reconciled explicitly.
+		// Never modify them or provision a new login as part of startup.
+		_, err := clients.SyncFromConfig(context.Background(), nil)
+		return err
+	}
 	specs := service.SharedClientSpecs(
 		cfg.WeChat.TeacherAppID, cfg.WeChat.ParentAppID,
 		cfg.Clients.TeacherReleaseVersion, cfg.Clients.ParentReleaseVersion,
