@@ -120,6 +120,10 @@ func (h *Handler) PlatformListKindergartens(c *gin.Context) {
 	keyword := c.Query("keyword")
 	status := c.Query("status")
 	list, total, err := h.platformSvc.ListKindergartens(c.Request.Context(), page, pageSize, keyword, status)
+	if errors.Is(err, service.ErrPairUnavailable) {
+		pairResponse(c, nil, err)
+		return
+	}
 	if err != nil {
 		response.ErrInternal(c, "获取园所列表失败")
 		return

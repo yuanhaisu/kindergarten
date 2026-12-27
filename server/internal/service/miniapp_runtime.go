@@ -118,7 +118,7 @@ func readState(tx *gorm.DB, id uint64) (pairState, error) {
 	}
 	for i := range rows {
 		a := &rows[i]
-		if !appIDPattern.MatchString(a.AppID) || a.AuthVersion == 0 {
+		if !appIDPattern.MatchString(a.AppID) || a.AuthVersion == 0 || !validPairName(a.Name) {
 			return pairState{}, ErrPairUnavailable
 		}
 		switch a.Role {
@@ -143,7 +143,10 @@ func (s *PairService) load(ctx context.Context, id uint64, active bool) (pairSta
 		var kg domain.Kindergarten
 		err := tx.Select("id", "app_channel", "status").First(&kg, id).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return ErrPairForbidden
+			if active {
+				return ErrPairForbidden
+			}
+			return ErrPairNotFound
 		}
 		if err != nil {
 			return ErrPairUnavailable
@@ -154,7 +157,7 @@ func (s *PairService) load(ctx context.Context, id uint64, active bool) (pairSta
 		state, err = readState(tx, id)
 		return err
 	})
-	if err != nil && !errors.Is(err, ErrPairForbidden) {
+	if err != nil && !errors.Is(err, ErrPairForbidden) && !errors.Is(err, ErrPairNotFound) {
 		return pairState{}, ErrPairUnavailable
 	}
 	return state, err

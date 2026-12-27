@@ -144,14 +144,16 @@ func (s *BindInviteService) Bind(ctx context.Context, req BindInviteRequest) (*L
 	}
 
 	// 身份已指向目标时也须锁定原行，不能由单独的邀请消费步骤重建身份。
-	_, err = s.merge.Merge(ctx, IdentityMergeRequest{
+	mergeReq := IdentityMergeRequest{
 		SourceUserID:      req.UserID,
 		IdentityID:        identity.ID,
 		AppID:             req.AppID,
 		OpenID:            req.OpenID,
 		TargetUserID:      target.ID,
 		TeacherInvitation: invitation,
-	})
+		client:            client,
+	}
+	_, err = s.merge.Merge(ctx, mergeReq)
 	switch {
 	case errors.Is(err, ErrIdentityMergePhoneAlreadyBound):
 		return nil, ErrBindInviteAlreadyBound
@@ -165,7 +167,7 @@ func (s *BindInviteService) Bind(ctx context.Context, req BindInviteRequest) (*L
 		return nil, fmt.Errorf("merge pending identity: %w", err)
 	}
 
-	result, err := s.auth.IssueClientLogin(ctx, target.ID, client, identity)
+	result, _, err := s.auth.issueBindingLogin(ctx, target, mergeReq, identity)
 	if err != nil {
 		return nil, fmt.Errorf("issue bound teacher login: %w", err)
 	}

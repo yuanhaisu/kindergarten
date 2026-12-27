@@ -109,6 +109,8 @@
 
 > 编辑家长（对应前端 `updateParent`）
 
+只更新昵称及本园幼儿关联。普通资料保存不写手机号，须保留并发完成的号码更正。更正预录号码单独走下方 `PUT /admin/parents/:id/phone`。
+
 ```json
 // Request
 {
@@ -233,6 +235,8 @@
 > 并发冲突由唯一索引最终裁决，同样返回 `409`。**不会静默删号或合并账号。**
 > 手机号更新与审计同事务：`operation_logs`，`module=parents`、`action=correct_phone`、
 > `target_type=user`。权限码：`parent:manage`。
+>
+> 若共享账号同时在本园任教，更正及解绑还需 `teacher:manage`。跨园、涉及管理员或其他角色时，园方不可直接更正共享登录号码。更正后未使用的原邀请同时作废，已使用记录保留。专属号码遵循[本园名册规则](dedicated-contacts.md)。
 
 ```json
 // Request

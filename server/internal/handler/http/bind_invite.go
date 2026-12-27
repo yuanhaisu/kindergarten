@@ -29,7 +29,7 @@ func (h *Handler) BindInvite(c *gin.Context) {
 	}
 
 	claims := middleware.GetClaims(c)
-	if claims == nil {
+	if claims == nil || len(claims.Roles) != 0 || claims.KindergartenID != 0 {
 		response.ErrUnauthorized(c, "认证凭证无效")
 		return
 	}
@@ -53,6 +53,8 @@ func (h *Handler) BindInvite(c *gin.Context) {
 			response.ErrForbidden(c, "小程序客户端未注册或已停用，请更新小程序后重试")
 		case errors.Is(err, service.ErrIdentityUnbound):
 			response.ErrUnauthorized(c, "登录状态已失效，请重新登录")
+		case errors.Is(err, service.ErrKindergartenSuspended):
+			response.ErrForbidden(c, "园所已停用，请联系平台方")
 		case errors.Is(err, service.ErrBindInviteTeacherOnly):
 			log.L(c.Request.Context()).Warn("bind invite rejected: not teacher client", "app_id", claims.AppID)
 			response.ErrForbidden(c, "仅老师端可使用邀请码绑定")
