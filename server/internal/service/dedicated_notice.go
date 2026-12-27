@@ -68,10 +68,6 @@ func (s *PairService) noticeAuthority(ctx context.Context, tx *gorm.DB, n *domai
 	if err != nil {
 		return a, err
 	}
-	pa, err := s.live(pair, domain.ClientRoleParent)
-	if err != nil {
-		return a, err
-	}
 	if a.Origin == "" {
 		if m, ok := sessionFrom(ctx); ok {
 			if err := m.lockGrant(tx, n.CreatorID, n.KindergartenID, domain.ClientRoleTeacher); err != nil {
@@ -87,7 +83,7 @@ func (s *PairService) noticeAuthority(ctx context.Context, tx *gorm.DB, n *domai
 	if a.ActorID == 0 {
 		return a, ErrTokenRevoked
 	}
-	p := noticeProof{Garden: n.KindergartenID, Notice: n.ID, Creator: n.CreatorID, Actor: a.ActorID, Origin: a.Origin, ParentApp: pa.Target.AppID, ParentVersion: pa.AuthVersion}
+	p := noticeProof{Garden: n.KindergartenID, Notice: n.ID, Creator: n.CreatorID, Actor: a.ActorID, Origin: a.Origin}
 	switch a.Origin {
 	case "admin":
 		if err := p.checkAdmin(tx); err != nil {
@@ -104,6 +100,11 @@ func (s *PairService) noticeAuthority(ctx context.Context, tx *gorm.DB, n *domai
 	default:
 		return a, ErrTokenRevoked
 	}
+	pa, err := s.noticeDestination(pair, a.Origin)
+	if err != nil {
+		return a, err
+	}
+	p.ParentApp, p.ParentVersion = pa.Target.AppID, pa.AuthVersion
 	if err := p.captureClasses(tx); err != nil {
 		return a, err
 	}
@@ -117,6 +118,21 @@ func (s *PairService) noticeAuthority(ctx context.Context, tx *gorm.DB, n *domai
 	sum := sha256.Sum256(b)
 	a.Proof = hex.EncodeToString(sum[:])
 	return a, nil
+}
+
+// Callers have checked the sender under the garden lock. Use the same
+// snapshot as that check, never ResolvePeer's separate read transaction.
+// Missing compatibility evidence blocks a teacher dispatch for retry.
+// An admin dispatch depends only on the receiving app.
+func (s *PairService) noticeDestination(pair pairState, origin string) (LiveMiniapp, error) {
+	parent, err := s.live(pair, domain.ClientRoleParent)
+	if err != nil {
+		return LiveMiniapp{}, err
+	}
+	if origin == domain.ClientRoleTeacher && s.compatible(pair) != nil {
+		return LiveMiniapp{}, ErrPairUnavailable
+	}
+	return parent, nil
 }
 
 // The assignment and the permission that authorized the scheduled action
@@ -225,6 +241,9 @@ func (p *noticeProof) captureClasses(tx *gorm.DB) error {
 
 // Include unbound families in the snapshot with an empty grant. Signing in
 // with a new identity must never make an old dispatch target that new account.
+// Match assignmentContact on the actual account, not the phone. A conflicting
+// role clears RoleID, changing the proof and excluding that user from reminders.
+// Valid rosters keep their original proof format.
 func (p *noticeProof) captureRoster(tx *gorm.DB) error {
 	return tx.Raw(`SELECT t.class_id,st.id student_id,sp.id link_id,sp.user_id,u.id account_id,pp.id profile_id,
  ur.id role_id,dc.id contact_id,dc.auth_version member_version,dc.active,dc.confirmed,
@@ -234,7 +253,11 @@ func (p *noticeProof) captureRoster(tx *gorm.DB) error {
  JOIN student_parents sp ON sp.student_id=st.id AND sp.deleted_at IS NULL
  LEFT JOIN users u ON u.id=sp.user_id AND u.deleted_at IS NULL
  LEFT JOIN parent_profiles pp ON pp.user_id=u.id AND pp.kindergarten_id=t.kindergarten_id AND pp.status=1 AND pp.deleted_at IS NULL
- LEFT JOIN user_roles ur ON ur.user_id=u.id AND ur.kindergarten_id=t.kindergarten_id AND ur.role='parent' AND ur.deleted_at IS NULL
+ LEFT JOIN user_roles ur ON ur.user_id=u.id AND ur.kindergarten_id=t.kindergarten_id AND BINARY ur.role='parent' AND ur.deleted_at IS NULL
+ AND NOT EXISTS (SELECT 1 FROM user_roles other_role
+   WHERE other_role.user_id=ur.user_id AND other_role.deleted_at IS NULL
+   AND (BINARY other_role.role<>'parent' OR COALESCE(other_role.kindergarten_id,0)=0
+     OR (other_role.kindergarten_id=ur.kindergarten_id AND other_role.id<>ur.id)) FOR SHARE)
  LEFT JOIN dedicated_contacts dc ON dc.user_id=u.id AND dc.kindergarten_id=t.kindergarten_id AND dc.role='parent'
  LEFT JOIN user_identities i ON i.user_id=u.id AND BINARY i.app_id=BINARY ? AND i.open_id<>''
  WHERE t.kindergarten_id=? AND t.notice_id=? AND t.deleted_at IS NULL
@@ -258,7 +281,11 @@ func lockReminder(ctx context.Context, tx *gorm.DB, tc *TeacherPortalContext, no
 	if err := m.lockGrant(tx, tc.UserID, tc.KindergartenID, domain.ClientRoleTeacher); err != nil {
 		return nil, err
 	}
-	pa, err := m.pairs.currentApp(tx, tc.KindergartenID, domain.ClientRoleParent, false)
+	pair, err := readState(tx, tc.KindergartenID)
+	if err != nil {
+		return nil, err
+	}
+	pa, err := m.pairs.noticeDestination(pair, domain.ClientRoleTeacher)
 	if err != nil {
 		return nil, err
 	}
