@@ -30,7 +30,8 @@ func (businessConsent) ConsentEnforced() bool { return true }
 
 type businessLab struct {
 	*dmpLab
-	mediaCalls int
+	mediaCalls  int
+	beforeMedia func()
 }
 
 // Register only the two portals under test. All requests go through the
@@ -58,7 +59,7 @@ func newBusinessLab(t *testing.T) *businessLab {
 	status := service.NewKindergartenStatusService(repository.NewKindergartenRepo(db), h.RedisClient)
 	v1 := h.Engine.Group("/api/v1",
 		middleware.AuthJWT(h.Secret, h.Auth.TokenRevoker(), h.Auth.TenantEpochStore()),
-		h.Handler.RequireDedicatedSession, middleware.RequirePasswordChange(h.Auth),
+		middleware.RequireDedicatedMiniapp, h.Handler.RequireDedicatedSession, middleware.RequirePasswordChange(h.Auth),
 		middleware.RequireActiveKindergarten(status), middleware.RequireBoundAccount(),
 		middleware.CasbinRBAC(h.Enforcer), middleware.ModuleGate(mediaModules{}), h.Handler.ScopePrivateMedia,
 	)
@@ -74,6 +75,9 @@ func newBusinessLab(t *testing.T) *businessLab {
 	v1.GET("/teacher/notices/:id/read-status", api.TeacherNoticeReadStatus)
 	v1.POST("/teacher/growth/logs", api.TeacherCreateGrowthLog)
 	v1.GET("/teacher/growth/logs/:id", api.TeacherGetGrowthLog)
+	v1.POST("/teacher/albums", api.TeacherCreateAlbum)
+	v1.POST("/teacher/albums/:id/publish", api.TeacherPublishAlbum)
+	v1.GET("/teacher/albums/:id", api.TeacherGetAlbum)
 	v1.POST("/teacher/pickup/manual", api.TeacherPickupManual)
 	v1.POST("/teacher/pickup/verify", api.TeacherPickupVerify)
 	v1.POST("/teacher/pickup/confirm", api.TeacherPickupConfirm)
@@ -85,8 +89,10 @@ func newBusinessLab(t *testing.T) *businessLab {
 	v1.PUT("/parent/notices/:id/confirm", api.ParentConfirmNotice)
 	v1.GET("/parent/growth/feed/:id", api.ParentGrowthDetail)
 	v1.POST("/parent/growth/feed/:id/like", api.ParentGrowthLike)
+	v1.GET("/parent/class-albums/:id", api.ParentGetClassAlbum)
 	v1.GET("/parent/pickup/qrcode", api.ParentPickupQRCode)
 	v1.POST("/parent/pickup/designate", api.ParentPickupDesignate)
+	v1.DELETE("/parent/pickup/authorized-persons/:id", api.ParentDeleteAuthorizedPerson)
 	return lab
 }
 
@@ -96,6 +102,9 @@ func (l *businessLab) trackMedia(c *gin.Context) {
 	resolve := c.MustGet("response.request_media").(response.MediaResolver)
 	response.SetRequestMedia(c, func(refs []media.Reference) (map[media.Reference]string, bool) {
 		l.mediaCalls++
+		if l.beforeMedia != nil {
+			l.beforeMedia()
+		}
 		return resolve(refs)
 	})
 	c.Next()
