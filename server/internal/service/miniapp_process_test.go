@@ -114,8 +114,12 @@ func (w *pairTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	default:
 		return nil, fmt.Errorf("unknown synthetic WeChat endpoint")
 	}
-	if fault == "upstream" {
-		data = fmt.Sprintf("{\"errcode\":40001,\"errmsg\":%q}", r.URL.String()+" pair-canary-upstream")
+	if fault == "upstream" || fault == "rejected" {
+		code := -1 // A busy provider does not repudiate a working credential.
+		if fault == "rejected" {
+			code = 40001
+		}
+		data = fmt.Sprintf("{\"errcode\":%d,\"errmsg\":%q}", code, r.URL.String()+" pair-canary-upstream")
 	}
 	return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(data))}, nil
 }
@@ -488,13 +492,45 @@ func checkPairRestart(t *testing.T, reverse bool) {
 	replica.action(a, "verify", "teacher", 200)
 	replica.access(teacher, 401)
 	replica.access(latest, 200)
-	replica.refresh(latest, 200)
+	fresh := replica.refresh(latest, 200)
 	replica.cached(peerTeacher, 1)
 	var current service.PairDetail
 	replica.call("GET", pairPath(a.kg.ID), replica.platform, nil, 200, &current)
 	require.Equal(t, a.pair, current)
 	restored.call("GET", pairPath(b.kg.ID), restored.platform, nil, 200, &current)
 	require.Equal(t, b.pair, current)
+	// A definitive invalidation is persisted despite the 503. Both processes
+	// must reject old grants even if their local files and token caches agree.
+	sameGardenParent := restored.login(a, "parent", 200)
+	restored.nextFault = "rejected"
+	restored.action(a, "verify", "teacher", 503)
+	var revoked service.PairDetail
+	replica.call("GET", pairPath(a.kg.ID), replica.platform, nil, 200, &revoked)
+	require.Equal(t, a.pair.Revision+1, revoked.Revision)
+	require.True(t, revoked.BusinessOpen)
+	require.True(t, revoked.Parent.Verified)
+	require.Nil(t, revoked.Teacher.VerifiedAt)
+	require.False(t, revoked.Teacher.Verified)
+	a.pair = revoked
+	for _, worker := range []*pairProcess{restored, replica} {
+		worker.access(fresh, 401)
+		worker.login(a, "teacher", 403)
+		worker.access(sameGardenParent, 200)
+		worker.access(peerTeacher, 200)
+	}
+	replica.refresh(fresh, 401)
+	replica.action(a, "verify", "teacher", 409)
+	writePairKey(t, cfg.Keys, app, "teacher", 3)
+	restored.action(a, "verify", "teacher", 200)
+	renewed := restored.login(a, "teacher", 200)
+	restored.cached(renewed, 3)
+	restored.access(fresh, 401)
+	replica.access(renewed, 503)
+	writePairKey(t, other.Keys, app, "teacher", 3)
+	replica.access(renewed, 200)
+	replica.access(fresh, 401)
+	replica.access(sameGardenParent, 200)
+	replica.access(peerTeacher, 200)
 	var logs []domain.PlatformOperationLog
 	require.NoError(t, h.DB.Where("kindergarten_id=? AND module='miniapps' AND action='verify/teacher'", a.kg.ID).Find(&logs).Error)
 	var failed int
@@ -504,5 +540,5 @@ func checkPairRestart(t *testing.T, reverse bool) {
 			failed++
 		}
 	}
-	require.Equal(t, 5, failed) // Missing, malformed, upstream, late and downgraded.
+	require.Equal(t, 7, failed) // Missing, malformed, transient, late, downgraded, revoked and replayed.
 }
