@@ -62,7 +62,8 @@ func readPairRequest(c *gin.Context, out any) bool {
 
 func pairRequestKey(key string) bool {
 	switch key {
-	case "revision", "teacher", "parent", "name", "app_id", "reason", "action", "role", "release_version", "phone", "auth_version":
+	case "revision", "teacher", "parent", "name", "app_id", "reason", "action", "role", "release_version", "phone", "auth_version",
+		"app_channel", "principal", "address", "admin_password":
 		return true
 	}
 	return false
@@ -149,11 +150,6 @@ func (h *Handler) ApplyMiniappAction(c *gin.Context) {
 	}
 	if body.ReleaseVersion != nil {
 		op.ReleaseVersion = *body.ReleaseVersion
-	}
-	// The member isolation slice enables the public opening transition.
-	if op.Action == "open" {
-		pairResponse(c, nil, service.ErrPairForbidden)
-		return
 	}
 	ctx := service.WithPairAuditIP(c.Request.Context(), c.ClientIP())
 	detail, err := h.pairs.Apply(ctx, id, op, h.operatorOf(c))

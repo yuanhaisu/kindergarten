@@ -6,7 +6,7 @@
 
 | 请求 | 调用身份、用途 | data 的字段 |
 | --- | --- | --- |
-| POST /platform/kindergartens | 有效平台账号，按既有流程新开园 | 请求可加 app_channel=dedicated，省略沿用 shared。禁止借登记改造已有共享园。仍返回原开通结果 |
+| POST /platform/kindergartens | 有效平台账号，按既有流程新开园 | 请求可加 app_channel=dedicated，省略沿用 shared。未配置专属凭据及发行服务时禁止创建专属园（403）。禁止借登记改造已有共享园。仍返回原开通结果，初始无配对且业务关闭 |
 | GET /platform/kindergartens | 平台分页筛选 | 每行新增 app_channel、pair_registered、business_open 三个值，表示通道、双端是否齐备、园所是否已经放行业务。禁止逐行带出应用、证据和凭据 |
 | GET /platform/kindergartens/:id/miniapps | 平台核对该园当前配对 | revision、business_open、teacher、parent。未登记时 revision=0、business_open=false、两端 null |
 | PUT /platform/kindergartens/:id/miniapps | 平台初次原子登记 | 返回最新平台配对详情。重复登记不得覆盖，冲突后重新读取 |

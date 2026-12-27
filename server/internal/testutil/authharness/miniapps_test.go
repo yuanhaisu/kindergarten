@@ -23,7 +23,7 @@ func TestMiniappRegistrationRequiresPlatformAndLimitsTenantView(t *testing.T) {
 	})
 	platform, err := auth.SignPlatformAccess(h.PlatformSecret, "dmp-test-operator", time.Hour)
 	require.NoError(t, err)
-	// Do not let an operator admit real users before member isolation is wired.
+	// A shared-only server has no dedicated credential or release adapters.
 	preflight := h.PostJSONWithToken(t, "/api/v1/platform/kindergartens", platform, map[string]any{
 		"app_channel": "dedicated", "name": "未启用专属园", "principal": "验收园长", "phone": "10000000000", "admin_password": "TestOnly1",
 	})

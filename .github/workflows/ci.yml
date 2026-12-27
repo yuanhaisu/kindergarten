@@ -602,6 +602,15 @@ jobs:
           fi
           grep -q '"Action":"pass".*"Test":"TestDedicatedContactAdminHTTP"' /tmp/authharness.json
           grep -q '"Action":"pass".*"Test":"TestTeacherInvitationUnbindRejectsPreviousCode"' /tmp/authharness.json
+          for test in TestDedicatedPlatformOnboardThroughOpeningAndClose \
+            TestDedicatedBusinessBindingAndRevocation TestDedicatedBusinessTaskLanding \
+            TestDedicatedBusinessResources TestDedicatedBusinessPendingScanRevoked \
+            TestDedicatedAlbumRetentionNeverUpgradesExistingSession TestDedicatedAlbumRetentionConsentRechecksFinalInstant \
+            TestDedicatedWriteLateDenialReturnsUnauthorized TestDedicatedWriteLosingCredentialsDuringProfileReturnsUnavailable \
+            TestDedicatedScheduledNoticeRevoked TestDedicatedScheduledNoticeAtMostOnce \
+            TestDedicatedMediaRechecksConsentAndAdminPermissionBeforeSigning; do
+            grep -q "\"Action\":\"pass\".*\"Test\":\"$test\"" /tmp/authharness.json || exit 1
+          done
       # testdb 的派生库路径（含 KDG_TEST_REQUIRE_MYSQL 失败关闭）需要真实 MySQL。
       # 与 authharness 共用本 job 的 service。设置 DSN 时唯一按设计 skip 的是
       # 「未设置 DSN 才走配置回退」这个互斥用例；除此之外出现 skip 判失败。

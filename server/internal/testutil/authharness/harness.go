@@ -279,6 +279,7 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 	r.Use(middleware.RequestID())
 
 	v1 := r.Group("/api/v1")
+	v1.POST("/platform/auth/login", middleware.RateLimit(h.RedisClient, "platform_login", 10, time.Minute), hnd.PlatformLogin)
 	// 公开园所品牌（#170）：未登录可访问，限流与 router.go 保持一致（失败开放）。
 	v1.GET("/public/miniapps/parent-target", middleware.RateLimit(h.RedisClient, "miniapp_target", 60, time.Minute), hnd.PublicParentTarget)
 	v1.GET("/public/kindergartens/:public_code",
@@ -469,8 +470,8 @@ func authOnlyHandler(h *Harness, adminSvc *service.AdminService, settingsSvc *se
 func pairPlatformService(h *Harness) *service.PlatformService {
 	return service.NewPlatformService(h.DB, repository.NewPlatformAdminRepo(h.DB),
 		repository.NewKindergartenRepo(h.DB), repository.NewEntitlementRepo(h.DB),
-		repository.NewOrderRepo(h.DB), nil, nil, nil, nil, nil, nil, repository.NewPlatformLogRepo(h.DB),
-		nil, nil, nil, auth.NewPlatformEpochStore(h.RedisClient, auth.PlatformEpochTTLFor(24*time.Hour, time.Hour)),
+		repository.NewOrderRepo(h.DB), repository.NewUserRepo(h.DB), repository.NewUserRoleRepo(h.DB), nil, nil, nil, nil, repository.NewPlatformLogRepo(h.DB),
+		nil, nil, service.NewKindergartenEntryService(repository.NewKindergartenRepo(h.DB)), auth.NewPlatformEpochStore(h.RedisClient, auth.PlatformEpochTTLFor(24*time.Hour, time.Hour)),
 		h.Auth.TokenRevoker(), h.RedisClient, h.PlatformSecret, time.Hour, 24*time.Hour)
 }
 
