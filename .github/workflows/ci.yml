@@ -453,6 +453,18 @@ jobs:
             echo "::error::testdb 没有执行任何测试（覆盖不允许降低）"
             exit 1
           fi
+      - name: Dedicated registration and ownership (MySQL)
+        working-directory: server
+        env:
+          KDG_TEST_MYSQL_DSN: "root:root@tcp(127.0.0.1:3306)/kindergarten_test?charset=utf8mb4&parseTime=True&loc=Local"
+        run: |
+          set -euo pipefail
+          go test -json ./internal/service -count=1 -timeout=300s -p 1 \
+            -run '^(TestPair|TestClientSync|TestPlatformOnboardDedicated)' | tee /tmp/dmp-pairs.json
+          ! grep -q '"Action":"skip"' /tmp/dmp-pairs.json || exit 1
+          for test in TestPairRegistrationIsClosedAndSurvivesRestart TestPairConcurrentRegistrationSameAppHasOnlyOneWinner TestPairRegistrationOwnershipAndSharedSync TestPlatformOnboardDedicatedListExposesOnlySummary; do
+            grep -q "\"Action\":\"pass\".*\"Test\":\"$test\"" /tmp/dmp-pairs.json
+          done
       # #208 首批 service 数据库测试：认证/园所入口、家长档案、平台服务三个域。
       # 后续追加成长可见性真实 MySQL 回归，避免 sync_to_feed 规则漂移时 CI 假绿。
       # 复用本 job 的 MySQL service 与 bootstrap；testdb 在测试内再派生
