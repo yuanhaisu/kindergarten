@@ -171,6 +171,9 @@ func teacherPickupVerificationErr(c *gin.Context, err error, fallback string) {
 // 而成长、任务等其它老师端契约写 422——所以只在这里把参数错误改成 400，
 // 共用的 teacherPortalErr 保持 422，避免把别的接口带崩。
 func teacherNoticeErr(c *gin.Context, err error, fallback string) {
+	if writeNoticeAuthorityError(c, err, "发布权限或接收范围已变化，请刷新后重新提交") {
+		return
+	}
 	if errors.Is(err, service.ErrTeacherInvalidParams) {
 		response.ErrBadRequest(c, 40014, "请求参数无效")
 		return
