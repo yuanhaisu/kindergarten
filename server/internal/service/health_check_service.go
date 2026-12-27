@@ -792,11 +792,17 @@ func (s *HealthCheckService) AddMedia(ctx context.Context, kgID, checkID, fileID
 		Category: category, RefDesc: refDesc,
 		FileName: file.FileName, FileSize: file.FileSize,
 	}
-	if _, ok := sessionFrom(ctx); ok {
+	if _, ok := sessionFrom(ctx); ok || mediaFrom(ctx).admin {
 		err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			tc := &TeacherPortalContext{UserID: operatorID, KindergartenID: kgID, ClassID: check.ClassID}
-			if err := lockTeacherMedia(ctx, tx, tc); err != nil {
-				return err
+			if scope := mediaFrom(ctx); scope.admin {
+				if err := (&mediaRead{mediaScope: scope, tx: tx}).lock(ctx); err != nil {
+					return err
+				}
+			} else {
+				tc := &TeacherPortalContext{UserID: operatorID, KindergartenID: kgID, ClassID: check.ClassID}
+				if err := lockTeacherMedia(ctx, tx, tc); err != nil {
+					return err
+				}
 			}
 			var n int64
 			if err := tx.Model(&domain.MorningHealthCheck{}).Joins("JOIN students st ON st.id=morning_health_checks.student_id AND st.class_id=morning_health_checks.class_id AND st.kindergarten_id=morning_health_checks.kindergarten_id AND st.deleted_at IS NULL AND st.status=1").Where("morning_health_checks.id=? AND morning_health_checks.class_id=? AND morning_health_checks.kindergarten_id=?", checkID, check.ClassID, kgID).Count(&n).Error; err != nil || n != 1 {

@@ -21,6 +21,8 @@ type mediaScope struct {
 	db                 *gorm.DB
 	classID, studentID uint64
 	admin              bool
+	requireConsent     bool
+	permission         string
 }
 
 func mediaFrom(ctx context.Context) *mediaScope {
@@ -105,8 +107,8 @@ func validMediaSource(f domain.File, kg uint64) bool {
 func mediaFileAllowed(ctx context.Context, f domain.File, kg, uid uint64, biz string, retain bool) bool {
 	m, ok := sessionFrom(ctx)
 	if !ok {
-		if mediaFrom(ctx).admin {
-			return validMediaSource(f, kg) && f.SourceRole == auth.ClientScopeAdminWeb && f.BizType == biz && (retain || f.UserID == uid)
+		if scope := mediaFrom(ctx); scope.admin {
+			return scope.uid == uid && scope.kg == kg && validMediaSource(f, kg) && f.SourceRole == auth.ClientScopeAdminWeb && f.BizType == biz && (retain || f.UserID == uid)
 		}
 		return (f.KindergartenID == 0 || f.KindergartenID == kg) && f.SourceIdentityID == 0 && !oss.ReservedPrivateRef(f.FileURL) && !oss.ReservedPrivateRef(f.ThumbURL)
 	}

@@ -5,21 +5,17 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
-	gormlogger "gorm.io/gorm/logger"
 
 	"kindergarten-server/internal/auth"
-	"kindergarten-server/internal/config"
 	"kindergarten-server/internal/repository"
 	"kindergarten-server/internal/service"
+	"kindergarten-server/internal/testutil/testdb"
 )
 
 // 管理端权限中间件行为（wire-admin-permissions，TC-NEW-PERM-0004/0005/0006）。
@@ -358,20 +354,7 @@ func TestAdminPermission_DietRecipeManageCode(t *testing.T) {
 
 func openAdminPermTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	cfgPath := filepath.Join("..", "..", "configs", "app.ini")
-	if _, err := os.Stat(cfgPath); err != nil {
-		t.Skipf("跳过：找不到 %s（本地无 DB 配置）", cfgPath)
-	}
-	cfg, err := config.Load(cfgPath)
-	require.NoError(t, err, "load config")
-	if cfg.MySQL.DSN == "" {
-		t.Skip("跳过：MySQL DSN 为空")
-	}
-	db, err := gorm.Open(mysql.Open(cfg.MySQL.DSN), &gorm.Config{
-		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
-	})
-	require.NoError(t, err, "open db")
-	return db
+	return testdb.Open(t)
 }
 
 // 角色目录新增 diet 模块（view/manage/export），角色管理页据此渲染勾选项。

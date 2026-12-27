@@ -11,6 +11,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 
+	"kindergarten-server/internal/ai/face"
+	"kindergarten-server/internal/auth"
 	"kindergarten-server/internal/config"
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/middleware"
@@ -374,4 +376,112 @@ func TestDedicatedMediaAttachmentsAndProfilesAreNotInterchangeable(t *testing.T)
 	require.NotContains(t, read("notices", n["id"]), notice.FileURL)
 	afterRead = func() { require.NoError(t, h.DB.Where("leave_id=?", lr["id"]).Delete(&domain.LeaveAttachment{}).Error) }
 	require.NotContains(t, read("leaves", lr["id"]), leave.FileURL)
+}
+
+type enforcedMediaConsent struct{ *service.AuthService }
+
+func (enforcedMediaConsent) ConsentEnforced() bool { return true }
+
+func TestDedicatedMediaRechecksConsentAndAdminPermissionBeforeSigning(t *testing.T) {
+	f := newPrivateMediaFixture(t)
+	h := f.h
+	sid := f.pc.CurrentStudent.ID
+	avatar := f.upload(t, "parent", "avatar")
+	_, err := f.parent.UpdateStudentProfile(f.parentCtx, f.pc, map[string]any{"avatar": avatar.FileURL})
+	require.NoError(t, err)
+	_, err = h.Auth.RecordConsent(f.parentCtx, f.pc.UserID, service.CurrentPrivacyPolicyVersion, "parent", "", "")
+	require.NoError(t, err)
+	clear := func() {
+		require.NoError(t, h.DB.Exec("DELETE FROM miniapp_consents WHERE actor_id=? AND kindergarten_id=?", f.pc.UserID, f.garden.kg.ID).Error)
+	}
+	t.Cleanup(clear)
+	phone := uniquePhone()
+	admin := createAdminUser(t, h, phone, "Password@123", f.garden.kg)
+	role := func(code string) {
+		require.NoError(t, h.DB.Model(&domain.UserRole{}).Where("user_id=? AND role='admin' AND kindergarten_id=?", admin.ID, f.garden.kg.ID).Update("admin_role", code).Error)
+	}
+	role("super_admin")
+	login := loginWithPassword(t, h, phone, "Password@123")
+	require.Equal(t, 200, login.Status)
+	var staff service.LoginResult
+	login.DecodeData(t, &staff)
+	access := service.NewAdminAuthzService(repository.NewAdminRepo(h.DB), repository.NewUserRoleRepo(h.DB))
+	for _, test := range []struct {
+		name, token string
+		gate        gin.HandlerFunc
+		revoke      func()
+	}{
+		{"parent", f.parentLogin.Token, middleware.RequireConsent(enforcedMediaConsent{h.Auth}), clear},
+		{"admin", staff.Token, middleware.RequirePermission(access), func() { role("admin") }},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			revoked := false
+			path := "/api/v1/" + test.name + "/students/"
+			h.Engine.GET(path+":id", middleware.AuthJWT(h.Secret, h.Auth.TokenRevoker(), h.Auth.TenantEpochStore()), h.Handler.RequireDedicatedSession, h.Handler.ScopePrivateMedia, test.gate, func(c *gin.Context) {
+				if test.name == "parent" {
+					f.family(t, c)
+				}
+				var child domain.Student
+				require.NoError(t, h.DB.First(&child, sid).Error)
+				if revoked {
+					test.revoke()
+				}
+				response.OK(c, map[string]any{"id": child.ID, "avatar": child.Avatar})
+			})
+			first := h.Get(t, path+strconv.FormatUint(sid, 10), test.token)
+			require.Equal(t, 200, first.Status, string(first.Body))
+			require.Contains(t, string(first.Body), "Signature=")
+			revoked = true
+			second := h.Get(t, path+strconv.FormatUint(sid, 10), test.token)
+			require.Equal(t, 403, second.Status)
+			require.NotContains(t, string(second.Body), "Signature=")
+			require.NotContains(t, string(second.Body), avatar.FileURL)
+		})
+	}
+}
+
+func TestDedicatedMediaAdminFacesRequireCurrentStudentAndSource(t *testing.T) {
+	f := newPrivateMediaFixture(t)
+	h := f.h
+	phone := uniquePhone()
+	admin := createAdminUser(t, h, phone, "Password@123", f.garden.kg)
+	require.NoError(t, h.DB.Model(&domain.UserRole{}).Where("user_id=? AND role='admin' AND kindergarten_id=?", admin.ID, f.garden.kg.ID).Update("admin_role", "super_admin").Error)
+	login := loginWithPassword(t, h, phone, "Password@123")
+	require.Equal(t, 200, login.Status)
+	var staff service.LoginResult
+	login.DecodeData(t, &staff)
+	sid, kg := f.pc.CurrentStudent.ID, f.garden.kg.ID
+	file := domain.File{KindergartenID: kg, UserID: admin.ID, SourceRole: auth.ClientScopeAdminWeb, BizType: "face", FileType: "image", FileURL: "private/uploads/face/synthetic-" + strconv.FormatUint(sid, 10) + ".jpg"}
+	require.NoError(t, h.DB.Create(&file).Error)
+	row := domain.StudentFace{StudentID: sid, FaceURL: file.FileURL}
+	t.Cleanup(func() {
+		h.HardDelete(t, &domain.StudentFace{}, "student_id=?", sid)
+		h.HardDelete(t, &domain.File{}, "id=?", file.ID)
+	})
+	require.NoError(t, h.DB.Create(&row).Error)
+	// Exercise read-only metadata. No fetch or provider request is made.
+	registry := service.NewFaceRegistryService(h.DB, face.NewMockProvider(), config.FaceConfig{})
+	access := service.NewAdminAuthzService(repository.NewAdminRepo(h.DB), repository.NewUserRoleRepo(h.DB))
+	var change func()
+	h.Engine.GET("/api/v1/admin/students/:id/faces", middleware.AuthJWT(h.Secret, h.Auth.TokenRevoker(), h.Auth.TenantEpochStore()), h.Handler.RequireDedicatedSession, h.Handler.ScopePrivateMedia, middleware.RequirePermission(access), func(c *gin.Context) {
+		data, err := registry.ListStudentFaces(c.Request.Context(), kg, sid)
+		require.NoError(t, err)
+		if change != nil {
+			change()
+		}
+		response.OK(c, data)
+	})
+	read := func() string {
+		res := h.Get(t, "/api/v1/admin/students/"+strconv.FormatUint(sid, 10)+"/faces", staff.Token)
+		require.Equal(t, 200, res.Status, string(res.Body))
+		return strings.ReplaceAll(string(res.Body), "%2F", "/")
+	}
+	require.Contains(t, read(), "Signature=")
+	change = func() {
+		require.NoError(t, h.DB.Model(&domain.File{}).Where("id=?", file.ID).Update("kindergarten_id", kg+1).Error)
+	}
+	require.NotContains(t, read(), file.FileURL)
+	require.NoError(t, h.DB.Model(&domain.File{}).Where("id=?", file.ID).Update("kindergarten_id", kg).Error)
+	change = func() { require.NoError(t, h.DB.Where("id=?", row.ID).Delete(&domain.StudentFace{}).Error) }
+	require.NotContains(t, read(), file.FileURL)
 }

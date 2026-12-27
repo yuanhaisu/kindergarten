@@ -11,6 +11,7 @@ import (
 
 	"kindergarten-server/internal/auth"
 	"kindergarten-server/internal/domain"
+	"kindergarten-server/internal/repository"
 	"kindergarten-server/internal/storage/oss"
 	"kindergarten-server/pkg/media"
 )
@@ -101,6 +102,21 @@ func (r *mediaRead) lock(ctx context.Context) error {
 			return ErrTokenRevoked
 		}
 		r.role = auth.ClientScopeAdminWeb
+		if r.permission != "" {
+			permissions := NewAdminAuthzService(repository.NewAdminRepo(r.tx), repository.NewUserRoleRepo(r.tx))
+			codes, wildcard, err := permissions.ResolveAdminCodes(ctx, r.kg, r.uid)
+			if err != nil {
+				return ErrAuthStorageUnavailable
+			}
+			if !wildcard {
+				for _, code := range codes {
+					if strings.TrimSpace(code) == r.permission {
+						return nil
+					}
+				}
+				return ErrMediaForbidden
+			}
+		}
 		return nil
 	}
 	m, ok := sessionFrom(ctx)
@@ -140,6 +156,11 @@ func (s *AuthService) ResolveMedia(ctx context.Context, claims *auth.AccessClaim
 		read := mediaRead{mediaScope: scope, tx: tx}
 		if err := read.lock(ctx); err != nil {
 			return err
+		}
+		if read.requireConsent {
+			if err := read.recheckConsent(ctx); err != nil {
+				return err
+			}
 		}
 		mapped := map[media.Reference]string{}
 		keys := make([]string, 0, len(refs))
@@ -263,6 +284,11 @@ func (r *mediaRead) canRead(ctx context.Context, ref media.Reference, f domain.F
 		return r.task(ctx, ref, f)
 	case "health":
 		return r.health(ref, f)
+	case "face":
+		if r.admin && r.studentID != 0 && ref.Field == "face_url" && strings.Contains(r.route, "/faces") && f.SourceRole == auth.ClientScopeAdminWeb && f.FileType == "image" {
+			return existsMedia(r.tx.Table("student_faces sf").Joins("JOIN students st ON st.id=sf.student_id AND st.deleted_at IS NULL").
+				Where("sf.id=? AND sf.student_id=? AND sf.face_url=? AND sf.deleted_at IS NULL AND st.kindergarten_id=?", ref.ID, r.studentID, f.FileURL, r.kg))
+		}
 	case "notice":
 		return r.notice(ref, f)
 	case "leave":
@@ -281,4 +307,33 @@ func existsMedia(q *gorm.DB) (bool, error) {
 		return false, ErrAuthStorageUnavailable
 	}
 	return n > 0, nil
+}
+
+// Preserve the route's required checks, never the result of an earlier
+// permission lookup. The route middleware calls these only on gated groups.
+func RequireMediaConsent(ctx context.Context)                 { mediaFrom(ctx).requireConsent = true }
+func RequireMediaPermission(ctx context.Context, code string) { mediaFrom(ctx).permission = code }
+
+func (r *mediaRead) recheckConsent(ctx context.Context) error {
+	if m, ok := sessionFrom(ctx); ok {
+		consent, err := m.consentStatus(r.tx, r.uid)
+		if err != nil {
+			return ErrAuthStorageUnavailable
+		}
+		if !consent.Consented {
+			return ErrMediaForbidden
+		}
+		return nil
+	}
+	if !r.admin {
+		return ErrMediaForbidden
+	}
+	consent, err := repository.NewConsentRepo(r.tx).FindByUserAndVersion(ctx, r.uid, CurrentPrivacyPolicyVersion)
+	if err != nil {
+		return ErrAuthStorageUnavailable
+	}
+	if consent == nil {
+		return ErrMediaForbidden
+	}
+	return nil
 }
