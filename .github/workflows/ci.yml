@@ -98,7 +98,7 @@ jobs:
           working-directory: server
           args: ./...
       - name: Unit tests (DB-free packages)
-        run: cd server && go test ./internal/app ./internal/config ./internal/middleware ./internal/auth ./internal/testutil/testdb ./internal/handler/http ./pkg/... ./cmd/internal/seedutil ./cmd/setadmin -count=1
+        run: cd server && go test ./internal/app ./internal/config ./internal/middleware ./internal/auth ./internal/issuance ./internal/testutil/testdb ./internal/handler/http ./pkg/... ./cmd/internal/seedutil ./cmd/setadmin -count=1
       - name: Pickup authorization rule tests (DB-free, fail closed, no skips)
         working-directory: server
         run: |
@@ -462,7 +462,7 @@ jobs:
           go test -json ./internal/service -count=1 -timeout=300s -p 1 \
             -run '^(TestPair|TestClientSync|TestPlatformOnboardDedicated)' | tee /tmp/dmp-pairs.json
           ! grep -q '"Action":"skip"' /tmp/dmp-pairs.json || exit 1
-          for test in TestPairRegistrationIsClosedAndSurvivesRestart TestPairConcurrentRegistrationSameAppHasOnlyOneWinner TestPairRegistrationOwnershipAndSharedSync TestPlatformOnboardDedicatedListExposesOnlySummary; do
+          for test in TestPairRegistrationIsClosedAndSurvivesRestart TestPairConcurrentRegistrationSameAppHasOnlyOneWinner TestPairRegistrationOwnershipAndSharedSync TestPlatformOnboardDedicatedListExposesOnlySummary TestPairHalfPublicationAndIndependentRestart TestPairSuspendResumeRotationAndClose TestPairActionRechecksRevisionAfterExternalCall TestPairUpgradeAndRollbackCheckBoundEvidence TestPairCredentialDriftBeforeCommitRollsBack; do
             grep -q "\"Action\":\"pass\".*\"Test\":\"$test\"" /tmp/dmp-pairs.json
           done
       # #208 首批 service 数据库测试：认证/园所入口、家长档案、平台服务三个域。

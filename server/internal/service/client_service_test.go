@@ -41,6 +41,9 @@ func (f fakeClientRepo) FindByRole(context.Context, string) ([]domain.Client, er
 	return nil, nil
 }
 func (f fakeClientRepo) List(context.Context) ([]domain.Client, error) { return nil, nil }
+func (f fakeClientRepo) ManagedDedicatedClientIDs(context.Context) (map[uint64]bool, error) {
+	return nil, nil
+}
 func (f fakeClientRepo) UpdateFields(context.Context, uint64, map[string]any) error {
 	return nil
 }

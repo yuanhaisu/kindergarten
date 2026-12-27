@@ -115,3 +115,36 @@ func (h *Handler) GardenMiniapps(c *gin.Context) {
 	result, err := h.pairs.GardenView(c.Request.Context(), middleware.GetKindergartenID(c))
 	pairResponse(c, result, err)
 }
+
+func (h *Handler) ApplyMiniappAction(c *gin.Context) {
+	id, ok := pairGardenID(c)
+	if !ok {
+		return
+	}
+	var body struct {
+		Revision       uint64  `json:"revision"`
+		Reason         string  `json:"reason"`
+		Action         string  `json:"action"`
+		Role           *string `json:"role"`
+		ReleaseVersion *string `json:"release_version"`
+	}
+	if c.Request.URL.RawQuery != "" || !readPairRequest(c, &body) ||
+		(body.Role != nil && *body.Role == "") || (body.ReleaseVersion != nil && *body.ReleaseVersion == "") {
+		pairResponse(c, nil, service.ErrPairInvalid)
+		return
+	}
+	op := service.PairAction{Action: body.Action, Revision: body.Revision, Reason: body.Reason}
+	if body.Role != nil {
+		op.Role = *body.Role
+	}
+	if body.ReleaseVersion != nil {
+		op.ReleaseVersion = *body.ReleaseVersion
+	}
+	// The member isolation slice enables the public opening transition.
+	if op.Action == "open" {
+		pairResponse(c, nil, service.ErrPairForbidden)
+		return
+	}
+	detail, err := h.pairs.Apply(c.Request.Context(), id, op, middleware.GetPlatformAdminID(c))
+	pairResponse(c, detail, err)
+}

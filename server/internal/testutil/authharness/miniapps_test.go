@@ -59,4 +59,23 @@ func TestMiniappRegistrationRequiresPlatformAndLimitsTenantView(t *testing.T) {
 	otherRes := h.Get(t, local, adminSupportToken(t, h, other.ID))
 	require.Equal(t, http.StatusOK, otherRes.Status)
 	require.NotContains(t, string(otherRes.Body), "老师示例")
+	actions := path + "/actions"
+	operation := map[string]any{"action": "suspend", "role": "teacher", "revision": 1, "reason": "验收停用"}
+	require.Equal(t, http.StatusUnauthorized, h.PostJSONWithToken(t, actions, admin, operation).Status)
+	operation["release_version"] = ""
+	require.Equal(t, http.StatusUnprocessableEntity, h.PostJSONWithToken(t, actions, platform, operation).Status)
+	delete(operation, "release_version")
+	operation["role"] = "parent"
+	operation["reason"] = "https://invalid.test/?secret=must-not-echo"
+	denied := h.PostJSONWithToken(t, actions, platform, operation)
+	require.Equal(t, http.StatusUnprocessableEntity, denied.Status)
+	require.NotContains(t, string(denied.Body), "must-not-echo")
+	operation["reason"] = "终止测试"
+	accepted := h.PostJSONWithToken(t, actions, platform, operation)
+	require.Equal(t, http.StatusOK, accepted.Status, string(accepted.Body))
+	require.NotContains(t, string(accepted.Body), "fingerprint")
+	require.Equal(t, http.StatusConflict, h.PostJSONWithToken(t, actions, platform, operation).Status)
+	operation["revision"] = 2
+	operation["action"] = "resume"
+	require.Equal(t, http.StatusServiceUnavailable, h.PostJSONWithToken(t, actions, platform, operation).Status)
 }

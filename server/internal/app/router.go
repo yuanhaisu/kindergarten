@@ -85,6 +85,7 @@ func NewRouter(h *AppHandler, e *casbin.Enforcer, secret JWTSecret, platformSecr
 			platformG.GET("/kindergartens/:id", h.inner.PlatformGetKindergarten)
 			platformG.GET("/kindergartens/:id/miniapps", h.inner.PlatformMiniapps)
 			platformG.PUT("/kindergartens/:id/miniapps", h.inner.RegisterMiniapps)
+			platformG.POST("/kindergartens/:id/miniapps/actions", h.inner.ApplyMiniappAction)
 			platformG.PATCH("/kindergartens/:id/status", h.inner.PlatformSetKindergartenStatus)
 			platformG.GET("/logs", h.inner.PlatformListLogs)
 			platformG.GET("/modules", h.inner.PlatformListModules)

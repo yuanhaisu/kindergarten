@@ -44,6 +44,7 @@ type ClientRepository interface {
 	FindByAppID(ctx context.Context, appID string) (*domain.Client, error)
 	FindByRole(ctx context.Context, role string) ([]domain.Client, error)
 	List(ctx context.Context) ([]domain.Client, error)
+	ManagedDedicatedClientIDs(ctx context.Context) (map[uint64]bool, error)
 	UpdateFields(ctx context.Context, id uint64, fields map[string]any) error
 }
 
@@ -117,7 +118,7 @@ func (s *ClientService) validateEnabledConsistency(ctx context.Context, configur
 		if !row.IsEnabled() {
 			continue
 		}
-		if !configuredRoles[row.Role] {
+		if row.ScopeKind == domain.ClientScopeShared && !configuredRoles[row.Role] {
 			return fmt.Errorf("客户端 %s（role=%s）在数据库中为 enabled，但配置中没有该角色的 AppID："+
 				"请补全配置或先停用该客户端", row.AppID, row.Role)
 		}
@@ -125,9 +126,10 @@ func (s *ClientService) validateEnabledConsistency(ctx context.Context, configur
 	return nil
 }
 
-// validateExistingRows 拒绝库里已在生效的 v1 不支持的客户端。
+// validateExistingRows 拒绝尚未纳入登记的启用客户端。
 // disabled 的历史行是允许的：它们只是保留给身份引用，不参与登录。
 func (s *ClientService) validateExistingRows(ctx context.Context) error {
+	var managed map[uint64]bool
 	rows, err := s.repo.List(ctx)
 	if err != nil {
 		return fmt.Errorf("读取客户端注册表失败：%w", err)
@@ -136,8 +138,14 @@ func (s *ClientService) validateExistingRows(ctx context.Context) error {
 		if !row.IsEnabled() {
 			continue
 		}
-		if row.ScopeKind != domain.ClientScopeShared {
-			return fmt.Errorf("客户端 %s（role=%s）处于 enabled 但 scope_kind=%q：v1 只支持 shared 作用域，请先停用该行",
+		if row.ScopeKind == domain.ClientScopeKindergarten && managed == nil {
+			managed, err = s.repo.ManagedDedicatedClientIDs(ctx)
+			if err != nil {
+				return ErrPairUnavailable
+			}
+		}
+		if row.ScopeKind != domain.ClientScopeShared && !managed[row.ID] {
+			return fmt.Errorf("客户端 %s（role=%s）处于 enabled 但 scope_kind=%q，缺少有效应用归属，请核实",
 				row.AppID, row.Role, row.ScopeKind)
 		}
 	}
@@ -222,7 +230,7 @@ func (s *ClientService) ResolveEnabledByAppID(ctx context.Context, appID string)
 	return client, nil
 }
 
-// FindEnabledForRole 返回该角色唯一启用中的客户端。
+// FindEnabledForRole 只供共享入口使用，不替专属应用猜测所属园。
 // 0 条或多条都无法确定该用哪个小程序，必须报错而不是猜。
 func (s *ClientService) FindEnabledForRole(ctx context.Context, role string) (*domain.Client, error) {
 	if role != domain.ClientRoleParent && role != domain.ClientRoleTeacher {
@@ -234,7 +242,7 @@ func (s *ClientService) FindEnabledForRole(ctx context.Context, role string) (*d
 	}
 	enabled := make([]domain.Client, 0, 1)
 	for _, row := range rows {
-		if row.IsEnabled() {
+		if row.IsEnabled() && row.ScopeKind == domain.ClientScopeShared && row.ScopeID == 0 {
 			enabled = append(enabled, row)
 		}
 	}

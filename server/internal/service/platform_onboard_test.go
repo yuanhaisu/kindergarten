@@ -53,6 +53,19 @@ func TestPlatformOnboardDedicatedListExposesOnlySummary(t *testing.T) {
 	require.NoError(t, err)
 	require.NotContains(t, string(payload), reg.Teacher.AppID)
 	require.NotContains(t, string(payload), "credential")
+	// A restored garden must not restore a pre-suspension miniapp session.
+	for _, status := range []string{domain.KindergartenStatusSuspended, domain.KindergartenStatusSuspended, domain.KindergartenStatusActive} {
+		require.NoError(t, svc.SetKindergartenStatus(ctx, kg.KindergartenID, status, onboardTestOperator, "127.0.0.1"))
+	}
+	var endpoints []domain.MiniappEndpoint
+	require.NoError(t, db.Where("kindergarten_id=?", kg.KindergartenID).Find(&endpoints).Error)
+	require.Len(t, endpoints, 2)
+	for _, a := range endpoints {
+		require.Equal(t, uint64(2), a.AuthVersion)
+	}
+	after, err := NewPairService(db).Detail(ctx, kg.KindergartenID)
+	require.NoError(t, err)
+	require.Equal(t, uint64(2), after.Revision)
 }
 
 // 开通园所（#171）测试使用独立前缀与手机号，清理只碰本文件造的数据：
