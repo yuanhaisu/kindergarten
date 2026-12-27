@@ -18,10 +18,21 @@ func NewMessageRepo(db *gorm.DB) *MessageRepo {
 }
 
 func messageScopeQuery(db *gorm.DB, userID uint64, scope domain.MessageScope) *gorm.DB {
-	return db.Where("user_id = ?", userID).
-		Where("(context = ? AND kindergarten_id = ?) OR (context = ? AND kindergarten_id = ? AND student_id = ?)",
-			domain.MessageContextGlobal, scope.KindergartenID,
-			domain.MessageContextChild, scope.KindergartenID, scope.StudentID)
+	q := db.Where("user_id = ? AND kindergarten_id = ?", userID, scope.KindergartenID)
+	if !scope.RequireChild {
+		return q.Where("context = ?", domain.MessageContextGlobal)
+	}
+	// 在读写语句内复核，不能在解析完作用域到实际访问之间沿用已撤销的关系。
+	return q.Where(`EXISTS (
+		SELECT 1 FROM student_parents sp
+		JOIN students st ON st.id = sp.student_id AND st.deleted_at IS NULL
+		JOIN user_roles ur ON ur.user_id = sp.user_id AND ur.kindergarten_id = st.kindergarten_id
+			AND ur.role = 'parent' AND ur.deleted_at IS NULL
+		WHERE sp.user_id = ? AND sp.student_id = ? AND sp.deleted_at IS NULL
+		AND st.kindergarten_id = ? AND st.status <> 3
+	)`, userID, scope.StudentID, scope.KindergartenID).
+		Where("context = ? OR (context = ? AND student_id = ?)",
+			domain.MessageContextGlobal, domain.MessageContextChild, scope.StudentID)
 }
 
 // Create 写入一条站内消息。
@@ -123,12 +134,8 @@ func (r *MessageRepo) MarkAllRead(ctx context.Context, userID uint64, scope doma
 			contexts = []domain.MessageContext{domain.MessageContextChild}
 		}
 		for _, messageContext := range contexts {
-			q := tx.Model(&domain.Message{}).
-				Where("user_id = ? AND context = ? AND kindergarten_id = ? AND is_read = ?",
-					userID, messageContext, scope.KindergartenID, false)
-			if messageContext == domain.MessageContextChild {
-				q = q.Where("student_id = ?", scope.StudentID)
-			}
+			q := messageScopeQuery(tx.Model(&domain.Message{}), userID, scope).
+				Where("context = ? AND is_read = ?", messageContext, false)
 			if msgType != "" {
 				q = q.Where("type = ?", msgType)
 			}

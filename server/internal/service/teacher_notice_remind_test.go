@@ -226,6 +226,10 @@ func TestGroupNoticeRecipientChildren_DedupesPerChild(t *testing.T) {
 // 多孩家长每孩一条且逐孩去重；global 仅限全园广播，提醒不得占用。
 func TestTeacherNoticeRemind_WritesChildContextPerTargetChild(t *testing.T) {
 	f := newNMTFixture(t)
+	kg := uint64(testNMTKG)
+	role := domain.UserRole{UserID: testNMTParent, Role: "parent", KindergartenID: &kg}
+	require.NoError(t, f.db.Create(&role).Error)
+	t.Cleanup(func() { require.NoError(t, f.db.Unscoped().Delete(&role).Error) })
 	ctx := context.Background()
 	now := time.Date(2026, 12, 11, 8, 0, 0, 0, time.UTC)
 	f.svcT.noticeClock = func() time.Time { return now }

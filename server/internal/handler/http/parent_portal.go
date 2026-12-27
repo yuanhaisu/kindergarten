@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -17,17 +18,54 @@ import (
 	"kindergarten-server/pkg/response"
 )
 
-func (h *Handler) parentCtx(c *gin.Context) (*service.ParentPortalContext, bool) {
-	sid := c.Query("student_id")
-	var sidPtr *uint64
-	if sid != "" {
-		if id, err := strconv.ParseUint(sid, 10, 64); err == nil && id > 0 {
-			sidPtr = &id
-		}
+// parentStudentID 区分真正省略和无效的显式值，拒绝重复参数以及前后不一致的目标。
+func parentStudentID(c *gin.Context, target *uint64) (*uint64, bool) {
+	query, err := url.ParseQuery(c.Request.URL.RawQuery)
+	if err != nil || (target != nil && *target == 0) {
+		response.ErrValidation(c, "无效的 student_id")
+		return nil, false
 	}
-	pc, err := h.parentPortalSvc.ResolveContext(c.Request.Context(), middleware.GetUserID(c), middleware.GetKindergartenID(c), sidPtr)
+	values, exists := query["student_id"]
+	if !exists {
+		return target, true
+	}
+	if len(values) != 1 {
+		response.ErrValidation(c, "请只指定一个 student_id")
+		return nil, false
+	}
+	id, err := strconv.ParseUint(values[0], 10, 64)
+	if err != nil || id == 0 {
+		response.ErrValidation(c, "无效的 student_id")
+		return nil, false
+	}
+	if target != nil && id != *target {
+		response.ErrValidation(c, "请求中的 student_id 不一致")
+		return nil, false
+	}
+	return &id, true
+}
+
+func (h *Handler) parentCtx(c *gin.Context) (*service.ParentPortalContext, bool) {
+	sid, ok := parentStudentID(c, nil)
+	if !ok {
+		return nil, false
+	}
+	return h.resolveParentCtx(c, sid)
+}
+
+func (h *Handler) resolveParentCtx(c *gin.Context, sid *uint64) (*service.ParentPortalContext, bool) {
+	pc, err := h.parentPortalSvc.ResolveContext(c.Request.Context(), middleware.GetUserID(c), middleware.GetKindergartenID(c), sid)
 	if err != nil {
-		response.ErrForbidden(c, "未绑定孩子信息,请联系管理员")
+		switch {
+		case errors.Is(err, service.ErrParentInvalidParams):
+			response.ErrValidation(c, "请选择本园孩子")
+		case errors.Is(err, service.ErrParentContext):
+			response.ErrForbidden(c, "未绑定孩子信息,请联系管理员")
+		case errors.Is(err, service.ErrParentForbidden):
+			response.ErrForbidden(c, "无权访问该孩子，请重新选择")
+		default:
+			response.ErrInternal(c, "孩子信息加载失败")
+		}
 		return nil, false
 	}
 	return pc, true
@@ -36,30 +74,9 @@ func (h *Handler) parentCtx(c *gin.Context) (*service.ParentPortalContext, bool)
 // parentStudentProfileCtx 只服务于幼儿档案读写：query/body 同时出现时必须一致，
 // 显式孩子必须通过严格解析，任何失败都不能回退首孩。
 func (h *Handler) parentStudentProfileCtx(c *gin.Context, bodyID *uint64) (*service.ParentPortalContext, bool) {
-	var queryID *uint64
-	if raw, exists := c.GetQuery("student_id"); exists {
-		if raw == "" {
-			response.ErrValidation(c, "无效的 student_id")
-			return nil, false
-		}
-		id, err := strconv.ParseUint(raw, 10, 64)
-		if err != nil || id == 0 {
-			response.ErrValidation(c, "无效的 student_id")
-			return nil, false
-		}
-		queryID = &id
-	}
-	if bodyID != nil && *bodyID == 0 {
-		response.ErrValidation(c, "无效的 student_id")
+	studentID, ok := parentStudentID(c, bodyID)
+	if !ok {
 		return nil, false
-	}
-	if queryID != nil && bodyID != nil && *queryID != *bodyID {
-		response.ErrValidation(c, "query 与 body 的 student_id 不一致")
-		return nil, false
-	}
-	studentID := bodyID
-	if studentID == nil {
-		studentID = queryID
 	}
 	pc, err := h.parentPortalSvc.ResolveStudentProfileContext(
 		c.Request.Context(), middleware.GetUserID(c), middleware.GetKindergartenID(c), studentID)
@@ -82,18 +99,16 @@ func (h *Handler) parentStudentProfileCtx(c *gin.Context, bodyID *uint64) (*serv
 // parentClassCtx 只服务于班级信息与班级日历：student_id 必须显式且通过严格解析，
 // 任何缺失、非法或不属于当前家长的孩子都不能回退首孩。
 func (h *Handler) parentClassCtx(c *gin.Context) (*service.ParentPortalContext, bool) {
-	raw, exists := c.GetQuery("student_id")
-	if !exists || raw == "" {
-		response.ErrValidation(c, "无效的 student_id")
+	id, ok := parentStudentID(c, nil)
+	if !ok {
 		return nil, false
 	}
-	id, err := strconv.ParseUint(raw, 10, 64)
-	if err != nil || id == 0 {
+	if id == nil {
 		response.ErrValidation(c, "无效的 student_id")
 		return nil, false
 	}
 	pc, err := h.parentPortalSvc.ResolveStudentProfileContext(
-		c.Request.Context(), middleware.GetUserID(c), middleware.GetKindergartenID(c), &id)
+		c.Request.Context(), middleware.GetUserID(c), middleware.GetKindergartenID(c), id)
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrParentInvalidParams):
@@ -113,18 +128,9 @@ func (h *Handler) parentClassCtx(c *gin.Context) (*service.ParentPortalContext, 
 // parentMediaCtx 只服务于成长相册、班级相册与相册详情：显式 ID 必须严格解析，
 // 任何失败都不能回退首孩；多孩家庭省略 ID 时由 service 拒绝。
 func (h *Handler) parentMediaCtx(c *gin.Context) (*service.ParentPortalContext, bool) {
-	var studentID *uint64
-	if raw, exists := c.GetQuery("student_id"); exists {
-		if raw == "" {
-			response.ErrValidation(c, "无效的 student_id")
-			return nil, false
-		}
-		id, err := strconv.ParseUint(raw, 10, 64)
-		if err != nil || id == 0 {
-			response.ErrValidation(c, "无效的 student_id")
-			return nil, false
-		}
-		studentID = &id
+	studentID, ok := parentStudentID(c, nil)
+	if !ok {
+		return nil, false
 	}
 	pc, err := h.parentPortalSvc.ResolveMediaContext(
 		c.Request.Context(), middleware.GetUserID(c), middleware.GetKindergartenID(c), studentID)
@@ -147,15 +153,9 @@ func (h *Handler) parentMediaCtx(c *gin.Context) (*service.ParentPortalContext, 
 // parentPickupCtx 接送接口专用：student_id 缺省仅在「家长只有 1 个孩子」时生效；
 // 有多个孩子时必须显式指定，显式指定但非本人孩子 → 403，不回退第一个孩子。
 func (h *Handler) parentPickupCtx(c *gin.Context) (*service.ParentPortalContext, bool) {
-	raw := c.Query("student_id")
-	var sidPtr *uint64
-	if raw != "" {
-		sid, err := strconv.ParseUint(raw, 10, 64)
-		if err != nil || sid == 0 {
-			response.ErrValidation(c, "无效的 student_id")
-			return nil, false
-		}
-		sidPtr = &sid
+	sidPtr, ok := parentStudentID(c, nil)
+	if !ok {
+		return nil, false
 	}
 	pc, err := h.parentPortalSvc.ResolvePickupContext(
 		c.Request.Context(), middleware.GetUserID(c), middleware.GetKindergartenID(c), sidPtr)
@@ -175,21 +175,17 @@ func (h *Handler) parentPickupCtx(c *gin.Context) (*service.ParentPortalContext,
 }
 
 // parentTaskCtx 任务接口专用：student_id 必填且必须属于当前家长。
-// ResolveContext 在 student_id 不属于该家长时会回退到第一个孩子，
-// 任务链路不能接受这种回退（会把 A 孩子的任务显示成 B 孩子的）。
 func (h *Handler) parentTaskCtx(c *gin.Context) (*service.ParentPortalContext, bool) {
-	raw := c.Query("student_id")
-	if raw == "" {
+	sid, ok := parentStudentID(c, nil)
+	if !ok {
+		return nil, false
+	}
+	if sid == nil {
 		response.ErrValidation(c, "缺少 student_id")
 		return nil, false
 	}
-	sid, err := strconv.ParseUint(raw, 10, 64)
-	if err != nil || sid == 0 {
-		response.ErrValidation(c, "无效的 student_id")
-		return nil, false
-	}
 	pc, err := h.parentPortalSvc.ResolveTaskContext(
-		c.Request.Context(), middleware.GetUserID(c), middleware.GetKindergartenID(c), sid)
+		c.Request.Context(), middleware.GetUserID(c), middleware.GetKindergartenID(c), *sid)
 	if err != nil {
 		if errors.Is(err, service.ErrParentForbidden) {
 			response.ErrForbidden(c, "无权查看该孩子的任务")
@@ -238,10 +234,6 @@ func (h *Handler) ParentHomeOverview(c *gin.Context) {
 }
 
 func (h *Handler) ParentSwitchStudent(c *gin.Context) {
-	pc, ok := h.parentCtx(c)
-	if !ok {
-		return
-	}
 	var req struct {
 		StudentID uint64 `json:"student_id" binding:"required"`
 	}
@@ -249,17 +241,16 @@ func (h *Handler) ParentSwitchStudent(c *gin.Context) {
 		response.ErrValidation(c, "请选择孩子")
 		return
 	}
-	for _, s := range pc.Students {
-		if s.ID == req.StudentID {
-			cn := ""
-			if s.Class != nil {
-				cn = s.Class.Name
-			}
-			response.OK(c, gin.H{"current_student": gin.H{"id": s.ID, "name": s.Name, "avatar": s.Avatar, "class_name": cn, "class_id": s.ClassID}})
-			return
-		}
+	pc, ok := h.parentStudentProfileCtx(c, &req.StudentID)
+	if !ok {
+		return
 	}
-	response.ErrNotFound(c, "未找到该孩子")
+	s := pc.CurrentStudent
+	cn := ""
+	if s.Class != nil {
+		cn = s.Class.Name
+	}
+	response.OK(c, gin.H{"current_student": gin.H{"id": s.ID, "name": s.Name, "avatar": s.Avatar, "class_name": cn, "class_id": s.ClassID}})
 }
 
 func (h *Handler) ParentAnnouncements(c *gin.Context) {
@@ -517,18 +508,15 @@ func (h *Handler) ParentCancelLeave(c *gin.Context) {
 // ========== Growth ==========
 
 func (h *Handler) ParentGrowthFeed(c *gin.Context) {
-	pc, ok := h.parentCtx(c)
+	sidPtr, ok := parentStudentID(c, nil)
+	if !ok {
+		return
+	}
+	pc, ok := h.resolveParentCtx(c, sidPtr)
 	if !ok {
 		return
 	}
 	page, ps := ppPage(c)
-	sid := c.Query("student_id")
-	var sidPtr *uint64
-	if sid != "" {
-		if id, err := strconv.ParseUint(sid, 10, 64); err == nil && id > 0 {
-			sidPtr = &id
-		}
-	}
 	year, _ := strconv.Atoi(c.DefaultQuery("year", "0"))
 	month, _ := strconv.Atoi(c.DefaultQuery("month", "0"))
 	result, err := h.parentPortalSvc.ListGrowthFeed(c.Request.Context(), pc, sidPtr, year, month, page, ps)
@@ -1406,12 +1394,6 @@ func (h *Handler) ParentHealthRecords(c *gin.Context) {
 		response.ErrValidation(c, "请选择孩子")
 		return
 	}
-	// ResolveContext 在未命中时会回退到第一个孩子，这里必须再核对一次，
-	// 否则「传别人孩子 id」会看到自己第一个孩子的记录。
-	if pc.CurrentStudent == nil || pc.CurrentStudent.ID != sid {
-		response.ErrForbidden(c, "无权查看该孩子的晨检记录")
-		return
-	}
 	data, err := h.parentPortalSvc.ListHealthRecords(c.Request.Context(), pc, sid)
 	if err != nil {
 		if errors.Is(err, service.ErrParentForbidden) {
@@ -1539,11 +1521,15 @@ func (h *Handler) ParentUpdateStudentProfile(c *gin.Context) {
 	response.OK(c, data)
 }
 func (h *Handler) ParentListStudents(c *gin.Context) {
+	sid, ok := parentStudentID(c, nil)
+	if !ok {
+		return
+	}
 	pc, err := h.parentPortalSvc.ResolveContextAllowEmpty(
-		c.Request.Context(), middleware.GetUserID(c), middleware.GetKindergartenID(c), nil,
+		c.Request.Context(), middleware.GetUserID(c), middleware.GetKindergartenID(c), sid,
 	)
 	if err != nil {
-		if errors.Is(err, service.ErrParentContext) {
+		if errors.Is(err, service.ErrParentContext) || errors.Is(err, service.ErrParentForbidden) {
 			response.ErrForbidden(c, "未绑定家长身份,请联系管理员")
 		} else {
 			response.ErrInternal(c, "获取孩子信息失败")
@@ -1586,6 +1572,8 @@ func (h *Handler) ParentBindStudent(c *gin.Context) {
 	data, err := h.parentPortalSvc.BindStudent(c.Request.Context(), pc, req.StudentNo)
 	if err != nil {
 		switch {
+		case errors.Is(err, service.ErrParentForbidden):
+			response.ErrForbidden(c, "请联系园方核实孩子与家长的关系")
 		case errors.Is(err, service.ErrParentStudentNotFound):
 			response.ErrNotFound(c, "学号无效，请向老师确认孩子的学号后重新输入。")
 		case errors.Is(err, service.ErrParentStudentAlreadyBound):
@@ -1602,12 +1590,16 @@ func (h *Handler) ParentBindStudent(c *gin.Context) {
 	response.Created(c, data)
 }
 func (h *Handler) ParentUnbindStudent(c *gin.Context) {
-	pc, ok := h.parentCtx(c)
+	id, ok := ppID(c)
 	if !ok {
 		return
 	}
-	id, ok2 := ppID(c)
-	if !ok2 {
+	sid, ok := parentStudentID(c, &id)
+	if !ok {
+		return
+	}
+	pc, ok := h.resolveParentCtx(c, sid)
+	if !ok {
 		return
 	}
 	if err := h.parentPortalSvc.UnbindStudent(c.Request.Context(), pc, id); err != nil {

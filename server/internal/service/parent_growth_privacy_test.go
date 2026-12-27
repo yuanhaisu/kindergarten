@@ -97,6 +97,6 @@ func TestGrowthMediaUnboundDuringRequest(t *testing.T) {
 	require.Len(t, before["media"], 1)
 	require.NoError(t, db.Where("student_id = ? AND user_id = ?", a, testAlbumParent).Delete(&domain.StudentParent{}).Error)
 	after, err := svc.GrowthFeedDetail(ctx, pc, testAlbumLogAInd)
-	require.NoError(t, err)
-	require.Empty(t, after["media"])
+	require.ErrorIs(t, err, ErrParentForbidden)
+	require.Nil(t, after, "解绑后媒体和正文都不能返回")
 }
