@@ -55,9 +55,10 @@ type Harness struct {
 	Redis       *fakeredis.Server
 	RedisClient *redis.Client
 
-	WeChat *FakeWeChat
-	Auth   *service.AuthService
-	Pairs  *service.PairService
+	WeChat       *FakeWeChat
+	Auth         *service.AuthService
+	Pairs        *service.PairService
+	mediaStorage *oss.Storage
 	// Handler 暴露给后续票在 Engine 上追加路由（如 teacher/parent 业务组）。
 	Handler *handler.Handler
 	Engine  *gin.Engine
@@ -170,6 +171,7 @@ func New(t testing.TB) *Harness {
 	if err != nil {
 		t.Fatalf("authharness: 构造 logo 签名 Storage 失败：%v", err)
 	}
+	h.mediaStorage = brandStorage
 	publicBrandSvc := service.NewPublicBrandService(
 		repository.NewKindergartenRepo(setup.db),
 		service.LogoSignerFunc(func(ref string) (string, error) {
@@ -191,6 +193,7 @@ func New(t testing.TB) *Harness {
 
 	// 家长端园所二维码（#176）：与生产同一套 service 装配，微信走假客户端。
 	h.Pairs = service.NewPairService(h.DB)
+	h.Auth.SetDedicatedPairs(h.Pairs)
 	parentEntryQRSvc := service.NewParentEntryQRService(
 		service.NewKindergartenEntryService(kindergartenRepo),
 		clientSvc,
@@ -260,7 +263,7 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 		h.Auth.TenantEpochStore(),
 	)
 
-	hnd := authOnlyHandler(h.Pairs, h.Auth, adminSvc, settingsSvc, publicBrandSvc, bindInviteSvc,
+	hnd := authOnlyHandler(h.Pairs, h.Auth, service.NewFileService(repository.NewFileRepo(h.DB), h.mediaStorage, nil), adminSvc, settingsSvc, publicBrandSvc, bindInviteSvc,
 		parentEntryQRSvc, buildSupportService(h), buildParentPortalService(h),
 		// 会话建立审计（#160 L205）落在 HTTP 边界，必须给 handler 真实的
 		// oplog 服务，否则登录/绑定/切换的审计在测试里无处可查。
@@ -307,6 +310,7 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 	authed := v1.Group("")
 	authed.Use(middleware.AuthJWT(h.Secret, h.Auth.TokenRevoker(), h.Auth.TenantEpochStore()))
 	authed.Use(hnd.RequireDedicatedSession)
+	authed.Use(hnd.ScopePrivateMedia)
 	// 首登强制改密（#198）：与 router.go 同源装配，只作用于 admin_web 凭证。
 	authed.Use(middleware.RequirePasswordChange(h.Auth))
 	authed.Use(middleware.RequireActiveKindergarten(kgStatus))
@@ -319,6 +323,7 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 		authed.POST("/auth/switch-kindergarten", hnd.SwitchKindergarten)
 		authed.GET("/common/user/profile", hnd.GetProfile)
 		authed.PUT("/common/user/profile", hnd.UpdateProfile)
+		authed.PUT("/common/user/avatar", hnd.UpdateAvatar)
 		// 首登/自助改密（#198/#182）：门禁豁免端点；改密后旧 access / refresh 立即失效。
 		authed.PUT("/common/user/password", hnd.ChangePassword)
 		authed.GET("/common/user/kindergartens", hnd.GetMyKindergartens)
@@ -378,17 +383,17 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 // 这些路由只依赖上述服务，无需为了一条测试缝拉起整棵依赖树。
 // 这里显式传全参而不是反射/零值构造：handler.NewHandler 增删参数时编译失败，
 // 强制同步，避免测试缝悄悄错位。
-func authOnlyHandler(pairs *service.PairService, authSvc *service.AuthService, adminSvc *service.AdminService, settingsSvc *service.SettingsService, publicBrandSvc *service.PublicBrandService, bindInviteSvc *service.BindInviteService, parentEntryQRSvc *service.ParentEntryQRService, supportSvc *service.IdentitySupportService, parentPortalSvc *service.ParentPortalService, oplogSvc *service.OperationLogService) *handler.Handler {
+func authOnlyHandler(pairs *service.PairService, authSvc *service.AuthService, fileSvc *service.FileService, adminSvc *service.AdminService, settingsSvc *service.SettingsService, publicBrandSvc *service.PublicBrandService, bindInviteSvc *service.BindInviteService, parentEntryQRSvc *service.ParentEntryQRService, supportSvc *service.IdentitySupportService, parentPortalSvc *service.ParentPortalService, oplogSvc *service.OperationLogService) *handler.Handler {
 	return handler.NewHandler(
 		authSvc,
-		nil, // fileSvc
-		nil, // msgSvc
-		nil, // systemSvc
-		nil, // dashSvc
-		nil, // classSvc
-		nil, // studentSvc
-		nil, // teacherSvc
-		nil, // parentSvc
+		fileSvc, // No upload routes. Signing is local only.
+		nil,     // msgSvc
+		nil,     // systemSvc
+		nil,     // dashSvc
+		nil,     // classSvc
+		nil,     // studentSvc
+		nil,     // teacherSvc
+		nil,     // parentSvc
 		settingsSvc,
 		adminSvc,
 		nil, // roleSvc

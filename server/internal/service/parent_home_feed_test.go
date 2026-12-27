@@ -8,20 +8,16 @@ package service
 
 import (
 	"context"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
-	gormlogger "gorm.io/gorm/logger"
 
-	"kindergarten-server/internal/config"
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
+	"kindergarten-server/internal/testutil/testdb"
 )
 
 // 独立 ID 段避免与开发库既有数据/其他测试夹具相撞。
@@ -42,21 +38,7 @@ const (
 
 func openHomeFeedTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	cfgPath := filepath.Join("..", "..", "configs", "app.ini")
-	if _, err := os.Stat(cfgPath); err != nil {
-		t.Skipf("跳过：找不到 %s（本地无 DB 配置）", cfgPath)
-	}
-	cfg, err := config.Load(cfgPath)
-	require.NoError(t, err)
-	if cfg.MySQL.DSN == "" {
-		t.Skip("跳过：MySQL DSN 为空")
-	}
-	db, err := gorm.Open(mysql.Open(cfg.MySQL.DSN), &gorm.Config{
-		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
-	})
-	require.NoError(t, err)
-	closeServiceTestDB(t, db)
-	return db
+	return testdb.Open(t)
 }
 
 // cleanHomeFeedFixture 按 ID 硬删。SoftDeleteModel 的软删行会留在表里污染重跑，

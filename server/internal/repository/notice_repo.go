@@ -19,6 +19,9 @@ type NoticeRepo struct {
 	db    *gorm.DB
 }
 
+// SubmissionDB exposes the active transaction to the attachment validator.
+func (r *NoticeRepo) SubmissionDB() *gorm.DB { return r.db }
+
 func NewNoticeRepo(db *gorm.DB) *NoticeRepo {
 	return &NoticeRepo{db: db}
 }

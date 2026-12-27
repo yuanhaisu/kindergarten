@@ -198,6 +198,8 @@ func (s *ParentPortalService) resolveParentChild(
 	if err := selectWriteTarget(ctx, pc.UserID, pc.KindergartenID, pc.CurrentStudent.ClassID, pc.CurrentStudent.ID, domain.ClientRoleParent); err != nil {
 		return nil, ErrParentForbidden
 	}
+	scope := mediaFrom(ctx)
+	scope.studentID, scope.classID = pc.CurrentStudent.ID, pc.CurrentStudent.ClassID
 	return pc, nil
 }
 
@@ -1004,7 +1006,14 @@ func (s *ParentPortalService) CreateAuthorizedPerson(ctx context.Context, pc *Pa
 		ReviewStatus:    int8(domain.PickupReviewPending),
 	}
 
-	if err := s.pickup.CreateAuthorization(ctx, auth); err != nil {
+	if err := s.withParentMedia(ctx, pc, req.Avatar != "", func(tx *gorm.DB) error {
+		ref, err := imageReference(ctx, tx, pc.KindergartenID, pc.UserID, "pickup", req.Avatar)
+		if err != nil {
+			return ErrParentInvalidParams
+		}
+		auth.Avatar = ref
+		return repository.NewPickupRepo(tx).CreateAuthorization(ctx, auth)
+	}); err != nil {
 		return nil, err
 	}
 
@@ -1104,8 +1113,19 @@ func (s *ParentPortalService) UpdateAuthorizedPerson(ctx context.Context, pc *Pa
 	}
 	updates["updated_at"] = now
 
-	updated, err := s.pickup.UpdateAuthorizationFieldsCascade(
-		ctx, pc.CurrentStudent.ID, authID, updates, time.Now)
+	var updated *domain.PickupAuthorization
+	err = s.withParentMedia(ctx, pc, req.Avatar != "", func(tx *gorm.DB) error {
+		if req.Avatar != "" {
+			ref, err := imageReference(ctx, tx, pc.KindergartenID, pc.UserID, "pickup", req.Avatar)
+			if err != nil {
+				return ErrParentInvalidParams
+			}
+			updates["avatar"] = ref
+		}
+		var err error
+		updated, err = repository.NewPickupRepo(tx).UpdateAuthorizationFieldsCascade(ctx, pc.CurrentStudent.ID, authID, updates, time.Now)
+		return err
+	})
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrParentNotFound
@@ -1747,6 +1767,25 @@ func (s *ParentPortalService) CreateLeave(ctx context.Context, pc *ParentPortalC
 	}
 	// 请假与附件同一事务：附件非法已在上方整单拒绝，这里只保证写入原子性。
 	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if len(attachments) > 0 {
+			if err := lockParentMedia(ctx, tx, pc); err != nil {
+				return err
+			}
+			for i, in := range req.Attachments {
+				if _, ok := sessionFrom(ctx); ok {
+					if pc.CurrentStudent.ID != req.StudentID {
+						return ErrParentForbidden
+					}
+					f, err := mediaByReference(ctx, tx, pc.KindergartenID, pc.UserID, "leave", in.FileURL, "", false)
+					if err != nil || f.FileType != "image" {
+						return ErrParentInvalidParams
+					}
+					attachments[i].FileURL, attachments[i].FileSize, attachments[i].FileName = f.FileURL, f.FileSize, f.FileName
+				} else if oss.ReservedPrivateRef(in.FileURL) {
+					return ErrParentInvalidParams
+				}
+			}
+		}
 		if err := tx.Create(lr).Error; err != nil {
 			return err
 		}
@@ -3893,6 +3932,9 @@ func (s *ParentPortalService) CheckinTask(ctx context.Context, pc *ParentPortalC
 	}
 	var out map[string]any
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockParentMedia(ctx, tx, pc); err != nil {
+			return err
+		}
 		var t domain.ParentTask
 		// 先锁任务行：家长提交会写 task_check_in_states 与 task_check_ins，
 		// 与 DeleteTask 的级联（先锁回应、再删 checkin/state）反序时会死锁。
@@ -3937,6 +3979,9 @@ func (s *ParentPortalService) CheckinTask(ctx context.Context, pc *ParentPortalC
 				return ErrParentInvalidParams
 			}
 			if f.FileType != "image" && f.FileType != "audio" {
+				return ErrParentInvalidParams
+			}
+			if !mediaFileAllowed(ctx, f, pc.KindergartenID, pc.UserID, "task", false) {
 				return ErrParentInvalidParams
 			}
 			mediaURL = f.FileURL
@@ -5644,10 +5689,10 @@ func (s *ParentPortalService) UpdateStudentProfile(ctx context.Context, pc *Pare
 	updates := map[string]any{}
 	if v, ok := req["avatar"]; ok {
 		str, isString := v.(string)
-		if !isString || len([]rune(str)) > 500 {
+		if !isString || len(str) > 8192 {
 			return nil, ErrParentInvalidParams
 		}
-		updates["avatar"] = oss.NormalizeRef(str)
+		updates["avatar"] = str
 	}
 	if v, ok := req["health_note"]; ok {
 		str, isString := v.(string)
@@ -5667,9 +5712,17 @@ func (s *ParentPortalService) UpdateStudentProfile(ctx context.Context, pc *Pare
 	updated := *pc.CurrentStudent
 	if len(updates) > 0 {
 		updates["updated_at"] = time.Now()
-		if err := s.db.WithContext(ctx).Model(&domain.Student{}).
-			Where("id = ? AND kindergarten_id = ?", pc.CurrentStudent.ID, pc.KindergartenID).
-			Updates(updates).Error; err != nil {
+		raw, hasAvatar := req["avatar"].(string)
+		if err := s.withParentMedia(ctx, pc, hasAvatar, func(tx *gorm.DB) error {
+			if hasAvatar {
+				ref, err := imageReference(ctx, tx, pc.KindergartenID, pc.UserID, "avatar", raw)
+				if err != nil || len([]rune(ref)) > 500 {
+					return ErrParentInvalidParams
+				}
+				updates["avatar"] = ref
+			}
+			return tx.Model(&domain.Student{}).Where("id=? AND kindergarten_id=?", pc.CurrentStudent.ID, pc.KindergartenID).Updates(updates).Error
+		}); err != nil {
 			return nil, err
 		}
 		if err := s.db.WithContext(ctx).

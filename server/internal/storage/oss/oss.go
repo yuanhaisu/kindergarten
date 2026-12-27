@@ -96,7 +96,7 @@ func (s *Storage) ParseRef(ref string) ObjectRef {
 			Key:     key,
 			Process: q.Get("x-oss-process"),
 			OSS:     true,
-			Signed:  q.Get("Signature") != "",
+			Signed:  q.Get("Signature") != "" || q.Get("x-oss-signature") != "",
 		}
 	}
 
@@ -106,7 +106,7 @@ func (s *Storage) ParseRef(ref string) ObjectRef {
 	}
 	host := strings.ToLower(u.Host)
 	endpointHost := strings.ToLower(trimScheme(s.endpoint))
-	if endpointHost == "" || (!strings.HasSuffix(host, "."+endpointHost) && host != endpointHost) {
+	if u.User != nil || (u.Scheme != "https" && u.Scheme != "http") || endpointHost == "" || s.bucketName == "" || host != strings.ToLower(s.bucketName)+"."+endpointHost {
 		return ObjectRef{}
 	}
 	key := strings.TrimPrefix(u.Path, "/")
@@ -118,7 +118,7 @@ func (s *Storage) ParseRef(ref string) ObjectRef {
 		Key:     key,
 		Process: q.Get("x-oss-process"),
 		OSS:     true,
-		Signed:  q.Get("Signature") != "",
+		Signed:  q.Get("Signature") != "" || q.Get("x-oss-signature") != "",
 	}
 }
 

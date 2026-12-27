@@ -247,11 +247,24 @@ func (s *AuthService) buildUserInfo(ctx context.Context, user *domain.User, scop
 		})
 	}
 
+	user, err = displayProfile(ctx, user)
+	if err != nil {
+		return nil, err
+	}
+	// Login and token exchanges have no authorized business response scope.
+	// The protected profile endpoint can resolve the private avatar afterwards.
+	avatar := user.Avatar
+	if _, scoped := profileDatabase(ctx); scoped && !oss.TrustedAvatar(avatar) {
+		avatar = ""
+	}
+	if oss.ReservedPrivateRef(avatar) {
+		avatar = ""
+	}
 	return &UserInfo{
 		ID:       user.ID,
 		Phone:    visiblePhone(ctx, user),
 		Nickname: user.Nickname,
-		Avatar:   user.Avatar,
+		Avatar:   avatar,
 		Gender:   user.Gender,
 		// 改密流程只存在于管理端（#166）；小程序客户端登录必须忽略该标记，
 		// 否则家长/老师会被卡在一个小程序里无法完成的流程上。
@@ -492,6 +505,15 @@ func (s *AuthService) issueTokensFor(ctx context.Context, user *domain.User, rol
 	scope := RoleScope{}
 	if client != nil {
 		scope = clientRoleScope(roleNames, kgID)
+	}
+	if client == nil && hasAdminRole(roles) && s.pairs != nil && s.pairs.db != nil {
+		var kg domain.Kindergarten
+		if err := s.pairs.db.WithContext(ctx).Select("id", "app_channel").First(&kg, kgID).Error; err != nil {
+			return nil, ErrAuthStorageUnavailable
+		}
+		if kg.AppChannel == domain.AppChannelDedicated {
+			ctx = context.WithValue(ctx, mediaScopeKey{}, &mediaScope{admin: true, uid: user.ID, kg: kgID, db: s.pairs.db})
+		}
 	}
 	userInfo, err := s.buildUserInfo(ctx, user, scope)
 	if err != nil {
@@ -1214,6 +1236,10 @@ func (s *AuthService) GetProfile(ctx context.Context, userID uint64, scope RoleS
 		return nil, err
 	}
 
+	user, err = displayProfile(ctx, user)
+	if err != nil {
+		return nil, err
+	}
 	return &ProfileInfo{
 		ID:        user.ID,
 		Phone:     visiblePhone(ctx, user),
@@ -1248,6 +1274,12 @@ func (s *AuthService) fillAdminPermissions(ctx context.Context, userID uint64, i
 }
 
 func (s *AuthService) UpdateProfile(ctx context.Context, userID uint64, nickname string, gender int, scope RoleScope) (*UserInfo, error) {
+	if db, scoped := profileDatabase(ctx); scoped {
+		if _, err := writeDedicatedProfile(ctx, db, userID, nickname, gender, nil); err != nil {
+			return nil, err
+		}
+		return s.GetUserInfo(ctx, userID, scope)
+	}
 	fields := map[string]any{}
 	if nickname != "" {
 		fields["nickname"] = nickname
@@ -1264,6 +1296,12 @@ func (s *AuthService) UpdateProfile(ctx context.Context, userID uint64, nickname
 }
 
 func (s *AuthService) UpdateAvatar(ctx context.Context, userID uint64, avatar string) (string, error) {
+	if db, scoped := profileDatabase(ctx); scoped {
+		return writeDedicatedProfile(ctx, db, userID, "", -1, &avatar)
+	}
+	if oss.ReservedPrivateRef(avatar) {
+		return "", ErrMediaForbidden
+	}
 	avatar = oss.NormalizeRef(avatar)
 	if err := s.userRepo.UpdateFields(ctx, userID, map[string]any{"avatar": avatar}); err != nil {
 		return "", err

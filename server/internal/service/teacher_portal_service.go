@@ -188,6 +188,7 @@ func (s *TeacherPortalService) ResolveContext(ctx context.Context, userID, kinde
 	if err := selectWriteTarget(ctx, out.UserID, out.KindergartenID, out.ClassID, 0, domain.ClientRoleTeacher); err != nil {
 		return nil, ErrTeacherForbidden
 	}
+	mediaFrom(ctx).classID = out.ClassID
 	return out, nil
 }
 
@@ -733,6 +734,11 @@ func (s *TeacherPortalService) PreviewNotice(ctx context.Context, tc *TeacherPor
 	if err != nil {
 		return nil, err
 	}
+	if len(attachments) > 0 {
+		if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error { return checkNoticeMedia(ctx, tx, tc, attachments) }); err != nil {
+			return nil, err
+		}
+	}
 	classIDs := make([]uint64, 0, len(req.ClassIDs))
 	seen := make(map[uint64]struct{}, len(req.ClassIDs))
 	for _, id := range req.ClassIDs {
@@ -810,6 +816,9 @@ func (s *TeacherPortalService) CreateNotice(ctx context.Context, tc *TeacherPort
 		notice.Category = domain.NoticeCategoryOther
 	}
 	_, err = submitNotice(ctx, s.notices, notice, nil, func(tx *repository.NoticeRepo) error {
+		if err := checkNoticeMedia(ctx, tx.SubmissionDB(), tc, attachments); err != nil {
+			return err
+		}
 		if err := tx.CreateNotice(ctx, notice); err != nil {
 			return err
 		}
@@ -1004,6 +1013,9 @@ func (s *TeacherPortalService) UpdateNotice(ctx context.Context, tc *TeacherPort
 		updates["scheduled_at"] = nil
 	}
 	status, err = submitNotice(ctx, s.notices, n, updates, func(tx *repository.NoticeRepo) error {
+		if err := checkNoticeMedia(ctx, tx.SubmissionDB(), tc, attachments); err != nil {
+			return err
+		}
 		if _, err := tx.UpdateNoticeFields(ctx, tc.KindergartenID, id, updates); err != nil {
 			return err
 		}
@@ -1699,6 +1711,9 @@ func (s *TeacherPortalService) CreateGrowthLog(ctx context.Context, tc *TeacherP
 		return nil, err
 	}
 	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockTeacherMedia(ctx, tx, tc); err != nil {
+			return err
+		}
 		if err := tx.Create(log).Error; err != nil {
 			return err
 		}
@@ -2248,6 +2263,9 @@ func (s *TeacherPortalService) createGrowthMediaForFiles(ctx context.Context, db
 		if !ok {
 			continue // 该校验已在前置完成；防御性跳过
 		}
+		if !mediaFileAllowed(ctx, f, tc.KindergartenID, tc.UserID, "growth", false) {
+			return ErrTeacherInvalidParams
+		}
 		row := &domain.GrowthMedia{
 			KindergartenID: tc.KindergartenID, ClassID: tc.ClassID, LogID: &logID,
 			UploaderID: tc.UserID, FileURL: f.FileURL, ThumbURL: f.ThumbURL,
@@ -2324,6 +2342,22 @@ func (s *TeacherPortalService) validateGrowthMediaInput(ctx context.Context, db 
 // updateGrowthMediaForLog 编辑态「全量替换」：未提交的既有媒体解除绑定（log_id=NULL，
 // 不删文件行——基线 §4 解除绑定与删除分离）；保留项更新 ref_desc/sort_num；新素材建行。
 func (s *TeacherPortalService) updateGrowthMediaForLog(ctx context.Context, db *gorm.DB, tc *TeacherPortalContext, logID uint64, items []MediaInput, mine []domain.GrowthMedia, filesByID map[uint64]domain.File) error {
+	if _, ok := sessionFrom(ctx); ok {
+		for _, item := range items {
+			if item.ID == 0 {
+				continue
+			}
+			for _, existing := range mine {
+				if existing.ID != item.ID {
+					continue
+				}
+				file, err := mediaByReference(ctx, db, tc.KindergartenID, tc.UserID, "growth", existing.FileURL, existing.ThumbURL, true)
+				if err != nil || existing.KindergartenID != tc.KindergartenID || existing.ClassID != tc.ClassID || existing.UploaderID != file.UserID || item.FileID != 0 && item.FileID != file.ID {
+					return ErrTeacherInvalidParams
+				}
+			}
+		}
+	}
 	keep := make(map[uint64]bool, len(items))
 	for _, it := range items {
 		if it.ID != 0 {
@@ -2362,6 +2396,9 @@ func (s *TeacherPortalService) updateGrowthMediaForLog(ctx context.Context, db *
 		if !ok {
 			continue // 前置校验已保证存在；防御性跳过
 		}
+		if !mediaFileAllowed(ctx, f, tc.KindergartenID, tc.UserID, "growth", false) {
+			return ErrTeacherInvalidParams
+		}
 		row := &domain.GrowthMedia{
 			KindergartenID: tc.KindergartenID, ClassID: tc.ClassID, LogID: &logID,
 			UploaderID: tc.UserID, FileURL: f.FileURL, ThumbURL: f.ThumbURL,
@@ -2387,6 +2424,9 @@ func (s *TeacherPortalService) UpdateGrowthLog(ctx context.Context, tc *TeacherP
 	}
 	// 主表更新与目标学生关联重建必须同成败：否则会出现「记录已改为个体但关联为空」或反之。
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockTeacherMedia(ctx, tx, tc); err != nil {
+			return err
+		}
 		updates := map[string]any{"content": req.Content, "performance_tags": strings.Join(req.PerformanceTags, ","), "target_type": req.TargetType, "breakfast_rating": req.BreakfastRating, "lunch_rating": req.LunchRating, "dinner_rating": req.DinnerRating, "nap_duration": req.NapDuration, "sleep_quality": req.SleepQuality, "morning_mood": req.MorningMood, "afternoon_mood": req.AfternoonMood}
 		if req.SyncToFeed != nil {
 			updates["sync_to_feed"] = *req.SyncToFeed
@@ -2759,8 +2799,28 @@ func (s *TeacherPortalService) CreateGrowthMedia(ctx context.Context, tc *Teache
 	if m.FileType == "" {
 		m.FileType = "image"
 	}
-	if err := s.db.WithContext(ctx).Create(m).Error; err != nil {
-		return nil, err
+	if _, ok := sessionFrom(ctx); ok {
+		err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			if err := lockTeacherMedia(ctx, tx, tc); err != nil {
+				return err
+			}
+			f, err := mediaByReference(ctx, tx, tc.KindergartenID, tc.UserID, "growth", req.FileURL, req.ThumbURL, false)
+			if err != nil {
+				return ErrTeacherInvalidParams
+			}
+			m.FileURL, m.ThumbURL, m.FileName, m.FileSize, m.FileType = f.FileURL, f.ThumbURL, f.FileName, f.FileSize, f.FileType
+			return tx.Create(m).Error
+		})
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		if oss.ReservedPrivateRef(req.FileURL) || oss.ReservedPrivateRef(req.ThumbURL) {
+			return nil, ErrTeacherInvalidParams
+		}
+		if err := s.db.WithContext(ctx).Create(m).Error; err != nil {
+			return nil, err
+		}
 	}
 	return map[string]any{"id": m.ID, "file_url": m.FileURL}, nil
 }
@@ -6139,9 +6199,12 @@ func (s *TeacherPortalService) RespondTask(ctx context.Context, tc *TeacherPorta
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// 先锁任务行，与 DeleteTask 的级联同序：否则「锁 checkin → 插 response」会与
 		// 「锁 response → 软删 checkin」形成反序死锁（实测 1213）。
+		if err := checkTeacherTaskMedia(ctx, tx, tc, mediaFileID, mediaURL); err != nil {
+			return err
+		}
 		var lockedTask domain.ParentTask
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("id = ? AND deleted_at IS NULL", taskID).First(&lockedTask).Error; err != nil {
+			Where("id = ? AND kindergarten_id = ? AND class_id = ? AND deleted_at IS NULL", taskID, tc.KindergartenID, tc.ClassID).First(&lockedTask).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return ErrTeacherNotFound
 			}
@@ -6242,9 +6305,12 @@ func (s *TeacherPortalService) BatchRespondTask(ctx context.Context, tc *Teacher
 	responded := 0
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// 同 RespondTask：先锁任务行，保证与 DeleteTask 的级联加锁顺序一致。
+		if err := checkTeacherTaskMedia(ctx, tx, tc, mediaFileID, mediaURL); err != nil {
+			return err
+		}
 		var lockedTask domain.ParentTask
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("id = ? AND deleted_at IS NULL", taskID).First(&lockedTask).Error; err != nil {
+			Where("id = ? AND kindergarten_id = ? AND class_id = ? AND deleted_at IS NULL", taskID, tc.KindergartenID, tc.ClassID).First(&lockedTask).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return ErrTeacherNotFound
 			}
@@ -6365,9 +6431,12 @@ func (s *TeacherPortalService) SupplementResponse(ctx context.Context, tc *Teach
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// 先锁任务行：与 DeleteTask 的级联删除串行，避免「任务正在删」与「追加补充」
 		// 交错，留下指向已软删回应的孤儿关系行（SQL 审查 F1）。
+		if err := checkTeacherTaskMedia(ctx, tx, tc, mediaFileID, mediaURL); err != nil {
+			return err
+		}
 		var lockedTask domain.ParentTask
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("id = ? AND deleted_at IS NULL", taskID).First(&lockedTask).Error; err != nil {
+			Where("id = ? AND kindergarten_id = ? AND class_id = ? AND deleted_at IS NULL", taskID, tc.KindergartenID, tc.ClassID).First(&lockedTask).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return ErrTeacherNotFound
 			}

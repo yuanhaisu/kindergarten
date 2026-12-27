@@ -202,7 +202,7 @@ func jsonFieldName(field reflect.StructField) string {
 
 func isMediaKey(key string) bool {
 	switch strings.ToLower(key) {
-	case "file_url", "thumb_url", "cover_url", "cover_urls", "avatar", "media_url", "face_url", "logo_url",
+	case "student_avatar", "teacher_avatar", "photo", "file_url", "thumb_url", "cover_url", "cover_urls", "avatar", "media_url", "face_url", "logo_url",
 		"fileurl", "thumburl", "coverurl", "coverurls", "mediaurl", "faceurl", "logourl":
 		return true
 	default:
