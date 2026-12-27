@@ -57,6 +57,24 @@ func newGuardedEngine(revoker auth.TokenRevoker, epochs auth.TenantEpochStore) *
 	return r
 }
 
+func TestPairProductionRejectsSharedAccess(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	secret := []byte(middlewareTestSecret)
+	engine := gin.New()
+	engine.Use(AuthJWT(secret, &stubRevoker{}, &stubTenantEpochs{}), RequireDedicatedMiniapp)
+	engine.GET("/protected", func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	shared, err := auth.SignClientAccess(secret, "1", nil, 0, auth.ClientScope{AppID: "fixture", Kind: "shared"}, time.Minute)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusUnauthorized, callProtected(engine, shared))
+	require.Equal(t, http.StatusUnauthorized, callProtected(engine, signedLegacyToken(t)))
+	admin, err := auth.SignAdminAccess(secret, "2", []string{"admin"}, 3, time.Minute)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusNoContent, callProtected(engine, admin))
+	app, err := auth.SignClientAccess(secret, "3", []string{"teacher"}, 4, auth.ClientScope{AppID: "fixture", Kind: "kindergarten", ID: 4}, time.Minute)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusNoContent, callProtected(engine, app))
+}
+
 func signedToken(t *testing.T) string {
 	t.Helper()
 	token, err := auth.SignAccess([]byte(middlewareTestSecret), "1", []string{"parent"}, 0, time.Minute)

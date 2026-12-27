@@ -27,7 +27,7 @@ func InjectEngine(cfg *config.Config) (*gin.Engine, error) {
 	client := ProvideRedis(cfg)
 	weChatClient := ProvideWeChatClient(cfg, client)
 	clientRepo := repository.NewClientRepo(db)
-	clientService := service.NewClientService(clientRepo)
+	clientService := service.NewConfiguredClientService(clientRepo, cfg)
 	userIdentityRepo := repository.NewUserIdentityRepo(db)
 	adminRepo := repository.NewAdminRepo(db)
 	adminAuthzService := service.NewAdminAuthzService(adminRepo, userRoleRepo)
