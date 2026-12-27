@@ -32,9 +32,9 @@
         <template #default="{ row }">
           <el-button link type="primary" @click="view((row as { id: number }).id)">详情</el-button>
           <el-button link @click="openEdit(row as TeacherItem)">编辑</el-button>
-          <el-button link type="success" @click="openInviteManage((row as { id: number }).id)">邀请</el-button>
+          <el-button v-if="(row as TeacherItem).status === 1" link type="success" @click="openInviteManage(row.id)">邀请</el-button>
           <el-button link @click="changeStatus(row as TeacherItem)">
-            {{ (row as TeacherItem).status === 1 ? '休假' : '在职' }}
+            {{ statusAction(row as TeacherItem) }}
           </el-button>
           <el-button link type="danger" @click="remove((row as { id: number }).id)">删除</el-button>
         </template>
@@ -348,16 +348,27 @@ async function view(id: number) {
   }
 }
 
+function statusAction(row: TeacherItem) {
+  return row.status === 1 ? '设为离职' : '恢复在职'
+}
+
 async function changeStatus(row: TeacherItem) {
-  const nextStatus = row.status === 1 ? 2 : 1
-  const nextLabel = nextStatus === 1 ? '在职' : '休假'
+  const leaving = row.status === 1
+  const action = statusAction(row)
+  const message = leaving
+    ? `确定将「${row.nickname}」设为离职吗？本园发给该老师的未使用邀请将失效，复职后需重新邀请才能绑定微信。`
+    : `确定将「${row.nickname}」恢复为在职吗？旧邀请不会恢复，如需绑定微信，请重新邀请。`
   try {
-    await ElMessageBox.confirm(`确定将「${row.nickname}」状态调整为${nextLabel}吗？`, '提示', { type: 'warning' })
-    await updateTeacherStatus(row.id, { status: nextStatus })
-    ElMessage.success('状态已更新')
-    load()
+    await ElMessageBox.confirm(message, action, { type: 'warning', confirmButtonText: action, cancelButtonText: '取消' })
   } catch {
-    /* */
+    return
+  }
+  try {
+    await updateTeacherStatus(row.id, { status: leaving ? 2 : 1 })
+    ElMessage.success(leaving ? '已设为离职' : '已恢复在职')
+    await load()
+  } catch (e: unknown) {
+    ElMessage.error(e instanceof Error ? e.message : '更新老师状态失败')
   }
 }
 
@@ -445,7 +456,7 @@ async function openInviteManage(id: number) {
   manageQrImageUrl.value = ''
   try {
     const inv = await getTeacherInvitation(id)
-    if (inv) {
+    if (inv?.token) {
       inviteManageToken.value = inv.token
       inviteManageStatus.value = inv.status
       inviteManageExpiry.value = inv.expires_at.slice(0, 16).replace('T', ' ')
