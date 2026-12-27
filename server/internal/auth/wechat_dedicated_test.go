@@ -83,6 +83,11 @@ func TestWeChatErrorsNeverExposeURLOrRawUpstream(t *testing.T) {
 			})}
 			_, err := w.Code2Session(ctx, "fixture-query", "parent")
 			assert.Error(t, err)
+			if failure == "upstream" {
+				assert.ErrorIs(t, err, ErrInvalidLoginCode)
+			} else {
+				assert.NotErrorIs(t, err, ErrInvalidLoginCode)
+			}
 			assert.NotContains(t, fmt.Sprint(err), "fixture-")
 			assert.NotContains(t, fmt.Sprint(err), "https://")
 			v, err := w.VerifyDedicated(context.Background(), demoParent, "parent")

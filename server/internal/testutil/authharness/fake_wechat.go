@@ -28,6 +28,7 @@ type FakeWeChat struct {
 	BeforeSessionResponse func() // Optional, install before the request.
 	mu                    sync.Mutex
 	envVersion            string
+	SessionFailure        error // Optional test-only upstream error. Configure before a request.
 	appSessions           map[[2]string]*auth.Code2SessionResp
 	appPhones             map[[2]string]string
 	sessions              map[string]*auth.Code2SessionResp
@@ -119,12 +120,15 @@ func (f *FakeWeChat) Code2Session(ctx context.Context, code, role string) (*auth
 	id := auth.WeChatApplicationID(ctx)
 	f.record(WeChatCall{AppID: id, Method: "Code2Session", Code: code, Role: role})
 
+	if f.SessionFailure != nil {
+		return nil, f.SessionFailure
+	}
 	sess, ok := f.sessions[code]
 	if id != "" {
 		sess, ok = f.appSessions[[2]string{id, code}]
 	}
 	if !ok {
-		return nil, fmt.Errorf("fake wechat: code2session code %q 未登记（测试必须先 StubCode2Session）", code)
+		return nil, auth.ErrInvalidLoginCode
 	}
 	if f.BeforeSessionResponse != nil {
 		f.BeforeSessionResponse()

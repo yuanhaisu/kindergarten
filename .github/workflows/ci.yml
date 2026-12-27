@@ -598,6 +598,12 @@ jobs:
             echo "::error::authharness 没有执行任何测试（覆盖不允许降低）"
             exit 1
           fi
+          for suffix in RejectsOrphanClientBeforeWeChat DoesNotAcceptDedicatedContextOnSharedClient \
+            VerifiesEveryAxis RevocationSurvivesRestore ConflictsAndParentRelations \
+            OldLoginCannotCreateAfterSuspendResume RequiresFreshSourceOnAnotherInstance \
+            UnbindRevokesSnapshotInSameTransaction WeChatUnavailable; do
+            grep -q "\"Action\":\"pass\".*\"Test\":\"TestDedicatedSession$suffix\"" /tmp/authharness.json
+          done
           grep -q '"Action":"pass".*"Test":"TestDedicatedContactAdminHTTP"' /tmp/authharness.json
           grep -q '"Action":"pass".*"Test":"TestMiniappPublicNamesRejectedBeforeWrite"' /tmp/authharness.json
           grep -q '"Action":"pass".*"Test":"TestTeacherInvitationUnbindRejectsPreviousCode"' /tmp/authharness.json
