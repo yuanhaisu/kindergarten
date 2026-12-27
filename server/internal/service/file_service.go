@@ -7,10 +7,12 @@ import (
 	"io"
 	"mime/multipart"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 
 	"kindergarten-server/internal/domain"
 	ossx "kindergarten-server/internal/storage/oss"
@@ -21,6 +23,24 @@ const (
 	maxSingleFileSize = 20 << 20 // 20MB
 	maxBatchCount     = 20
 )
+
+var uploadBusiness = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
+var ErrMediaForbidden = errors.New("MEDIA_FORBIDDEN")
+
+func allowedUpload(role, biz string) bool {
+	switch role {
+	case domain.ClientRoleParent:
+		return biz == "task" || biz == "pickup" || biz == "avatar" || biz == "leave"
+	case domain.ClientRoleTeacher:
+		return biz == "task" || biz == "growth" || biz == "album" || biz == "avatar" || biz == "health" || biz == "notice"
+	}
+	return false
+}
+
+func (m miniSession) recheckUpload(ctx context.Context) error {
+	_, err := m.pairs.checkGrant(ctx, m.uid, m.app.KindergartenID, m.app.Target.AppID, m.openID, &m.proof)
+	return err
+}
 
 var allowedTypes = map[string]string{
 	".jpg": "image", ".jpeg": "image", ".png": "image", ".gif": "image", ".webp": "image",
@@ -66,13 +86,13 @@ type BatchUploadResult struct {
 }
 
 func (s *FileService) Upload(ctx context.Context, userID, kindergartenID uint64, fh *multipart.FileHeader, bizType string) (*UploadResult, error) {
-	if err := s.authorizeUpload(ctx, kindergartenID, bizType); err != nil {
+	if err := s.authorizeUpload(ctx, userID, kindergartenID, bizType); err != nil {
 		return nil, err
 	}
-	return s.uploadFile(ctx, userID, fh, bizType)
+	return s.uploadFile(ctx, userID, kindergartenID, fh, bizType)
 }
 
-func (s *FileService) uploadFile(ctx context.Context, userID uint64, fh *multipart.FileHeader, bizType string) (*UploadResult, error) {
+func (s *FileService) uploadFile(ctx context.Context, userID, kindergartenID uint64, fh *multipart.FileHeader, bizType string) (*UploadResult, error) {
 	if fh.Size > maxSingleFileSize {
 		return nil, fmt.Errorf("UPLOAD_TOO_LARGE")
 	}
@@ -84,6 +104,12 @@ func (s *FileService) uploadFile(ctx context.Context, userID uint64, fh *multipa
 	}
 
 	objectKey := generateObjectKey(bizType, ext)
+	m, dedicated := sessionFrom(ctx)
+	if dedicated {
+		// Separate namespace also prevents legacy public/shared handlers from
+		// accidentally treating an unlinked private object as shared content.
+		objectKey = "private/" + objectKey
+	}
 	contentType := fh.Header.Get("Content-Type")
 
 	src, err := fh.Open()
@@ -93,7 +119,7 @@ func (s *FileService) uploadFile(ctx context.Context, userID uint64, fh *multipa
 	defer func() { _ = src.Close() }()
 
 	if err := s.oss.PutObject(objectKey, src, contentType); err != nil {
-		log.L(ctx).Error("oss put object failed", "err", err, "key", objectKey)
+		log.L(ctx).Error("oss put object failed")
 		return nil, fmt.Errorf("OSS_UPLOAD_FAILED")
 	}
 
@@ -102,7 +128,7 @@ func (s *FileService) uploadFile(ctx context.Context, userID uint64, fh *multipa
 	thumbURL := ossx.ThumbRef(objectKey, fileType)
 
 	f := &domain.File{
-		UserID:   userID,
+		KindergartenID: kindergartenID, UserID: userID, SourceRole: "shared",
 		BizType:  bizType,
 		FileName: fh.Filename,
 		FileURL:  fileURL,
@@ -110,7 +136,23 @@ func (s *FileService) uploadFile(ctx context.Context, userID uint64, fh *multipa
 		FileSize: fh.Size,
 		FileType: fileType,
 	}
-	if err := s.fileRepo.Create(ctx, f); err != nil {
+	if dedicated {
+		f.SourceRole = m.proof.Role
+		f.SourceIdentityID = m.proof.IdentityID
+		f.SourceContactID = m.proof.ContactID
+		f.SourceMemberVersion = m.proof.MemberVersion
+		// Do not keep the garden locked across object storage I/O. A late
+		// response can leave an unreferenced object, never a new usable file.
+		err = m.pairs.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			if err := m.lockGrant(tx, userID, kindergartenID, m.proof.Role); err != nil {
+				return err
+			}
+			return tx.Create(f).Error
+		})
+	} else {
+		err = s.fileRepo.Create(ctx, f)
+	}
+	if err != nil {
 		return nil, err
 	}
 
@@ -129,17 +171,25 @@ func (s *FileService) BatchUpload(ctx context.Context, userID, kindergartenID ui
 	if len(files) > maxBatchCount {
 		return nil, fmt.Errorf("UPLOAD_BATCH_LIMIT")
 	}
-	if err := s.authorizeUpload(ctx, kindergartenID, bizType); err != nil {
+	if err := s.authorizeUpload(ctx, userID, kindergartenID, bizType); err != nil {
 		return nil, err
 	}
 
 	var results []UploadResult
 	failCount := 0
 
-	for _, fh := range files {
-		result, err := s.uploadFile(ctx, userID, fh, bizType)
+	for i, fh := range files {
+		if m, ok := sessionFrom(ctx); ok && i > 0 {
+			if err := m.recheckUpload(ctx); err != nil {
+				return nil, err
+			}
+		}
+		result, err := s.uploadFile(ctx, userID, kindergartenID, fh, bizType)
 		if err != nil {
-			log.L(ctx).Warn("batch upload single file failed", "file", fh.Filename, "err", err)
+			if errors.Is(err, ErrTokenRevoked) || errors.Is(err, ErrAuthStorageUnavailable) {
+				return nil, err
+			}
+			log.L(ctx).Warn("batch upload single file failed")
 			failCount++
 			continue
 		}
@@ -168,7 +218,18 @@ func uploadModuleForBizType(bizType string) string {
 	}
 }
 
-func (s *FileService) authorizeUpload(ctx context.Context, kindergartenID uint64, bizType string) error {
+func (s *FileService) authorizeUpload(ctx context.Context, userID, kindergartenID uint64, bizType string) error {
+	if userID == 0 || kindergartenID == 0 || !uploadBusiness.MatchString(bizType) {
+		return ErrMediaForbidden
+	}
+	if m, ok := sessionFrom(ctx); ok {
+		if m.uid != userID || m.app.KindergartenID != kindergartenID || m.retryOnly || m.proof.ContactID == 0 || !allowedUpload(m.proof.Role, bizType) {
+			return ErrMediaForbidden
+		}
+		if err := m.recheckUpload(ctx); err != nil {
+			return err
+		}
+	}
 	module := uploadModuleForBizType(bizType)
 	if module == "base" {
 		return nil

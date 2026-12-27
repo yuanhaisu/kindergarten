@@ -39,6 +39,12 @@ func (h *Handler) Upload(c *gin.Context) {
 	result, err := h.fileSvc.Upload(c.Request.Context(), uid, claims.KindergartenID, fh, bizType)
 	if err != nil {
 		switch {
+		case errors.Is(err, service.ErrMediaForbidden):
+			response.ErrForbidden(c, "无权上传该文件")
+		case errors.Is(err, service.ErrTokenRevoked):
+			response.ErrUnauthorized(c, "当前授权已失效")
+		case errors.Is(err, service.ErrAuthStorageUnavailable):
+			response.ErrUnavailable(c, "暂时无法复核授权")
 		case errors.Is(err, service.ErrUploadModuleUnavailable):
 			response.ErrForbidden(c, "该功能未开通或已到期，暂不可上传文件")
 		case err.Error() == "UPLOAD_TOO_LARGE":
@@ -87,6 +93,12 @@ func (h *Handler) BatchUpload(c *gin.Context) {
 	result, err := h.fileSvc.BatchUpload(c.Request.Context(), uid, claims.KindergartenID, files, bizType)
 	if err != nil {
 		switch {
+		case errors.Is(err, service.ErrMediaForbidden):
+			response.ErrForbidden(c, "无权上传该文件")
+		case errors.Is(err, service.ErrTokenRevoked):
+			response.ErrUnauthorized(c, "当前授权已失效")
+		case errors.Is(err, service.ErrAuthStorageUnavailable):
+			response.ErrUnavailable(c, "暂时无法复核授权")
 		case errors.Is(err, service.ErrUploadModuleUnavailable):
 			response.ErrForbidden(c, "该功能未开通或已到期，暂不可上传文件")
 		case err.Error() == "UPLOAD_BATCH_LIMIT":
