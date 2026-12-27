@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -163,6 +164,19 @@ func resolveRosterUser(ctx context.Context, tx *gorm.DB, kg *domain.Kindergarten
 		u, created, err := repository.NewUserRepo(tx).FindOrCreateByPhone(ctx, phone, defaults)
 		if err != nil {
 			return nil, nil, err
+		}
+		if !created {
+			// A previous lookup may have used an old repeatable-read snapshot.
+			// Confirm the very same number under a current lock before assigning
+			// any role or child, including spreadsheet and shared-account paths.
+			current, err := lockUser(tx, u.ID, ErrSupportPhoneConflict)
+			if err != nil {
+				return nil, nil, err
+			}
+			if current.Phone != strings.TrimSpace(phone) {
+				return nil, nil, ErrSupportPhoneConflict
+			}
+			u = current
 		}
 		if !created && !viaStudent {
 			var count int64

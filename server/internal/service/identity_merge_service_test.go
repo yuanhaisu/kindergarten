@@ -168,6 +168,8 @@ func (f *mergeFixture) merge(t *testing.T) (*service.IdentityMergeResult, error)
 
 func (f *mergeFixture) mergeWith(t *testing.T, req service.IdentityMergeRequest) (*service.IdentityMergeResult, error) {
 	t.Helper()
+	req.SourceUserID = f.Pending.ID
+	req.IdentityID = f.identity(t).ID
 	req.AppID = f.AppID
 	req.OpenID = f.OpenID
 	req.TargetUserID = f.Target.ID
@@ -275,6 +277,7 @@ func TestIdentityMerge_RejectsUnknownIdentity(t *testing.T) {
 	f := newMergeFixture(t)
 
 	_, err := service.NewIdentityMergeService(f.DB).Merge(context.Background(), service.IdentityMergeRequest{
+		SourceUserID: f.Pending.ID, IdentityID: f.identity(t).ID,
 		AppID: f.AppID, OpenID: "openid-missing-" + f.Suffix, TargetUserID: f.Target.ID,
 	})
 	require.ErrorIs(t, err, service.ErrIdentityMergeIdentityNotFound)
