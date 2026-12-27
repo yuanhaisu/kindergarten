@@ -41,17 +41,19 @@ type LiveMiniapp struct {
 
 type pairedApp struct {
 	domain.MiniappEndpoint
-	AppID          string
-	ReleaseVersion string
-	Status         string
-	Fingerprint    string `json:"-"`
-	ReceiptDigest  string `json:"-"`
-	Served         bool
+	AppID                string
+	ReleaseVersion       string
+	Status               string
+	Fingerprint          string `json:"-"`
+	ReceiptDigest        string `json:"-"`
+	PendingUpgradeDigest string `json:"-"`
+	Served               bool
 }
 
 type pairState struct {
 	domain.MiniappPair
 	teacher, parent *pairedApp
+	upgrade         *checkedUpgrade
 }
 
 func (p pairState) app(role string) *pairedApp {
@@ -119,7 +121,7 @@ func readState(tx *gorm.DB, id uint64) (pairState, error) {
 		Joins("LEFT JOIN miniapp_verifications AS v ON v.client_id=e.client_id AND v.credential_version=e.credential_version").
 		Joins("LEFT JOIN miniapp_releases AS r ON r.client_id=e.client_id AND BINARY r.release_version=BINARY c.release_version").
 		Where("e.kindergarten_id=?", id).
-		Select("e.*,c.app_id,c.release_version,c.status,v.fingerprint,r.receipt_digest,r.served").Scan(&rows).Error
+		Select("e.*,c.app_id,c.release_version,c.status,v.fingerprint,r.receipt_digest,r.pending_upgrade_digest,r.served").Scan(&rows).Error
 	if err != nil || len(rows) != 2 || p.Revision == 0 {
 		return pairState{}, ErrPairUnavailable
 	}

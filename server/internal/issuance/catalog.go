@@ -24,7 +24,16 @@ var (
 	tokenPattern  = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 	digestPattern = regexp.MustCompile("^[0-9a-f]{64}$")
 	fieldPattern  = regexp.MustCompile("^[a-z][a-z0-9_]*$")
+	invalidName   = regexp.MustCompile(`(?i)[^\p{L}\p{M}\p{N}\p{P}\p{S}\p{Z}]|[<>/\\\x{fffd}]|https?:|wx[0-9a-f]{16}|` +
+		`(?:secret|token|password|session[_-]?key)[\s\p{Z}]*[:=]`)
 )
+
+// ValidName accepts only canonical, buildable public names. An allowlist of
+// assigned categories also excludes unassigned Unicode code points (Cn).
+func ValidName(name string) bool {
+	return name != "" && utf8.ValidString(name) && strings.TrimSpace(name) == name &&
+		utf8.RuneCountInString(name) <= 64 && !invalidName.MatchString(name)
+}
 
 func ValidVersion(s string) bool {
 	return tokenPattern.MatchString(s) && !strings.HasSuffix(s, ".") && !strings.Contains(s, "..")
@@ -71,7 +80,11 @@ type Compatibility struct {
 }
 
 func (r Receipt) Digest() string {
-	raw, err := json.Marshal(r)
+	return digestRecord(r)
+}
+
+func digestRecord(record any) string {
+	raw, err := json.Marshal(record)
 	if err != nil {
 		return ""
 	}
@@ -89,7 +102,7 @@ func (c Catalog) validTime(t time.Time) bool {
 
 func (t Target) valid() bool {
 	return t.KindergartenID > 0 && appPattern.MatchString(t.AppID) && appPattern.MatchString(t.PeerID) && t.AppID != t.PeerID &&
-		(t.Role == "teacher" || t.Role == "parent") && t.Name != "" && strings.TrimSpace(t.Name) == t.Name && utf8.RuneCountInString(t.Name) <= 64
+		(t.Role == "teacher" || t.Role == "parent") && ValidName(t.Name)
 }
 
 func (c Catalog) Resolve(t Target, version string) (Receipt, error) {

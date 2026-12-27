@@ -12,28 +12,46 @@ type Upgrade struct {
 	ParentAfter    string `json:"parent_after"`
 }
 
+func (u Upgrade) Digest() string { return digestRecord(u) }
+
 func (c Catalog) CheckUpgrade(teacher, parent, candidate Receipt) error {
+	_, err := c.ResolveUpgrade(teacher, parent, candidate)
+	return err
+}
+
+// ResolveUpgrade verifies both copies of a two-sided plan before either
+// replacement. The caller persists the plan digest between the two steps.
+func (c Catalog) ResolveUpgrade(teacher, parent, candidate Receipt) (Upgrade, error) {
 	var plan Upgrade
 	if !digestPattern.MatchString(candidate.BuildSHA256) ||
 		!c.read("upgrade-"+candidate.BuildSHA256+".json", &plan) ||
 		plan.KindergartenID != teacher.KindergartenID || plan.Environment != c.Environment || candidate.Environment != c.Environment {
-		return ErrEvidence
+		return Upgrade{}, ErrEvidence
 	}
+	var peerBefore, peerAfter string
 	switch candidate.Role {
 	case "teacher":
 		if candidate.Target != teacher.Target || teacher.BuildSHA256 != plan.TeacherBefore ||
 			candidate.BuildSHA256 != plan.TeacherAfter || plan.TeacherBefore == plan.TeacherAfter ||
 			(parent.BuildSHA256 != plan.ParentBefore && parent.BuildSHA256 != plan.ParentAfter) {
-			return ErrEvidence
+			return Upgrade{}, ErrEvidence
 		}
+		peerBefore, peerAfter = plan.ParentBefore, plan.ParentAfter
 	case "parent":
 		if candidate.Target != parent.Target || parent.BuildSHA256 != plan.ParentBefore ||
 			candidate.BuildSHA256 != plan.ParentAfter || plan.ParentBefore == plan.ParentAfter ||
 			(teacher.BuildSHA256 != plan.TeacherBefore && teacher.BuildSHA256 != plan.TeacherAfter) {
-			return ErrEvidence
+			return Upgrade{}, ErrEvidence
 		}
+		peerBefore, peerAfter = plan.TeacherBefore, plan.TeacherAfter
 	default:
-		return ErrEvidence
+		return Upgrade{}, ErrEvidence
+	}
+	if peerBefore != peerAfter {
+		var other Upgrade
+		if !digestPattern.MatchString(peerAfter) || !c.read("upgrade-"+peerAfter+".json", &other) || other != plan {
+			return Upgrade{}, ErrEvidence
+		}
 	}
 	// Compatibility observations bind build content. A planned build can be
 	// measured before publication but cannot be selected as a live endpoint.
@@ -46,5 +64,8 @@ func (c Catalog) CheckUpgrade(teacher, parent, candidate Receipt) error {
 		}
 		return out
 	}
-	return c.CheckMatrix(builds(teacher, plan.TeacherBefore, plan.TeacherAfter), builds(parent, plan.ParentBefore, plan.ParentAfter))
+	if err := c.CheckMatrix(builds(teacher, plan.TeacherBefore, plan.TeacherAfter), builds(parent, plan.ParentBefore, plan.ParentAfter)); err != nil {
+		return Upgrade{}, err
+	}
+	return plan, nil
 }

@@ -151,6 +151,30 @@ func TestDedicatedPhoneVerificationBypassesCacheAndIsolatesEnvironment(t *testin
 	require.Equal(t, 4, fetches)
 }
 
+func TestDedicatedVerificationDistinguishesCredentialRejection(t *testing.T) {
+	dir := t.TempDir()
+	target := WeChatTarget{AppID: demoParent, Role: "parent", Version: 7}
+	installWechatFixture(t, dir, target, "fixture-secret")
+	target = verifiedFixture(t, dir, "staging", target)
+	for _, tc := range []struct {
+		code     int
+		rejected bool
+	}{{40001, true}, {40125, true}, {40013, true}, {-1, false}, {45009, false}, {40029, false}} {
+		w := NewWeChatClient("", "", "", "", "trial", nil).WithDedicated(dir, "staging")
+		stubHTTP(w, fmt.Sprintf("{\"errcode\":%d,\"errmsg\":\"fixture-secret\"}", tc.code))
+		value, err := w.VerifyDedicated(context.Background(), demoParent, "parent")
+		require.Error(t, err)
+		require.NotContains(t, err.Error(), "fixture-secret")
+		if tc.rejected {
+			require.ErrorIs(t, err, ErrDedicatedCredentialRejected)
+			require.True(t, target == value, "must identify the exact rejected snapshot")
+		} else {
+			require.NotErrorIs(t, err, ErrDedicatedCredentialRejected)
+			require.Zero(t, value)
+		}
+	}
+}
+
 func wechatFixtureResponse(body string) (*http.Response, error) {
 	return &http.Response{
 		StatusCode: http.StatusOK,
