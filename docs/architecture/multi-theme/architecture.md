@@ -23,4 +23,4 @@
 
 L1 基础园名、Logo 和主色，L2 完整视觉，L3 含已批准布局组合。L4 专属展示先评审复用性，L5 业务规则单独立项。发行与定制等级分开。共享客户端须能服务不同授权园所，集团客户端只服务集团授权范围，独立客户端限定园所。后两者仍待专项验证。
 
-[现有客户端范围](../../../server/internal/domain/client.go)与[登录服务](../../../server/internal/service/auth_service.go)不足以证明同角色多 AppID 可用。P9 另验凭证按 AppID 解析、集团归属、分角色授权、登录与刷新、二维码、通知、隐私、构建裁剪和升级责任。凭证保留在服务端。
+[现有客户端范围](../../../server/internal/domain/client.go)与[登录服务](../../../server/internal/service/auth_service.go)不足以证明同角色多 AppID 可用。按[决策 001](../decisions/001-pairs-and-themes.md)，双端首发验证按 AppID 解析凭证、分角色授权、登录与刷新、二维码、通知、隐私、构建裁剪和升级责任。凭证保留在服务端。P9 另验集团归属。

@@ -2,6 +2,12 @@
 
 ## 当前决策
 
+一园双端与主题按[决策 001](../architecture/decisions/001-pairs-and-themes.md)及[协作表](workstreams.md)受控并行。默认套件、本园品牌和真实应用隔离须联合验收。未接入的高级主题实验单独排期，原有阻断及正式门禁保留。
+
+2026-12-27 对抗性审查后修订 [一园双端方案](../../openspec/changes/enable-dedicated-miniapp-pairs/proposal.md)。保留 B，先验证同号多园和跨角色身份规则，再实施配对与撤权。原六组扩展成 [25 项验收](../../openspec/changes/enable-dedicated-miniapp-pairs/specs/dedicated-miniapp-pairs/spec.md)，尚未执行专属版验收。四项共享旧行为测试仅用于识别冲突。首园主体、两园真实应用、密钥保管和媒体残余时限仍待核对。原发布阻断保留。
+
+2026-12-27 首发选择 [B · 每园独立老师端和家长端](../../openspec/changes/enable-dedicated-miniapp-pairs/proposal.md)。规划基线 8fac1927，尚未实施。暂停共享凭据录入及共享模式首发，保留既有测试环境。两园四 AppID 隔离、重启、停用和同园跳转为新增放行条件。首园归属与实际候选待核，既有发布门禁继续有效。
+
 协议依赖修复后，家长端测试包已重新构建。上次 214 态结论对应原候选，不能代替新构建的正式验收，详见[复验记录](miniapp-acceptance.md)。正式门禁保留全部原始错误，汇总条数不能作为 UI 缺陷数。生产仍不放行。
 
 ### 12 月 24 日候选技术验收收尾，生产暂不放行
