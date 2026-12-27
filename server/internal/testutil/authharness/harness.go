@@ -257,7 +257,7 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 		h.Auth.TenantEpochStore(),
 	)
 
-	hnd := authOnlyHandler(service.NewPairService(h.DB), h.Auth, adminSvc, settingsSvc, publicBrandSvc, bindInviteSvc,
+	hnd := authOnlyHandler(h, adminSvc, settingsSvc, publicBrandSvc, bindInviteSvc,
 		parentEntryQRSvc, buildSupportService(h), buildParentPortalService(h),
 		// 会话建立审计（#160 L205）落在 HTTP 边界，必须给 handler 真实的
 		// oplog 服务，否则登录/绑定/切换的审计在测试里无处可查。
@@ -353,6 +353,10 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 			adminG.DELETE("/parents/:id/identities/:identity_id", hnd.AdminUnbindParentIdentity)
 			adminG.GET("/parents/:id/support", hnd.AdminGetParentSupport)
 			adminG.PUT("/parents/:id/phone", hnd.AdminCorrectParentPhone)
+			// 同一账号的资料编辑不能绕开身份支持的更正流程。
+			adminG.GET("/teachers/:id", hnd.GetTeacher)
+			adminG.PUT("/teachers/:id", hnd.UpdateTeacher)
+			adminG.PUT("/parents/:id", hnd.UpdateParent)
 		}
 
 		// 业务接口探针（#175）：用于验证「已绑定可访问、未绑定 403」。
@@ -368,22 +372,28 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 	return r, hnd, enforcer, nil
 }
 
-// authOnlyHandler 只装配认证/公开品牌/园所设置服务，其余服务保持 nil。
+// authOnlyHandler 只装配认证、公开品牌、园所设置和身份相关的资料服务。
 //
 // 这些路由只依赖上述服务，无需为了一条测试缝拉起整棵依赖树。
 // 这里显式传全参而不是反射/零值构造：handler.NewHandler 增删参数时编译失败，
 // 强制同步，避免测试缝悄悄错位。
-func authOnlyHandler(pairs *service.PairService, authSvc *service.AuthService, adminSvc *service.AdminService, settingsSvc *service.SettingsService, publicBrandSvc *service.PublicBrandService, bindInviteSvc *service.BindInviteService, parentEntryQRSvc *service.ParentEntryQRService, supportSvc *service.IdentitySupportService, parentPortalSvc *service.ParentPortalService, oplogSvc *service.OperationLogService, platformSvc *service.PlatformService) *handler.Handler {
+func authOnlyHandler(h *Harness, adminSvc *service.AdminService, settingsSvc *service.SettingsService, publicBrandSvc *service.PublicBrandService, bindInviteSvc *service.BindInviteService, parentEntryQRSvc *service.ParentEntryQRService, supportSvc *service.IdentitySupportService, parentPortalSvc *service.ParentPortalService, oplogSvc *service.OperationLogService, platformSvc *service.PlatformService) *handler.Handler {
+	teachers := service.NewTeacherService(h.DB, repository.NewTeacherRepo(h.DB), repository.NewClassRepo(h.DB),
+		repository.NewUserRepo(h.DB), repository.NewUserRoleRepo(h.DB), repository.NewKindergartenRepo(h.DB),
+		repository.NewOperationLogRepo(h.DB), repository.NewTeacherInvitationRepo(h.DB), h.WeChat)
+	parents := service.NewParentService(h.DB, repository.NewParentRepo(h.DB), repository.NewStudentRepo(h.DB),
+		repository.NewUserRepo(h.DB), repository.NewUserRoleRepo(h.DB), repository.NewKindergartenRepo(h.DB),
+		repository.NewOperationLogRepo(h.DB))
 	return handler.NewHandler(
-		authSvc,
+		h.Auth,
 		nil, // fileSvc
 		nil, // msgSvc
 		nil, // systemSvc
 		nil, // dashSvc
 		nil, // classSvc
 		nil, // studentSvc
-		nil, // teacherSvc
-		nil, // parentSvc
+		teachers,
+		parents,
 		settingsSvc,
 		adminSvc,
 		nil, // roleSvc
@@ -420,7 +430,7 @@ func authOnlyHandler(pairs *service.PairService, authSvc *service.AuthService, a
 		bindInviteSvc,
 		parentEntryQRSvc,
 		supportSvc,
-		pairs,
+		service.NewPairService(h.DB),
 	)
 }
 

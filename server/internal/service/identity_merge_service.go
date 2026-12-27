@@ -25,8 +25,8 @@ var (
 	ErrIdentityMergeIdentityNotFound = errors.New("IDENTITY_NOT_FOUND")
 	// ErrIdentityMergeTargetNotFound 预创建账号不存在或已软删。
 	ErrIdentityMergeTargetNotFound = errors.New("TARGET_USER_NOT_FOUND")
-	// ErrIdentityMergePendingNotFound 身份指向的待绑定账号不存在或已软删。
-	// 属于数据不一致，调用方应重新登录而不是继续合并。
+	// ErrIdentityMergePendingNotFound 原账号不存在、身份已转移或账号已不再待绑定。
+	// 调用方应重新登录，不得继续合并。
 	ErrIdentityMergePendingNotFound = errors.New("PENDING_USER_NOT_FOUND")
 	// ErrIdentityMergePhoneAlreadyBound 预创建账号在同一客户端已绑定其他微信。
 	// 这是业务冲突：不能用后到的 openid 覆盖先绑定的身份。
@@ -35,18 +35,26 @@ var (
 
 // IdentityMergeRequest 一次合并的定位信息。
 //
-// 身份由 (AppID, OpenID) 唯一定位，而不是由调用方传 pending user id：
-// 重试时 pending 可能已被删除，只有身份仍能指回 target，从而幂等返回。
+// 锁内再次核对原身份行和原账号。原账号已删除时，只有同一身份已归同一
+// 目标才是幂等重试，不能把当前归属重新当作待绑定账号。
 type IdentityMergeRequest struct {
+	SourceUserID uint64
+	IdentityID   uint64
 	AppID        string
 	OpenID       string
 	TargetUserID uint64
 	// ParentProfileKindergartenID 非 0 时，合并后确保 target 在该园有一条家长档案。
 	ParentProfileKindergartenID uint64
+	// 老师端仅消费指向当前目标、仍未过期的原邀请。
+	TeacherInvitation *domain.TeacherInvitation
+	// 只由在线绑定入口填入已经解析的客户端。历史账号归并不签发会话。
+	client *domain.Client
+	// 微信换回的号码只在内存中用于精确比对，不写入日志或错误。
+	verifiedPhone string
 }
 
-// IdentityMergeResult 合并结果。AlreadyMerged 为 true 表示重复调用，
-// 事务没有做新的写入。
+// IdentityMergeResult 合并结果。AlreadyMerged 为 true 表示身份已在目标账号，
+// 不需要移动身份。邀请仍须且只能消费一次。
 type IdentityMergeResult struct {
 	TargetUserID  uint64
 	AlreadyMerged bool
@@ -61,11 +69,17 @@ func NewIdentityMergeService(db *gorm.DB) *IdentityMergeService {
 }
 
 func (s *IdentityMergeService) Merge(ctx context.Context, req IdentityMergeRequest) (*IdentityMergeResult, error) {
+	if req.IdentityID == 0 || req.SourceUserID == 0 {
+		return nil, ErrIdentityMergeIdentityNotFound
+	}
 	if req.AppID == "" || req.OpenID == "" {
 		return nil, fmt.Errorf("merge identity: app_id and open_id are required")
 	}
 	if req.TargetUserID == 0 {
 		return nil, fmt.Errorf("merge identity: target user id is required")
+	}
+	if req.TeacherInvitation != nil && (req.client == nil || req.TeacherInvitation.UserID != req.TargetUserID) {
+		return nil, repository.ErrTeacherInvitationInvalid
 	}
 
 	result := &IdentityMergeResult{TargetUserID: req.TargetUserID}
@@ -75,30 +89,18 @@ func (s *IdentityMergeService) Merge(ctx context.Context, req IdentityMergeReque
 			return err
 		}
 		result.AlreadyMerged = merged
+		if req.TeacherInvitation != nil {
+			// 身份和目标账号的行锁仍在本事务内。消费失败时回滚整个合并。
+			if err := repository.NewTeacherInvitationRepo(tx).MarkUsed(ctx, req.TeacherInvitation); err != nil {
+				return err
+			}
+		}
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
 	return result, nil
-}
-
-// EnsureParentProfile 单独保证某账号在指定园所有一条家长档案（#167）。
-//
-// Merge 在「身份已属于 target」的幂等分支会提前返回，跳过档案创建；绑定流程
-// 因此无条件再调用一次。已有活跃档案不覆盖，软删档案按 ensureParentProfile
-// 的规则复活。
-func (s *IdentityMergeService) EnsureParentProfile(ctx context.Context, userID, kindergartenID uint64) error {
-	if userID == 0 || kindergartenID == 0 {
-		return nil
-	}
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		target, err := lockUser(tx, userID, ErrIdentityMergeTargetNotFound)
-		if err != nil {
-			return err
-		}
-		return ensureParentProfile(tx, target, kindergartenID, "")
-	})
 }
 
 // mergeIdentityInTx 返回 true 表示身份已属于 target（幂等重试）。
@@ -114,6 +116,10 @@ func mergeIdentityInTx(tx *gorm.DB, req IdentityMergeRequest) (alreadyMerged boo
 	if err != nil {
 		return false, fmt.Errorf("lock identity: %w", err)
 	}
+	// 锁住的行可能只是被 MySQL 排序规则折叠的别名。不得据此合并或命中幂等分支。
+	if identity.ID != req.IdentityID || identity.AppID != req.AppID || identity.OpenID != req.OpenID {
+		return false, ErrIdentityMergeIdentityNotFound
+	}
 
 	// 先确认预创建账号仍然可用，再判断幂等：否则 target 被软删后
 	// 重试会假报成功，调用方拿到的却是一个登录不进去的账号。
@@ -121,12 +127,34 @@ func mergeIdentityInTx(tx *gorm.DB, req IdentityMergeRequest) (alreadyMerged boo
 	if err != nil {
 		return false, err
 	}
+	if req.client != nil {
+		if err := req.verifyTarget(tx, target, true); err != nil {
+			return false, err
+		}
+	}
 	if identity.UserID == target.ID {
-		return true, nil
+		if req.TeacherInvitation != nil {
+			// 老师绑定只接受待绑定身份。已绑定账号不能再消费另一张邀请。
+			return false, ErrIdentityUnbound
+		}
+		// 家长可重试同一目标。补档也必须在预录资格仍受锁保护时完成。
+		return true, ensureParentProfile(tx, target, req.ParentProfileKindergartenID, "")
+	}
+	if identity.UserID != req.SourceUserID {
+		return false, ErrIdentityMergePendingNotFound
 	}
 	pending, err := lockUser(tx, identity.UserID, ErrIdentityMergePendingNotFound)
 	if err != nil {
 		return false, err
+	}
+	if pending.Phone != "" || pending.PasswordHash != "" || pending.MustChangePassword || pending.IDCardNumber != "" {
+		return false, ErrIdentityMergePendingNotFound
+	}
+	onlineBinding := req.ParentProfileKindergartenID != 0 || req.TeacherInvitation != nil
+	if onlineBinding {
+		if err := checkUnboundSource(tx, pending.ID, identity.ID); err != nil {
+			return false, err
+		}
 	}
 
 	// 预创建账号在同一客户端已绑定其他微信时拒绝。先查一遍给出稳定的业务错误；
@@ -141,7 +169,7 @@ func mergeIdentityInTx(tx *gorm.DB, req IdentityMergeRequest) (alreadyMerged boo
 		return false, ErrIdentityMergePhoneAlreadyBound
 	}
 
-	if err := movePendingIdentities(tx, pending.ID, target.ID); err != nil {
+	if err := movePendingIdentities(tx, pending.ID, target.ID, onlineBinding); err != nil {
 		return false, err
 	}
 	if err := mergeNoticeReminderWindows(tx, pending.ID, target.ID); err != nil {
@@ -171,6 +199,29 @@ func mergeIdentityInTx(tx *gorm.DB, req IdentityMergeRequest) (alreadyMerged boo
 		return false, err
 	}
 	return false, nil
+}
+
+// 在线绑定只能认领登录产生的空账号。底层历史合并能处理未认领的临时关系，
+// 但不能据此认定在线申请人有权删除现有关系或迁移另一个应用的身份。
+// 调用前已锁住来源账号，关联行按当前状态复查，不依赖登录时缓存的角色。
+func checkUnboundSource(tx *gorm.DB, userID, identityID uint64) error {
+	var bound bool
+	err := tx.Raw(`
+SELECT EXISTS(SELECT 1 FROM user_identities WHERE user_id = @uid AND id <> @identity)
+    OR EXISTS(SELECT 1 FROM user_roles WHERE user_id = @uid)
+    OR EXISTS(SELECT 1 FROM user_admin_roles WHERE user_id = @uid)
+    OR EXISTS(SELECT 1 FROM student_parents WHERE user_id = @uid)
+    OR EXISTS(SELECT 1 FROM class_teachers WHERE user_id = @uid)
+    OR EXISTS(SELECT 1 FROM teacher_profiles WHERE user_id = @uid)
+    OR EXISTS(SELECT 1 FROM teacher_invitations WHERE user_id = @uid)`,
+		map[string]any{"uid": userID, "identity": identityID}).Scan(&bound).Error
+	if err != nil {
+		return fmt.Errorf("check unbound account: %w", err)
+	}
+	if bound {
+		return ErrIdentityMergePendingNotFound
+	}
+	return nil
 }
 
 // mergeNoticeReminderWindows 在通用去重删除待绑定账号的重复行之前，
@@ -386,20 +437,22 @@ func lockUser(tx *gorm.DB, id uint64, notFound error) (*domain.User, error) {
 
 // movePendingIdentities 把待绑定账号的全部客户端身份挂到预创建账号上。
 //
-// 不只移动当前登录的那一条：同一自然人的其他客户端身份也应一并归并。
-// 若预创建账号在另一个 app 上已有身份，UPDATE 会撞 (user_id, app_id) 唯一键，
-// 这同样属于「已绑定其他微信」，映射成业务冲突而不是 500。
-func movePendingIdentities(tx *gorm.DB, pendingID, targetID uint64) error {
-	err := tx.Model(&domain.UserIdentity{}).
+// 历史合并可以迁移多条身份，在线绑定只有被锁定的原身份可移动。
+// 身份表无账号外键，核对来源与写入之间有其他身份加入时必须整体回滚。
+func movePendingIdentities(tx *gorm.DB, pendingID, targetID uint64, onlineBinding bool) error {
+	res := tx.Model(&domain.UserIdentity{}).
 		Where("user_id = ?", pendingID).
-		Update("user_id", targetID).Error
-	if err == nil {
-		return nil
-	}
-	if repository.IsDuplicateKey(err) {
+		Update("user_id", targetID)
+	if repository.IsDuplicateKey(res.Error) {
 		return ErrIdentityMergePhoneAlreadyBound
 	}
-	return fmt.Errorf("move identities %d -> %d: %w", pendingID, targetID, err)
+	if res.Error != nil {
+		return fmt.Errorf("move identities %d -> %d: %w", pendingID, targetID, res.Error)
+	}
+	if onlineBinding && res.RowsAffected != 1 {
+		return ErrIdentityMergePendingNotFound
+	}
+	return nil
 }
 
 // fillEmptyProfile 只补预创建账号的空缺字段，不覆盖园所录入的数据。
