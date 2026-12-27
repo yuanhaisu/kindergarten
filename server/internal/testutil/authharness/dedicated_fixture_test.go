@@ -47,7 +47,8 @@ type dmpGarden struct {
 func newDMPLab(t *testing.T, h *authharness.Harness) *dmpLab {
 	t.Helper()
 	lab := &dmpLab{t: t, h: h, keys: dmpKeys{}, directory: t.TempDir()}
-	lab.pairs = service.NewPairService(h.DB).WithDelivery(lab.keys, issuance.Catalog{Directory: lab.directory, Environment: "staging"})
+	*h.Pairs = *h.Pairs.WithDelivery(lab.keys, issuance.Catalog{Directory: lab.directory, Environment: "staging"})
+	lab.pairs = h.Pairs
 	h.Auth.SetDedicatedPairs(lab.pairs)
 	return lab
 }

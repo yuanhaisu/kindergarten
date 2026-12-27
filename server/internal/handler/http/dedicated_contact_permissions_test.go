@@ -41,7 +41,7 @@ func TestDedicatedContactTeacherView(t *testing.T) {
 	require.NoError(t, tx.Create(&profile).Error)
 	contact := domain.DedicatedContact{KindergartenID: kg.ID, UserID: teacher.ID, Phone: "13000000132", Role: "teacher", Active: true, Confirmed: true}
 	require.NoError(t, repository.NewDedicatedContactRepo(tx).Store(context.Background(), &contact))
-	svc := service.NewTeacherService(tx, repository.NewTeacherRepo(tx), repository.NewClassRepo(tx), repository.NewUserRepo(tx), repository.NewUserRoleRepo(tx), repository.NewKindergartenRepo(tx), repository.NewOperationLogRepo(tx), repository.NewTeacherInvitationRepo(tx), contactImageStub{})
+	svc := service.NewTeacherService(tx, repository.NewTeacherRepo(tx), repository.NewClassRepo(tx), repository.NewUserRepo(tx), repository.NewUserRoleRepo(tx), repository.NewKindergartenRepo(tx), repository.NewOperationLogRepo(tx), repository.NewTeacherInvitationRepo(tx), contactImageStub{}, nil)
 	h := Handler{teacherSvc: svc}
 	perms := &teacherContactPermissions{codes: []string{"teacher:view", "parent:manage"}}
 	r := gin.New()

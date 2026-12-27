@@ -14,6 +14,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"kindergarten-server/internal/auth"
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
 	"kindergarten-server/pkg/pagination"
@@ -30,6 +31,7 @@ type TeacherService struct {
 	oplog          *repository.OperationLogRepo
 	invitationRepo *repository.TeacherInvitationRepo
 	wx             WeChatAPI
+	pairs          *PairService
 }
 
 func NewTeacherService(
@@ -42,11 +44,13 @@ func NewTeacherService(
 	oplog *repository.OperationLogRepo,
 	invitationRepo *repository.TeacherInvitationRepo,
 	wx WeChatAPI,
+	pairs *PairService,
 ) *TeacherService {
 	return &TeacherService{
 		db: db, teachers: teachers, classes: classes, users: users, roles: roles, kg: kg, oplog: oplog,
 		invitationRepo: invitationRepo,
 		wx:             wx,
+		pairs:          pairs,
 	}
 }
 
@@ -502,8 +506,10 @@ func (s *TeacherService) GenerateInviteQRCode(ctx context.Context, kindergartenI
 	if err != nil {
 		return nil, err
 	}
-	// A dedicated invitation must never be encoded with the default shared app.
 	if kg.AppChannel == domain.AppChannelDedicated {
+		return s.dedicatedInviteCode(ctx, kindergartenID, teacherUserID)
+	}
+	if kg.AppChannel != domain.AppChannelShared || s.wx == nil {
 		return nil, ErrDedicatedContactReview
 	}
 	inv, err := s.teacherInvitation(ctx, kindergartenID, teacherUserID, "issue")
@@ -536,24 +542,45 @@ func (s *TeacherService) GenerateTaskShareCard(
 	if err != nil {
 		return nil, err
 	}
-	// This adapter targets only the shared parent app. Never use it for a dedicated garden.
+	if s.wx == nil {
+		return nil, ErrDedicatedContactReview
+	}
+	var peer LiveMiniapp
+	callCtx := ctx
 	if kg.AppChannel == domain.AppChannelDedicated {
+		peer, err = s.sharePeer(ctx, kindergartenID, classID, taskID)
+		if err != nil {
+			return nil, err
+		}
+		callCtx = auth.WithWeChatTarget(ctx, peer.Target)
+	} else if _, scoped := sessionFrom(ctx); scoped || kg.AppChannel != domain.AppChannelShared {
 		return nil, ErrDedicatedContactReview
 	}
 	const page = "pages/tasks/detail"
 	scene := fmt.Sprintf("t=%d", taskID)
 	envVersion := s.wx.CodeEnvVersion()
-	png, err := s.wx.GetParentWXACodeUnlimit(ctx, scene, page, envVersion)
+	png, err := s.wx.GetParentWXACodeUnlimit(callCtx, scene, page, envVersion)
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{
+	if len(png) == 0 {
+		return nil, ErrEntryClientUnavailable
+	}
+	out := map[string]any{
 		"task_id":      taskID,
 		"page":         page,
 		"scene":        scene,
 		"env_version":  envVersion,
 		"image_base64": base64.StdEncoding.EncodeToString(png),
-	}, nil
+	}
+	if kg.AppChannel == domain.AppChannelDedicated {
+		fresh, err := s.sharePeer(ctx, kindergartenID, classID, taskID)
+		if err != nil || fresh != peer {
+			return nil, ErrDedicatedContactReview
+		}
+		out["parent_app_id"] = peer.Target.AppID
+	}
+	return out, nil
 }
 
 func generateInviteCode() string {

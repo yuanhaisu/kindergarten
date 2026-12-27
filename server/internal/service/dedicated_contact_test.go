@@ -37,7 +37,7 @@ func contactServices(db *gorm.DB) *contactFixture {
 	logs := repository.NewOperationLogRepo(db)
 	return &contactFixture{
 		db: db, ctx: context.Background(),
-		teachers: NewTeacherService(db, repository.NewTeacherRepo(db), classes, users, roles, kg, logs, repository.NewTeacherInvitationRepo(db), nil),
+		teachers: NewTeacherService(db, repository.NewTeacherRepo(db), classes, users, roles, kg, logs, repository.NewTeacherInvitationRepo(db), nil, nil),
 		parents:  NewParentService(db, repository.NewParentRepo(db), students, users, roles, kg, logs),
 		students: NewStudentService(db, students, classes, users, roles, kg, logs),
 		support:  NewIdentitySupportService(db, users, repository.NewUserIdentityRepo(db), roles, kg, logs, repository.NewPlatformLogRepo(db)),
