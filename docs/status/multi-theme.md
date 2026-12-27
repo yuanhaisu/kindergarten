@@ -1,5 +1,7 @@
 # 多主题工作交接
 
+跨专项先查[决策 001](../architecture/decisions/001-pairs-and-themes.md)及[协作表](workstreams.md)。共享包实验仅验证家长端展示，生产采用每园独立双端。P2-F 工具已合并，b85 首组为会话报告，尚未形成正式性能基线。
+
 P0 [V3.1 候选](../architecture/multi-theme/README.md)及 P1 [首期提案](../../openspec/changes/validate-multi-theme-foundation/proposal.md)随 [#351](https://github.com/yuanhaisu/kindergarten/pull/351) 合入。P2 隔离试验基于 f0065fa2，分支 codex/multi-theme-poc，工作树 kindergarten-theme-poc。按[任务清单](../../openspec/changes/validate-multi-theme-foundation/tasks.md)区分实验与正式结果。
 
 ## P2 已测与复验
@@ -86,4 +88,4 @@ try { & ./node_modules/.bin/uni.cmd build -p mp-weixin } finally { Pop-Location 
 
 继续前查[上线冻结](release-readiness.md)及[分支约定](../knowledge/git-delivery.md)。上线会话维护业务与发布，演示会话维护环境、素材和数据，多主题会话负责设计、配置和渲染。每个独立任务从届时主线另建工作树。
 
-P3 经典无损适配 → P4 自然首页及成长时间轴 → P5 双体验综合检验 → P6 [五项实验](../architecture/multi-theme/validation.md)及成本决策。通过后才评估 P7 品牌后台与发布、P8 演示接入。P9 集团与独立发行按客户需求单独立项。
+P3 经典无损适配 → P4 自然首页及成长时间轴 → P5 双体验综合检验 → P6 [五项实验](../architecture/multi-theme/validation.md)及成本决策。通过后才评估 P7 高级品牌后台与套件发布、P8 演示接入。P9 保留集团能力，独立发行与首发基础品牌由双端专项负责。
