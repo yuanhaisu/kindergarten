@@ -350,7 +350,55 @@ jobs:
             test "$(dmp_version)" = 25
             test "$(dmp_sql 'SELECT name FROM miniapp_endpoints;')" = fixture-pair-fk
             dmp_sql "ALTER TABLE miniapp_endpoints DROP FOREIGN KEY fk_endpoint_client;
-              ALTER TABLE miniapp_endpoints ADD CONSTRAINT fk_endpoint_client FOREIGN KEY(client_id) REFERENCES clients(id) ON DELETE RESTRICT;"
+              ALTER TABLE miniapp_endpoints ADD CONSTRAINT fk_endpoint_client FOREIGN KEY(client_id) REFERENCES clients(id) ON DELETE RESTRICT;
+              CALL kg_validate_pair_registry();"
+          }
+          dmp_registry_drift() {
+            local label="$1" broken="$2" repaired="$3"
+            echo "00026 recovery: $label" >&2
+            dmp_sql "$broken"
+            dmp_expect_error up-to 26 'Dedicated registry shape mismatch'
+            test "$(dmp_version)" = 25
+            test "$(dmp_sql 'SELECT name FROM miniapp_endpoints;')" = fixture-pair-fk
+            # 修正后原校验过程必须单独通过，避免前一项残留错误造成后续假阳性。
+            dmp_sql "SET NAMES utf8mb4; $repaired CALL kg_validate_pair_registry();"
+          }
+          dmp_registry_shape() {
+            local e='ALTER TABLE miniapp_endpoints' p='ALTER TABLE miniapp_pairs'
+            # 其他表的约束不能参与本次判定。
+            dmp_sql "ALTER TABLE preserved_miniapp_endpoints
+                ADD CONSTRAINT chk_preserved_fixture CHECK (sentinel>0),
+                ADD COLUMN client_id BIGINT UNSIGNED NULL,
+                ADD CONSTRAINT fk_preserved_fixture FOREIGN KEY (client_id) REFERENCES clients(id);
+              $e ADD INDEX idx_auxiliary(name(4));
+              CALL kg_validate_pair_registry();
+              $e DROP INDEX idx_auxiliary;"
+            dmp_registry_drift trigger \
+              "CREATE TRIGGER fixture_override BEFORE INSERT ON miniapp_pairs FOR EACH ROW SET NEW.business_open=1;" \
+              "DROP TRIGGER fixture_override;"
+            dmp_registry_drift functional-key "$e ADD INDEX idx_fixture((LOWER(name)));" "$e DROP INDEX idx_fixture;"
+            dmp_registry_drift wrong-check \
+              "$e DROP CHECK chk_endpoint_role; $e ADD CONSTRAINT chk_endpoint_role CHECK (role='parent');" \
+              "$e DROP CHECK chk_endpoint_role; $e ADD CONSTRAINT chk_endpoint_role CHECK (role IN ('teacher','parent'));"
+            dmp_registry_drift extra-check "$e ADD CONSTRAINT chk_fixture CHECK (role='parent');" "$e DROP CHECK chk_fixture;"
+            dmp_registry_drift pair-check "$p ADD CONSTRAINT chk_fixture CHECK (revision=1);" "$p DROP CHECK chk_fixture;"
+            dmp_registry_drift disabled-check "$e ALTER CHECK chk_endpoint_role NOT ENFORCED;" "$e ALTER CHECK chk_endpoint_role ENFORCED;"
+            dmp_registry_drift extra-column "$p ADD unused INT NULL;" "$p DROP COLUMN unused;"
+            dmp_registry_drift nullable "$e MODIFY name VARCHAR(64) NULL;" "$e MODIFY name VARCHAR(64) NOT NULL;"
+            dmp_registry_drift open-default "$p ALTER business_open SET DEFAULT 1;" "$p ALTER business_open SET DEFAULT 0;"
+            dmp_registry_drift version-default "$e ALTER auth_version SET DEFAULT 0;" "$e ALTER auth_version SET DEFAULT 1;"
+            dmp_registry_drift table-default "$p COLLATE utf8mb4_bin;" "$p COLLATE utf8mb4_0900_ai_ci;"
+            dmp_registry_drift charset "$e MODIFY name VARCHAR(64) CHARACTER SET ascii NOT NULL;" "$e MODIFY name VARCHAR(64) NOT NULL;"
+            dmp_registry_drift collation "$e MODIFY name VARCHAR(64) COLLATE utf8mb4_bin NOT NULL;" "$e MODIFY name VARCHAR(64) NOT NULL;"
+            dmp_registry_drift invisible "$e ALTER COLUMN role SET INVISIBLE;" "$e ALTER COLUMN role SET VISIBLE;"
+            dmp_registry_drift generated \
+              "$e DROP COLUMN rollback_version, ADD rollback_version VARCHAR(64) AS ('') STORED NOT NULL;" \
+              "$e DROP COLUMN rollback_version, ADD rollback_version VARCHAR(64) NOT NULL DEFAULT '';"
+            dmp_registry_drift prefix-segment \
+              "$e DROP INDEX uk_endpoint_role, ADD UNIQUE INDEX uk_endpoint_role(kindergarten_id,role,name(1));" \
+              "$e DROP INDEX uk_endpoint_role, ADD UNIQUE INDEX uk_endpoint_role(kindergarten_id,role);"
+            dmp_registry_drift extra-prefix "$e ADD UNIQUE INDEX uk_fixture(name(1));" "$e DROP INDEX uk_fixture;"
+            dmp_registry_drift expression "$e ADD UNIQUE INDEX uk_fixture((LOWER(name)));" "$e DROP INDEX uk_fixture;"
           }
           dmp_forward_only() {
             local version="$1" tab="$2" prev=$(($1 - 1))
@@ -360,7 +408,10 @@ jobs:
             test "$(dmp_version)" = "$prev"
             test "$(dmp_sql "SELECT sentinel FROM $tab;")" = 7
             dmp_sql "RENAME TABLE $tab TO preserved_$tab;"
-            if [ "$version" = 26 ]; then dmp_registry_wrong_fk; fi
+            if [ "$version" = 26 ]; then
+              dmp_registry_wrong_fk
+              dmp_registry_shape
+            fi
             go run ./cmd/migrate up-to "$version"
             go run ./cmd/dbcheck "$tab"
             dmp_expect_error down-to "$prev" "$4"
@@ -379,6 +430,20 @@ jobs:
             DELETE FROM kindergartens WHERE id=@fixture AND name='fixture-pair-fk';"
           test "$(dmp_sql 'SELECT COUNT(*) FROM miniapp_endpoints;')" = 0
           test "$(dmp_sql "SELECT status FROM clients WHERE app_id='fixture-unregistered';")" = disabled
+          # 在恢复后的真实表上验证同园两个角色、相同中文前缀和关闭态默认值。
+          test "$(dmp_sql "SET NAMES utf8mb4; START TRANSACTION;
+            INSERT INTO kindergartens(name,app_channel) VALUES('配对验收园','dedicated');
+            SET @kg=LAST_INSERT_ID();
+            INSERT INTO clients(app_id,role,scope_kind,scope_id,status) VALUES
+              ('fixture-pair-teacher','teacher','kindergarten',@kg,'disabled'),
+              ('fixture-pair-parent','parent','kindergarten',@kg,'disabled');
+            INSERT INTO miniapp_pairs(kindergarten_id,revision,created_at,updated_at) VALUES(@kg,1,NOW(),NOW());
+            INSERT INTO miniapp_endpoints(client_id,kindergarten_id,role,name)
+              SELECT id,@kg,role,IF(role='teacher','验收园教师端','验收园家长端') FROM clients WHERE app_id IN ('fixture-pair-teacher','fixture-pair-parent');
+            SELECT COUNT(*) FROM miniapp_endpoints e JOIN miniapp_pairs p USING(kindergarten_id)
+              WHERE p.kindergarten_id=@kg AND p.business_open=0 AND e.auth_version=1 AND e.credential_version=0
+                AND e.suspended=0 AND e.name IN ('验收园教师端','验收园家长端');
+            ROLLBACK;")" = 2
           go run ./cmd/migrate up
           go run ./cmd/dbcheck pickup_verifications
           go run ./cmd/dbcheck --query "SHOW INDEX FROM pickup_verifications WHERE Key_name = 'idx_pickup_verifications_active_qr'" | grep -q active_qr_code_id
