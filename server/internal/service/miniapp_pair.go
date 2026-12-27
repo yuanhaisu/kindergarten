@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/go-sql-driver/mysql"
+	"golang.org/x/text/unicode/norm"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
@@ -25,9 +26,12 @@ var (
 	ErrPairConflict    = errors.New("miniapp registration or revision conflict")
 	ErrPairUnavailable = errors.New("miniapp status unavailable")
 	ErrPairForbidden   = errors.New("miniapp operation denied")
+	ErrPairNotFound    = errors.New("miniapp kindergarten not found")
 	appIDPattern       = regexp.MustCompile(`^wx[0-9a-f]{16}$`)
-	pairSensitiveText  = regexp.MustCompile(`(?i)[0-9]{11}|[a-z0-9_+/=-]{24}|https?://|secret|password|bearer\s|` +
-		`(?:access|refresh)[_ -]?token|(?:api|session|private)[_ -]?key|(?:token|authorization|密码|密钥|秘钥|令牌|凭据|凭证)\s*[:：=]`)
+	pairSensitiveText  = regexp.MustCompile(`(?i)[0-9]{11}|[a-z0-9_+/=-]{32}|wx[0-9a-f]{16}|[a-z][a-z0-9+.-]*://|www\.|weixin\.qq\.com|servicewechat\.com|` +
+		`(?:app|client)[_ -]*secret|(?:bearer|token)\s|(?:access|refresh)[_ -]*token|(?:api|session|private)[_ -]*key|` +
+		`(?:token|authorization|secret|password|open[_ -]?id|(?:js|login)[_ -]?code|登录码|密码|密钥|秘钥|令牌|凭据|凭证)\s*[:=]`)
+	pairSensitiveReason = regexp.MustCompile(`(?i)secret|password|[a-z0-9_+/=-]{24}`)
 )
 
 type PairService struct {
@@ -98,8 +102,35 @@ func pairText(s string, limit int) bool {
 	return s != "" && utf8.ValidString(s) && utf8.RuneCountInString(s) <= limit && strings.IndexFunc(s, unicode.IsControl) < 0
 }
 
+// Inspect compatibility forms and invisible separators without rewriting a public name.
+func safePairText(s string, limit int) bool {
+	if !pairText(s, limit) {
+		return false
+	}
+	normalized := strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Cf, r) {
+			return -1
+		}
+		return r
+	}, norm.NFKC.String(s))
+	if strings.TrimSpace(normalized) == "" || pairSensitiveText.MatchString(normalized) {
+		return false
+	}
+	compact := strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) || unicode.Is(unicode.Pd, r) || strings.ContainsRune("().", r) {
+			return -1
+		}
+		return r
+	}, normalized)
+	return redact.Text(compact) == compact
+}
+
+func validPairName(name string) bool {
+	return safePairText(name, 64)
+}
+
 func validPairReason(reason string) bool {
-	return pairText(reason, 160) && redact.Text(reason) == reason && !pairSensitiveText.MatchString(reason)
+	return safePairText(reason, 160) && !pairSensitiveReason.MatchString(reason)
 }
 
 func (s *PairService) Register(ctx context.Context, kgID uint64, r PairRegistration, operator string) (PairDetail, error) {
@@ -108,7 +139,7 @@ func (s *PairService) Register(ctx context.Context, kgID uint64, r PairRegistrat
 	r.Parent.Name = strings.TrimSpace(r.Parent.Name)
 	if kgID == 0 || r.Revision != 0 || !validPairReason(r.Reason) || !pairText(operator, 64) ||
 		!appIDPattern.MatchString(r.Teacher.AppID) || !appIDPattern.MatchString(r.Parent.AppID) ||
-		r.Teacher.AppID == r.Parent.AppID || !pairText(r.Teacher.Name, 64) || !pairText(r.Parent.Name, 64) {
+		r.Teacher.AppID == r.Parent.AppID || !validPairName(r.Teacher.Name) || !validPairName(r.Parent.Name) {
 		return PairDetail{}, ErrPairInvalid
 	}
 	var result PairDetail
@@ -156,7 +187,7 @@ func lockDedicatedGarden(tx *gorm.DB, kgID uint64) error {
 	var kg domain.Kindergarten
 	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&kg, kgID).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return ErrPairForbidden
+		return ErrPairNotFound
 	}
 	if err != nil {
 		return err
@@ -175,7 +206,7 @@ func WithPairAuditIP(ctx context.Context, ip string) context.Context {
 }
 
 // 校验只能拦截常见敏感信息。日志原因一律由服务端决定，不保存自由说明或其片段。
-func pairAuditReason(action string) string {
+func pairActionLabel(action string) string {
 	base, role, scoped := strings.Cut(action, "/")
 	if scoped && role != domain.ClientRoleTeacher && role != domain.ClientRoleParent {
 		return ""
@@ -202,8 +233,37 @@ func pairAuditReason(action string) string {
 	}
 }
 
-func auditPair(tx *gorm.DB, kgID uint64, operator, action, _ string, result string, revision uint64) error {
-	reason := pairAuditReason(action)
+// The operator can still explain an operation in free text. Classify only a
+// recognized heading, never copy the explanation or its suffix into the log.
+func pairAuditReason(action, explanation string) string {
+	fallback := pairActionLabel(action)
+	if fallback == "" {
+		return ""
+	}
+	heading := strings.TrimSpace(explanation)
+	if i := strings.IndexAny(heading, " :：,，。"); i >= 0 {
+		heading = heading[:i]
+	}
+	switch heading {
+	case "新园接入", "新园入驻", "新园开通", "首次入驻", "新园登记":
+		return "新园接入"
+	case "审批复核后补录", "复核补录", "复核后补录", "资料补录", "历史补录":
+		return "复核补录"
+	case "密钥轮换", "凭据轮换", "例行轮换":
+		return "凭据轮换"
+	case "发行升级", "版本升级", "新版本上线":
+		return "版本升级"
+	case "故障应急", "故障处置", "故障恢复":
+		return "故障处置"
+	case "安全整改", "风险处置":
+		return "安全整改"
+	default:
+		return fallback
+	}
+}
+
+func auditPair(tx *gorm.DB, kgID uint64, operator, action, explanation, result string, revision uint64) error {
+	reason := pairAuditReason(action, explanation)
 	if reason == "" {
 		return ErrPairInvalid
 	}
@@ -227,7 +287,7 @@ func (s *PairService) fail(ctx context.Context, id uint64, operator, action, rea
 		return ErrPairUnavailable
 	}
 	switch cause {
-	case ErrPairConflict, ErrPairForbidden, ErrPairInvalid:
+	case ErrPairConflict, ErrPairForbidden, ErrPairNotFound, ErrPairInvalid:
 		return cause
 	default:
 		return ErrPairUnavailable

@@ -21,12 +21,13 @@ import (
 
 func adminSupportActor(c *gin.Context, role string) service.SupportActor {
 	return service.SupportActor{
-		Role:           role,
-		Kind:           service.SupportActorAdmin,
-		AdminUserID:    middleware.GetUserID(c),
-		KindergartenID: middleware.GetKindergartenID(c),
-		IP:             c.ClientIP(),
-		UserAgent:      c.GetHeader("User-Agent"),
+		Role:             role,
+		ManagesBothRoles: middleware.CanManageBothRoles(c),
+		Kind:             service.SupportActorAdmin,
+		AdminUserID:      middleware.GetUserID(c),
+		KindergartenID:   middleware.GetKindergartenID(c),
+		IP:               c.ClientIP(),
+		UserAgent:        c.GetHeader("User-Agent"),
 	}
 }
 
