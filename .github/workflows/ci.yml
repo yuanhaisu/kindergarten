@@ -648,6 +648,13 @@ jobs:
             TestSharedRosterSupportRestrictsOtherScopes TestSharedRosterUnbindTeacherInvitations TestSharedRosterCorrectionAudit; do
             grep -q "\"Action\":\"pass\".*\"Test\":\"$test\"" /tmp/dmp-contacts.json
           done
+          go test -json ./internal/service ./internal/handler/http -count=1 -timeout=300s -p 1 \
+            -run '^TestParentChild' | tee /tmp/dmp-child.json
+          ! grep -q '"Action":"skip"' /tmp/dmp-child.json || exit 1
+          for suffix in ExplicitSelectionNeverFallsBack DedicatedSelectionRequiresChoice GrowthRechecksSelectedChild \
+            DedicatedDisablesSelfBinding ConcurrentNumberBinding MessageRoleRevocation ReadAndMessageRevocation SelectionHTTP; do
+            grep -q "\"Action\":\"pass\".*\"Test\":\"TestParentChild$suffix\"" /tmp/dmp-child.json
+          done
       - name: Dedicated registration and ownership (MySQL)
         working-directory: server
         env:
