@@ -121,6 +121,9 @@ func (s *PlatformService) Login(ctx context.Context, username, password string) 
 
 // PlatformKindergartenRow 园所列表行。
 type PlatformKindergartenRow struct {
+	AppChannel      string     `json:"app_channel"`
+	PairRegistered  bool       `json:"pair_registered"`
+	BusinessOpen    bool       `json:"business_open"`
 	ID              uint64     `json:"id"`
 	Name            string     `json:"name"`
 	Principal       string     `json:"principal"`
@@ -150,9 +153,33 @@ func (s *PlatformService) ListKindergartens(ctx context.Context, page, pageSize 
 	if err != nil {
 		return nil, 0, err
 	}
+	var dedicatedIDs []uint64
+	for _, kg := range kgs {
+		if kg.AppChannel == domain.AppChannelDedicated {
+			dedicatedIDs = append(dedicatedIDs, kg.ID)
+		}
+	}
+	registration := make(map[uint64]bool, len(dedicatedIDs))
+	if len(dedicatedIDs) > 0 {
+		var pairs []domain.MiniappPair
+		err := s.db.WithContext(ctx).Table("miniapp_pairs AS p").
+			Select("p.kindergarten_id, p.business_open").
+			Joins("JOIN miniapp_endpoints AS e ON e.kindergarten_id=p.kindergarten_id").
+			Joins("JOIN clients AS c ON c.id=e.client_id AND c.scope_id=p.kindergarten_id AND c.role=e.role AND c.scope_kind=? AND c.deleted_at IS NULL", domain.ClientScopeKindergarten).
+			Where("p.kindergarten_id IN ?", dedicatedIDs).Group("p.kindergarten_id, p.business_open").
+			Having("COUNT(*) = 2").Scan(&pairs).Error
+		if err != nil {
+			return nil, 0, ErrPairUnavailable
+		}
+		for _, p := range pairs {
+			registration[p.KindergartenID] = p.BusinessOpen
+		}
+	}
 	out := make([]PlatformKindergartenRow, 0, len(kgs))
 	for _, kg := range kgs {
+		open, registered := registration[kg.ID]
 		row := PlatformKindergartenRow{
+			AppChannel: kg.AppChannel, PairRegistered: registered, BusinessOpen: open,
 			ID: kg.ID, Name: kg.Name, Principal: kg.Principal,
 			Status: kg.Status, CreatedAt: kg.CreatedAt, PublicCode: kg.PublicCode,
 		}
@@ -277,6 +304,7 @@ func (s *PlatformService) GetKindergarten(ctx context.Context, id uint64) (*Plat
 }
 
 type OnboardRequest struct {
+	AppChannel    string `json:"app_channel" binding:"omitempty,oneof=shared dedicated"`
 	Name          string `json:"name" binding:"required,min=2,max=64"`
 	Principal     string `json:"principal" binding:"required,min=1,max=32"`
 	Phone         string `json:"phone" binding:"required"`
@@ -300,6 +328,12 @@ type OnboardResult struct {
 // 复用会覆盖口令，因此旧 access/refresh 会立即失效（园所账号 epoch，见 #196）。
 // 已在任一园所担任 admin 的手机号会被拒绝（一手机号一 admin，v1）。
 func (s *PlatformService) Onboard(ctx context.Context, req OnboardRequest, operator, ip string) (*OnboardResult, error) {
+	if req.AppChannel == "" {
+		req.AppChannel = domain.AppChannelShared
+	}
+	if req.AppChannel != domain.AppChannelShared && req.AppChannel != domain.AppChannelDedicated {
+		return nil, ErrPairInvalid
+	}
 	if err := validatePhone(req.Phone); err != nil {
 		return nil, fmt.Errorf("INVALID_PHONE: %w", err)
 	}
@@ -359,7 +393,7 @@ func (s *PlatformService) Onboard(ctx context.Context, req OnboardRequest, opera
 			return err
 		}
 
-		kg := &domain.Kindergarten{Name: req.Name, Principal: req.Principal, Address: req.Address, Status: domain.KindergartenStatusActive}
+		kg := &domain.Kindergarten{Name: req.Name, Principal: req.Principal, Address: req.Address, Status: domain.KindergartenStatusActive, AppChannel: req.AppChannel}
 		if err := tx.Create(kg).Error; err != nil {
 			return err
 		}

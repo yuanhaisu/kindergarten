@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
@@ -348,6 +349,7 @@ func (s *TeacherService) CreateTeacher(
 		return nil, err
 	}
 	var teacherID uint64
+	var inv *domain.TeacherInvitation
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// 统一账号解析（#164）：同一活跃手机号复用同一账号，且不改写
 		// 既有昵称/头像/性别/密码——管理员新建老师不能覆盖该手机号已维护的资料。
@@ -358,6 +360,13 @@ func (s *TeacherService) CreateTeacher(
 		})
 		if err != nil {
 			return err
+		}
+		current, err := lockUser(tx, u.ID, errors.New("NOT_FOUND"))
+		if err != nil {
+			return err
+		}
+		if current.Phone != req.Phone {
+			return errors.New("NOT_FOUND")
 		}
 		teacherID = u.ID
 		kid := kindergartenID
@@ -385,7 +394,8 @@ func (s *TeacherService) CreateTeacher(
 				return err
 			}
 		}
-		return nil
+		inv, err = s.replacePendingInvitation(ctx, tx, kindergartenID, teacherID)
+		return err
 	})
 	if err != nil {
 		return nil, err
@@ -393,24 +403,12 @@ func (s *TeacherService) CreateTeacher(
 	s.logOp(ctx, kindergartenID, adminUserID, "teachers", "create", "teacher", teacherID,
 		fmt.Sprintf(`{"phone":%q,"nickname":%q}`, redact.Phone(req.Phone), redact.Name(req.Nickname)), ip, ua)
 
-	inviteCode := generateInviteCode()
-	inv := &domain.TeacherInvitation{
-		Token:          inviteCode,
-		UserID:         teacherID,
-		KindergartenID: kindergartenID,
-		Status:         domain.TeacherInvitationPending,
-		ExpiresAt:      time.Now().Add(7 * 24 * time.Hour),
-	}
-	if err := s.invitationRepo.Create(ctx, inv); err != nil {
-		return nil, err
-	}
-
 	u2, err := s.users.FindByID(ctx, teacherID)
 	expiry := inv.ExpiresAt.UTC().Format(time.RFC3339)
 	if err != nil || u2 == nil {
-		return &createTeacherResp{ID: teacherID, InviteCode: inviteCode, ExpiresAt: expiry, CreatedAt: time.Now().UTC().Format(time.RFC3339)}, nil
+		return &createTeacherResp{ID: teacherID, InviteCode: inv.Token, ExpiresAt: expiry, CreatedAt: time.Now().UTC().Format(time.RFC3339)}, nil
 	}
-	return &createTeacherResp{ID: teacherID, InviteCode: inviteCode, ExpiresAt: expiry, CreatedAt: u2.CreatedAt.UTC().Format(time.RFC3339)}, nil
+	return &createTeacherResp{ID: teacherID, InviteCode: inv.Token, ExpiresAt: expiry, CreatedAt: u2.CreatedAt.UTC().Format(time.RFC3339)}, nil
 }
 
 // TeacherInvitationInfo 邀请码信息。
@@ -424,86 +422,32 @@ type TeacherInvitationInfo struct {
 // GetTeacherInvitation 获取教师当前有效邀请码。
 func (s *TeacherService) GetTeacherInvitation(ctx context.Context, kindergartenID, teacherUserID uint64) (*TeacherInvitationInfo, error) {
 	inv, err := s.invitationRepo.FindPendingByUserID(ctx, teacherUserID, kindergartenID)
-	if err != nil {
+	if err != nil || inv == nil {
 		return nil, err
 	}
-	if inv == nil {
-		return nil, nil
+	current, err := findTeacherEmployment(ctx, s.db, kindergartenID, teacherUserID)
+	if err != nil || !current.accepts(inv) {
+		return nil, err
 	}
-	return &TeacherInvitationInfo{
-		Token:     inv.Token,
-		Status:    inv.Status,
-		ExpiresAt: inv.ExpiresAt.UTC().Format(time.RFC3339),
-		CreatedAt: inv.CreatedAt.UTC().Format(time.RFC3339),
-	}, nil
+	return invitationInfo(inv), nil
 }
 
 // RegenerateTeacherInvitation 重新生成邀请码（作废旧邀请，创建新邀请）。
 func (s *TeacherService) RegenerateTeacherInvitation(ctx context.Context, kindergartenID, adminUserID, teacherUserID uint64) (*TeacherInvitationInfo, error) {
-	ur, err := s.roles.FindTeacherInKindergarten(ctx, teacherUserID, kindergartenID)
+	inv, err := s.issueTeacherInvitation(ctx, kindergartenID, teacherUserID, true)
 	if err != nil {
 		return nil, err
 	}
-	if ur == nil {
-		return nil, fmt.Errorf("NOT_FOUND")
-	}
-
-	// 作废所有待使用的旧邀请
-	old, err := s.invitationRepo.FindPendingByUserID(ctx, teacherUserID, kindergartenID)
-	if err != nil {
-		return nil, err
-	}
-	if old != nil {
-		_ = s.invitationRepo.DeleteByToken(ctx, old.Token)
-	}
-
-	inviteCode := generateInviteCode()
-	inv := &domain.TeacherInvitation{
-		Token:          inviteCode,
-		UserID:         teacherUserID,
-		KindergartenID: kindergartenID,
-		Status:         domain.TeacherInvitationPending,
-		ExpiresAt:      time.Now().Add(7 * 24 * time.Hour),
-	}
-	if err := s.invitationRepo.Create(ctx, inv); err != nil {
-		return nil, err
-	}
-
-	return &TeacherInvitationInfo{
-		Token:     inv.Token,
-		Status:    inv.Status,
-		ExpiresAt: inv.ExpiresAt.UTC().Format(time.RFC3339),
-		CreatedAt: inv.CreatedAt.UTC().Format(time.RFC3339),
-	}, nil
+	return invitationInfo(inv), nil
 }
 
 // GenerateInviteQRCode 生成老师邀请小程序码（PNG 二进制），没有有效邀请码时自动创建。
 func (s *TeacherService) GenerateInviteQRCode(ctx context.Context, kindergartenID, teacherUserID uint64) ([]byte, error) {
-	inv, err := s.invitationRepo.FindPendingByUserID(ctx, teacherUserID, kindergartenID)
+	inv, err := s.issueTeacherInvitation(ctx, kindergartenID, teacherUserID, false)
 	if err != nil {
 		return nil, err
 	}
-	if inv == nil {
-		ur, err := s.roles.FindTeacherInKindergarten(ctx, teacherUserID, kindergartenID)
-		if err != nil {
-			return nil, err
-		}
-		if ur == nil {
-			return nil, fmt.Errorf("NOT_FOUND")
-		}
-		code := generateInviteCode()
-		inv = &domain.TeacherInvitation{
-			Token:          code,
-			UserID:         teacherUserID,
-			KindergartenID: kindergartenID,
-			Status:         domain.TeacherInvitationPending,
-			ExpiresAt:      time.Now().Add(7 * 24 * time.Hour),
-		}
-		if err := s.invitationRepo.Create(ctx, inv); err != nil {
-			return nil, err
-		}
-	}
-
+	// 调用微信前已提交邀请事务并释放数据库锁。
 	scene := "invite_code=" + inv.Token
 	page := "pages/index/index"
 	return s.wx.GetWXACodeUnlimit(ctx, scene, page)
@@ -555,6 +499,7 @@ func generateInviteCode() string {
 type UpdateTeacherReq struct {
 	Nickname         string                `json:"nickname"`
 	Phone            string                `json:"phone"`
+	OriginalPhone    *string               `json:"original_phone"`
 	Gender           int                   `json:"gender"`
 	Education        string                `json:"education"`
 	ClassAssignments []classAssignmentItem `json:"class_assignments"`
@@ -565,6 +510,33 @@ type updateTeacherResp struct {
 	UpdatedAt string `json:"updated_at"`
 }
 
+var (
+	ErrTeacherPhoneStale  = errors.New("STALE_TEACHER_PHONE")
+	ErrTeacherPhoneReview = errors.New("TEACHER_PHONE_REVIEW")
+)
+
+// 共享端的号码属于整条账号。普通老师管理权限不能更正其他园、其他角色或已绑定账号的号码。
+func checkTeacherPhoneChange(tx *gorm.DB, kgID, userID uint64) error {
+	var others []domain.UserRole
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").
+		Where("user_id = ? AND (kindergarten_id IS NULL OR kindergarten_id <> ? OR role <> ?)", userID, kgID, domain.ClientRoleTeacher).
+		Limit(1).Find(&others).Error; err != nil {
+		return err
+	}
+	if len(others) > 0 {
+		return ErrTeacherPhoneReview
+	}
+	var identities []domain.UserIdentity
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").
+		Where("user_id = ?", userID).Limit(1).Find(&identities).Error; err != nil {
+		return err
+	}
+	if len(identities) > 0 {
+		return ErrSupportIdentityRemains
+	}
+	return nil
+}
+
 func (s *TeacherService) UpdateTeacher(
 	ctx context.Context,
 	kindergartenID, adminUserID, teacherUserID uint64,
@@ -572,99 +544,132 @@ func (s *TeacherService) UpdateTeacher(
 	ip, ua string,
 ) (*updateTeacherResp, error) {
 	if kindergartenID == 0 {
-		return nil, fmt.Errorf("NO_KINDERGARTEN")
+		return nil, errors.New("NO_KINDERGARTEN")
 	}
-	ur, err := s.roles.FindTeacherInKindergarten(ctx, teacherUserID, kindergartenID)
+	assignments, err := s.validateClassAssignments(ctx, kindergartenID, req.ClassAssignments)
 	if err != nil {
 		return nil, err
-	}
-	if ur == nil {
-		return nil, fmt.Errorf("NOT_FOUND")
-	}
-	p, err := s.teachers.FindProfile(ctx, kindergartenID, teacherUserID)
-	if err != nil {
-		return nil, err
-	}
-	if p == nil {
-		return nil, fmt.Errorf("NOT_FOUND")
 	}
 	u, err := s.users.FindByID(ctx, teacherUserID)
-	if err != nil || u == nil {
-		return nil, fmt.Errorf("NOT_FOUND")
-	}
-	if nn := strings.TrimSpace(req.Nickname); nn != "" {
-		u.Nickname = nn
-	}
-	if ph := strings.TrimSpace(req.Phone); ph != "" {
-		if !phoneReTeacher.MatchString(ph) {
-			return nil, fmt.Errorf("INVALID_PHONE")
-		}
-		u.Phone = ph
-	}
-	if req.Gender > 0 {
-		u.Gender = req.Gender
-	}
-	if req.Education != "" {
-		p.Education = req.Education
-	}
-	if err := s.users.Update(ctx, u); err != nil {
+	if err != nil {
 		return nil, err
 	}
-	if len(req.ClassAssignments) > 0 {
-		assignments, err := s.validateClassAssignments(ctx, kindergartenID, req.ClassAssignments)
+	if u == nil {
+		return nil, errors.New("NOT_FOUND")
+	}
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		current, err := lockTeacherEmployment(ctx, tx, kindergartenID, teacherUserID)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			sub := tx.Model(&domain.Class{}).Select("id").Where("kindergarten_id = ?", kindergartenID)
-			if err := tx.Unscoped().Where("user_id = ? AND class_id IN (?)", teacherUserID, sub).
-				Delete(&domain.ClassTeacher{}).Error; err != nil {
+		if current.profile == nil {
+			return errors.New("NOT_FOUND")
+		}
+		detail, err := updateTeacherAccount(tx, kindergartenID, u, req)
+		if err != nil {
+			return err
+		}
+		if req.Education != "" {
+			if err := tx.Model(current.profile).Update("education", req.Education).Error; err != nil {
+				return err
+			}
+		}
+		if len(assignments) > 0 {
+			if err := repository.NewTeacherRepo(tx).DeleteClassTeachersForUserInKindergarten(ctx, teacherUserID, kindergartenID); err != nil {
 				return err
 			}
 			for i := range assignments {
 				assignments[i].UserID = teacherUserID
-				assignments[i].ID = 0
-				if err := tx.Create(&assignments[i]).Error; err != nil {
-					return err
-				}
 			}
-			return nil
-		})
-		if err != nil {
-			return nil, err
+			if err := tx.Create(&assignments).Error; err != nil {
+				return err
+			}
 		}
-	}
-	if err := s.teachers.SaveProfile(ctx, p); err != nil {
+		return s.oplog.CreateTx(ctx, tx, &domain.OperationLog{
+			KindergartenID: kindergartenID, UserID: adminUserID, Module: "teachers",
+			Action: "update", TargetType: "teacher", TargetID: teacherUserID,
+			Detail: detail, IP: ip, UserAgent: truncateUATeacher(ua),
+		})
+	})
+	if err != nil {
 		return nil, err
 	}
-	u3, _ := s.users.FindByID(ctx, teacherUserID)
 	updated := time.Now().UTC().Format(time.RFC3339)
-	if u3 != nil {
-		updated = u3.UpdatedAt.UTC().Format(time.RFC3339)
+	if saved, _ := s.users.FindByID(ctx, teacherUserID); saved != nil {
+		updated = saved.UpdatedAt.UTC().Format(time.RFC3339)
 	}
-	s.logOp(ctx, kindergartenID, adminUserID, "teachers", "update", "teacher", teacherUserID,
-		fmt.Sprintf(`{"nickname":%q}`, redact.Name(u.Nickname)), ip, ua)
 	return &updateTeacherResp{ID: teacherUserID, UpdatedAt: updated}, nil
+}
+
+func updateTeacherAccount(tx *gorm.DB, kgID uint64, u *domain.User, req UpdateTeacherReq) (string, error) {
+	fields := make(map[string]any)
+	if nn := strings.TrimSpace(req.Nickname); nn != "" {
+		u.Nickname = nn
+		fields["nickname"] = nn
+	}
+	if req.Gender > 0 {
+		fields["gender"] = req.Gender
+	}
+	detail := fmt.Sprintf(`{"nickname":%q}`, redact.Name(u.Nickname))
+	phone := strings.TrimSpace(req.Phone)
+	changePhone := phone != "" && phone != u.Phone
+	if phone != "" || req.OriginalPhone != nil {
+		if !phoneReTeacher.MatchString(phone) {
+			return "", errors.New("INVALID_PHONE")
+		}
+		// 旧版完整表单允许原号回显，但不能据此更正号码。
+		if (req.OriginalPhone == nil && changePhone) || (req.OriginalPhone != nil && *req.OriginalPhone != u.Phone) {
+			return "", ErrTeacherPhoneStale
+		}
+	}
+	if !changePhone && len(fields) == 0 {
+		return detail, nil
+	}
+	query := tx.Model(&domain.User{}).Where("id = ?", u.ID)
+	if changePhone {
+		if err := checkTeacherPhoneChange(tx, kgID, u.ID); err != nil {
+			return "", err
+		}
+		// 预读后仍可能有人更正。条件写入失败时，昵称、带班与审计一起回滚。
+		query = query.Where("phone = ?", u.Phone)
+		fields["phone"] = phone
+		detail = fmt.Sprintf(`{"nickname":%q,"original_phone":%q,"phone":%q}`,
+			redact.Name(u.Nickname), redact.Phone(u.Phone), redact.Phone(phone))
+	}
+	res := query.Updates(fields)
+	if changePhone && repository.IsDuplicateKey(res.Error) {
+		return "", ErrSupportPhoneConflict
+	}
+	if res.Error != nil {
+		return "", res.Error
+	}
+	if changePhone && res.RowsAffected != 1 {
+		return "", ErrTeacherPhoneStale
+	}
+	return detail, nil
 }
 
 func (s *TeacherService) DeleteTeacher(ctx context.Context, kindergartenID, adminUserID, teacherUserID uint64, ip, ua string) error {
 	if kindergartenID == 0 {
 		return fmt.Errorf("NO_KINDERGARTEN")
 	}
-	ur, err := s.roles.FindTeacherInKindergarten(ctx, teacherUserID, kindergartenID)
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if _, err := lockTeacherEmployment(ctx, tx, kindergartenID, teacherUserID); err != nil {
+			return err
+		}
+		teachers := repository.NewTeacherRepo(tx)
+		if err := teachers.DeleteClassTeachersForUserInKindergarten(ctx, teacherUserID, kindergartenID); err != nil {
+			return err
+		}
+		if err := repository.NewUserRoleRepo(tx).DeleteTeacherRole(ctx, teacherUserID, kindergartenID); err != nil {
+			return err
+		}
+		if err := teachers.UnscopedDeleteProfile(ctx, kindergartenID, teacherUserID); err != nil {
+			return err
+		}
+		return s.invitationRepo.WithDB(tx).RevokePending(ctx, teacherUserID, kindergartenID)
+	})
 	if err != nil {
-		return err
-	}
-	if ur == nil {
-		return fmt.Errorf("NOT_FOUND")
-	}
-	if err := s.teachers.DeleteClassTeachersForUserInKindergarten(ctx, teacherUserID, kindergartenID); err != nil {
-		return err
-	}
-	if err := s.roles.DeleteTeacherRole(ctx, teacherUserID, kindergartenID); err != nil {
-		return err
-	}
-	if err := s.teachers.UnscopedDeleteProfile(ctx, kindergartenID, teacherUserID); err != nil {
 		return err
 	}
 	s.logOp(ctx, kindergartenID, adminUserID, "teachers", "delete", "teacher", teacherUserID, "{}", ip, ua)
@@ -695,22 +700,26 @@ func (s *TeacherService) UpdateTeacherStatus(
 	if req.Status != 1 && req.Status != 2 {
 		return nil, fmt.Errorf("INVALID_STATUS")
 	}
-	ur, err := s.roles.FindTeacherInKindergarten(ctx, teacherUserID, kindergartenID)
+	var p *domain.TeacherProfile
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		current, err := lockTeacherEmployment(ctx, tx, kindergartenID, teacherUserID)
+		if err != nil {
+			return err
+		}
+		p = current.profile
+		if p == nil {
+			return errors.New("NOT_FOUND")
+		}
+		revoke := req.Status != 1 || p.Status != 1
+		if err := tx.Model(p).Update("status", req.Status).Error; err != nil {
+			return err
+		}
+		if revoke {
+			return s.invitationRepo.WithDB(tx).RevokePending(ctx, teacherUserID, kindergartenID)
+		}
+		return nil
+	})
 	if err != nil {
-		return nil, err
-	}
-	if ur == nil {
-		return nil, fmt.Errorf("NOT_FOUND")
-	}
-	p, err := s.teachers.FindProfile(ctx, kindergartenID, teacherUserID)
-	if err != nil {
-		return nil, err
-	}
-	if p == nil {
-		return nil, fmt.Errorf("NOT_FOUND")
-	}
-	p.Status = req.Status
-	if err := s.teachers.SaveProfile(ctx, p); err != nil {
 		return nil, err
 	}
 	detail := fmt.Sprintf(`{"status":%d,"reason":%q}`, req.Status, req.Reason)

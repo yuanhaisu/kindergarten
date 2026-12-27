@@ -83,6 +83,8 @@ func NewRouter(h *AppHandler, e *casbin.Enforcer, secret JWTSecret, platformSecr
 			platformG.GET("/kindergartens", h.inner.PlatformListKindergartens)
 			platformG.POST("/kindergartens", h.inner.PlatformOnboardKindergarten)
 			platformG.GET("/kindergartens/:id", h.inner.PlatformGetKindergarten)
+			platformG.GET("/kindergartens/:id/miniapps", h.inner.PlatformMiniapps)
+			platformG.PUT("/kindergartens/:id/miniapps", h.inner.RegisterMiniapps)
 			platformG.PATCH("/kindergartens/:id/status", h.inner.PlatformSetKindergartenStatus)
 			platformG.GET("/logs", h.inner.PlatformListLogs)
 			platformG.GET("/modules", h.inner.PlatformListModules)
@@ -445,6 +447,7 @@ func registerAdminRoutes(adminG *gin.RouterGroup, h *handler.Handler) {
 	kg := adminG.Group("/kindergarten")
 	{
 		kg.GET("/info", h.GetKindergartenInfo)
+		kg.GET("/miniapps", h.GardenMiniapps)
 		kg.PUT("/info", h.UpdateKindergartenInfo)
 		// 家长端园所入口二维码（#176）：码属于园所对外物料，
 		// 生成范围由当前登录园所决定，不接受任意 kindergarten_id 参数。

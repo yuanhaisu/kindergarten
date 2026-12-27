@@ -29,7 +29,7 @@ node scripts/multi-theme-poc/perf/build.mjs 83
 {"network":"wifi-lab-A","fixture":"garden-A-child-1-parent-v1","baseLibrary":"3.x.y","cache":"warm","deviceAlias":"hw-A"}
 ```
 
-3. 微信扫码，保持已登录的纯测试首页初态，等待出现双行色条。先核对 b83 属于本次构建。仅支持 LEM-AL00、1136×2690、AppBrandUI01 和当前底栏坐标。采集期间不操作手机。以下用本机设置的 ANDROID_SERIAL 明确选机，参数为空时停止。
+3. 微信扫码，保持已登录的纯测试首页初态，等待出现双行色条。先核对 b83 属于本次构建。仅支持 LEM-AL00、1136×2690 和当前底栏坐标。核实窗口后按实际情况选择 `--window 00` 或 `--window 01`，默认沿用 01。采集期间不操作手机。以下用本机设置的 ANDROID_SERIAL 明确选机，参数为空时停止。
 
 ```powershell
 python -B "$perf/capture.py" --serial $env:ANDROID_SERIAL --batch 83 --out _verify/run83 --context _verify/context.json --pss
@@ -53,7 +53,7 @@ python -B "$perf/report.py" _verify/run84 --against $originalRun
 
 ## 仅验证现场采集器
 
-在已核实的纯测试首页，若无法固定网络、基础库、缓存或测试数据版本，使用独立观察模式。它和 --context 互斥，拒绝成对比较。两种模式均核对前台窗口与宿主 PID，在每次点击前后复核。宿主须为与 AppBrandUI01 对应的 appbrand0。不要用观察模式绕过测试身份检查。
+在已核实的纯测试首页，若无法固定网络、基础库、缓存或测试数据版本，使用独立观察模式。它和 --context 互斥，拒绝成对比较。两种模式在每次点击前后都核对同一窗口、Activity 标识与宿主 PID。每次执行只接受指定的 AppBrandUI00 或 AppBrandUI01，必须与唯一前台活动及 appbrand0 宿主匹配。窗口变更或读码失败即停止，保留失败目录，不自动切换窗口或重试。不要用观察模式绕过测试身份检查。
 
 ```powershell
 python -B "$perf/capture.py" --serial $env:ANDROID_SERIAL --batch 83 --out _verify/observe83 --observe --pss
@@ -96,15 +96,28 @@ overlapping 中 overview 与 feed 从同一并行起点分别计时，包含服�
 
 在 _verify/series-context.json 记录 network、fixture、cache、deviceAlias 四项匿名标签，不填 baseLibrary。没有后端版本时 fixture 记录本次冻结窗口代号和限制，不代填版本。实际基础库由首页色条读取。构建需单独核实微信预览上传授权。
 
+**历史边界**　b85-r2-1 保留为第一组诊断 1/3，另两组已后置。用 `report.py` 单独回放原目录，不补填场次或重算封存。相同本地构建曾产生两个不同的微信预览总量。旧组缺少采集时独立登记的预览参考，不进入新汇总。将来换包或重新预览时，需从该次预览重新采集完整三组。
+
+**每次预览登记一次**　以下 86 只是示例。获得独立授权后，由操作人将一次官方预览的原始 `--info-output` 存在该构建下新建的独立目录 `preview-01/info.json`。登记前核对来源、批号、编译目录与预览记录。再次预览换用新目录，即使体积、构建摘要和批号都没变。不要合入仓库或发送原始凭据、预览码和设备数据。先按协作表登记独占时间和数据版本。
+
 ~~~powershell
 $perf = 'scripts/multi-theme-poc/perf'
-node "$perf/build.mjs" 85 --growth --runtime
+node "$perf/build.mjs" 86 --growth --runtime
+$ref = '_verify/p2-timing/b86/preview-01'
+# 登记已授权完成的该次预览，脚本自身不上传、不读取二维码
+python -B "$perf/preview.py" --batch 86 --preview-ref $ref
 # 每次重新进入纯测试首页第 1 态后单独执行，更换输出目录，禁止循环点击
-python -B "$perf/capture.py" --serial $env:ANDROID_SERIAL --batch 85 --out _verify/b85-1 --series --context _verify/series-context.json
-python -B "$perf/report.py" _verify/b85-1 --batch 85
+python -B "$perf/capture.py" --serial $env:ANDROID_SERIAL --batch 86 --out _verify/b86-1 --series --preview-ref $ref --window 00 --context _verify/series-context.json
+python -B "$perf/report.py" _verify/b86-1 --batch 86
 # 三次均完成后
-python -B "$perf/series.py" _verify/b85-1 _verify/b85-2 _verify/b85-3
+python -B "$perf/series.py" --preview-ref $ref _verify/b86-1 _verify/b86-2 _verify/b86-3
 ~~~
+
+登记工具要求 `size.total` 为正整数，且与 `size.packages` 中唯一的 `TOTAL` 明细精确匹配。每个目录仅生成一次 `reference.json`，记录随机场次 ID、登记时间、构建绑定摘要、预览总字节及原始信息摘要。与 `info.json` 一同独立保管。参考目录与任一会话目录不得重合或相互嵌套，检查以解析后的实际路径为准。
+
+采集前后检查参考，每个成功会话的 `complete.json` 记录该绑定和实际选择的窗口。采集器写入设备报告、首帧、切换计时、可选的两组 PSS 及各项元数据时，在内存中按实际写入的字节（含换行）分别计算摘要。复核构建、窗口与参考后，再逐个比对磁盘文件。缺失、被同结构样本覆盖或仅改换行都会中止采集，不生成 `seal.txt`。保留失败目录，另建目录重测。
+
+汇总强制核对独立参考及各会话原始封存。场次参考须早于采集。未登记、相同体积但场次不同、改动参考或事后登记均不得汇总。执行人仍须确认实际扫描同一预览，工具不能从设备证明预览字节，也不能防止外部参考和记录一起被篡改。
 
 首页四行，成长七行。每次读取核对当前页结构，首页还核对基础库三段版本。对结构的 32 位校验只能发现部分差异，无法识别所有同构变化或替代后台版本。每次 11 轮往返，开始和结束采集电量百分比、温度（0.1°C）和充电状态。温度和电量仅供复核，充电状态只核对两端采样点。会话时间为主机采集窗口，不是小程序启动时刻。可选 --pss 需三次一致。
 

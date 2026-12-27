@@ -109,6 +109,8 @@
 
 > 编辑家长（对应前端 `updateParent`）
 
+只更新昵称及本园幼儿关联。普通资料保存不写手机号，须保留并发完成的号码更正。更正预录号码单独走下方 `PUT /admin/parents/:id/phone`。
+
 ```json
 // Request
 {

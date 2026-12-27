@@ -1,5 +1,6 @@
 """Offline only: no phone, no command execution, no images on disk."""
 import json
+from itertools import count
 import sys
 import tempfile
 import unittest
@@ -11,6 +12,8 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import capture as c
 from breakdown import STAGES, check_mode, validate
+from preview import register
+from report import replay
 
 
 def frame(seq=1, batch=82, data=101, render=116, page=None, start=1, stages=(), runtime=False):
@@ -39,16 +42,31 @@ def frame(seq=1, batch=82, data=101, render=116, page=None, start=1, stages=(), 
 STAMPS = (0, 36, 37, 96, 82, 98, 105, 111)
 
 
+def prepare(tmp):
+    out, ref = Path(tmp)/"run", Path(tmp)/"preview"
+    out.mkdir()
+    ref.mkdir()
+    binding = dict(batch=84, growthBreakdown=True, runtimeControls=True, build="1"*64,
+                   protocol=1, input="2"*64, lock="3"*64, sha="4"*40, node="24", compiler="5")
+    (out/"binding.json").write_text(json.dumps(binding))
+    (ref/"info.json").write_text('{"size":{"total":1234,"packages":[{"name":"TOTAL","size":1234}]}}')
+    return out, ref, register(ref, binding)
+
+
 class Fake(c.Probe):
-    def __init__(self, device_batch=82, runtime=False):
+    def __init__(self, device_batch=82, runtime=False, window_id="01"):
         self.runtime=runtime
-        super().__init__("dummy-serial")
+        super().__init__("dummy-serial", window_id)
         self.window = b"mCurrentFocus=Window{abc u0 com.tencent.mm/.plugin.appbrand.ui.AppBrandUI01}"
         self.device_batch = device_batch; self.taps = []
         self.resumed = b"mResumedActivity: ActivityRecord{abc u0 com.tencent.mm/.plugin.appbrand.ui.AppBrandUI01 t123}"
         self.pid = b"123"
         self.top = b"  ACTIVITY com.tencent.mm/.plugin.appbrand.ui.AppBrandUI01 abc pid=123"
         self.model = b"LEM-AL00"
+
+    def show(self, suffix):
+        for attr in ("window", "resumed", "top"):
+            setattr(self, attr, getattr(self, attr).replace(b"AppBrandUI01", b"AppBrandUI" + suffix))
 
     def adb(self, *args):
         if args[1] == "input":
@@ -77,9 +95,14 @@ class Offline(unittest.TestCase):
     @patch("capture.time.sleep")
     def test_controlled_session(self, _sleep):
         with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp)
-            Fake(84, runtime=True).run(out, 84, growth_breakdown=True, series=True)
-            session = json.loads((out/"complete.json").read_text())["session"]
+            out, ref, record = prepare(tmp)
+            p = Fake(84, runtime=True, window_id="00")
+            p.show(b"00")
+            p.run(out, 84, growth_breakdown=True, preview_ref=ref)
+            done = json.loads((out/"complete.json").read_text())
+            self.assertEqual(done["window"], "00")
+            self.assertEqual(done["preview"], record)
+            session = done["session"]
             self.assertEqual(session["before"], dict(level=54, status=2, temperature=280))
             self.assertEqual(session["pid"], 123)
             self.assertGreater(session["endedMs"], session["startedMs"])
@@ -105,10 +128,102 @@ class Offline(unittest.TestCase):
         for bad in (b"", data+b"\n"+data, b"UPDATES STOPPED\n"+data,
                     data.replace(b"100", b"50"), data.replace(b"54", b"101")):
             with patch.object(probe, "adb", return_value=bad), tempfile.TemporaryDirectory() as tmp:
+                out, ref, _ = prepare(tmp)
                 with self.assertRaises(ValueError):
-                    probe.run(Path(tmp), 84, growth_breakdown=True, series=True)
+                    probe.run(out, 84, growth_breakdown=True, preview_ref=ref)
                 self.assertEqual(probe.taps, [])
-                self.assertFalse((Path(tmp)/"complete.json").exists())
+                self.assertFalse((out/"complete.json").exists())
+
+    @patch("capture.time.sleep")
+    def test_reference_changed(self, _sleep):
+        with tempfile.TemporaryDirectory() as tmp:
+            out, ref, _ = prepare(tmp)
+            p = Fake(84, runtime=True)
+            (ref/"info.json").write_text('{"size":{"total":4567,"packages":[{"name":"TOTAL","size":4567}]}}')
+            with self.assertRaisesRegex(ValueError, "preview info changed"):
+                p.run(out, 84, growth_breakdown=True, preview_ref=ref)
+            self.assertEqual(p.taps, [])
+        with tempfile.TemporaryDirectory() as tmp:
+            out, ref, record = prepare(tmp)
+            p = Fake(84, runtime=True)
+            with patch("capture.read_reference", side_effect=[record, dict(record, previewId="f"*32)]):
+                with self.assertRaisesRegex(ValueError, "preview reference changed"):
+                    p.run(out, 84, growth_breakdown=True, preview_ref=ref)
+            self.assertFalse((out/"complete.json").exists())
+
+    @patch("capture.time.sleep")
+    def test_final_seal_rechecks_inputs(self, _sleep):
+        source = Fake(84, runtime=True)
+        source.start = 1
+        samples = {seq: source.read(84, seq) for seq in range(1, 24)}
+        cases = [(name, False) for name in ("context", "binding", "complete", "window", "info",
+                                            "reference", "missing", "tabs", "newline", "initial", "device", None)]
+        cases.extend([("home1", True), ("home2", True), (None, True)])
+        for changed, pss in cases:
+            with self.subTest(changed=changed, pss=pss), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp).resolve()
+                base, ref, preview = prepare(root)
+                binding = json.loads((base/"binding.json").read_text())
+                ctx = root/"context.json"
+                ctx.write_text(json.dumps(dict(network="wifi", fixture="test", deviceAlias="a", cache="warm")))
+                out = root/"_verify"/"capture"
+                argv = ["capture.py", "--serial", "dummy", "--batch", "84", "--series", "--window", "00",
+                        "--preview-ref", str(ref), "--context", str(ctx), "--out", str(out)]
+                if pss:
+                    argv.append("--pss")
+
+                probe = Fake(84, runtime=True, window_id="00")
+                probe.show(b"00")
+                clock = count(preview["issuedMs"] * 1_000_000, 10_000_000_000)
+                pss_clock = count(preview["issuedMs"] / 1000 + 11, 0.1)
+
+                def build(*args):
+                    if (out/"complete.json").exists():
+                        if changed in ("binding", "context", "complete"):
+                            (out/(changed+".json")).write_text("{}")
+                        elif changed == "window":
+                            done = json.loads((out/"complete.json").read_text())
+                            (out/"complete.json").write_text(json.dumps(dict(done, window="01")))
+                        elif changed == "info":
+                            (ref/"info.json").write_text((ref/"info.json").read_text() + " ")
+                        elif changed == "reference":
+                            (ref/"reference.json").write_text(json.dumps(dict(preview, previewId="a"*32)))
+                        elif changed == "missing":
+                            (out/"tabs.jsonl").unlink()
+                        elif changed == "newline":
+                            path = out/"tabs.jsonl"
+                            path.write_bytes(path.read_bytes().rstrip(b"\r\n"))
+                        elif changed in ("initial", "device"):
+                            path = out/(changed+".json")
+                            row = json.loads(path.read_text())
+                            row.update({"show_ms": 78} if changed == "initial" else {"wechat": "8.0.1"})
+                            path.write_text(json.dumps(row))
+                        elif changed in ("tabs", "home1", "home2"):
+                            # Another preview of the same build can have identical SDK and shapes.
+                            path = out/(changed+".jsonl")
+                            rows = [json.loads(line) for line in path.read_text().splitlines()]
+                            self.assertEqual(len(rows), 22 if changed == "tabs" else 20)
+                            rows[-1]["tap_ms" if changed == "tabs" else "pssKiB"] += 1
+                            path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+                    return binding
+
+                with (
+                    patch.object(sys, "argv", argv), patch.object(c, "ROOT", root),
+                    patch.object(c, "build_record", side_effect=build), patch.object(c, "Probe", return_value=probe),
+                    patch.object(probe, "read", side_effect=lambda batch, seq: samples[seq]),
+                    patch("capture.time.time_ns", side_effect=clock), patch("capture.time.time", side_effect=pss_clock),
+                ):
+                    if changed:
+                        with self.assertRaises(SystemExit):
+                            c.main()
+                        self.assertTrue((out/"complete.json").exists())
+                        self.assertFalse((out/"seal.txt").exists())
+                    else:
+                        c.main()
+                        self.assertEqual((out/"seal.txt").read_text(), c.evidence(out, pss))
+                        summary = replay(out, 84)
+                        self.assertEqual(summary["preview"], preview)
+                        self.assertEqual("pssKiB" in summary, pss)
 
     def test_growth_stages(self):
         for stamps in (STAMPS, (0, 1, 1, 5, 97, 101, 101, 116)):
@@ -193,6 +308,22 @@ class Offline(unittest.TestCase):
             self.assertRaises(ValueError,p.guard)
         p.model = b"unknown"
         self.assertRaises(ValueError,p.guard)
+
+    def test_window_bound_to_resumed_and_top(self):
+        for bad in ("", "0", "02", "00|01", ".*"):
+            self.assertRaises(ValueError, Fake, window_id=bad)
+        for attr in ("window", "resumed", "top"):
+            p = Fake(window_id="00")
+            p.show(b"00")
+            self.assertEqual(p.host_pid(), 123)
+            setattr(p, attr, getattr(p, attr).replace(b"AppBrandUI00", b"AppBrandUI01"))
+            with self.assertRaises(ValueError):
+                p.host_pid()
+        p = Fake()
+        p.host_pid()
+        p.show(b"00")
+        with self.assertRaises(ValueError):
+            p.host_pid()
 
     def test_activity_identity(self):
         p = Fake()
