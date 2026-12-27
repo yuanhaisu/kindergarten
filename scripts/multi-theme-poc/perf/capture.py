@@ -2,6 +2,7 @@
 import argparse
 from breakdown import STAGES, check_mode, validate
 from integrity import build_record, evidence, controls, validate_session, validate_battery, check_runtime
+from preview import read_reference, separate_reference
 import io
 import json
 import re
@@ -14,10 +15,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[3]
 SIZE = (1136, 2690)
-FOCUS = re.compile(
-    rb"mCurrentFocus=Window\{([0-9a-fA-F]+) u0 com\.tencent\.mm/"
-    rb"(?:com\.tencent\.mm)?\.plugin\.appbrand\.ui\.AppBrandUI01\}"
-)
+COMPONENT = rb"com\.tencent\.mm/(?:com\.tencent\.mm)?\.plugin\.appbrand\.ui\.AppBrandUI"
 
 
 def check(ok, message):
@@ -110,8 +108,12 @@ def decode(im, batch, seq, start=1):
 
 
 class Probe:
-    def __init__(self, serial):
+    def __init__(self, serial, window_id="01"):
         check(bool(serial.strip()), "device required")
+        check(window_id in ("00", "01"), "unsupported window")
+        self.window_id = window_id
+        self.component = COMPONENT + window_id.encode("ascii")
+        self.expected_focus = re.compile(rb"mCurrentFocus=Window\{[0-9a-fA-F]+ u0 " + self.component + rb"\}")
         self.serial = serial
         self.focus = None
 
@@ -126,7 +128,7 @@ class Probe:
         check(model == b"LEM-AL00", "unexpected device")
         lines = [s.strip() for s in self.adb("shell", "dumpsys", "window").splitlines()
                  if b"mCurrentFocus=" in s and s.strip() != b"mCurrentFocus=null"]
-        check(len(lines) == 1 and FOCUS.fullmatch(lines[0]), "unexpected focused window")
+        check(len(lines) == 1 and self.expected_focus.fullmatch(lines[0]), "unexpected focused window")
         if self.focus is None:
             self.focus = lines[0]
         check(self.focus == lines[0], "window changed")
@@ -153,7 +155,7 @@ class Probe:
         check(re.fullmatch(rb"[1-9]\d*", current), "missing host")
         activities = self.adb("shell", "dumpsys", "activity", "activities")
         active = [s.strip() for s in activities.splitlines() if b"mResumedActivity:" in s]
-        component = rb"com\.tencent\.mm/(?:com\.tencent\.mm)?\.plugin\.appbrand\.ui\.AppBrandUI01"
+        component = self.component
         match = len(active) == 1 and re.match(
             rb"mResumedActivity:\s+ActivityRecord\{([0-9a-fA-F]+) u0 " + component + rb"\s", active[0])
         check(match, "unexpected resumed activity")
@@ -199,7 +201,8 @@ class Probe:
         validate_battery(sample)
         return sample
 
-    def run(self, out, batch, pss=False, start=1, growth_breakdown=False, series=False):
+    def run(self, out, batch, pss=False, start=1, growth_breakdown=False, preview_ref=None):
+        series = preview_ref is not None
         seen = {}
         def checked_read(seq):
             row = self.read(batch, seq)
@@ -208,14 +211,20 @@ class Probe:
             return row
 
         check(1 <= start <= 233, "invalid initial sequence")
+        if series:
+            separate_reference(preview_ref, out)
+            binding = json.loads((out/"binding.json").read_text(encoding="utf8"))
+            check(start == 1 and growth_breakdown and binding["batch"] == batch, "unexpected series mode")
+            preview = read_reference(preview_ref, binding)
         self.start = start
         metadata = self.metadata()
         pid = self.host_pid()
         done = dict(batch=batch, pss=pss)
         if series:
-            check(start == 1, "series requires initial launch")
             before = self.battery()
             started = time.time_ns() // 1_000_000
+            check(preview["issuedMs"] <= started, "late preview reference")
+            done.update(preview=preview, window=self.window_id)
         last = checked_read(start)
         check(self.host_pid() == pid, "host changed during first frame")
         for filename, value in (("device.json", metadata), ("initial.json", last)):
@@ -240,9 +249,11 @@ class Probe:
             done["session"] = dict(startedMs=started, endedMs=time.time_ns() // 1_000_000,
                                    pid=pid, before=before, after=self.battery())
             validate_session(done["session"])
+            check(preview == read_reference(preview_ref, binding), "preview reference changed")
         check(self.host_pid() == pid, "host changed before sealing")
         with (out / "complete.json").open("x", encoding="utf8") as f:
             json.dump(done, f)
+        return done
 
 
 def main():
@@ -257,7 +268,11 @@ def main():
     parser.add_argument("--pss", action="store_true", help="20 host PSS samples before/after in timing build")
     parser.add_argument("--resume-seq", type=int, choices=range(2,234), metavar="N")
     parser.add_argument("--series", action="store_true", help="Record controlled session boundaries")
+    parser.add_argument("--preview-ref", type=Path, help="Separate preview reference directory for --series")
+    parser.add_argument("--window", choices=("00", "01"), default="01", help="Exact AppBrandUI suffix")
     args = parser.parse_args()
+    if args.series != (args.preview_ref is not None):
+        parser.error("--series and --preview-ref must be used together")
     if args.series and args.observe:
         parser.error("series requires --context")
     if args.resume_seq and not args.observe:
@@ -283,11 +298,20 @@ def main():
         for name, obj in (("binding.json", binding), ("context.json", context)):
             with (out / name).open("x", encoding="utf8") as stream:
                 json.dump(obj, stream)
-        Probe(args.serial).run(out, args.batch, args.pss, args.resume_seq or 1, growth, series=args.series)
+        done = Probe(args.serial, args.window).run(out, args.batch, args.pss, args.resume_seq or 1,
+                                                   growth, args.preview_ref)
         check(binding == build_record(ROOT, args.batch), "binding changed")
+        digest = evidence(out, args.pss)
+        # Recheck after the potentially slow build verification and evidence traversal.
+        for name, expected in (("binding.json", binding), ("context.json", context), ("complete.json", done)):
+            check((out/name).read_bytes() == json.dumps(expected).encode("utf8"), name + " changed")
+        if args.series:
+            separate_reference(args.preview_ref, out)
+            check(done["window"] == args.window and
+                  done["preview"] == read_reference(args.preview_ref, binding), "preview binding changed")
         with (out / "seal.txt").open("x") as stream:
-            stream.write(evidence(out, args.pss))
-    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+            stream.write(digest)
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError) as exc:
         # Subprocess exceptions can include the full command and device serial.
         reason = str(exc) if type(exc) is ValueError else type(exc).__name__
         raise SystemExit("Capture aborted; discard partial run: " + reason) from None
