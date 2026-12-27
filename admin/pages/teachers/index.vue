@@ -220,6 +220,7 @@ async function load() {
 const visible = ref(false)
 const saving = ref(false)
 const editingId = ref<number | null>(null)
+const originalPhone = ref('')
 const form = reactive({
   real_name: '',
   nickname: '',
@@ -241,6 +242,7 @@ const titleOptions = [
 
 async function openCreate() {
   editingId.value = null
+  originalPhone.value = ''
   Object.assign(form, {
     real_name: '',
     nickname: '',
@@ -272,10 +274,11 @@ async function openEdit(row: TeacherItem) {
   try {
     const detail = await getTeacher(row.id)
     editingId.value = row.id
+    originalPhone.value = detail.phone || ''
     Object.assign(form, {
       real_name: detail.real_name || '',
       nickname: detail.nickname || '',
-      phone: detail.phone || '',
+      phone: originalPhone.value,
       gender: detail.gender || 2,
       education: detail.education || '本科',
       major: detail.major || '学前教育',
@@ -300,7 +303,17 @@ async function submit() {
       class_assignments: form.class_assignments.filter((a) => a.class_id > 0),
     }
     if (editingId.value) {
-      await updateTeacher(editingId.value, payload)
+      const { nickname, gender, education, class_assignments } = payload
+      const phone = payload.phone.trim()
+      const changed = phone !== originalPhone.value
+      if (changed && !/^1[3-9]\d{9}$/.test(phone)) {
+        ElMessage.warning('请核对老师手机号。')
+        return
+      }
+      await updateTeacher(editingId.value, {
+        nickname, gender, education, class_assignments,
+        ...(changed ? { phone, original_phone: originalPhone.value } : {}),
+      })
       ElMessage.success('已更新')
     } else {
       const res = await createTeacher(payload)

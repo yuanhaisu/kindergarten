@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
@@ -498,6 +499,7 @@ func generateInviteCode() string {
 type UpdateTeacherReq struct {
 	Nickname         string                `json:"nickname"`
 	Phone            string                `json:"phone"`
+	OriginalPhone    *string               `json:"original_phone"`
 	Gender           int                   `json:"gender"`
 	Education        string                `json:"education"`
 	ClassAssignments []classAssignmentItem `json:"class_assignments"`
@@ -508,6 +510,33 @@ type updateTeacherResp struct {
 	UpdatedAt string `json:"updated_at"`
 }
 
+var (
+	ErrTeacherPhoneStale  = errors.New("STALE_TEACHER_PHONE")
+	ErrTeacherPhoneReview = errors.New("TEACHER_PHONE_REVIEW")
+)
+
+// 共享端的号码属于整条账号。普通老师管理权限不能更正其他园、其他角色或已绑定账号的号码。
+func checkTeacherPhoneChange(tx *gorm.DB, kgID, userID uint64) error {
+	var others []domain.UserRole
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").
+		Where("user_id = ? AND (kindergarten_id IS NULL OR kindergarten_id <> ? OR role <> ?)", userID, kgID, domain.ClientRoleTeacher).
+		Limit(1).Find(&others).Error; err != nil {
+		return err
+	}
+	if len(others) > 0 {
+		return ErrTeacherPhoneReview
+	}
+	var identities []domain.UserIdentity
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").
+		Where("user_id = ?", userID).Limit(1).Find(&identities).Error; err != nil {
+		return err
+	}
+	if len(identities) > 0 {
+		return ErrSupportIdentityRemains
+	}
+	return nil
+}
+
 func (s *TeacherService) UpdateTeacher(
 	ctx context.Context,
 	kindergartenID, adminUserID, teacherUserID uint64,
@@ -515,84 +544,109 @@ func (s *TeacherService) UpdateTeacher(
 	ip, ua string,
 ) (*updateTeacherResp, error) {
 	if kindergartenID == 0 {
-		return nil, fmt.Errorf("NO_KINDERGARTEN")
+		return nil, errors.New("NO_KINDERGARTEN")
 	}
-	ur, err := s.roles.FindTeacherInKindergarten(ctx, teacherUserID, kindergartenID)
+	assignments, err := s.validateClassAssignments(ctx, kindergartenID, req.ClassAssignments)
 	if err != nil {
 		return nil, err
-	}
-	if ur == nil {
-		return nil, fmt.Errorf("NOT_FOUND")
-	}
-	p, err := s.teachers.FindProfile(ctx, kindergartenID, teacherUserID)
-	if err != nil {
-		return nil, err
-	}
-	if p == nil {
-		return nil, fmt.Errorf("NOT_FOUND")
 	}
 	u, err := s.users.FindByID(ctx, teacherUserID)
-	if err != nil || u == nil {
-		return nil, fmt.Errorf("NOT_FOUND")
+	if err != nil {
+		return nil, err
 	}
-	// 仅更新本次编辑的字段，不能把并发更正的预录号码写回旧值。
+	if u == nil {
+		return nil, errors.New("NOT_FOUND")
+	}
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		current, err := lockTeacherEmployment(ctx, tx, kindergartenID, teacherUserID)
+		if err != nil {
+			return err
+		}
+		if current.profile == nil {
+			return errors.New("NOT_FOUND")
+		}
+		detail, err := updateTeacherAccount(tx, kindergartenID, u, req)
+		if err != nil {
+			return err
+		}
+		if req.Education != "" {
+			if err := tx.Model(current.profile).Update("education", req.Education).Error; err != nil {
+				return err
+			}
+		}
+		if len(assignments) > 0 {
+			if err := repository.NewTeacherRepo(tx).DeleteClassTeachersForUserInKindergarten(ctx, teacherUserID, kindergartenID); err != nil {
+				return err
+			}
+			for i := range assignments {
+				assignments[i].UserID = teacherUserID
+			}
+			if err := tx.Create(&assignments).Error; err != nil {
+				return err
+			}
+		}
+		return s.oplog.CreateTx(ctx, tx, &domain.OperationLog{
+			KindergartenID: kindergartenID, UserID: adminUserID, Module: "teachers",
+			Action: "update", TargetType: "teacher", TargetID: teacherUserID,
+			Detail: detail, IP: ip, UserAgent: truncateUATeacher(ua),
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	updated := time.Now().UTC().Format(time.RFC3339)
+	if saved, _ := s.users.FindByID(ctx, teacherUserID); saved != nil {
+		updated = saved.UpdatedAt.UTC().Format(time.RFC3339)
+	}
+	return &updateTeacherResp{ID: teacherUserID, UpdatedAt: updated}, nil
+}
+
+func updateTeacherAccount(tx *gorm.DB, kgID uint64, u *domain.User, req UpdateTeacherReq) (string, error) {
 	fields := make(map[string]any)
 	if nn := strings.TrimSpace(req.Nickname); nn != "" {
 		u.Nickname = nn
 		fields["nickname"] = nn
 	}
-	if ph := strings.TrimSpace(req.Phone); ph != "" {
-		if !phoneReTeacher.MatchString(ph) {
-			return nil, fmt.Errorf("INVALID_PHONE")
-		}
-		fields["phone"] = ph
-	}
 	if req.Gender > 0 {
 		fields["gender"] = req.Gender
 	}
-	if len(fields) > 0 {
-		if err := s.users.UpdateFields(ctx, teacherUserID, fields); err != nil {
-			return nil, err
+	detail := fmt.Sprintf(`{"nickname":%q}`, redact.Name(u.Nickname))
+	phone := strings.TrimSpace(req.Phone)
+	changePhone := phone != "" && phone != u.Phone
+	if phone != "" || req.OriginalPhone != nil {
+		if !phoneReTeacher.MatchString(phone) {
+			return "", errors.New("INVALID_PHONE")
+		}
+		// 旧版完整表单允许原号回显，但不能据此更正号码。
+		if (req.OriginalPhone == nil && changePhone) || (req.OriginalPhone != nil && *req.OriginalPhone != u.Phone) {
+			return "", ErrTeacherPhoneStale
 		}
 	}
-	if len(req.ClassAssignments) > 0 {
-		assignments, err := s.validateClassAssignments(ctx, kindergartenID, req.ClassAssignments)
-		if err != nil {
-			return nil, err
-		}
-		err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			sub := tx.Model(&domain.Class{}).Select("id").Where("kindergarten_id = ?", kindergartenID)
-			if err := tx.Unscoped().Where("user_id = ? AND class_id IN (?)", teacherUserID, sub).
-				Delete(&domain.ClassTeacher{}).Error; err != nil {
-				return err
-			}
-			for i := range assignments {
-				assignments[i].UserID = teacherUserID
-				assignments[i].ID = 0
-				if err := tx.Create(&assignments[i]).Error; err != nil {
-					return err
-				}
-			}
-			return nil
-		})
-		if err != nil {
-			return nil, err
-		}
+	if !changePhone && len(fields) == 0 {
+		return detail, nil
 	}
-	// 普通资料编辑不能把并发离职或删除前读到的任职状态写回。
-	if req.Education != "" {
-		if err := s.db.WithContext(ctx).Model(p).Update("education", req.Education).Error; err != nil {
-			return nil, err
+	query := tx.Model(&domain.User{}).Where("id = ?", u.ID)
+	if changePhone {
+		if err := checkTeacherPhoneChange(tx, kgID, u.ID); err != nil {
+			return "", err
 		}
+		// 预读后仍可能有人更正。条件写入失败时，昵称、带班与审计一起回滚。
+		query = query.Where("phone = ?", u.Phone)
+		fields["phone"] = phone
+		detail = fmt.Sprintf(`{"nickname":%q,"original_phone":%q,"phone":%q}`,
+			redact.Name(u.Nickname), redact.Phone(u.Phone), redact.Phone(phone))
 	}
-	u3, _ := s.users.FindByID(ctx, teacherUserID)
-	updated := time.Now().UTC().Format(time.RFC3339)
-	if u3 != nil {
-		updated = u3.UpdatedAt.UTC().Format(time.RFC3339)
+	res := query.Updates(fields)
+	if changePhone && repository.IsDuplicateKey(res.Error) {
+		return "", ErrSupportPhoneConflict
 	}
-	s.logOp(ctx, kindergartenID, adminUserID, "teachers", "update", "teacher", teacherUserID,
-		fmt.Sprintf(`{"nickname":%q}`, redact.Name(u.Nickname)), ip, ua)
-	return &updateTeacherResp{ID: teacherUserID, UpdatedAt: updated}, nil
+	if res.Error != nil {
+		return "", res.Error
+	}
+	if changePhone && res.RowsAffected != 1 {
+		return "", ErrTeacherPhoneStale
+	}
+	return detail, nil
 }
 
 func (s *TeacherService) DeleteTeacher(ctx context.Context, kindergartenID, adminUserID, teacherUserID uint64, ip, ua string) error {

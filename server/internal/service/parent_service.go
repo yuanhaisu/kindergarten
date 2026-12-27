@@ -432,7 +432,8 @@ func (s *ParentService) UpdateParent(
 	}
 	u.Nickname = strings.TrimSpace(req.Nickname)
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Save(u).Error; err != nil {
+		// 普通资料编辑不拥有手机号，不能写回预读后由身份支持更正的号码。
+		if err := tx.Model(u).Update("nickname", u.Nickname).Error; err != nil {
 			return err
 		}
 		sub := tx.Model(&domain.Student{}).Select("id").Where("kindergarten_id = ?", kindergartenID)

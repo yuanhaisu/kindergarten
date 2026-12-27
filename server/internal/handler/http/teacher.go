@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
@@ -121,6 +122,23 @@ func (h *Handler) UpdateTeacher(c *gin.Context) {
 	uid := middleware.GetUserID(c)
 	data, err := h.teacherSvc.UpdateTeacher(c.Request.Context(), kgID, uid, id, req, c.ClientIP(), c.GetHeader("User-Agent"))
 	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrTeacherPhoneStale):
+			response.ErrConflict(c, "手机号信息已过期，请重新打开编辑页核对后再保存。")
+			return
+		case errors.Is(err, service.ErrTeacherPhoneReview):
+			response.ErrConflict(c, "该账号的手机号需单独核实，请联系有权限的管理员更正。")
+			return
+		case errors.Is(err, service.ErrSupportIdentityRemains):
+			response.ErrConflict(c, "该账号已绑定微信，请先核实并解除原绑定，再更正手机号。")
+			return
+		case errors.Is(err, service.ErrSupportPhoneConflict):
+			response.ErrConflict(c, "该手机号已被使用，请核对后再保存。")
+			return
+		case err.Error() == "INVALID_PHONE":
+			response.ErrBadRequest(c, 40040, "请输入有效的老师手机号。")
+			return
+		}
 		if err.Error() == "NO_KINDERGARTEN" {
 			response.ErrForbidden(c, "未绑定园所，请重新登录")
 			return
