@@ -44,3 +44,34 @@ func TestRequestMediaFailureDoesNotWriteUnfilteredResult(t *testing.T) {
 	require.Equal(t, 503, recorder.Code)
 	require.NotContains(t, recorder.Body.String(), "private/")
 }
+
+func TestDedicatedGuardPreventsSigningAfterSessionDenial(t *testing.T) {
+	for _, mode := range []string{"before", "during"} {
+		t.Run(mode, func(t *testing.T) {
+			recorder := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(recorder)
+			denied := mode == "before"
+			calls := 0
+			GuardSession(c, func() (int, Envelope) {
+				if denied {
+					return 401, Envelope{Code: 40100, Message: "session revoked"}
+				}
+				return 0, Envelope{}
+			})
+			SetRequestMedia(c, func(refs []media.Reference) (map[media.Reference]string, bool) {
+				calls++
+				denied = true
+				return map[media.Reference]string{refs[0]: "private/signed"}, true
+			})
+			OK(c, map[string]any{"avatar": "private/user.jpg"})
+			require.Equal(t, 401, recorder.Code)
+			require.NotContains(t, recorder.Body.String(), "private/")
+			require.Contains(t, recorder.Body.String(), `"data":null`)
+			if mode == "before" {
+				require.Zero(t, calls)
+			} else {
+				require.Equal(t, 1, calls)
+			}
+		})
+	}
+}

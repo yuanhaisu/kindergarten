@@ -21,6 +21,12 @@ type MediaResolver func([]media.Reference) (map[media.Reference]string, bool)
 func SetRequestMedia(c *gin.Context, resolve MediaResolver) { c.Set(requestMediaKey, resolve) }
 
 func success(c *gin.Context, status int, data any) {
+	// Avoid generating URLs when a write has already lost its authority.
+	// JSON rechecks after resolution so a late rejection still wins.
+	if denied, reason := guardDenial(c); denied != 0 {
+		JSON(c, denied, reason)
+		return
+	}
 	raw, scoped := c.Get(requestMediaKey)
 	if !scoped {
 		JSON(c, status, Envelope{Code: 0, Message: "success", Data: signMedia(data)})

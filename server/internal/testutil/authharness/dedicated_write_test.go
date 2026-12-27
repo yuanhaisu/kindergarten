@@ -171,18 +171,53 @@ func TestDedicatedWriteLateDenialReturnsUnauthorized(t *testing.T) {
 	session := g.login("parent", oid)
 	const hook = "dmp_test:late_revoke"
 	fired := false
-	require.NoError(t, h.DB.Callback().Update().Before("kindergarten:dedicated_write").Register(hook, func(q *gorm.DB) {
-		if fired || q.Statement.Table != "users" {
+	require.NoError(t, h.DB.Callback().Query().Before("gorm:query").Register(hook, func(q *gorm.DB) {
+		_, locked := q.Statement.Clauses["FOR"]
+		_, garden := q.Statement.Dest.(*domain.Kindergarten)
+		if fired || !locked || !garden {
 			return
 		}
 		fired = true
 		require.NoError(t, h.DB.Model(contact).Update("auth_version", 2).Error)
 	}))
-	defer func() { require.NoError(t, h.DB.Callback().Update().Remove(hook)) }()
+	defer func() { require.NoError(t, h.DB.Callback().Query().Remove(hook)) }()
 	r := h.Do(t, "PUT", "/api/v1/common/user/profile", session.Token, []byte(`{"nickname":"late-write"}`))
 	require.True(t, fired)
 	assertRowCount(t, h, &domain.User{}, 0, "id=? AND nickname='late-write'", u.ID)
+	assertNoDedicatedProfile(t, h.DB, u.ID)
 	require.Equal(t, 401, r.Status, string(r.Body))
 	require.Contains(t, string(r.Body), `"code":40100`)
+	require.Contains(t, string(r.Body), `"data":null`)
+}
+
+func assertNoDedicatedProfile(t *testing.T, db *gorm.DB, uid uint64) {
+	t.Helper()
+	var rows int64
+	require.NoError(t, db.Table("dedicated_user_profiles").Where("user_id=?", uid).Count(&rows).Error)
+	require.Zero(t, rows)
+}
+
+func TestDedicatedWriteLosingCredentialsDuringProfileReturnsUnavailable(t *testing.T) {
+	h := authharness.New(t)
+	g := newDMPLab(t, h).open()
+	oid := uniqueOpenID("lateprofile")
+	u := seedMember(t, h, g.app("parent"), oid, memberRole{"parent", g.kg})
+	g.member(u.ID, "parent", "13800000032")
+	session := g.login("parent", oid)
+	const hook = "dmp_test:profile_credential_removed"
+	fired := false
+	require.NoError(t, h.DB.Callback().Create().Before("kindergarten:dedicated_write").Register(hook, func(q *gorm.DB) {
+		if !fired && q.Statement.Table == "dedicated_user_profiles" {
+			fired = true
+			delete(g.keys, g.app("parent"))
+		}
+	}))
+	defer func() { require.NoError(t, h.DB.Callback().Create().Remove(hook)) }()
+	r := h.Do(t, "PUT", "/api/v1/common/user/profile", session.Token, []byte(`{"nickname":"stale-profile"}`))
+	require.True(t, fired)
+	assertRowCount(t, h, &domain.User{}, 0, "id=? AND nickname='stale-profile'", u.ID)
+	assertNoDedicatedProfile(t, h.DB, u.ID)
+	require.Equal(t, 503, r.Status, string(r.Body))
+	require.Contains(t, string(r.Body), `"code":50300`)
 	require.Contains(t, string(r.Body), `"data":null`)
 }

@@ -28,13 +28,17 @@ func GuardSession(c *gin.Context, check func() (int, Envelope)) {
 	c.Set(sessionGuardKey, check)
 }
 
+func guardDenial(c *gin.Context) (int, Envelope) {
+	v, _ := c.Get(sessionGuardKey)
+	if check, ok := v.(func() (int, Envelope)); ok && check != nil {
+		return check()
+	}
+	return 0, Envelope{}
+}
+
 func JSON(c *gin.Context, httpStatus int, env Envelope) {
-	if v, ok := c.Get(sessionGuardKey); ok {
-		if check, ok := v.(func() (int, Envelope)); ok && check != nil {
-			if status, denial := check(); status != 0 {
-				httpStatus, env = status, denial
-			}
-		}
+	if status, denial := guardDenial(c); status != 0 {
+		httpStatus, env = status, denial
 	}
 	if env.RequestID == "" {
 		env.RequestID = c.GetString("request_id")
