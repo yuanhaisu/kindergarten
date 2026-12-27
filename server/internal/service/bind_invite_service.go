@@ -34,9 +34,10 @@ var (
 
 // BindInviteRequest 由 HTTP 层从待绑定 token 与请求体组装。
 type BindInviteRequest struct {
-	// UserID/AppID 来自待绑定 token；不接受请求体自报，避免越权绑定。
+	// UserID、AppID、OpenID 都来自待绑定 token，不接受请求体自报。
 	UserID     uint64
 	AppID      string
+	OpenID     string
 	InviteCode string
 }
 
@@ -127,11 +128,17 @@ func (s *BindInviteService) Bind(ctx context.Context, req BindInviteRequest) (*L
 	}
 
 	identity, err := s.identities.FindByUserAndApp(ctx, req.UserID, req.AppID)
+	if errors.Is(err, repository.ErrOpaqueIdentifierConflict) {
+		return nil, ErrIdentityUnbound
+	}
 	if err != nil {
 		return nil, fmt.Errorf("load pending identity: %w", err)
 	}
 	if identity == nil {
 		return nil, fmt.Errorf("%w: no client identity for user", ErrBindInviteInvalid)
+	}
+	if req.OpenID == "" || identity.OpenID != req.OpenID {
+		return nil, ErrIdentityUnbound
 	}
 
 	if identity.UserID != target.ID {

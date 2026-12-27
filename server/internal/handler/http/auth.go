@@ -54,6 +54,8 @@ func (h *Handler) WeChatLogin(c *gin.Context) {
 		case errors.Is(err, service.ErrClientUnavailable):
 			log.L(c.Request.Context()).Warn("wechat login rejected: client unavailable", "app_id", req.AppID)
 			response.ErrForbidden(c, "小程序客户端未注册或已停用，请更新小程序后重试")
+		case errors.Is(err, service.ErrClientIdentityConflict):
+			response.ErrConflict(c, "当前微信身份需要核实，请联系园所管理员")
 		case errors.Is(err, service.ErrClientRoleMismatch):
 			log.L(c.Request.Context()).Warn("wechat login rejected: body role mismatch", "app_id", req.AppID, "role", req.Role)
 			response.ErrValidation(c, "请求角色与小程序客户端不一致")

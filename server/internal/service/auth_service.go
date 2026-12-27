@@ -14,6 +14,7 @@ import (
 
 	"kindergarten-server/internal/auth"
 	"kindergarten-server/internal/domain"
+	"kindergarten-server/internal/repository"
 	"kindergarten-server/internal/storage/oss"
 )
 
@@ -46,6 +47,7 @@ type ClientResolver interface {
 // UserIdentityRepository 客户端身份仓储接口（由 *repository.UserIdentityRepo 实现）。
 type UserIdentityRepository interface {
 	FindOrCreatePendingUser(ctx context.Context, appID, openID, unionID string) (*domain.User, error)
+	FindByAppAndOpenID(ctx context.Context, appID, openID string) (*domain.UserIdentity, error)
 	// FindByUserAndApp 用于续期/切换时回填 claims 里的 open_id：绑定手机号
 	// 依赖它定位客户端身份，不能因为刷新过 token 就丢掉。
 	FindByUserAndApp(ctx context.Context, userID uint64, appID string) (*domain.UserIdentity, error)
@@ -383,6 +385,9 @@ func (s *AuthService) clientIdentity(ctx context.Context, userID uint64, appID s
 		return nil, ErrIdentityUnbound
 	}
 	identity, err := s.identities.FindByUserAndApp(ctx, userID, appID)
+	if errors.Is(err, repository.ErrOpaqueIdentifierConflict) {
+		return nil, ErrIdentityUnbound
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -436,6 +441,7 @@ func (s *AuthService) issueTokensFor(ctx context.Context, user *domain.User, rol
 	refreshScope := auth.RefreshScope{UID: user.ID, KindergartenID: kgID, IssuedAt: time.Now().Unix()}
 	if client != nil {
 		refreshScope.IdentityID = identity.ID
+		refreshScope.OpenIDFingerprint = auth.OpenIDFingerprint(identity.OpenID)
 		refreshScope.AppID = client.AppID
 		refreshScope.ScopeKind = client.ScopeKind
 		refreshScope.ScopeID = client.ScopeID
@@ -586,6 +592,9 @@ func (s *AuthService) WeChatLogin(ctx context.Context, req WeChatLoginRequest) (
 	// (app_id, open_id) 是身份的唯一来源；没有身份就建「待绑定账号 + 身份」，
 	// 但不自动授予任何角色，也不把账号挂进任何园所。
 	user, err := s.identities.FindOrCreatePendingUser(ctx, client.AppID, sess.OpenID, sess.UnionID)
+	if errors.Is(err, repository.ErrOpaqueIdentifierConflict) || errors.Is(err, repository.ErrUserIdentityExists) {
+		return nil, ErrClientIdentityConflict
+	}
 	if err != nil {
 		return nil, fmt.Errorf("resolve client identity: %w", err)
 	}
@@ -839,6 +848,8 @@ var (
 	ErrInviteCodeNotAllowed = errors.New("INVITE_CODE_NOT_ALLOWED")
 	// ErrWeChatLoginFailed 微信 code2session 失败或未返回 openid。
 	ErrWeChatLoginFailed = errors.New("WECHAT_LOGIN_FAILED")
+	// ErrClientIdentityConflict 表示客户端身份无法精确匹配，需要人工核实。
+	ErrClientIdentityConflict = errors.New("CLIENT_IDENTITY_CONFLICT")
 	// ErrAdminKindergartenRequired 管理端账号必须绑定一个园所。
 	ErrAdminKindergartenRequired = errors.New("ADMIN_KINDERGARTEN_REQUIRED")
 	// ErrAdminKindergartenConflict 同一手机号在多个园所拥有管理员身份。
@@ -952,6 +963,12 @@ func (s *AuthService) sessionIdentity(ctx context.Context, scope *auth.RefreshSc
 	}
 	if identity.ID != scope.IdentityID {
 		return nil, ErrIdentityUnbound
+	}
+	// 旧共享会话不含指纹。专属会话从首批开始必须具备原始身份指纹。
+	if scope.OpenIDFingerprint != "" || scope.ScopeKind == domain.ClientScopeKindergarten {
+		if scope.OpenIDFingerprint != auth.OpenIDFingerprint(identity.OpenID) {
+			return nil, ErrIdentityUnbound
+		}
 	}
 	return identity, nil
 }

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"kindergarten-server/internal/domain"
+	"kindergarten-server/internal/repository"
 )
 
 // 家长绑定手机号（#167）。
@@ -106,6 +107,19 @@ func (s *AuthService) BindParentPhone(ctx context.Context, in ParentBindPhoneInp
 	}
 	if strings.TrimSpace(in.WxPhoneCode) == "" {
 		return nil, fmt.Errorf("%w: empty wx_phone_code", ErrBindPhoneCodeInvalid)
+	}
+
+	// 先核实 token 中的微信身份，避免失效身份消耗一次性手机号授权码。
+	// 允许同一身份合并后的重试，真正合并时仍在事务内加锁并精确复查。
+	identity, err := s.identities.FindByAppAndOpenID(ctx, client.AppID, in.OpenID)
+	if errors.Is(err, repository.ErrOpaqueIdentifierConflict) {
+		return nil, ErrBindPhoneIdentityMissing
+	}
+	if err != nil {
+		return nil, fmt.Errorf("load parent identity: %w", err)
+	}
+	if identity == nil || identity.AppID != client.AppID || identity.OpenID != in.OpenID {
+		return nil, ErrBindPhoneIdentityMissing
 	}
 
 	phoneResp, err := s.wx.GetPhoneNumber(ctx, in.WxPhoneCode)

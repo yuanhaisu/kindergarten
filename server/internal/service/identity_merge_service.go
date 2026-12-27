@@ -114,6 +114,10 @@ func mergeIdentityInTx(tx *gorm.DB, req IdentityMergeRequest) (alreadyMerged boo
 	if err != nil {
 		return false, fmt.Errorf("lock identity: %w", err)
 	}
+	// 锁住的行可能只是被 MySQL 排序规则折叠的别名。不得据此合并或命中幂等分支。
+	if identity.AppID != req.AppID || identity.OpenID != req.OpenID {
+		return false, ErrIdentityMergeIdentityNotFound
+	}
 
 	// 先确认预创建账号仍然可用，再判断幂等：否则 target 被软删后
 	// 重试会假报成功，调用方拿到的却是一个登录不进去的账号。

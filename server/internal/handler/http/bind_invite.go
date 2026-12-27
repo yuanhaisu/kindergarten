@@ -42,6 +42,7 @@ func (h *Handler) BindInvite(c *gin.Context) {
 	result, err := h.bindInviteSvc.Bind(c.Request.Context(), service.BindInviteRequest{
 		UserID:     userID,
 		AppID:      claims.AppID,
+		OpenID:     claims.OpenID,
 		InviteCode: req.InviteCode,
 	})
 	if err != nil {
@@ -49,6 +50,8 @@ func (h *Handler) BindInvite(c *gin.Context) {
 		case errors.Is(err, service.ErrClientUnavailable):
 			log.L(c.Request.Context()).Warn("bind invite rejected: client unavailable", "app_id", claims.AppID)
 			response.ErrForbidden(c, "小程序客户端未注册或已停用，请更新小程序后重试")
+		case errors.Is(err, service.ErrIdentityUnbound):
+			response.ErrUnauthorized(c, "登录状态已失效，请重新登录")
 		case errors.Is(err, service.ErrBindInviteTeacherOnly):
 			log.L(c.Request.Context()).Warn("bind invite rejected: not teacher client", "app_id", claims.AppID)
 			response.ErrForbidden(c, "仅老师端可使用邀请码绑定")

@@ -57,6 +57,9 @@ func (r *UserIdentityRepo) FindByAppAndOpenID(ctx context.Context, appID, openID
 	if err != nil {
 		return nil, err
 	}
+	if row.AppID != appID || row.OpenID != openID {
+		return nil, ErrOpaqueIdentifierConflict
+	}
 	return &row, nil
 }
 
@@ -74,6 +77,9 @@ func (r *UserIdentityRepo) FindByUserAndApp(ctx context.Context, userID uint64, 
 	}
 	if err != nil {
 		return nil, err
+	}
+	if row.AppID != appID {
+		return nil, ErrOpaqueIdentifierConflict
 	}
 	return &row, nil
 }
@@ -106,13 +112,13 @@ func (r *UserIdentityRepo) FindOrCreatePendingUser(ctx context.Context, appID, o
 
 	var user domain.User
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var identity domain.UserIdentity
-		lookup := tx.Where("app_id = ? AND open_id = ?", appID, openID).First(&identity).Error
-		switch {
-		case lookup == nil:
+		// 事务内复查也必须精确匹配，避免并发插入的别名成为登录目标。
+		identity, err := r.WithDB(tx).FindByAppAndOpenID(ctx, appID, openID)
+		if err != nil {
+			return err
+		}
+		if identity != nil {
 			return tx.First(&user, identity.UserID).Error
-		case !errors.Is(lookup, gorm.ErrRecordNotFound):
-			return lookup
 		}
 
 		user = domain.User{}
@@ -129,13 +135,19 @@ func (r *UserIdentityRepo) FindOrCreatePendingUser(ctx context.Context, appID, o
 	if err == nil {
 		return &user, nil
 	}
+	if !IsDuplicateKey(err) {
+		return nil, err
+	}
 
 	// 唯一键冲突说明另一个并发首登已建好身份；读回它的账号，不覆盖、不重试建号。
 	existing, findErr := r.FindByAppAndOpenID(ctx, appID, openID)
-	if findErr == nil && existing != nil {
-		return r.loadUser(ctx, existing.UserID)
+	if findErr != nil {
+		return nil, findErr
 	}
-	return nil, err
+	if existing == nil {
+		return nil, ErrUserIdentityExists
+	}
+	return r.loadUser(ctx, existing.UserID)
 }
 
 func (r *UserIdentityRepo) loadUser(ctx context.Context, userID uint64) (*domain.User, error) {
