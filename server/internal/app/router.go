@@ -118,7 +118,6 @@ func NewRouter(h *AppHandler, e *casbin.Enforcer, secret JWTSecret, platformSecr
 		authed := v1.Group("")
 		authed.Use(middleware.AuthJWT([]byte(secret), h.tokenRevoker, h.tenantEpochs))
 		authed.Use(h.inner.RequireDedicatedSession)
-		authed.Use(h.inner.ScopePrivateMedia)
 		// 首登强制改密（#198）：必须在 Casbin/ModuleGate 之前，未改密的管理端
 		// 会话连权限判定都不该走到。只作用于 admin_web 凭证。
 		authed.Use(middleware.RequirePasswordChange(h.passwordChange))
@@ -129,6 +128,7 @@ func NewRouter(h *AppHandler, e *casbin.Enforcer, secret JWTSecret, platformSecr
 		authed.Use(middleware.CasbinRBAC(e))
 		// 功能授权裁剪：只对 premium 模块生效，base 路由直接放行（ADR-0012）。
 		authed.Use(middleware.ModuleGate(moduleAuthz))
+		authed.Use(h.inner.ScopePrivateMedia)
 		{
 			// 退出登录
 			authed.POST("/auth/logout", h.inner.Logout)

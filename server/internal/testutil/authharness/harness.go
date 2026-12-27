@@ -310,7 +310,6 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 	authed := v1.Group("")
 	authed.Use(middleware.AuthJWT(h.Secret, h.Auth.TokenRevoker(), h.Auth.TenantEpochStore()))
 	authed.Use(hnd.RequireDedicatedSession)
-	authed.Use(hnd.ScopePrivateMedia)
 	// 首登强制改密（#198）：与 router.go 同源装配，只作用于 admin_web 凭证。
 	authed.Use(middleware.RequirePasswordChange(h.Auth))
 	authed.Use(middleware.RequireActiveKindergarten(kgStatus))
@@ -318,6 +317,7 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 	authed.Use(middleware.RequireBoundAccount())
 	authed.Use(middleware.CasbinRBAC(enforcer))
 	authed.Use(middleware.ModuleGate(nil))
+	authed.Use(hnd.ScopePrivateMedia)
 	{
 		authed.POST("/auth/logout", hnd.Logout)
 		authed.POST("/auth/switch-kindergarten", hnd.SwitchKindergarten)
