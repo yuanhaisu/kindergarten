@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -56,18 +57,13 @@ func (m *mockClassRepo) CreateClassWithTeachers(ctx context.Context, class *doma
 	return args.Error(0)
 }
 
-func (m *mockClassRepo) Save(ctx context.Context, c *domain.Class) error {
-	args := m.Called(ctx, c)
+func (m *mockClassRepo) UpdateClassWithTeachers(ctx context.Context, c *domain.Class, teachers []domain.ClassTeacher) error {
+	args := m.Called(ctx, c, teachers)
 	return args.Error(0)
 }
 
-func (m *mockClassRepo) Delete(ctx context.Context, kgID, classID uint64) error {
+func (m *mockClassRepo) DeleteClassWithTeachers(ctx context.Context, kgID, classID uint64) error {
 	args := m.Called(ctx, kgID, classID)
-	return args.Error(0)
-}
-
-func (m *mockClassRepo) ReplaceClassTeachers(ctx context.Context, classID uint64, teachers []domain.ClassTeacher) error {
-	args := m.Called(ctx, classID, teachers)
 	return args.Error(0)
 }
 
@@ -220,7 +216,7 @@ func TestCreateClass_DuplicateTeacher(t *testing.T) {
 
 // 被指派的用户可能真实存在、甚至确实是老师，但不属于本园。这正是要拦的跨租户
 // 指派：class_teachers 没有 kindergarten_id 列，数据库层没有兜底，
-// buildClassTeachers 的归属校验是唯一防线。
+// buildClassTeachers 在写入前就应拒绝，仓储在事务内再次核对。
 func TestCreateClass_TeacherNotInKindergarten(t *testing.T) {
 	svc, cr, ur, _ := newTestClassService()
 	ctx := context.Background()
@@ -244,31 +240,28 @@ func TestDeleteClass_Success(t *testing.T) {
 	svc, cr, _, ol := newTestClassService()
 	ctx := context.Background()
 
-	cr.On("FindByID", mock.Anything, uint64(1), uint64(1)).
-		Return(&domain.Class{BaseModel: domain.BaseModel{ID: 1}, KindergartenID: 1, Name: "x", Grade: "小班"}, nil)
-	cr.On("CountStudentsInClass", mock.Anything, uint64(1), uint64(1)).Return(int64(0), nil)
-	cr.On("ReplaceClassTeachers", mock.Anything, uint64(1), []domain.ClassTeacher(nil)).Return(nil)
-	cr.On("Delete", mock.Anything, uint64(1), uint64(1)).Return(nil)
+	cr.On("DeleteClassWithTeachers", mock.Anything, uint64(1), uint64(1)).Return(nil)
 	ol.On("Create", mock.Anything, mock.Anything).Return(nil)
 
 	err := svc.DeleteClass(ctx, 1, 1, 1, "127.0.0.1", "test")
 
 	assert.NoError(t, err)
+	cr.AssertExpectations(t)
+	ol.AssertExpectations(t)
 }
 
 func TestDeleteClass_NotEmpty(t *testing.T) {
-	svc, cr, _, _ := newTestClassService()
+	svc, cr, _, ol := newTestClassService()
 	ctx := context.Background()
 
-	cr.On("FindByID", mock.Anything, uint64(1), uint64(1)).
-		Return(&domain.Class{BaseModel: domain.BaseModel{ID: 1}, KindergartenID: 1}, nil)
-	cr.On("CountStudentsInClass", mock.Anything, uint64(1), uint64(1)).Return(int64(5), nil)
+	cr.On("DeleteClassWithTeachers", mock.Anything, uint64(1), uint64(1)).Return(errors.New("CLASS_NOT_EMPTY"))
 
 	err := svc.DeleteClass(ctx, 1, 1, 1, "127.0.0.1", "test")
 
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "CLASS_NOT_EMPTY")
-	cr.AssertNotCalled(t, "Delete")
+	cr.AssertExpectations(t)
+	ol.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
 }
 
 func TestListClasses_Success(t *testing.T) {

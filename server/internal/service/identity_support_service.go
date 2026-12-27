@@ -134,7 +134,7 @@ func NewIdentitySupportService(
 
 // UnbindIdentity 把指定身份从账号上解绑。
 //
-// 只删 user_identities 行本身；删除与审计在同一事务里，审计写失败则解绑回滚。
+// 保留任职和历史记录。身份删除、对应授权撤销与审计在同一事务内。
 func (s *IdentitySupportService) UnbindIdentity(
 	ctx context.Context,
 	actor SupportActor,
@@ -169,6 +169,9 @@ func (s *IdentitySupportService) UnbindIdentity(
 					return err
 				}
 			}
+		} else if _, err := lockUser(tx, userID, ErrSupportUserNotFound); err != nil {
+			// Serialize platform unbinds with invitation rotation and binding.
+			return err
 		}
 		// A row scoped to another app is indistinguishable from a missing identity.
 		var row domain.UserIdentity
@@ -185,13 +188,22 @@ func (s *IdentitySupportService) UnbindIdentity(
 		if err := tx.Delete(&domain.UserIdentity{}, row.ID).Error; err != nil {
 			return err
 		}
-		client, err := repository.NewClientRepo(tx).FindByAppID(ctx, row.AppID)
+		client, err := repository.NewClientRepo(tx.Clauses(clause.Locking{Strength: "UPDATE"})).FindByAppID(ctx, row.AppID)
 		if err != nil {
 			return err
 		}
-		if client != nil && client.AppID == row.AppID && client.ScopeKind == domain.ClientScopeKindergarten {
-			if err := revokeContact(ctx, tx, client.ScopeID, client.Role, userID, nil); err != nil {
-				return err
+		if client != nil && client.AppID == row.AppID {
+			switch client.ScopeKind {
+			case domain.ClientScopeKindergarten:
+				if err := revokeContact(ctx, tx, client.ScopeID, client.Role, userID, nil); err != nil {
+					return err
+				}
+			case domain.ClientScopeShared:
+				if client.ScopeID == 0 && client.Role == domain.ClientRoleTeacher {
+					if err := revokeSharedTeacherInvitations(tx, actor, userID); err != nil {
+						return err
+					}
+				}
 			}
 		}
 		unbound = row
@@ -211,6 +223,17 @@ func (s *IdentitySupportService) UnbindIdentity(
 		UnboundIdentityID: unbound.ID,
 		Identities:        supportIdentities(remaining),
 	}, nil
+}
+
+// A garden can revoke only its own invitations. Platform support acts on
+// the shared identity across shared gardens, never on a dedicated client.
+func revokeSharedTeacherInvitations(tx *gorm.DB, actor SupportActor, userID uint64) error {
+	if actor.Kind != SupportActorPlatform {
+		return expireRosterGrants(tx, actor.KindergartenID, domain.ClientRoleTeacher, userID)
+	}
+	gardens := tx.Model(&domain.Kindergarten{}).Select("id").Where("app_channel=?", domain.AppChannelShared)
+	return tx.Where("user_id=? AND status=? AND kindergarten_id IN (?)", userID, domain.TeacherInvitationPending, gardens).
+		Delete(&domain.TeacherInvitation{}).Error
 }
 
 // ViewUser 读取目标账号的支持视图。园所管理员只能看到本园的成员关系，
@@ -361,12 +384,7 @@ func (s *IdentitySupportService) CorrectPhone(
 		if row.Phone != newPhone {
 			// An unused invitation issued before a correction must not follow
 			// the new owner. Only the platform can correct across shared gardens.
-			if actor.Kind == SupportActorPlatform {
-				gardens := tx.Model(&domain.Kindergarten{}).Select("id").Where("app_channel=?", domain.AppChannelShared)
-				if err := tx.Where("user_id=? AND status=? AND kindergarten_id IN (?)", userID, domain.TeacherInvitationPending, gardens).Delete(&domain.TeacherInvitation{}).Error; err != nil {
-					return err
-				}
-			} else if err := expireRosterGrants(tx, actor.KindergartenID, domain.ClientRoleTeacher, userID); err != nil {
+			if err := revokeSharedTeacherInvitations(tx, actor, userID); err != nil {
 				return err
 			}
 		}

@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -85,6 +86,48 @@ func TestDedicatedContactTeacherView(t *testing.T) {
 	perms.codes = nil
 	perms.wildcard = true
 	checkManager()
+	// Same visible phone in each channel. Neither list membership nor total
+	// may let a viewer distinguish teachers by the masked digits.
+	other := domain.User{Nickname: "colleague", Phone: "13071230131"}
+	require.NoError(t, tx.Create(&other).Error)
+	require.NoError(t, tx.Create(&domain.UserRole{KindergartenID: &kg.ID, UserID: other.ID, Role: "teacher"}).Error)
+	require.NoError(t, tx.Create(&domain.TeacherProfile{KindergartenID: kg.ID, UserID: other.ID, RealName: "other", JoinDate: time.Now()}).Error)
+	second := domain.DedicatedContact{KindergartenID: kg.ID, UserID: other.ID, Phone: "13089450132", Role: "teacher", Active: true, Confirmed: true}
+	require.NoError(t, repository.NewDedicatedContactRepo(tx).Store(context.Background(), &second))
+	for _, channel := range []string{domain.AppChannelDedicated, domain.AppChannelShared} {
+		t.Run(channel, func(t *testing.T) {
+			require.NoError(t, tx.Model(&kg).Update("app_channel", channel).Error)
+			search := func(keyword string, ids ...uint64) {
+				t.Helper()
+				var body struct {
+					Data struct {
+						List  []struct{ ID uint64 }
+						Total int
+					}
+				}
+				require.NoError(t, json.Unmarshal([]byte(get("?keyword="+keyword, http.StatusOK)), &body))
+				require.Equal(t, len(ids), body.Data.Total)
+				var found []uint64
+				for _, row := range body.Data.List {
+					found = append(found, row.ID)
+				}
+				require.ElementsMatch(t, ids, found)
+			}
+			phone, unrelated := second.Phone, other.Phone
+			if channel == domain.AppChannelShared {
+				phone, unrelated = other.Phone, second.Phone
+			}
+			perms.wildcard = false
+			perms.codes = []string{"teacher:view", "parent:manage"}
+			search("staff", teacher.ID)
+			search(phone[7:], teacher.ID, other.ID)
+			search(phone[3:7])
+			search(phone)
+			perms.codes = append(perms.codes, "teacher:manage")
+			search(phone, other.ID)
+			search(unrelated)
+		})
+	}
 	// Use the shared image adapter with a synthetic response. Even here a
 	// read-only GET must not mint a new invitation or expose an existing one.
 	require.NoError(t, tx.Model(&kg).Update("app_channel", domain.AppChannelShared).Error)
