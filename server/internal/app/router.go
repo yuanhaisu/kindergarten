@@ -421,6 +421,9 @@ func registerAdminRoutes(adminG *gin.RouterGroup, h *handler.Handler) {
 		tg.GET("/:id/invitation", h.GetTeacherInvitation)
 		tg.POST("/:id/invitation", h.RegenerateTeacherInvitation)
 		tg.GET("/:id/invitation/qrcode", h.GetTeacherInviteQRCode)
+		tg.GET("/:id/support", h.AdminGetTeacherSupport)
+		tg.DELETE("/:id/identities/:identity_id", h.AdminUnbindTeacherIdentity)
+		tg.POST("/:id/contact/confirm", h.AdminConfirmTeacherContact)
 	}
 
 	pg := adminG.Group("/parents")
@@ -436,6 +439,7 @@ func registerAdminRoutes(adminG *gin.RouterGroup, h *handler.Handler) {
 		// 更正前必须先解绑错误身份，见 service.CorrectPhone。
 		pg.GET("/:id/support", h.AdminGetParentSupport)
 		pg.PUT("/:id/phone", h.AdminCorrectParentPhone)
+		pg.POST("/:id/contact/confirm", h.AdminConfirmParentContact)
 	}
 
 	set := adminG.Group("/settings")

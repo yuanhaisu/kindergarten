@@ -91,6 +91,9 @@ func (h *Handler) CreateStudent(c *gin.Context) {
 	uid := middleware.GetUserID(c)
 	data, err := h.studentSvc.CreateStudent(c.Request.Context(), kgID, uid, req, c.ClientIP(), c.GetHeader("User-Agent"))
 	if err != nil {
+		if writeRosterError(c, err) {
+			return
+		}
 		if err.Error() == "NO_KINDERGARTEN" {
 			response.ErrForbidden(c, "未绑定园所，请重新登录")
 			return
@@ -124,6 +127,9 @@ func (h *Handler) UpdateStudent(c *gin.Context) {
 	uid := middleware.GetUserID(c)
 	data, err := h.studentSvc.UpdateStudent(c.Request.Context(), kgID, uid, id, req, c.ClientIP(), c.GetHeader("User-Agent"))
 	if err != nil {
+		if writeRosterError(c, err) {
+			return
+		}
 		if err.Error() == "NO_KINDERGARTEN" {
 			response.ErrForbidden(c, "未绑定园所，请重新登录")
 			return
@@ -155,6 +161,9 @@ func (h *Handler) DeleteStudent(c *gin.Context) {
 	}
 	uid := middleware.GetUserID(c)
 	if err := h.studentSvc.DeleteStudent(c.Request.Context(), kgID, uid, id, c.ClientIP(), c.GetHeader("User-Agent")); err != nil {
+		if writeRosterError(c, err) {
+			return
+		}
 		if err.Error() == "NO_KINDERGARTEN" {
 			response.ErrForbidden(c, "未绑定园所，请重新登录")
 			return
@@ -188,6 +197,9 @@ func (h *Handler) UpdateStudentStatus(c *gin.Context) {
 	uid := middleware.GetUserID(c)
 	data, err := h.studentSvc.UpdateStudentStatus(c.Request.Context(), kgID, uid, id, req, c.ClientIP(), c.GetHeader("User-Agent"))
 	if err != nil {
+		if writeRosterError(c, err) {
+			return
+		}
 		if err.Error() == "NO_KINDERGARTEN" {
 			response.ErrForbidden(c, "未绑定园所，请重新登录")
 			return
@@ -231,6 +243,9 @@ func (h *Handler) ImportStudents(c *gin.Context) {
 	uid := middleware.GetUserID(c)
 	data, err := h.studentSvc.ImportStudentsExcel(c.Request.Context(), kgID, uid, body, c.ClientIP(), c.GetHeader("User-Agent"))
 	if err != nil {
+		if writeRosterError(c, err) {
+			return
+		}
 		if err.Error() == "NO_KINDERGARTEN" {
 			response.ErrForbidden(c, "未绑定园所，请重新登录")
 			return

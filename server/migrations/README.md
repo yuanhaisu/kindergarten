@@ -71,8 +71,26 @@ CI rollback 使用显式版本目标（`down-to 20/18/17/16/15`），不依赖�
 | 00024 | 班内共享逐孩授权审计、照片确认与首次发布边界。仅前向修复，禁止回退到旧版共享读取逻辑。 |
 | 00025 | 成长照片点名增加人工确认来源。历史和全班快捷关联默认不授权，禁止回退旧读取逻辑。 |
 | 00026 | 专属园双端登记及应用归属。迁移前若已存在启用中的非共享应用则中止，按来源核实归属并处理后重试，不自动认领。仅前向修复，保留客户端和审计。 |
-| 00027 | 专属园内按角色预录联系方式和号码使用历史。保留全局有效号码约束，不自动回填。遇到历史成员重复或残留表结构异常先复核再重试。 |
+| 00027 | 专属园预录联系方式和号码使用历史。保留全局登录号唯一索引，按园和角色约束有效号码，持久保存授权版本。只允许向前修复。 |
 | 00028 | 专属应用凭据核验指纹和不可重用的发行记录。保留旧版实际服务状态，回退应用前重新核实兼容性。结构错误停止，禁止破坏历史的数据库降级。 |
+
+### 00027 发布前检查与恢复
+
+先完成 00026，核实备份与可恢复性，在隔离的同版本 MySQL 8 实例预演，暂停建档、导入及身份变更。检查当前库的 `uk_users_phone_active` 仍为 `users.phone_active` 的单列唯一索引，并检查下列结果是否为零。查询只返回冲突组数。
+
+```sql
+SELECT COUNT(*) AS duplicate_memberships FROM (
+  SELECT ur.kindergarten_id,ur.user_id,ur.role
+  FROM user_roles ur JOIN kindergartens k ON k.id=ur.kindergarten_id
+  WHERE k.app_channel='dedicated' AND ur.deleted_at IS NULL
+    AND ur.role IN ('teacher','parent')
+  GROUP BY ur.kindergarten_id,ur.user_id,ur.role HAVING COUNT(*)>1
+) AS conflicts;
+```
+
+冲突非零须先据档案核实归属。不得批量认领、删行或复制登录号。迁移不回填历史联系方式，旧成员须通过[园方复核](../../backend/api/api-admin/dedicated-contacts.md)。新成员的预录号码及版本写入 `dedicated_contacts`，号码使用历史写入 `dedicated_contact_history`。同园同角色重新使用旧号码必须经过复核。
+
+MySQL DDL 可能部分成功。中断后先核实 goose 版本与两表结构，保留原表和备份。版本仍为 26 且已有表符合迁移要求时，可在原窗口重新执行 `up-to 27`。若同名结构不兼容、外键或约束表达式检查失败，停止并核对实际版本、原始定义及数据来源，禁止手工标记已执行。迁移后复核全局及园内唯一索引、授权版本和历史记录。禁止回退到按全局号码识别专属成员的服务。遇到故障先保持专属入口关闭，由兼容当前结构的版本向前修复。
 
 ### 00022 发布前检查
 
