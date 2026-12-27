@@ -4794,6 +4794,22 @@ func (s *ParentPortalService) BindStudent(ctx context.Context, pc *ParentPortalC
 	var student domain.Student
 	sp := domain.StudentParent{UserID: pc.UserID, Relation: domain.RelationOther}
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 只有共享园保留学号自助绑定。先锁定本园通道与家长角色，避免园方
+		// 改变通道或撤销成员后，旧请求仍能新增或恢复关系，也不泄露学号是否存在。
+		var kg domain.Kindergarten
+		err := tx.Clauses(clause.Locking{Strength: "SHARE"}).
+			Select("kindergartens.app_channel").
+			Joins("JOIN user_roles ur ON ur.kindergarten_id = kindergartens.id AND ur.user_id = ? AND ur.role = 'parent' AND ur.deleted_at IS NULL", pc.UserID).
+			Where("kindergartens.id = ?", pc.KindergartenID).Take(&kg).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrParentForbidden
+		}
+		if err != nil {
+			return err
+		}
+		if kg.AppChannel != domain.AppChannelShared {
+			return ErrParentForbidden
+		}
 		var matches []domain.Student
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("student_no = ? AND kindergarten_id = ?", studentNo, pc.KindergartenID).Limit(2).Find(&matches).Error; err != nil {
 			return err
@@ -4807,7 +4823,7 @@ func (s *ParentPortalService) BindStudent(ctx context.Context, pc *ParentPortalC
 		student = matches[0]
 		sp.StudentID = student.ID
 		var existing domain.StudentParent
-		err := tx.Unscoped().Clauses(clause.Locking{Strength: "UPDATE"}).Where("student_id = ? AND user_id = ?", student.ID, pc.UserID).First(&existing).Error
+		err = tx.Unscoped().Clauses(clause.Locking{Strength: "UPDATE"}).Where("student_id = ? AND user_id = ?", student.ID, pc.UserID).First(&existing).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return tx.Create(&sp).Error
 		}
@@ -4848,15 +4864,21 @@ func (s *ParentPortalService) BindStudent(ctx context.Context, pc *ParentPortalC
 }
 
 func (s *ParentPortalService) UnbindStudent(ctx context.Context, pc *ParentPortalContext, id uint64) error {
-	students := s.db.WithContext(ctx).Model(&domain.Student{}).Select("id").Where("kindergarten_id = ?", pc.KindergartenID)
-	res := s.db.WithContext(ctx).Where("student_id = ? AND user_id = ? AND student_id IN (?)", id, pc.UserID, students).Delete(&domain.StudentParent{})
-	if res.Error != nil {
-		return res.Error
-	}
-	if res.RowsAffected == 0 {
+	if pc == nil || pc.KindergartenID == 0 || pc.UserID == 0 || id == 0 {
 		return ErrParentNotFound
 	}
-	return nil
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		students := tx.Model(&domain.Student{}).Select("id").Where("kindergarten_id = ?", pc.KindergartenID).
+			Where("EXISTS (SELECT 1 FROM kindergartens k WHERE k.id=students.kindergarten_id AND k.app_channel='shared' AND k.deleted_at IS NULL)")
+		res := tx.Where("student_id = ? AND user_id = ? AND student_id IN (?)", id, pc.UserID, students).Delete(&domain.StudentParent{})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected != 1 {
+			return ErrParentNotFound
+		}
+		return nil
+	})
 }
 
 // ==================== Settings ====================

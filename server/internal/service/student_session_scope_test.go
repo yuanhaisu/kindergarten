@@ -56,6 +56,8 @@ func TestScopeRebindAndAmbiguity(t *testing.T) {
 		db, m := scopeDB(t)
 		svc := ParentPortalService{db: db, classes: repository.NewClassRepo(db)}
 		m.ExpectBegin()
+		m.ExpectQuery("SELECT .*app_channel.*kindergartens.*JOIN user_roles.*(FOR SHARE|LOCK IN SHARE MODE)").
+			WithArgs(7, 4, 1).WillReturnRows(sqlmock.NewRows([]string{"app_channel"}).AddRow(domain.AppChannelShared))
 		rows := sqlmock.NewRows([]string{"id", "class_id"}).AddRow(88, 5)
 		if ambiguous {
 			rows.AddRow(99, 5)

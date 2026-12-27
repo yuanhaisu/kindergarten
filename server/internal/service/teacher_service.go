@@ -109,6 +109,16 @@ func (s *TeacherService) ListTeachers(
 	classID *uint64,
 	status *int8,
 	canManage bool,
+) (rows []teacherListItem, total int64, page, size int, err error) {
+	err = readRosterSnapshot(ctx, s.db, func(r rosterReader) error {
+		rows, total, page, size, err = r.listTeachers(ctx, kindergartenID, q, classID, status, canManage)
+		return err
+	})
+	return
+}
+
+func (s rosterReader) listTeachers(
+	ctx context.Context, kindergartenID uint64, q pagination.Query, classID *uint64, status *int8, canManage bool,
 ) ([]teacherListItem, int64, int, int, error) {
 	if kindergartenID == 0 {
 		return nil, 0, 0, 0, fmt.Errorf("NO_KINDERGARTEN")
@@ -211,7 +221,15 @@ type teacherDetailResp struct {
 	CreatedAt     string              `json:"created_at"`
 }
 
-func (s *TeacherService) GetTeacher(ctx context.Context, kindergartenID, teacherUserID uint64) (*teacherDetailResp, error) {
+func (s *TeacherService) GetTeacher(ctx context.Context, kindergartenID, teacherUserID uint64) (detail *teacherDetailResp, err error) {
+	err = readRosterSnapshot(ctx, s.db, func(r rosterReader) error {
+		detail, err = r.getTeacher(ctx, kindergartenID, teacherUserID)
+		return err
+	})
+	return
+}
+
+func (s rosterReader) getTeacher(ctx context.Context, kindergartenID, teacherUserID uint64) (*teacherDetailResp, error) {
 	if kindergartenID == 0 {
 		return nil, fmt.Errorf("NO_KINDERGARTEN")
 	}

@@ -461,6 +461,7 @@ jobs:
           test "$(go run ./cmd/dbcheck --query 'SELECT version_id FROM goose_db_version WHERE is_applied=1 ORDER BY id DESC LIMIT 1' | tail -n 1)" = 27
           test "$(go run ./cmd/dbcheck --query 'SELECT id FROM preserved_contact_fixture' | tail -n 1)" = 7
           go run ./cmd/dbcheck dedicated_contact_history
+          go run ./cmd/dbcheck dedicated_member_revisions
           go run ./cmd/dbcheck --query "SHOW INDEX FROM dedicated_contacts WHERE Key_name='uk_dedicated_member' AND Non_unique=0" | grep -q user_id
           go run ./cmd/dbcheck --query "SHOW INDEX FROM dedicated_contacts WHERE Key_name='uk_dedicated_phone' AND Non_unique=0" | grep -q active_phone
           go run ./cmd/dbcheck --query "SHOW INDEX FROM users WHERE Key_name='uk_users_phone_active' AND Non_unique=0" | grep -q phone_active
@@ -615,7 +616,8 @@ jobs:
             TeacherTurnover ParentStatusAndRoster AssignmentRevisions StudentChanges HistoricalScope \
             ConcurrentEnrollment SharedLoginCompatibility UnbindRollback ClassDirectory PortalRoster PrivateCodes \
             SupportErrors TeacherView TeacherPermissions ClassChanges ClassGuard DeletedClass \
-            DepartedTeacherAssignments LegacyRelease LegacyHistoryBoundaries CurrentRosterAfterSnapshot; do
+            DepartedTeacherAssignments LegacyRelease LegacyHistoryBoundaries CurrentRosterAfterSnapshot \
+            ReviewSnapshot LegacyReviewVersion LegacyCurrentRead MigrationRetry ParentView PortalLinks ReviewScope; do
             grep -q "\"Action\":\"pass\".*\"Test\":\"TestDedicatedContact$suffix\"" /tmp/dmp-contacts.json
           done
           for test in TestSharedRosterRechecksPhoneAfterSnapshot TestDedicatedTeacherPhoneEditRequiresCurrentRosterPhone \

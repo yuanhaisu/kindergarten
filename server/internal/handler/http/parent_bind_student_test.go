@@ -99,6 +99,9 @@ func TestParentBindStudent_AmbiguousActualEnvelope(t *testing.T) {
 	r, mock := newParentEnvelopeTestHandler(t)
 	expectParentEnvelopeRole(t, mock, true)
 	mock.ExpectBegin()
+	mock.ExpectQuery("SELECT .*app_channel.*kindergartens.*JOIN user_roles.*(FOR SHARE|LOCK IN SHARE MODE)").
+		WithArgs(parentEnvelopeUserID, parentEnvelopeKindergartenID, 1).
+		WillReturnRows(sqlmock.NewRows([]string{"app_channel"}).AddRow("shared"))
 	mock.ExpectQuery("SELECT .*students.*student_no.*FOR UPDATE").
 		WithArgs("ABC", parentEnvelopeKindergartenID, 2).
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(1).AddRow(2))

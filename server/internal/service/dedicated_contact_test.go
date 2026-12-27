@@ -158,7 +158,7 @@ func TestDedicatedContactParentsAndChildren(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 2, result.SuccessCount)
 	require.Equal(t, 2, result.FailCount)
-	list, total, _, _, err := f.parents.ListParents(f.ctx, f.kgA.ID, pagination.Query{Keyword: phone}, nil)
+	list, total, _, _, err := f.parents.ListParents(f.ctx, f.kgA.ID, pagination.Query{Keyword: phone}, nil, true)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, total)
 	require.Equal(t, uid, list[0].ID)
