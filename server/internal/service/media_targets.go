@@ -14,14 +14,48 @@ import (
 	"kindergarten-server/pkg/media"
 )
 
+// A family profile uses student_parents.id in each contact row. Recheck
+// the link for the selected child without exposing any extra IDs in JSON.
+func (r *mediaRead) prepareGuardians() error {
+	if r.route != "/api/v1/parent/student/profile" {
+		return nil
+	}
+	r.guardians = make(map[uint64]uint64)
+	if r.child == nil || r.role != domain.ClientRoleParent || r.child.ID != r.studentID {
+		return nil
+	}
+	var links []domain.StudentParent
+	if err := r.tx.Select("id", "user_id").Where("student_id=?", r.studentID).Find(&links).Error; err != nil {
+		return ErrAuthStorageUnavailable
+	}
+	for _, link := range links {
+		r.guardians[link.ID] = link.UserID
+	}
+	return nil
+}
+
+func (r *mediaRead) memberRef(ref media.Reference) media.Reference {
+	if ref.MemberAvatar && r.guardians != nil {
+		ref.ID = r.guardians[ref.ID]
+		if ref.ParentID != r.studentID {
+			ref.ID = 0
+		}
+	}
+	return ref
+}
+
 // Prime one query per represented role under the same lock used to sign.
 // A member profile is neither a global user image nor a student's photo.
 func (r *mediaRead) prepareMemberAvatars(ctx context.Context, mapped map[media.Reference]string) error {
 	if strings.HasPrefix(r.route, "/api/v1/common/") || !r.admin && r.classID == 0 {
 		return nil
 	}
+	if err := r.prepareGuardians(); err != nil {
+		return err
+	}
 	candidates := make(map[string][]uint64)
 	for ref, key := range mapped {
+		ref = r.memberRef(ref)
 		if !ref.MemberAvatar || ref.ID == 0 || ref.ID == r.uid {
 			continue
 		}
@@ -77,7 +111,8 @@ func (r *mediaRead) avatar(ctx context.Context, ref media.Reference, f domain.Fi
 	}
 	// Assignment-bound profile and temporary upload previews are separate:
 	// owning an uploaded image alone does not make it a current avatar.
-	if ref.MemberAvatar && ref.ID != 0 && ref.ID != f.UserID {
+	ref = r.memberRef(ref)
+	if ref.MemberAvatar && (r.guardians != nil || ref.ID != 0) && ref.ID != f.UserID {
 		return false, nil
 	}
 	if f.UserID == r.uid && mediaFileAllowed(ctx, f, r.kg, r.uid, "avatar", false) {

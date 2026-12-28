@@ -82,12 +82,13 @@ func (s *AuthService) recheckMediaToken(ctx context.Context, scope *mediaScope, 
 
 type mediaRead struct {
 	*mediaScope
-	role    string
-	child   *domain.Student
-	tx      *gorm.DB
-	files   map[string]domain.File
-	photos  map[string][]visiblePhoto
-	members map[string]map[uint64]memberDisplay
+	role      string
+	child     *domain.Student
+	tx        *gorm.DB
+	files     map[string]domain.File
+	photos    map[string][]visiblePhoto
+	members   map[string]map[uint64]memberDisplay
+	guardians map[uint64]uint64
 }
 
 func (r *mediaRead) lock(ctx context.Context) error {
