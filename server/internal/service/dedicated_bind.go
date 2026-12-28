@@ -89,6 +89,26 @@ func (s *AuthService) DedicatedBindRetry(ctx context.Context, claims *auth.Acces
 	return pending.context(ctx), nil
 }
 
+// A dedicated session has already passed request authentication. A failed
+// registry read must neither send it down the shared path nor suggest an update.
+func resolveBindClient(ctx context.Context, clients ClientResolver, appID string) (*domain.Client, error) {
+	client, err := clients.ResolveEnabledByAppID(ctx, appID)
+	m, dedicated := sessionFrom(ctx)
+	if err != nil {
+		if dedicated && !errors.Is(err, ErrClientNotFound) && !errors.Is(err, ErrClientDisabled) && !errors.Is(err, repository.ErrOpaqueIdentifierConflict) {
+			return nil, ErrAuthStorageUnavailable
+		}
+		return nil, ErrClientUnavailable
+	}
+	if client == nil || client.AppID != appID {
+		return nil, ErrClientUnavailable
+	}
+	if dedicated && (client.ScopeKind != domain.ClientScopeKindergarten || client.ScopeID != m.app.KindergartenID || client.AppID != m.app.Target.AppID || client.Role != m.proof.Role) {
+		return nil, ErrTokenRevoked
+	}
+	return client, nil
+}
+
 func pendingBinding(ctx context.Context, client *domain.Client, uid, identityID uint64, openID string) (miniSession, error) {
 	m, ok := sessionFrom(ctx)
 	if !ok || m.uid == 0 || m.uid != uid || m.proof.IdentityID != identityID || m.proof.ContactID != 0 || m.proof.MemberVersion != 0 || m.proof.IdentityID == 0 ||
@@ -263,7 +283,10 @@ func (s *AuthService) completeBinding(ctx context.Context, m miniSession, client
 	// Re-fetch the exact new membership for signing, including after a retry.
 	ctx = bound.context(ctx)
 	user, err := s.userRepo.FindByID(ctx, bound.uid)
-	if err != nil || user == nil {
+	if err != nil {
+		return nil, ErrAuthStorageUnavailable
+	}
+	if user == nil {
 		return nil, ErrTokenRevoked
 	}
 	roles, err := s.userRoleRepo.FindByUserID(ctx, bound.uid)
@@ -272,6 +295,9 @@ func (s *AuthService) completeBinding(ctx context.Context, m miniSession, client
 	}
 	roles = filterRolesByKindergarten(filterRolesByFamily(roles, client.Role), client.ScopeID)
 	id, err := s.clientIdentity(ctx, bound.uid, client.AppID)
+	if err != nil && !errors.Is(err, ErrIdentityUnbound) {
+		return nil, ErrAuthStorageUnavailable
+	}
 	if err != nil || id.ID != m.proof.IdentityID || id.OpenID != m.openID {
 		return nil, ErrTokenRevoked
 	}

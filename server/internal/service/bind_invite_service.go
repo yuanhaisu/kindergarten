@@ -82,9 +82,9 @@ func (s *BindInviteService) Bind(ctx context.Context, req BindInviteRequest) (*L
 		return nil, fmt.Errorf("%w: empty invite code", ErrBindInviteInvalid)
 	}
 
-	client, err := s.clients.ResolveEnabledByAppID(ctx, req.AppID)
+	client, err := resolveBindClient(ctx, s.clients, req.AppID)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrClientUnavailable, err)
+		return nil, err
 	}
 	if client.Role != domain.ClientRoleTeacher {
 		return nil, fmt.Errorf("%w: role=%s", ErrBindInviteTeacherOnly, client.Role)

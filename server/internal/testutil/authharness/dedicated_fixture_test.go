@@ -61,6 +61,9 @@ func (l *dmpLab) open() *dmpGarden {
 	t.Helper()
 	kg := seedKindergartenWithChannel(t, h, "验收专属园", domain.AppChannelDedicated)
 	t.Cleanup(func() {
+		require.NoError(t, h.DB.Exec("DELETE FROM miniapp_bindings WHERE kindergarten_id=?", kg.ID).Error)
+		require.NoError(t, h.DB.Exec("DELETE FROM miniapp_consents WHERE kindergarten_id=?", kg.ID).Error)
+		h.HardDelete(t, &domain.OperationLog{}, "kindergarten_id=? AND module=? AND action IN ?", kg.ID, "auth", []string{"bind_parent_phone", "bind_invite"})
 		require.NoError(t, h.DB.Exec("DELETE FROM miniapp_pairs WHERE kindergarten_id=?", kg.ID).Error)
 		h.HardDelete(t, &domain.Client{}, "scope_kind=? AND scope_id=?", domain.ClientScopeKindergarten, kg.ID)
 		h.HardDelete(t, &domain.PlatformOperationLog{}, "kindergarten_id=? AND module=?", kg.ID, "miniapps")
