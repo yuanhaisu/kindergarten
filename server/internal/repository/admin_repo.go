@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"kindergarten-server/internal/domain"
 )
@@ -130,10 +131,20 @@ func (r *AdminRepo) FindUserAdminRole(ctx context.Context, userID, kindergartenI
 	return &row, err
 }
 
+// The same row can be reassigned and restored in one millisecond. Advance
+// its DATETIME(3) only on a real change, even under concurrent updates.
+func reassignAdminRole(query *gorm.DB, roleID uint64) error {
+	return query.Where("admin_role_id <> ?", roleID).Updates(map[string]any{
+		"admin_role_id": roleID,
+		"updated_at": gorm.Expr(`GREATEST(CURRENT_TIMESTAMP(3),
+ COALESCE(TIMESTAMPADD(MICROSECOND, 1000, updated_at), CURRENT_TIMESTAMP(3)))`),
+	}).Error
+}
+
 func (r *AdminRepo) UpdateUserAdminRole(ctx context.Context, userID, kindergartenID, newRoleID uint64) error {
-	return r.db.WithContext(ctx).Model(&domain.UserAdminRole{}).
-		Where("user_id = ? AND kindergarten_id = ?", userID, kindergartenID).
-		Update("admin_role_id", newRoleID).Error
+	q := r.db.WithContext(ctx).Model(&domain.UserAdminRole{}).
+		Where("user_id = ? AND kindergarten_id = ?", userID, kindergartenID)
+	return reassignAdminRole(q, newRoleID)
 }
 
 func (r *AdminRepo) UpsertUserAdminRoleTx(tx *gorm.DB, userID, kindergartenID, roleID uint64) error {
@@ -149,7 +160,7 @@ func (r *AdminRepo) UpsertUserAdminRoleTx(tx *gorm.DB, userID, kindergartenID, r
 	if err != nil {
 		return err
 	}
-	return tx.Model(&domain.UserAdminRole{}).Where("id = ?", row.ID).Update("admin_role_id", roleID).Error
+	return reassignAdminRole(tx.Model(&domain.UserAdminRole{}).Where("id = ?", row.ID), roleID)
 }
 
 // GetOrCreatePrimaryAdminRole 返回园所内第一条后台角色 ID；若不存在则创建「园所管理员」。
@@ -225,16 +236,39 @@ func (r *AdminRepo) FindPermissionIDsByCodes(ctx context.Context, codes []string
 
 func (r *AdminRepo) ReplaceRolePermissionLinks(ctx context.Context, roleID uint64, permissionIDs []uint64) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Unscoped().Where("role_id = ?", roleID).Delete(&domain.AdminRolePermission{}).Error; err != nil {
+		// Keep the identity of an uninterrupted grant. Rebuilding every row
+		// would invalidate queued notices on an unrelated permission edit.
+		desired := make(map[uint64]bool, len(permissionIDs))
+		for _, pid := range permissionIDs {
+			if desired[pid] {
+				return gorm.ErrDuplicatedKey
+			}
+			desired[pid] = true
+		}
+		var rows []domain.AdminRolePermission
+		err := tx.Unscoped().Clauses(clause.Locking{Strength: "UPDATE"}).Where("role_id = ?", roleID).Find(&rows).Error
+		if err != nil {
 			return err
 		}
-		for _, pid := range permissionIDs {
-			row := domain.AdminRolePermission{
-				RoleID:       roleID,
-				PermissionID: pid,
+		var remove []uint64
+		for _, row := range rows {
+			if !row.DeletedAt.Valid && desired[row.PermissionID] {
+				delete(desired, row.PermissionID)
+			} else {
+				remove = append(remove, row.ID)
 			}
-			if err := tx.Create(&row).Error; err != nil {
+		}
+		if len(remove) > 0 {
+			if err := tx.Unscoped().Where("role_id = ? AND id IN ?", roleID, remove).Delete(&domain.AdminRolePermission{}).Error; err != nil {
 				return err
+			}
+		}
+		for _, pid := range permissionIDs {
+			if desired[pid] {
+				row := domain.AdminRolePermission{RoleID: roleID, PermissionID: pid}
+				if err := tx.Create(&row).Error; err != nil {
+					return err
+				}
 			}
 		}
 		return nil

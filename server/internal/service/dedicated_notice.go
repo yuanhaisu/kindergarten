@@ -6,7 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"slices"
+	"strings"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -29,6 +29,7 @@ func IsNoticeAuthorityChanged(err error) bool {
 // Store only the digest of the actor, both application grants, exact targets
 // and recipient relations. Never pick a substitute target during a retry.
 type noticeProof struct {
+	AdminGrant                               *noticeAdminGrant `json:",omitempty"`
 	Garden, Notice, Creator, Actor           uint64
 	Origin                                   string
 	ParentApp, TeacherApp                    string
@@ -89,7 +90,7 @@ func (s *PairService) noticeAuthority(ctx context.Context, tx *gorm.DB, n *domai
 	p := noticeProof{Garden: n.KindergartenID, Notice: n.ID, Creator: n.CreatorID, Actor: a.ActorID, Origin: a.Origin, ParentApp: pa.Target.AppID, ParentVersion: pa.AuthVersion}
 	switch a.Origin {
 	case "admin":
-		if err := p.checkAdmin(ctx, tx); err != nil {
+		if err := p.checkAdmin(tx); err != nil {
 			return a, err
 		}
 	case domain.ClientRoleTeacher:
@@ -118,23 +119,59 @@ func (s *PairService) noticeAuthority(ctx context.Context, tx *gorm.DB, n *domai
 	return a, nil
 }
 
-func (p *noticeProof) checkAdmin(ctx context.Context, tx *gorm.DB) error {
-	var role domain.UserRole
-	if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).Where("kindergarten_id=? AND user_id=? AND role='admin'", p.Garden, p.Actor).First(&role).Error; err != nil {
-		return err
-	}
+// The assignment and the permission that authorized the scheduled action
+// must still be the same. Read them with locks: readState may already have
+// opened a repeatable-read snapshot before a permission was revoked.
+type noticeAdminGrant struct {
+	Assignment, Role, Link, Permission uint64
+	AssignedAt                         string
+}
+
+func (p *noticeProof) checkAdmin(tx *gorm.DB) error {
+	lock := clause.Locking{Strength: "SHARE"}
 	var user domain.User
-	if err := tx.Select("id").Clauses(clause.Locking{Strength: "SHARE"}).First(&user, p.Actor).Error; err != nil {
+	if err := tx.Select("id").Clauses(lock).First(&user, p.Actor).Error; err != nil {
 		return err
 	}
-	codes, all, err := NewAdminAuthzService(repository.NewAdminRepo(tx), repository.NewUserRoleRepo(tx)).ResolveAdminCodes(ctx, p.Garden, p.Actor)
+	var assignments []domain.UserAdminRole
+	if err := tx.Clauses(lock).Where("kindergarten_id=? AND user_id=?", p.Garden, p.Actor).Limit(2).Find(&assignments).Error; err != nil {
+		return err
+	}
+	var role domain.UserRole
+	if err := tx.Clauses(lock).Where("kindergarten_id=? AND user_id=? AND role='admin'", p.Garden, p.Actor).First(&role).Error; err != nil {
+		return err
+	}
+	p.RoleID = role.ID
+	if len(assignments) == 0 {
+		if strings.TrimSpace(role.AdminRole) == "super_admin" {
+			return nil
+		}
+		return ErrTokenRevoked
+	}
+	if len(assignments) != 1 {
+		return ErrTokenRevoked
+	}
+
+	assignment := assignments[0]
+	var grants []struct{ Link, Permission uint64 }
+	err := tx.Raw(`SELECT rp.id AS link, ap.id AS permission
+ FROM admin_roles r
+ JOIN admin_role_permissions rp ON rp.role_id=r.id AND rp.deleted_at IS NULL
+ JOIN admin_permissions ap ON ap.id=rp.permission_id AND ap.deleted_at IS NULL
+ WHERE r.id=? AND r.kindergarten_id=? AND r.deleted_at IS NULL
+ AND (BINARY ap.code='notice:manage' OR BINARY ap.code='*') FOR SHARE`,
+		assignment.AdminRoleID, p.Garden).Scan(&grants).Error
 	if err != nil {
 		return err
 	}
-	if !all && !slices.Contains(codes, "notice:manage") {
+	if len(grants) != 1 {
 		return ErrTokenRevoked
 	}
-	p.RoleID = role.ID
+	p.AdminGrant = &noticeAdminGrant{
+		Assignment: assignment.ID, Role: assignment.AdminRoleID,
+		Link: grants[0].Link, Permission: grants[0].Permission,
+		AssignedAt: assignment.UpdatedAt.Format("2006-01-02 15:04:05.000"),
+	}
 	return nil
 }
 
