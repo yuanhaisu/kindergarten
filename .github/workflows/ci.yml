@@ -748,6 +748,11 @@ jobs:
             TestDedicatedHealthLateEnrollment TestDedicatedHealthConcurrentDecision \
             TestDedicatedHealthMediaPhoto TestDedicatedHealthMediaQueue \
             TestDedicatedTeacherHomeDisplayProfile TestDedicatedTeacherHomeProfileUnavailable \
+            TestDedicatedTeacherMemberDisplays TestDedicatedClassMemberAvatarSource \
+            TestDedicatedParentClassTeacherDisplays TestDedicatedParentClassTeacherEligibility \
+            TestDedicatedParentClassDisplayUnavailable TestDedicatedBindingReplayAfterAvatar \
+            TestDedicatedFamilyDirectory TestDedicatedFamilyDirectoryAudience TestDedicatedAdminBusinessNames \
+            TestDedicatedNoticePeerAvatars TestDedicatedGuardianRelationAvatar TestDedicatedTeacherCommentAudience \
             TestDedicatedHealthBatchLateEnrollment \
             TestDedicatedMediaSigningBoundaryEvidence TestDedicatedMediaSigningBoundaryRetention \
             TestDedicatedMediaSigningBoundaryBatch TestDedicatedMediaSigningBoundaryRepeatedSources \
@@ -794,8 +799,8 @@ jobs:
           KDG_TEST_MYSQL_DSN: "root:root@tcp(127.0.0.1:3306)/kindergarten_test?charset=utf8mb4&parseTime=True&loc=Local"
         run: |
           set -euo pipefail
-          go test -json ./internal/repository ./internal/service ./internal/handler/http ./internal/middleware -count=1 -timeout=300s -p 1 \
-            -run '^Test(DedicatedContact|SharedRoster|DedicatedTeacherPhoneEditRequiresCurrentRosterPhone)' | tee /tmp/dmp-contacts.json
+          go test -json ./internal/repository ./internal/service ./internal/handler/http ./internal/middleware ./pkg/response -count=1 -timeout=300s -p 1 \
+            -run '^Test(DedicatedContact|SharedRoster|DedicatedTeacherPhoneEditRequiresCurrentRosterPhone|MemberAvatarKeepsSeparateObjectScope|DedicatedMemberDisplaysParent|AdminRosterDisplay)' | tee /tmp/dmp-contacts.json
           ! grep -q '"Action":"skip"' /tmp/dmp-contacts.json || exit 1
           for suffix in ScopeAndRevocation TeacherRoster ParentsAndChildren AdminScope ReviewAfterRecycle \
             TeacherTurnover ParentStatusAndRoster AssignmentRevisions StudentChanges HistoricalScope \
@@ -805,7 +810,10 @@ jobs:
             ReviewSnapshot LegacyReviewVersion LegacyCurrentRead MigrationRetry ParentView PortalLinks ReviewScope; do
             grep -q "\"Action\":\"pass\".*\"Test\":\"TestDedicatedContact$suffix\"" /tmp/dmp-contacts.json
           done
-          for test in TestSharedRosterRechecksPhoneAfterSnapshot TestDedicatedTeacherPhoneEditRequiresCurrentRosterPhone \
+          for test in TestDedicatedMemberDisplaysParent TestMemberAvatarKeepsSeparateObjectScope \
+            TestAdminRosterDisplayUsesLocalArchive TestAdminRosterDisplayLocalAndHistoricalRecords \
+            TestAdminRosterDisplayAdministratorSearch \
+            TestSharedRosterRechecksPhoneAfterSnapshot TestDedicatedTeacherPhoneEditRequiresCurrentRosterPhone \
             TestSharedRosterSupportRestrictsOtherScopes TestSharedRosterUnbindTeacherInvitations TestSharedRosterCorrectionAudit; do
             grep -q "\"Action\":\"pass\".*\"Test\":\"$test\"" /tmp/dmp-contacts.json
           done
