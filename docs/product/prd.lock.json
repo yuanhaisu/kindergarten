@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-27",
+  "generatedAt": "2026-12-28",
   "baseline": {
     "tag": "design-v1.0.2",
     "commit": "eadbf0bd"
@@ -428,18 +428,18 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-02-home-feed.md",
-        "hash": "9e51b989c9a78f7beb7652b43aee40d456303b026f16555c2657059fc3bff92a"
+        "hash": "d584951b13d5247a2b1ac430ac563974f9ce947639920d4b659ccf60217b0241"
       },
       "contracts": {
-        "backend/api/api-teacher/03-home.md": "167a0181217d9f3361309a0f54f068b10a486b5a9993ed5d32da5f5be31dbcc9"
+        "backend/api/api-teacher/03-home.md": "da34b4b91603746f8756ba851b3e5c2d2df191fe446bff2724b876ad927be3f4"
       },
       "states": [
         "default",
         "todos",
         "roster"
       ],
-      "reviewedAt": "2026-12-17",
-      "reason": "ca0306fc 工作台原型补充班级作品加载、空态与重试"
+      "reviewedAt": "2026-12-28",
+      "reason": "enable-dedicated-miniapp-pairs #374 a7349609 仅显示当前园所与任职范围内的老师姓名及头像，核对共享端兼容与空态"
     },
     "parent/11-growth": {
       "scope": "v1",
