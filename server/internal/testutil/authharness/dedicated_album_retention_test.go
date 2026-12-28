@@ -244,7 +244,10 @@ func TestDedicatedAlbumRetentionSiblingDoesNotOpenOtherRights(t *testing.T) {
 	require.Equal(t, 403, a.h.Get(t, albumAPI+"?student_id="+strconv.FormatUint(sibling.ID, 10)+"9", r.Token).Status)
 	qs := "?student_id=" + strconv.FormatUint(a.sid, 10)
 	require.Equal(t, 403, a.h.Get(t, "/api/v1/parent/student/profile"+qs, r.Token).Status)
-	require.Equal(t, 403, a.h.Do(t, http.MethodDelete, "/api/v1/parent/students/"+strconv.FormatUint(a.sid, 10), r.Token, nil).Status)
+	denied := a.h.Do(t, http.MethodDelete, "/api/v1/parent/students/"+strconv.FormatUint(a.sid, 10), r.Token, nil)
+	expectBusiness(t, denied, http.StatusNotFound, nil)
+	require.Equal(t, 40400, denied.EnvelopeCode(t))
+	assertRowCount(t, a.h, &domain.StudentParent{}, 1, "user_id=? AND student_id=?", a.pc.UserID, a.sid)
 	require.Equal(t, 403, a.h.PutJSONWithToken(t, "/api/v1/parent/student/profile"+qs, r.Token, map[string]any{"address": "unwanted"}).Status)
 	require.Equal(t, 200, a.h.Get(t, "/api/v1/parent/student/profile?student_id="+strconv.FormatUint(sibling.ID, 10), r.Token).Status)
 	a.beforeSign = func() { a.now = a.now.Add(time.Second) }
