@@ -65,7 +65,11 @@ func main() {
 		command = args[0]
 		args = args[1:]
 	}
-	if err := goose.RunContext(context.Background(), command, db, ".", args...); err != nil {
+	ctx := context.Background()
+	if err := checkForwardMetadata(ctx, db, command, args); err != nil {
+		log.Fatal(err)
+	}
+	if err := goose.RunContext(ctx, command, db, ".", args...); err != nil {
 		log.Fatalf("goose %s: %v", command, err)
 	}
 	log.Printf("goose %s completed", command)
