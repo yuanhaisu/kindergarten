@@ -698,16 +698,42 @@ func (r *NoticeRepo) CreateAttachments(ctx context.Context, list []domain.Notice
 // ListDueScheduledNotices 到期待发布的定时通知（status=1 且 scheduled_at<=now），
 // 按预定时间升序供后台 worker 逐条发布；软删通知不参与。
 func (r *NoticeRepo) ListDueScheduledNotices(ctx context.Context, now time.Time, limit int) ([]domain.Notice, error) {
+	var list []domain.Notice
+	err := r.dueScheduledNotices(ctx, now, limit).Find(&list).Error
+	return list, err
+}
+
+func (r *NoticeRepo) dueScheduledNotices(ctx context.Context, now time.Time, limit int) *gorm.DB {
 	if limit <= 0 {
 		limit = 100
 	}
-	var list []domain.Notice
-	err := r.db.WithContext(ctx).
+	return r.db.WithContext(ctx).Model(&domain.Notice{}).
 		Where("status = ? AND scheduled_at <= ? AND deleted_at IS NULL", domain.NoticeStatusScheduled, now).
 		Order("scheduled_at ASC, id ASC").
-		Limit(limit).
-		Find(&list).Error
-	return list, err
+		Limit(limit)
+}
+
+// NoticeScanCursor 只记录扫描位置，发布时仍须在事务中重读通知和授权。
+type NoticeScanCursor struct {
+	ScheduledAt time.Time
+	ID          uint64
+	UpperID     uint64
+}
+
+// ScanDueScheduledNotices 按预定时间和编号续扫，前页发布或删除不会改变下一页起点。
+func (r *NoticeRepo) ScanDueScheduledNotices(ctx context.Context, now time.Time, limit int, after *NoticeScanCursor) ([]NoticeScanCursor, error) {
+	q := r.dueScheduledNotices(ctx, now, limit)
+	if after == nil {
+		// 同一条查询固定本次轮转的自增编号上界，持续新增的通知不能挤掉队首重试。
+		q = q.Select("id, scheduled_at, (SELECT MAX(id) FROM notices) AS upper_id")
+	} else {
+		q = q.Select("id, scheduled_at, ? AS upper_id", after.UpperID).
+			Where("id <= ?", after.UpperID).
+			Where("scheduled_at > ? OR (scheduled_at = ? AND id > ?)", after.ScheduledAt, after.ScheduledAt, after.ID)
+	}
+	var rows []NoticeScanCursor
+	err := q.Find(&rows).Error
+	return rows, err
 }
 
 func (r *NoticeRepo) UpdateNoticeFields(ctx context.Context, kindergartenID, noticeID uint64, patch map[string]interface{}) (int64, error) {
