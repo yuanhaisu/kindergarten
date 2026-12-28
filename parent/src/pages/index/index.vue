@@ -753,9 +753,14 @@ onUnload(() => {
       <text class="bind-title">请重新选择孩子</text>
       <text class="bind-desc">原来的选择已失效。请选择要查看的孩子。</text>
       <view v-for="stu in recoveryStudents" :key="stu.id" class="bind-child-action">
-        <DnaButton type="secondary" size="md" pill :disabled="switching || loading" @click="handleSwitchStudent(stu)">
+        <button
+          class="reselect-child"
+          hover-class="none"
+          :disabled="switching || loading"
+          @click="handleSwitchStudent(stu)"
+        >
           {{ stu.name }}{{ stu.class_name ? " · " + stu.class_name : "" }}
-        </DnaButton>
+        </button>
       </view>
     </DnaCard>
 
@@ -1378,6 +1383,33 @@ onUnload(() => {
 
 .bind-child-action {
   margin-top: $spacing-xl;
+}
+
+// 姓名和班级可能超过两行，保留短标签的点击高度，长标签按内容撑开。
+.reselect-child {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 88rpx;
+  padding: $spacing-sm $spacing-xl;
+  border: 1rpx solid $color-identity-dna-hair-strong;
+  border-radius: $border-radius-full;
+  background: $color-identity-dna-card;
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-base;
+  font-weight: $typography-font-weight-semibold;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+
+  &:active {
+    opacity: 0.75;
+  }
+
+  &[disabled] {
+    opacity: 0.55;
+  }
 }
 
 .bind-phone-btn {
