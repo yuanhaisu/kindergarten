@@ -13,7 +13,7 @@ function sha256(path) {
   return createHash("sha256").update(readFileSync(path).toString("utf8").replace(/\r\n/g, "\n")).digest("hex")
 }
 
-// 两次复核都保留旧版脚本，模板和样式必须与各自原文一致。只允许候选中的这一组变化。
+// 历次复核都保留旧版脚本，模板和样式必须与各自原文一致。只允许候选中的这一组变化。
 // 按降序恢复原行，各个摘要再用 LF 全文核对，避免候选更新给旧证据重新指定输入。
 const indexPath = "parent/src/pages/tasks/index.vue"
 const expectedSources = {
@@ -22,6 +22,8 @@ const expectedSources = {
 }
 const recovery = JSON.parse(readFileSync(join(ROOT, "docs/design/history/parent-task-recovery-1228.json"), "utf8"))
 const lifetime = JSON.parse(readFileSync(join(ROOT, "docs/design/history/parent-page-lifetime-1228.json"), "utf8"))
+const resume = JSON.parse(readFileSync(join(ROOT, "docs/design/history/parent-inbox-resume-1228.json"), "utf8"))
+const detailResume = "8dbdcba75d228a7371e6e7c68a0119e1cf29067a6df630bd2ba35145ff557dd7"
 const readPage = path => readFileSync(join(ROOT, path), "utf8").replace(/\r\n/g, "\n")
 
 function recoverTask(path, source, record = recovery[path]) {
@@ -30,6 +32,15 @@ function recoverTask(path, source, record = recovery[path]) {
   assert.equal(record.current, current)
   assert.equal(record.previous, previous)
   assert.equal(lifetime.pages[path], current)
+  if (path === detailPath) {
+    // 只允许这次回调参数变化。还原后仍须逐字节通过前两次候选与原验收校验。
+    assert.equal(resume.pages[path], detailResume)
+    assert.equal(digest(source), detailResume)
+    const changed = "markTaskRead(id, scoped.sid, active).catch("
+    assert.equal(source.split(changed).length, 2)
+    assert.ok(source.indexOf(changed) < source.indexOf("</script>"))
+    source = source.replace(changed, "markTaskRead(id, scoped.sid).catch(")
+  }
   assert.equal(digest(source), current)
   const lines = source.split("\n")
   const end = lines.indexOf("</script>")
@@ -156,6 +167,15 @@ test("任务详情双重核对拒绝脚本、模板、旧证据和候选摘要�
   assert.throws(() => checkDetailRevision({ ...entry, codeSha256: detailCandidate }, source, detailCandidate))
   assert.throws(() => checkDetailRevision({ ...entry, evidence: { ...entry.evidence, sha256: detailCandidate } }, source, detailCandidate))
   assert.throws(() => checkDetailRevision(entry, source, detailOriginal))
+})
+
+test("任务详情续期守卫和候选不能被旧版或额外修改替代", () => {
+  const source = readPage(detailPath)
+  for (const replacement of ["", ", stale", ", active "]) {
+    assert.throws(() => recoverTask(detailPath, source.replace("scoped.sid, active).catch(", "scoped.sid" + replacement + ").catch(")))
+  }
+  assert.throws(() => recoverTask(detailPath, source.replace("<template>", "<template> ")))
+  assert.notEqual(resume.pages[detailPath], lifetime.pages[detailPath])
 })
 
 test("任务列表与详情拒绝源码、历史恢复片段、候选和旧版摘要篡改", () => {

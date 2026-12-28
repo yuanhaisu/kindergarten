@@ -90,11 +90,20 @@ let loadedKindergartenId = 0
 let switchSeq = 0
 let hidden = false
 let resumeInbox = false
+let leaveSeq = 0
 let reconcileAfterSwitch = false
 let inboxSession = getSessionVersion()
+// 只记明确入口或已提交的选择。切换中断时不能把仍在验证的目标当作已确认。
+let inboxChoice = null
 
 function selectionKey() {
   return [getSessionVersion(), getSelectionRevision(), getCurrentStudentId()].join("/")
+}
+
+function rememberInboxChoice(id = requestedStudentId.value) {
+  inboxChoice = id
+    ? { id, key: selectionKey(), fromQuery: explicitStudentQuery.value }
+    : null
 }
 
 function obsoleteSelection(err) {
@@ -209,7 +218,7 @@ function messageInScope(item, studentID, kindergartenID) {
   return false
 }
 
-function resolveActiveStudent() {
+function resolveActiveStudent(entryID) {
   if (requestedStudentId.value === -1) {
     loadError.value = "无效的孩子信息"
     return null
@@ -218,8 +227,9 @@ function resolveActiveStudent() {
     loadError.value = "还没有绑定孩子"
     return null
   }
-  if (requestedStudentId.value) {
-    const requested = students.value.find(item => Number(item.id) === Number(requestedStudentId.value))
+  const target = requestedStudentId.value || entryID
+  if (target) {
+    const requested = students.value.find(item => Number(item.id) === Number(target))
     if (!requested) {
       loadError.value = "无权查看该孩子的消息"
       return null
@@ -341,7 +351,9 @@ async function loadFirstPage(options = {}) {
     if (!active()) return null
     students.value = Array.isArray(studentsRes?.data?.list) ? studentsRes.data.list : []
 
-    const activeID = resolveActiveStudent()
+    // 无参数入口也可能来自“我的”已确认选择。只在相同会话和选择代次内复用。
+    const entryID = (!keepView || !loadedStudentId.value) && inboxChoice?.key === key ? inboxChoice.id : null
+    const activeID = resolveActiveStudent(entryID)
     if (!activeID) {
       scopeSeq += 1
       clearInboxData()
@@ -397,7 +409,10 @@ async function loadFirstPage(options = {}) {
       }
     }
     // 名单、目标消息及会话均已核实。主动切换由发起者在最后一次复核后提交。
-    if (!options.switching) setCurrentStudentId(activeID)
+    if (!options.switching) {
+      setCurrentStudentId(activeID)
+      rememberInboxChoice(activeID)
+    }
     loadedStudentId.value = activeID
     hasLoaded.value = true
     loadError.value = ""
@@ -588,6 +603,8 @@ async function handleSwitchStudent(student) {
       return
     }
     setCurrentStudentId(targetID)
+    explicitStudentQuery.value = false
+    rememberInboxChoice()
     uni.showToast({ title: `已切换到 ${student.name || "该孩子"}`, icon: "none" })
   } finally {
     if (ticket === switchSeq) {
@@ -602,12 +619,21 @@ async function handleSwitchStudent(student) {
   }
 }
 
+// 前台恢复的列表可能早于写入提交。仅对原选择重查，不在新列表上套用旧条目或旧计数。
+function reconcileReturnedInbox(leave, key, studentID) {
+  if (hidden || leave === leaveSeq || switching.value || consentRequired.value ||
+      key !== selectionKey() || inboxChoice?.key !== key || inboxChoice.id !== studentID) return
+  return loadFirstPage({ keepView: true })
+}
+
 async function markRead(item) {
   if (!item || item.is_read) return
   const messageID = Number(item.id)
   const studentID = Number(currentStudentId.value)
   const scope = scopeSeq
   const session = getSessionVersion()
+  const key = selectionKey()
+  const leave = leaveSeq
   const isGlobal = item.context === "global" && Number(item.student_id) === 0 &&
     Number(item.kindergarten_id) === loadedKindergartenId && loadedKindergartenId > 0
   const pendingKey = `${scope}:${messageID}`
@@ -619,7 +645,11 @@ async function markRead(item) {
     if (isGlobal) globalReadIds.add(messageID)
     const sameScope = scope === scopeSeq && studentID === Number(currentStudentId.value)
     if (!sameScope) {
-      if (isGlobal && currentStudentId.value && !consentRequired.value) {
+      if (!isGlobal) {
+        await reconcileReturnedInbox(leave, key, studentID)
+        return
+      }
+      if (currentStudentId.value) {
         const changed = applyGlobalReadState(messages.value)
         if (markGlobalReadScope(messageID, Number(currentStudentId.value))) {
           if (unreadKnown.value && changed > 0) unread.value = Math.max(0, unread.value - changed)
@@ -720,11 +750,16 @@ async function handleMarkAllRead() {
   if (unreadKnown.value && unread.value === 0) return
   const studentID = Number(currentStudentId.value)
   const scope = scopeSeq
+  const key = selectionKey()
+  const leave = leaveSeq
   markingAll.value = true
   markAllError.value = ""
   try {
     await markAllMessagesRead({ student_id: studentID }, { scope: "all" })
-    if (scope !== scopeSeq || studentID !== Number(currentStudentId.value)) return
+    if (scope !== scopeSeq || studentID !== Number(currentStudentId.value)) {
+      await reconcileReturnedInbox(leave, key, studentID)
+      return
+    }
     mutationSeq += 1
     const snapshot = {
       messages: messages.value.map(item => ({ ...item })),
@@ -767,7 +802,7 @@ async function handleMarkAllRead() {
       markAllError.value = "全部已读失败，请重试"
     }
   } finally {
-    markingAll.value = false
+    if (leave === leaveSeq) markingAll.value = false
   }
 }
 
@@ -797,21 +832,25 @@ onLoad(query => {
       return
     }
     requestedStudentId.value = id
+    rememberInboxChoice()
+  } else if (getToken()) {
+    rememberInboxChoice(getCurrentStudentId())
   }
   loadFirstPage()
 })
 
 function leaveInbox() {
   hidden = true
+  leaveSeq += 1
   switchSeq += 1
   loadSeq += 1
   scopeSeq += 1
   unreadSeq += 1
   resumeInbox = true
   reconcileAfterSwitch = false
-  if (switching.value || loadedStudentId.value) {
-    requestedStudentId.value = null
-    explicitStudentQuery.value = false
+  if (switching.value || inboxChoice) {
+    requestedStudentId.value = inboxChoice?.id ?? null
+    explicitStudentQuery.value = inboxChoice?.fromQuery ?? false
   }
   switching.value = false
   loading.value = false
@@ -826,15 +865,28 @@ onUnload(leaveInbox)
 
 onShow(() => {
   hidden = false
-  if (resumeInbox) {
+  const choiceChanged = inboxChoice && inboxChoice.key !== selectionKey()
+  if (resumeInbox || choiceChanged) {
     resumeInbox = false
+    if (choiceChanged) {
+      inboxChoice = null
+      requestedStudentId.value = null
+      explicitStudentQuery.value = false
+      if (inboxSession === getSessionVersion()) rememberInboxChoice(getCurrentStudentId())
+    }
+    // 名单重取前不展示上次的姓名或选择器，失败时也不能操作旧名单。
+    students.value = []
+    childInfo.value = { name: "", class_name: "" }
+    currentStudentId.value = null
+    loadedStudentId.value = null
     clearInbox()
     loadFirstPage()
     return
   }
-  if (!explicitStudentQuery.value && hasLoaded.value && !loading.value && !retrying.value &&
+  if (!inboxChoice && !explicitStudentQuery.value && hasLoaded.value && !loading.value && !retrying.value &&
       Number(getCurrentStudentId()) !== Number(loadedStudentId.value)) {
     requestedStudentId.value = null
+    inboxChoice = null
     clearInbox()
     loadFirstPage({ keepView: true })
   }

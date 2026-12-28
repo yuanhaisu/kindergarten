@@ -94,9 +94,9 @@ func (s *AuthService) BindParentPhone(ctx context.Context, in ParentBindPhoneInp
 		return nil, fmt.Errorf("bind parent phone not configured")
 	}
 
-	client, err := s.clients.ResolveEnabledByAppID(ctx, in.AppID)
+	client, err := resolveBindClient(ctx, s.clients, in.AppID)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrClientUnavailable, err)
+		return nil, err
 	}
 	if client.Role != domain.ClientRoleParent {
 		return nil, fmt.Errorf("%w: app_id=%q role=%q", ErrBindClientNotParent, client.AppID, client.Role)

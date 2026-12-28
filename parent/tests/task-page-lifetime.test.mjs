@@ -234,6 +234,84 @@ test("扫码详情在新内容渲染前离开，不为从未展示的回应提�
   assert.equal(h.requests.length, 2)
 })
 
+async function startReadRefresh(t, target) {
+  const h = mount(t, "detail", { sid: 1, target })
+  auth.setRefreshToken("test-refresh")
+  await ticks()
+  await h.finish(0, 1, "已展示的回应")
+  assert.equal(h.title(), "已展示的回应")
+  assert.match(h.requests[2].url, /\/tasks\/7\/read\?student_id=1$/)
+  h.requests[2].success({ statusCode: 401, data: { code: 40100 } })
+  await ticks()
+  assert.match(h.requests[3].url, /\/auth\/refresh$/)
+  h.readCount = () => h.requests.filter(req => req.url === h.requests[2].url).length
+  h.finishRefresh = async () => {
+    const simulatedAccess = "renewed-session"
+    const simulatedRefresh = "renewed-refresh"
+    h.respond(3, { token: simulatedAccess, refresh_token: simulatedRefresh })
+    await ticks()
+    assert.equal(auth.getToken(), simulatedAccess)
+    assert.equal(auth.getRefreshToken(), simulatedRefresh)
+    assert.deepEqual(h.routes, [])
+  }
+  return h
+}
+
+for (const exit of ["Hide", "Unload"]) {
+  test("详情已读续期中离开，续期成功也不再标记未展示的新回应 " + exit, async t => {
+    const h = await startReadRefresh(t)
+    h.hooks[exit]()
+    await h.finishRefresh()
+    assert.equal(h.readCount(), 1)
+  })
+}
+
+test("详情已读续期中快速隐藏再返回，原读取不能恢复已读资格", async t => {
+  const h = await startReadRefresh(t)
+  h.hooks.Hide()
+  h.hooks.Show()
+  await h.finishRefresh()
+  assert.equal(h.readCount(), 1)
+})
+
+test("详情已读续期中新任务接替，只有新任务展示完成后才发出对应已读", async t => {
+  const h = await startReadRefresh(t)
+  h.hooks.Load({ id: 8 })
+  await ticks()
+  assert.match(h.requests[4].url, /\/tasks\/8$/)
+  await h.finishRefresh()
+  assert.equal(h.readCount(), 1)
+  h.respond(4, { ...task("新任务"), id: 8 })
+  h.respond(5, overview(1))
+  await ticks()
+  assert.equal(h.title(), "新任务")
+  assert.match(h.requests[6].url, /\/tasks\/8\/read\?student_id=1$/)
+})
+
+test("详情已读续期中已点选另一个孩子，切换确认前也不能重放原孩子已读", async t => {
+  const h = await startReadRefresh(t, 2)
+  const switching = h.api.switchToMessageChild()
+  assert.match(h.requests[4].url, /\/switch-student$/)
+  await h.finishRefresh()
+  assert.equal(h.readCount(), 1)
+  h.respond(4, overview(2))
+  await ticks()
+  await h.finish(5, 2, "孩子2的回应")
+  await switching
+  assert.match(h.requests[7].url, /\/tasks\/7\/read\?student_id=2$/)
+})
+
+test("前台原任务续期成功，携带新凭据重放已读一次", async t => {
+  const h = await startReadRefresh(t)
+  await h.finishRefresh()
+  assert.equal(h.readCount(), 2)
+  assert.equal(h.requests[4].method, "POST")
+  assert.equal(h.requests[4].header.Authorization, "Bearer renewed-session")
+  h.respond(4, {})
+  await ticks()
+  assert.equal(h.requests.length, 5)
+})
+
 test("消息快捷切换时旧详情不能先清已读，离开后迟到切换不写入", async t => {
   const h = mount(t, "detail", { sid: 1, target: 2 })
   await ticks()
