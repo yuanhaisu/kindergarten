@@ -742,6 +742,8 @@ jobs:
             TestDedicatedBusinessBindingAndRevocation TestDedicatedBusinessTaskLanding \
             TestDedicatedBusinessResources TestDedicatedBusinessPendingScanRevoked \
             TestDedicatedBusinessAlbumDetails TestDedicatedBusinessPickupRevocation \
+            TestDedicatedPlatformUnbindDuringAlbumRead TestDedicatedParentLeaveGraduatedSibling \
+            TestDedicatedParentPickupLateRevocation \
             TestDedicatedHistoryAmbiguousParent TestDedicatedHistoryParentNumberRecycled \
             TestDedicatedHistoryMixedRolesPreserveAudit \
             TestDedicatedAlbumRetentionNeverUpgradesExistingSession TestDedicatedAlbumRetentionConsentRechecksFinalInstant \
