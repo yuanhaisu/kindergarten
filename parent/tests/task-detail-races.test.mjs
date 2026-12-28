@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { compileScript, parse } from "@vue/compiler-sfc"
-import { computed, ref } from "vue"
+import { computed, nextTick, ref } from "vue"
 
 import * as taskRecord from "../src/utils/taskRecord.mjs"
 
@@ -81,7 +81,7 @@ function createDetailHarness(t, {
   withStudentScope
 } = {}) {
   let sid = initialSid
-  let hideHandler, unloadHandler
+  let showHandler, hideHandler, unloadHandler
   let version = 0
   let revision = 0
   const toasts = []
@@ -107,6 +107,7 @@ function createDetailHarness(t, {
   })
 
   const getCurrentStudentId = () => sid
+  const taskSelectionKey = () => [version, revision, sid].join("/")
   const setCurrentStudentId = (nextSid) => { sid = Number(nextSid) || 0 }
   const DnaPage = {}
   const DnaCard = {}
@@ -114,12 +115,15 @@ function createDetailHarness(t, {
   const DnaStateBlock = {}
   const bindings = {
     computed,
+    nextTick,
     ref,
     onLoad() {},
-    onShow() {},
+    onShow(handler) { showHandler = handler },
     onHide(handler) { hideHandler = handler },
     onUnload(handler) { unloadHandler = handler },
     getSessionVersion: () => version,
+    getToken: () => "test-session",
+    taskSelectionKey,
     getSelectionRevision: () => revision,
     getCurrentStudentId,
     setCurrentStudentId,
@@ -149,7 +153,7 @@ function createDetailHarness(t, {
     withStudentScope: withStudentScope || (async (fetcher) => {
       const scopedSid = getCurrentStudentId()
       if (!scopedSid) return null
-      return { sid: scopedSid, result: await fetcher(scopedSid) }
+      return { sid: scopedSid, key: taskSelectionKey(), result: await fetcher(scopedSid) }
     }),
     DnaPage,
     DnaCard,
@@ -162,7 +166,7 @@ function createDetailHarness(t, {
   const component = new Function(...Object.keys(bindings), compiledDetail)(...Object.values(bindings))
   const api = component.setup({}, { expose() {} })
   return { api, uni: uniMock, toasts, getSid: () => sid,
-    hide: () => hideHandler?.(), unload: () => unloadHandler?.(),
+    show: () => showHandler?.(), hide: () => hideHandler?.(), unload: () => unloadHandler?.(),
     changeSession: () => { version++ }, changeSelection: () => { revision++ } }
 }
 
@@ -406,7 +410,7 @@ test("解绑使在途上传失效并清空表单", async (t) => {
     uploadFile: () => upload.promise,
     withStudentScope: async (fetcher) => {
       if (scopeCalls++ > 0) return null
-      return { sid: 1, result: await fetcher(1) }
+      return { sid: 1, key: "0/0/1", result: await fetcher(1) }
     }
   })
 
@@ -467,6 +471,61 @@ test("切孩子仍使旧孩子在途上传失效，不污染新孩子表单", as
   assert.equal(api.formMediaId.value, 22)
   assert.equal(api.formMediaPreview.value, "https://cdn.example.com/b.jpg")
 })
+
+for (const order of ["before-show", "after-show", "after-refresh"]) {
+  test("选照片短暂离开后保留同一孩子的编辑与媒体回填 " + order, async t => {
+    let picker, calls = 0, uploads = 0
+    const refresh = deferred()
+    const h = createDetailHarness(t, {
+      fetchTaskDetail: async () => ++calls === 2 ? refresh.promise : { data: taskB },
+      chooseImage: options => { picker = options },
+      uploadFile: async () => { uploads++; return { data: { id: 99 } } }
+    })
+    await h.api.loadData(7)
+    h.api.startEdit()
+    h.api.formContent.value = "未保存的修改"
+    h.api.chooseMedia()
+    await flush()
+    if (order === "after-refresh") {
+      h.api.onMediaError()
+      await flush()
+    }
+    h.hide()
+    const picked = () => picker.success({ tempFilePaths: ["picked.jpg"] })
+    if (order === "before-show") picked()
+    assert.equal(uploads, 0)
+    h.show()
+    await flush()
+    if (order !== "before-show") picked()
+    refresh.resolve({ data: taskA })
+    await flush()
+    assert.equal(calls, order === "after-refresh" ? 3 : 1)
+    assert.equal(uploads, 1)
+    assert.equal(h.api.editing.value, true)
+    assert.equal(h.api.formContent.value, "未保存的修改")
+    assert.equal(h.api.formMediaId.value, 99)
+    assert.equal(h.api.formMediaPreview.value, "picked.jpg")
+  })
+}
+
+for (const exit of ["changeSession", "changeSelection", "unload"]) {
+  test("选照片期间查看范围改变，不用旧选择器上传 " + exit, async t => {
+    let picker, uploads = 0
+    const h = createDetailHarness(t, {
+      fetchTaskDetail: async () => ({ data: taskB }),
+      chooseImage: options => { picker = options },
+      uploadFile: async () => { uploads++; return { data: { id: 99 } } }
+    })
+    await h.api.loadData(7)
+    h.api.chooseMedia()
+    await flush()
+    h.hide()
+    h[exit]()
+    picker.success({ tempFilePaths: ["stale.jpg"] })
+    await flush()
+    assert.equal(uploads, 0)
+  })
+}
 
 test("上传失败原子恢复上传前媒体快照，不清空已保留照片", async (t) => {
   t.mock.method(console, "warn", () => {})

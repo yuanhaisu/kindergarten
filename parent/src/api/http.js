@@ -296,9 +296,13 @@ function request({ url, method = "GET", data, header = {}, auth = false, silent 
     // “我的”等页面也会请求当前概览。迟到的拒绝不能把刚切换的孩子再次清空。
     const storedId = () => uni.getStorageSync?.("parent_current_student_id")
     const sentStudentId = globalReadId ? storedId() : null
+    // 仅首次无参概览可被动填充选择。离开入口后不得在新页面继续消费。
+    const initialPage = !config.dedicated && auth && url === "/parent/home/overview" &&
+      !data?.student_id ? currentRoutePath() : ""
     const currentOverview = !config.dedicated && auth && !reselect &&
       url === "/parent/home/overview" && data?.student_id > 0 && data.student_id === storedId()
     const isStale = () => getSessionVersion() !== version || sentRevision !== revision() ||
+      (initialPage && currentRoutePath() !== initialPage) ||
       (currentOverview && data.student_id !== storedId())
     if (scoped && uni.getStorageSync?.("parent_home_reselect") === true &&
         !(reselect && canReselect(url, method, data))) {

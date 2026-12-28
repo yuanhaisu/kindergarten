@@ -760,6 +760,32 @@ test("重选确认前不写入缓存，候选再次撤权时只刷新名单，�
   assert.match(await harness.render(), /朵朵今天自己整理了小书包/)
 })
 
+for (const phase of ["overview", "feed"]) {
+  test("当前首页首次填充期间其他入口已确认孩子，按该选择重载并结束骨架 " + phase, async t => {
+    const pending = deferred()
+    const seen = []
+    const h = createHomeHarness(t, { initialSid: null, fetchers: {
+      fetchParentHomeOverview: async id => {
+        seen.push(id || null)
+        return phase === "overview" && !id ? pending.promise : { data: overviewFor(id || 7) }
+      },
+      fetchHomeFeeds: async params => phase === "feed" && params.student_id === 7
+        ? pending.promise : { data: { list: feedsFor(params.student_id) } }
+    } })
+    const loading = h.show()
+    await flush()
+    h.setStudentId(8)
+    pending.resolve(phase === "overview" ? { data: overviewFor(7) } : { data: { list: feedsFor(7) } })
+    await loading
+    await flush()
+    assert.deepEqual(seen, [null, 8])
+    assert.equal(h.selected(), 8)
+    assert.equal(h.api.currentStudent.value.id, 8)
+    assert.equal(h.api.showHomeSkeleton.value, false)
+    assert.equal(h.api.loading.value, false)
+  })
+}
+
 test("切园、切会话或其他入口改选后，旧名单、旧点击和切换确认均不写回", async (t) => {
   t.mock.method(console, "warn", () => {})
   for (const phase of ["roster", "click", "confirm", "overview", "denied"]) {
@@ -800,6 +826,8 @@ test("切园、切会话或其他入口改选后，旧名单、旧点击和切�
     await work
     assert.equal(harness.selected(), phase === "overview" || phase === "denied" ? 12 : null, phase)
     assert.equal(requests.length, { roster: 1, click: 1, confirm: 2, overview: 3, denied: 1 }[phase], phase)
+    assert.equal(harness.api.showHomeSkeleton.value, false, phase)
+    assert.match(await harness.render(), /重试/, phase)
     assert.doesNotMatch(await harness.render(), /乐乐|朵朵|切换成功|重新选择孩子/, phase)
     assert.equal(harness.toasts.length, 0, phase)
   }
