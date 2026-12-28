@@ -1116,3 +1116,72 @@ test("filter 与全部已读：筛选只影响展示，写操作仍带当前孩�
     name === "markAllMessagesRead" && params.student_id === 7 && body.scope === "all"
   ))
 })
+
+for (const mode of ["page-choice", "explicit-link", "interrupted-switch"]) {
+  test("明确选择后隐藏，名单仅剩另一人也要本人重选 " + mode, async t => {
+    let students = STUDENTS
+    const next = deferred()
+    const h = createHarness(t, { fetchers: {
+      fetchStudents: async () => ({ data: { list: students } }),
+      switchStudent: async id => mode === "interrupted-switch" && id === 7
+        ? next.promise : { data: { current_student: STUDENTS.find(s => s.id === id) } }
+    } })
+    await h.load(mode === "explicit-link" ? { student_id: "8" } : {})
+    if (mode !== "explicit-link") await h.api.handleSwitchStudent(STUDENTS[1])
+    assert.equal(h.currentSid(), 8)
+    const waiting = mode === "interrupted-switch" && h.api.handleSwitchStudent(STUDENTS[0])
+    h.hide()
+    students = [STUDENTS[0]]
+    h.calls.length = 0
+    await h.show()
+    next.resolve({ data: { current_student: STUDENTS[0] } })
+    if (waiting) await waiting
+    for (let i = 0; i < 2; i++) {
+      assert.match(await h.render(), /无权查看该孩子的消息/)
+      assert.deepEqual(h.api.messages.value, [])
+      assert.equal(h.api.unreadKnown.value, false)
+      assert.equal(h.currentSid(), 8)
+      assert.equal(h.calls.some(([n]) => ["fetchMessages", "fetchUnreadCount", "setCurrentStudentId"].includes(n)), false)
+      if (!i) { await h.show(); h.hide(); await h.show() }
+    }
+    if (mode === "interrupted-switch") return
+    await h.api.handleSwitchStudent(STUDENTS[0])
+    assert.equal(h.currentSid(), 7)
+    assert.match(await h.render(), /孩子 7 的消息 1/)
+  })
+}
+
+for (const mode of ["changed-session", "changed-selection", "same-selection-new-revision"]) {
+  test("隐藏后原明确目标不能覆盖外部已确认的新上下文 " + mode, async t => {
+    let students = STUDENTS
+    const h = createHarness(t, { fetchers: { fetchStudents: async () => ({ data: { list: students } }) } })
+    await h.load({ student_id: "8" })
+    h.hide()
+    if (mode === "changed-session") { h.changeSession(); students = [STUDENTS[0]] }
+    if (mode === "changed-selection") h.setSid(7)
+    if (mode === "same-selection-new-revision") { h.setSid(7); h.setSid(8) }
+    h.calls.length = 0
+    await h.show()
+    const expected = mode === "same-selection-new-revision" ? 8 : 7
+    assert.equal(h.currentSid(), expected)
+    assert.deepEqual(h.calls.filter(([n]) => n === "fetchMessages").map(([, p]) => p.student_id), [expected])
+  })
+}
+
+test("跨会话恢复清空旧名单，取名单失败时不显示原身份或允许点按", async t => {
+  let denied = false
+  const h = createHarness(t, { fetchers: {
+    fetchStudents: async () => {
+      if (denied) throw new Error("network")
+      return { data: { list: STUDENTS } }
+    }
+  } })
+  await h.load({ student_id: "8" })
+  h.hide()
+  denied = true
+  h.changeSession()
+  h.setSid(7)
+  await h.show()
+  assert.equal(h.api.canChooseChild.value, false)
+  assert.doesNotMatch(await h.render(), /朵朵|孩子 8 的消息/)
+})
