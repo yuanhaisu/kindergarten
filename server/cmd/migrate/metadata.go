@@ -140,9 +140,18 @@ func mayCoverSchema(name, schema string) bool {
 
 func requireTriggerVisibility(ctx context.Context, db *sql.DB, tables []string) error {
 	denied := errors.New("migration metadata: cannot confirm TRIGGER privilege on all affected tables; verify the migration account before retrying")
-	var schema string
+	var schema, account string
 	var partialRevokes bool
-	if err := db.QueryRowContext(ctx, "SELECT DATABASE(), @@GLOBAL.partial_revokes").Scan(&schema, &partialRevokes); err != nil || schema == "" {
+	err := db.QueryRowContext(ctx, "SELECT DATABASE(), @@GLOBAL.partial_revokes, CURRENT_USER()").
+		Scan(&schema, &partialRevokes, &account)
+	if err != nil || schema == "" {
+		return denied
+	}
+	// Overlapping host patterns can make SHOW GRANTS describe a different
+	// database grant from the one taking effect for the connecting host.
+	// Support named accounts at the default host or an exact address only.
+	name, host, ok := strings.Cut(account, "@")
+	if !ok || name == "" || host == "" || (host != "%" && strings.ContainsAny(host, "@_%/\\")) {
 		return denied
 	}
 	// Unlike SCHEMA_PRIVILEGES, this includes grants from enabled roles.
