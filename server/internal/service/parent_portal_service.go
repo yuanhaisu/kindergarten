@@ -355,7 +355,10 @@ func (s *ParentPortalService) ListGrowthFeed(ctx context.Context, pc *ParentPort
 
 	offset := (page - 1) * pageSize
 	var rows []domain.GrowthDailyLog
-	if err := db.Preload("Creator").Order("growth_daily_logs.date DESC, growth_daily_logs.id DESC").Offset(offset).Limit(pageSize).Find(&rows).Error; err != nil {
+	if err := preloadSharedUsers(ctx, db, "Creator").Order("growth_daily_logs.date DESC, growth_daily_logs.id DESC").Offset(offset).Limit(pageSize).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	if err := familyGrowthCreators(ctx, s.db, pc, rows); err != nil {
 		return nil, err
 	}
 
@@ -1673,7 +1676,7 @@ func (s *ParentPortalService) ListLeaves(ctx context.Context, pc *ParentPortalCo
 		return nil, err
 	}
 	var rows []domain.LeaveRequest
-	if err := db.Preload("Student").Preload("Applicant").Order("created_at DESC, id DESC").Offset(offset).Limit(pageSize).Find(&rows).Error; err != nil {
+	if err := preloadSharedUsers(ctx, db.Preload("Student"), "Applicant").Order("created_at DESC, id DESC").Offset(offset).Limit(pageSize).Find(&rows).Error; err != nil {
 		return nil, err
 	}
 
@@ -1681,13 +1684,18 @@ func (s *ParentPortalService) ListLeaves(ctx context.Context, pc *ParentPortalCo
 	if err != nil {
 		return nil, err
 	}
-	reviewerIDs := make([]uint64, 0, len(rows))
-	for _, r := range rows {
-		if r.ReviewerID != nil {
-			reviewerIDs = append(reviewerIDs, *r.ReviewerID)
+	var nicknames map[uint64]string
+	if _, dedicated := sessionFrom(ctx); dedicated {
+		err = familyLeavePeople(ctx, s.db, pc, rows)
+	} else {
+		reviewerIDs := make([]uint64, 0, len(rows))
+		for _, r := range rows {
+			if r.ReviewerID != nil {
+				reviewerIDs = append(reviewerIDs, *r.ReviewerID)
+			}
 		}
+		nicknames, err = s.leave.FindReviewerNicknames(ctx, reviewerIDs)
 	}
-	nicknames, err := s.leave.FindReviewerNicknames(ctx, reviewerIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -1697,7 +1705,11 @@ func (s *ParentPortalService) ListLeaves(ctx context.Context, pc *ParentPortalCo
 		item := parentLeaveMap(r)
 		var reviewer any
 		if r.ReviewerID != nil && *r.ReviewerID != 0 {
-			reviewer = map[string]any{"nickname": nicknames[*r.ReviewerID]}
+			name := nicknames[*r.ReviewerID]
+			if r.Reviewer != nil {
+				name = r.Reviewer.Nickname
+			}
+			reviewer = map[string]any{"nickname": name}
 		}
 		item["reviewer"] = reviewer
 		list[i] = item
@@ -1723,7 +1735,7 @@ func (s *ParentPortalService) parentLeaveClassName(ctx context.Context, kinderga
 
 func (s *ParentPortalService) GetLeave(ctx context.Context, pc *ParentPortalContext, id uint64) (map[string]any, error) {
 	var lr domain.LeaveRequest
-	if err := s.applicantLeaves(ctx, pc).Preload("Student").Preload("Applicant").Preload("Reviewer").
+	if err := preloadSharedUsers(ctx, s.applicantLeaves(ctx, pc).Preload("Student"), "Applicant", "Reviewer").
 		Where("id = ?", id).
 		First(&lr).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -1732,6 +1744,13 @@ func (s *ParentPortalService) GetLeave(ctx context.Context, pc *ParentPortalCont
 		return nil, err
 	}
 
+	if _, dedicated := sessionFrom(ctx); dedicated {
+		rows := []domain.LeaveRequest{lr}
+		if err := familyLeavePeople(ctx, s.db, pc, rows); err != nil {
+			return nil, err
+		}
+		lr = rows[0]
+	}
 	detail := parentLeaveMap(lr)
 	detail["emergency_contact"] = decodeParentLeaveContact(ctx, lr.EmergencyContact)
 	var reviewer any
@@ -1965,7 +1984,7 @@ func parentNoticeContentPreview(s string, maxRunes int) string {
 // 列表、详情、首页动态流共用：一次查询取作者资料，一次查询取任教班交集，不随条目数增长。
 func (s *ParentPortalService) parentNoticeCreators(
 	ctx context.Context,
-	kindergartenID uint64,
+	pc *ParentPortalContext,
 	notices []domain.Notice,
 ) (map[uint64]map[string]any, error) {
 	out := make(map[uint64]map[string]any, len(notices))
@@ -1987,8 +2006,13 @@ func (s *ParentPortalService) parentNoticeCreators(
 		creatorIDs = append(creatorIDs, n.CreatorID)
 	}
 
+	var classRows []repository.NoticeCreatorClass
+	var err error
 	users := make(map[uint64]domain.User, len(creatorIDs))
-	if len(creatorIDs) > 0 {
+	_, dedicated := sessionFrom(ctx)
+	if dedicated {
+		users, classRows, err = familyNoticeAuthors(ctx, s.db, pc, noticeIDs, creatorIDs)
+	} else if len(creatorIDs) > 0 {
 		var rows []domain.User
 		if err := s.db.WithContext(ctx).Select("id", "nickname", "avatar").
 			Where("id IN ?", creatorIDs).Find(&rows).Error; err != nil {
@@ -1997,9 +2021,8 @@ func (s *ParentPortalService) parentNoticeCreators(
 		for _, u := range rows {
 			users[u.ID] = u
 		}
+		classRows, err = s.notice.ListNoticeCreatorClasses(ctx, pc.KindergartenID, noticeIDs, creatorIDs)
 	}
-
-	classRows, err := s.notice.ListNoticeCreatorClasses(ctx, kindergartenID, noticeIDs, creatorIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -2019,11 +2042,12 @@ func (s *ParentPortalService) parentNoticeCreators(
 			"nickname": "", "avatar": "",
 			"role": "", "role_label": "", "class_name": "",
 		}
-		if u, ok := users[n.CreatorID]; ok {
+		cc, matched := firstClass[noticeCreatorKey{n.ID, n.CreatorID}]
+		if u, ok := users[n.CreatorID]; ok && (!dedicated || matched) {
 			creator["nickname"] = u.Nickname
 			creator["avatar"] = u.Avatar
 		}
-		if cc, ok := firstClass[noticeCreatorKey{n.ID, n.CreatorID}]; ok {
+		if matched {
 			// 职务码是契约枚举（head/assistant/nursery）：库里的历史非法值（如 teacher/volunteer）
 			// 不原样透传给家长端，否则客户端按枚举映射会显示成英文码；班级归属仍然真实，保留。
 			switch cc.Title {
@@ -2159,7 +2183,7 @@ func (s *ParentPortalService) ListNoticesFiltered(ctx context.Context, pc *Paren
 	}
 	// 作者、附件数、当前家长的读记录、作者任教班各一次批量查询：
 	// 一页 20 条不能退化成 60 次查询。
-	creators, err := s.parentNoticeCreators(ctx, pc.KindergartenID, rows)
+	creators, err := s.parentNoticeCreators(ctx, pc, rows)
 	if err != nil {
 		return nil, err
 	}
@@ -2243,7 +2267,7 @@ func (s *ParentPortalService) GetNotice(ctx context.Context, pc *ParentPortalCon
 		confirmedAt = readLog.ConfirmedAt.UTC().Format(time.RFC3339)
 	}
 
-	creators, err := s.parentNoticeCreators(ctx, pc.KindergartenID, []domain.Notice{n})
+	creators, err := s.parentNoticeCreators(ctx, pc, []domain.Notice{n})
 	if err != nil {
 		return nil, err
 	}
@@ -2434,8 +2458,19 @@ func (s *ParentPortalService) GrowthFeedDetail(ctx context.Context, pc *ParentPo
 		}
 	}
 
-	var creator domain.User
-	if err := s.db.WithContext(ctx).First(&creator, log.CreatorID).Error; err == nil {
+	if _, dedicated := sessionFrom(ctx); dedicated {
+		rows := []domain.GrowthDailyLog{*log}
+		if err := familyGrowthCreators(ctx, s.db, pc, rows); err != nil {
+			return nil, err
+		}
+		log.Creator = rows[0].Creator
+	} else {
+		var creator domain.User
+		if err := s.db.WithContext(ctx).First(&creator, log.CreatorID).Error; err == nil {
+			log.Creator = &creator
+		}
+	}
+	if creator := log.Creator; creator != nil {
 		m["creator"] = map[string]any{"id": creator.ID, "nickname": creator.Nickname, "avatar": creator.Avatar}
 	}
 
@@ -2671,7 +2706,7 @@ func (s *ParentPortalService) ListGrowthComments(ctx context.Context, pc *Parent
 		return nil, err
 	}
 	var rows []domain.GrowthComment
-	if err := s.db.WithContext(ctx).Preload("User").Where("log_id = ?", logID).
+	if err := preloadSharedUsers(ctx, s.db.WithContext(ctx), "User").Where("log_id = ?", logID).
 		Order("created_at ASC, id ASC").Find(&rows).Error; err != nil {
 		return nil, err
 	}
@@ -2684,7 +2719,12 @@ func (s *ParentPortalService) ListGrowthComments(ctx context.Context, pc *Parent
 			userIDs = append(userIDs, r.UserID)
 		}
 	}
-	extras, err := commentAuthorExtras(ctx, s.db, pc.KindergartenID, log, userIDs)
+	var extras map[uint64]commentAuthor
+	if _, dedicated := sessionFrom(ctx); dedicated {
+		extras, err = familyCommentAuthors(ctx, s.db, pc, log, rows, userIDs)
+	} else {
+		extras, err = commentAuthorExtras(ctx, s.db, pc.KindergartenID, log, userIDs)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -3564,8 +3604,24 @@ func (s *ParentPortalService) ListTasksFiltered(
 		rowsQ = rowsQ.Order("created_at DESC")
 	}
 	var rows []domain.ParentTask
-	if err := rowsQ.Preload("Creator").Offset(offset).Limit(pageSize).Find(&rows).Error; err != nil {
+	if err := preloadSharedUsers(ctx, rowsQ, "Creator").Offset(offset).Limit(pageSize).Find(&rows).Error; err != nil {
 		return nil, err
+	}
+	if _, dedicated := sessionFrom(ctx); dedicated {
+		ids := make([]uint64, 0, len(rows))
+		for _, r := range rows {
+			ids = append(ids, r.CreatorID)
+		}
+		displays, err := familyTeachers(ctx, tx, pc, ids)
+		if err != nil {
+			return nil, err
+		}
+		for i := range rows {
+			task := &rows[i]
+			if task.ClassID == pc.CurrentStudent.ClassID {
+				task.Creator = familyDisplayUser(task.CreatorID, displays[task.CreatorID])
+			}
+		}
 	}
 	list := make([]map[string]any, 0, len(rows))
 	taskIDs := make([]uint64, 0, len(rows))
@@ -3643,7 +3699,7 @@ func (s *ParentPortalService) GetTask(ctx context.Context, pc *ParentPortalConte
 	defer func() { _ = tx.Rollback() }()
 	// 任务行查询就是首个一致性读；读视图建立后再采样业务时间，避免跨午夜混用日期。
 	var t domain.ParentTask
-	if err := taskScopeQuery(tx, pc).Preload("Creator").Where("id = ?", id).First(&t).Error; err != nil {
+	if err := preloadSharedUsers(ctx, taskScopeQuery(tx, pc), "Creator").Where("id = ?", id).First(&t).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrParentNotFound
 		}
@@ -3756,7 +3812,22 @@ func (s *ParentPortalService) GetTask(ctx context.Context, pc *ParentPortalConte
 			teacherIDs = append(teacherIDs, sp.TeacherID)
 		}
 	}
-	teachers, err := s.taskResponseTeacherNicknames(ctx, tx, teacherIDs)
+	var teachers map[uint64]string
+	if _, dedicated := sessionFrom(ctx); dedicated {
+		if t.ClassID == pc.CurrentStudent.ClassID {
+			displays, err := familyTeachers(ctx, tx, pc, append(teacherIDs, t.CreatorID))
+			if err != nil {
+				return nil, err
+			}
+			t.Creator = familyDisplayUser(t.CreatorID, displays[t.CreatorID])
+			teachers = make(map[uint64]string, len(displays))
+			for uid, display := range displays {
+				teachers[uid] = display.Name
+			}
+		}
+	} else {
+		teachers, err = s.taskResponseTeacherNicknames(ctx, tx, teacherIDs)
+	}
 	if err != nil {
 		log.L(ctx).Error("parent get task teachers failed", "task", id, "err", err)
 		return nil, err
@@ -5498,14 +5569,19 @@ func (s *ParentPortalService) GetStudentProfile(ctx context.Context, pc *ParentP
 	// Get parents list
 	parents := make([]map[string]any, 0)
 	contactsStatus := "ok"
-	sps, err := s.students.ListParentsWithUser(ctx, pc.CurrentStudent.ID)
+	sps, err := s.studentProfileParents(ctx, pc)
 	var roster contactRoster
+	_, dedicated := sessionFrom(ctx)
+	var displays map[uint64]memberDisplay
 	if err == nil && len(sps) > 0 {
 		ids := make([]uint64, 0, len(sps))
 		for _, sp := range sps {
 			ids = append(ids, sp.UserID)
 		}
 		roster, err = loadPortalRoster(ctx, s.db, pc.KindergartenID, domain.ClientRoleParent, ids)
+		if err == nil && familyDisplayScope(ctx, pc) {
+			displays, err = loadDedicatedMemberDisplays(ctx, s.db, pc.KindergartenID, domain.ClientRoleParent, ids)
+		}
 	}
 	if err != nil {
 		log.L(ctx).Error("parent student profile: contacts query failed",
@@ -5513,6 +5589,9 @@ func (s *ParentPortalService) GetStudentProfile(ctx context.Context, pc *ParentP
 		contactsStatus = "unavailable"
 	} else {
 		for _, sp := range sps {
+			if dedicated {
+				sp.User = familyDisplayUser(sp.UserID, displays[sp.UserID])
+			}
 			name := ""
 			if sp.User != nil {
 				name = sp.User.Nickname
@@ -5613,7 +5692,7 @@ func (s *ParentPortalService) ListHomeFeeds(ctx context.Context, pc *ParentPorta
 		readStatus = map[uint64]bool{}
 	}
 	// 作者与列表同源：批量取昵称/头像（feed 契约只消费 id/nickname/avatar）。
-	creators, err := s.parentNoticeCreators(ctx, pc.KindergartenID, notices)
+	creators, err := s.parentNoticeCreators(ctx, pc, notices)
 	if err != nil {
 		return nil, err
 	}
@@ -5647,9 +5726,12 @@ func (s *ParentPortalService) ListHomeFeeds(ctx context.Context, pc *ParentPorta
 	// 否则切到 B 仍显示 A 班的记录。可见性规则（班级全班 + 发给本孩子的个体）不变。
 	var logs []domain.GrowthDailyLog
 	visWhere, visArgs := growthLogVisibilityWhere(pc.KindergartenID, nil, pc.CurrentStudent)
-	s.db.WithContext(ctx).Preload("Creator").Model(&domain.GrowthDailyLog{}).
+	preloadSharedUsers(ctx, s.db.WithContext(ctx), "Creator").Model(&domain.GrowthDailyLog{}).
 		Where(visWhere, visArgs...).
 		Order("date DESC, id DESC").Limit(3).Find(&logs)
+	if err := familyGrowthCreators(ctx, s.db, pc, logs); err != nil {
+		return nil, err
+	}
 	for _, l := range logs {
 		creatorNick := ""
 		if l.Creator != nil {
