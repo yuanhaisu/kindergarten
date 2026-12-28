@@ -147,26 +147,11 @@ func (s *AuthService) bindDedicatedParent(ctx context.Context, client *domain.Cl
 		return nil, ErrBindPhoneCodeInvalid
 	}
 	input := bindInput{digest: requestDigest("parent", code, in.PublicCode, strconv.FormatUint(in.KindergartenID, 10)), publicCode: in.PublicCode}
-	if !m.retryOnly {
-		resp, e := s.wx.GetPhoneNumber(auth.WithWeChatTarget(ctx, m.app.Target), code)
-		if errors.Is(e, auth.ErrInvalidLoginCode) {
-			return nil, ErrBindPhoneCodeInvalid
-		}
-		if e != nil || resp == nil || resp.ErrCode != 0 {
-			return nil, ErrAuthStorageUnavailable
-		}
-		if resp.PhoneInfo.CountryCode != "86" {
-			return nil, ErrBindPhoneCodeInvalid
-		}
-		input.phone = domain.NormalizeDedicatedPhone(resp.PhoneInfo.PurePhoneNumber)
-		if input.phone == "" {
-			return nil, ErrBindPhoneCodeInvalid
-		}
-		if s.bindLimiter != nil && !s.bindLimiter.Allow(ctx, in.ClientIP, client.AppID, input.phone) {
-			return nil, ErrBindPhoneRateLimited
-		}
+	bound, err := s.commitPhoneBinding(ctx, m, in, input)
+	if err != nil {
+		return nil, err
 	}
-	login, err := s.completeBinding(ctx, m, client, input)
+	login, err := s.issueBoundTokens(ctx, bound, client)
 	if err != nil {
 		return nil, err
 	}
@@ -184,7 +169,12 @@ func (s *AuthService) bindDedicatedTeacher(ctx context.Context, client *domain.C
 	if len(req.InviteCode) > 64 || req.InviteCode == "" || strings.TrimSpace(req.InviteCode) != req.InviteCode {
 		return nil, ErrBindInviteInvalid
 	}
-	return s.completeBinding(ctx, m, client, bindInput{invite: req.InviteCode, digest: requestDigest("teacher", req.InviteCode)})
+	input := bindInput{invite: req.InviteCode, digest: requestDigest("teacher", req.InviteCode)}
+	bound, err := commitBinding(m.pairs.db.WithContext(ctx), m, input)
+	if err != nil {
+		return nil, err
+	}
+	return s.issueBoundTokens(ctx, bound, client)
 }
 
 func resolveBindMember(tx *gorm.DB, m miniSession, input bindInput) (uint64, *domain.TeacherInvitation, error) {
@@ -239,10 +229,10 @@ func resolveBindMember(tx *gorm.DB, m miniSession, input bindInput) (uint64, *do
 
 // All local mutations, including the audit, share a single transaction. No
 // network call is made while holding a garden, person or invitation lock.
-func (s *AuthService) completeBinding(ctx context.Context, m miniSession, client *domain.Client, input bindInput) (*LoginResult, error) {
+func commitBinding(db *gorm.DB, m miniSession, input bindInput) (miniSession, error) {
 	var bound miniSession
-	err := m.pairs.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		live, e := m.pairs.currentApp(tx, client.ScopeID, client.Role, true)
+	err := db.Transaction(func(tx *gorm.DB) error {
+		live, e := m.pairs.currentApp(tx, m.app.KindergartenID, m.proof.Role, true)
 		if e != nil {
 			return authSourceError(e)
 		}
@@ -254,14 +244,19 @@ func (s *AuthService) completeBinding(ctx context.Context, m miniSession, client
 			return e
 		}
 		if receipt != nil {
-			if !receipt.matches(m.uid, client.ScopeID, m.proof) || receipt.RequestDigest != input.digest {
+			if !receipt.matches(m.uid, live.KindergartenID, m.proof) || receipt.RequestDigest != input.digest {
 				return ErrTokenRevoked
 			}
 			bound, e = m.pairs.grant(tx, live, receipt.TargetUserID, m.openID, false)
 			if e != nil {
-				return authSourceError(e)
+				if errors.Is(authSourceError(e), ErrAuthStorageUnavailable) {
+					return ErrAuthStorageUnavailable
+				}
+				return ErrTokenRevoked
 			}
-			if bound.proof.IdentityID != receipt.IdentityID || bound.proof.ContactID != receipt.ContactID || bound.proof.MemberVersion != receipt.MemberVersion {
+			expected := m.proof
+			expected.ContactID, expected.MemberVersion = receipt.ContactID, receipt.MemberVersion
+			if bound.proof != expected {
 				return ErrTokenRevoked
 			}
 			return nil
@@ -275,12 +270,16 @@ func (s *AuthService) completeBinding(ctx context.Context, m miniSession, client
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrTokenRevoked), errors.Is(err, ErrClientIdentityConflict), errors.Is(err, ErrBindInviteInvalid), errors.Is(err, ErrBindPhoneChannelMismatch), errors.Is(err, ErrBindPhoneNotEnrolled):
-			return nil, err
+			return miniSession{}, err
 		default:
-			return nil, ErrAuthStorageUnavailable
+			return miniSession{}, ErrAuthStorageUnavailable
 		}
 	}
-	// Re-fetch the exact new membership for signing, including after a retry.
+	return bound, nil
+}
+
+// Re-fetch the exact new membership for signing, including after a retry.
+func (s *AuthService) issueBoundTokens(ctx context.Context, bound miniSession, client *domain.Client) (*LoginResult, error) {
 	ctx = bound.context(ctx)
 	user, err := s.userRepo.FindByID(ctx, bound.uid)
 	if err != nil {
@@ -298,7 +297,7 @@ func (s *AuthService) completeBinding(ctx context.Context, m miniSession, client
 	if err != nil && !errors.Is(err, ErrIdentityUnbound) {
 		return nil, ErrAuthStorageUnavailable
 	}
-	if err != nil || id.ID != m.proof.IdentityID || id.OpenID != m.openID {
+	if err != nil || id.ID != bound.proof.IdentityID || id.OpenID != bound.openID {
 		return nil, ErrTokenRevoked
 	}
 	return s.issueClientTokens(ctx, user, roles, client, id)
