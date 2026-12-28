@@ -906,7 +906,7 @@ const noticeReadRosterFromSQL = `FROM (
 	) pick
 	INNER JOIN students st ON st.id = pick.student_id
 	INNER JOIN student_parents sp2 ON sp2.student_id = pick.student_id AND sp2.user_id = pick.user_id AND sp2.deleted_at IS NULL
-	LEFT JOIN users u ON u.id = pick.user_id AND u.deleted_at IS NULL
+	LEFT JOIN (?) AS u ON u.id = pick.user_id
 	LEFT JOIN notice_read_logs rl ON rl.notice_id = ? AND rl.user_id = pick.user_id AND rl.deleted_at IS NULL`
 
 // noticeReadRosterWhere 回执状态过滤：unread 无读日志；unconfirmed 已读未确认；
@@ -929,18 +929,23 @@ func noticeReadRosterWhere(status string) (string, bool) {
 
 // ListNoticeReadRoster 分页取回执名单（每家长一行）与筛选后的行数。
 // keyword 同时匹配家长昵称与代表幼儿姓名；offset/limit 由服务层按统一分页规则算好，
-// 排序按 user_id 升序，保证翻页稳定。
+// 排序按 user_id 升序，保证翻页稳定。名单和总数都必须使用相同的展示范围。
+// 先按可见姓名筛选，再分页，避免用已隐藏的跨园昵称查到家长。
 func (r *NoticeRepo) ListNoticeReadRoster(
 	ctx context.Context,
 	kindergartenID, noticeID uint64,
 	status, keyword string,
 	offset, limit int,
+	display *gorm.DB,
 ) ([]NoticeReadRosterRow, int64, error) {
 	where, ok := noticeReadRosterWhere(status)
 	if !ok {
 		return nil, 0, fmt.Errorf("INVALID_NOTICE_READ_STATUS: %s", status)
 	}
-	args := []any{noticeID, kindergartenID, noticeID}
+	if display == nil {
+		return nil, 0, fmt.Errorf("missing read roster display scope")
+	}
+	args := []any{noticeID, kindergartenID, display, noticeID}
 	if kw := strings.TrimSpace(keyword); kw != "" {
 		if where == "" {
 			where = " WHERE "

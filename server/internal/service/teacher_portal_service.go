@@ -361,6 +361,9 @@ func (s *TeacherPortalService) HomeTodos(ctx context.Context, tc *TeacherPortalC
 	if err != nil {
 		return nil, err
 	}
+	if err := s.scopeLeaveApplicants(ctx, tc, leaves); err != nil {
+		return nil, err
+	}
 	for _, lr := range leaves {
 		student := "学生"
 		if lr.Student != nil {
@@ -926,7 +929,13 @@ func (s *TeacherPortalService) GetNotice(ctx context.Context, tc *TeacherPortalC
 		return nil, err
 	}
 	var creator domain.User
-	if err := s.db.WithContext(ctx).Select("id", "nickname", "avatar").
+	if _, dedicated := sessionFrom(ctx); dedicated {
+		people, err := loadDedicatedMemberDisplays(ctx, s.db, tc.KindergartenID, domain.ClientRoleTeacher, []uint64{n.CreatorID})
+		if err != nil {
+			return nil, err
+		}
+		creator.Nickname, creator.Avatar = people[n.CreatorID].Name, people[n.CreatorID].Avatar
+	} else if err := s.db.WithContext(ctx).Select("id", "nickname", "avatar").
 		Where("id = ? AND deleted_at IS NULL", n.CreatorID).First(&creator).Error; err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, err
 	}
@@ -1323,7 +1332,16 @@ func (s *TeacherPortalService) NoticeReadStatus(ctx context.Context, tc *Teacher
 	list := make([]map[string]any, 0)
 	var total int64
 	if n.NeedConfirm || (status != "confirmed" && status != "unconfirmed") {
-		rows, filtered, err := s.notices.ListNoticeReadRoster(ctx, tc.KindergartenID, id, status, keyword, q.Offset(), q.PageSize)
+		display := s.db.WithContext(ctx).Model(&domain.User{}).Select("id, nickname, avatar")
+		if _, dedicated := sessionFrom(ctx); dedicated {
+			members, err := dedicatedDisplayQuery(ctx, s.db, tc.KindergartenID, domain.ClientRoleParent)
+			if err != nil {
+				return nil, err
+			}
+			display = members.Select("dp.user_id AS id, MAX(dp.nickname) AS nickname, MAX(dp.avatar) AS avatar").
+				Group("dp.user_id").Having("COUNT(*) = 1")
+		}
+		rows, filtered, err := s.notices.ListNoticeReadRoster(ctx, tc.KindergartenID, id, status, keyword, q.Offset(), q.PageSize, display)
 		if err != nil {
 			return nil, err
 		}
@@ -1404,6 +1422,9 @@ func (s *TeacherPortalService) ListLeaves(ctx context.Context, tc *TeacherPortal
 	if err := db.Preload("Student").Preload("Applicant").Order("created_at DESC").Limit(q.PageSize).Offset(q.Offset()).Find(&rows).Error; err != nil {
 		return nil, err
 	}
+	if err := s.scopeLeaveApplicants(ctx, tc, rows); err != nil {
+		return nil, err
+	}
 	list := make([]map[string]any, 0, len(rows))
 	for _, lr := range rows {
 		list = append(list, teacherPortalLeaveMap(lr))
@@ -1465,7 +1486,11 @@ func (s *TeacherPortalService) GetLeave(ctx context.Context, tc *TeacherPortalCo
 		}
 		return nil, err
 	}
-	return teacherPortalLeaveMap(lr), nil
+	rows := []domain.LeaveRequest{lr}
+	if err := s.scopeLeaveApplicants(ctx, tc, rows); err != nil {
+		return nil, err
+	}
+	return teacherPortalLeaveMap(rows[0]), nil
 }
 
 func (s *TeacherPortalService) AuditLeave(ctx context.Context, tc *TeacherPortalContext, id uint64, approve bool, remark string) error {
@@ -1715,6 +1740,16 @@ func (s *TeacherPortalService) enrichGrowthLogsBatch(ctx context.Context, rows [
 func (s *TeacherPortalService) growthCreatorMap(ctx context.Context, creatorIDs []uint64) (map[uint64]map[string]any, error) {
 	out := make(map[uint64]map[string]any)
 	if len(creatorIDs) == 0 {
+		return out, nil
+	}
+	if m, dedicated := sessionFrom(ctx); dedicated {
+		people, err := loadDedicatedMemberDisplays(ctx, s.db, m.app.KindergartenID, domain.ClientRoleTeacher, creatorIDs)
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range creatorIDs {
+			out[id] = map[string]any{"id": id, "nickname": people[id].Name, "avatar": people[id].Avatar}
+		}
 		return out, nil
 	}
 	var users []domain.User
@@ -2655,6 +2690,11 @@ func (s *TeacherPortalService) GrowthComments(ctx context.Context, tc *TeacherPo
 	extras, err := commentAuthorExtras(ctx, s.db, tc.KindergartenID, log, userIDs)
 	if err != nil {
 		return nil, err
+	}
+	if _, dedicated := sessionFrom(ctx); dedicated {
+		if err := s.scopeGrowthComments(ctx, tc, rows, userIDs); err != nil {
+			return nil, err
+		}
 	}
 	likeCounts, likedByMe, err := s.growthCommentLikeStats(ctx, commentIDs, tc.UserID)
 	if err != nil {
@@ -4652,6 +4692,19 @@ func (s *TeacherPortalService) ClassStudents(ctx context.Context, tc *TeacherPor
 		Scan(&parents).Error; err != nil {
 		return nil, err
 	}
+	if _, dedicated := sessionFrom(ctx); dedicated {
+		users := make([]uint64, len(parents))
+		for i := range parents {
+			users[i] = parents[i].UserID
+		}
+		profiles, err := loadDedicatedMemberDisplays(ctx, s.db, tc.KindergartenID, domain.ClientRoleParent, users)
+		if err != nil {
+			return nil, err
+		}
+		for i := range parents {
+			parents[i].Name = profiles[parents[i].UserID].Name
+		}
+	}
 	counts := make(map[uint64]int)
 	primaryByID := make(map[uint64]map[string]any)
 	for _, parent := range parents {
@@ -4737,6 +4790,16 @@ func (s *TeacherPortalService) classStudentParents(ctx context.Context, kinderga
 		return nil, err
 	}
 
+	if roster != nil {
+		profiles, err := loadDedicatedMemberDisplays(ctx, s.db, kindergartenID, domain.ClientRoleParent, userIDs)
+		if err != nil {
+			return nil, err
+		}
+		for id, u := range userByID {
+			u.Nickname = profiles[id].Name
+			userByID[id] = u
+		}
+	}
 	for _, b := range binds {
 		u, ok := userByID[b.UserID]
 		if !ok {
@@ -6732,6 +6795,9 @@ func (s *TeacherPortalService) collectTeacherMessages(ctx context.Context, tc *T
 		if err := db.Preload("Student").Preload("Applicant").
 			Where("kindergarten_id = ? AND class_id = ?", tc.KindergartenID, tc.ClassID).
 			Order("created_at DESC").Find(&leaves).Error; err != nil {
+			return nil, err
+		}
+		if err := s.scopeLeaveApplicants(ctx, tc, leaves); err != nil {
 			return nil, err
 		}
 		for _, lr := range leaves {
