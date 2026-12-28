@@ -583,6 +583,10 @@ func (h *Handler) ParentGrowthUnlike(c *gin.Context) {
 	}
 	data, err := h.parentPortalSvc.UnlikeGrowth(c.Request.Context(), pc, id)
 	if err != nil {
+		if errors.Is(err, service.ErrParentNotFound) || errors.Is(err, service.ErrParentForbidden) {
+			response.ErrNotFound(c, "成长记录不存在")
+			return
+		}
 		response.ErrInternal(c, "取消点赞失败")
 		return
 	}

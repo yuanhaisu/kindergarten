@@ -41,6 +41,11 @@ Component({
 
       const tab = TABS[index]
       if (!tab) return
+      // 原生导航在渲染前拦截，避免显示上一次缓存的孩子内容。
+      if (index !== 0 && wx.getStorageSync("parent_home_reselect") === true) {
+        wx.showToast({ title: "请先在首页选择孩子", icon: "none" })
+        return
+      }
 
       // 先点亮再切换：switchTab 后当前页立即隐藏，等不到目标页 onShow 回写。
       TAB_BARS.forEach((bar) => bar.setData({ selected: index }))

@@ -78,6 +78,7 @@ func checkChildSelectionHTTP(t *testing.T, channel string) {
 	r.GET("/parent/students", h.ParentListStudents)
 	r.POST("/parent/students/bind", h.ParentBindStudent)
 	r.GET("/parent/growth/feed", h.ParentGrowthFeed)
+	r.DELETE("/parent/growth/feed/:id/like", h.ParentGrowthUnlike)
 	r.GET("/parent/student/profile", h.ParentStudentProfile)
 	r.PUT("/parent/home/switch-student", h.ParentSwitchStudent)
 	r.DELETE("/parent/students/:id", h.ParentUnbindStudent)
@@ -96,6 +97,27 @@ func checkChildSelectionHTTP(t *testing.T, channel string) {
 	}
 
 	selA, selB := fmt.Sprintf("?student_id=%d", a), fmt.Sprintf("?student_id=%d", b)
+	// Both children are valid. A mistake in the selection must not remove
+	// the like on a record targeted only at the sibling, or disclose it.
+	entry := domain.GrowthDailyLog{KindergartenID: kg.ID, ClassID: class.ID, CreatorID: parent.ID,
+		Date: time.Now(), TargetType: 2, Content: "仅乙可见"}
+	require.NoError(t, db.Create(&entry).Error)
+	require.NoError(t, db.Create(&domain.GrowthLogStudent{LogID: entry.ID, StudentID: b}).Error)
+	require.NoError(t, db.Create(&domain.GrowthLike{LogID: entry.ID, UserID: parent.ID}).Error)
+	unlike := fmt.Sprintf("/parent/growth/feed/%d/like", entry.ID)
+	countLikes := func(want int64) {
+		t.Helper()
+		var n int64
+		require.NoError(t, db.Model(&domain.GrowthLike{}).Where("log_id = ? AND user_id = ?", entry.ID, parent.ID).Count(&n).Error)
+		require.Equal(t, want, n)
+	}
+	send(http.MethodDelete, unlike+selA, "", http.StatusNotFound)
+	countLikes(1)
+	send(http.MethodDelete, unlike+selB, "", http.StatusOK)
+	countLikes(0)
+	require.NoError(t, db.Delete(&entry).Error)
+	send(http.MethodDelete, unlike+selB, "", http.StatusNotFound)
+
 	msgPath := fmt.Sprintf("/common/messages/%d", msg.ID)
 	remove := fmt.Sprintf("/parent/students/%d", b)
 	if channel == domain.AppChannelShared {

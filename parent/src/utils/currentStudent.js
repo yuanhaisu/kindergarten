@@ -7,6 +7,11 @@ export function homeReselectionRequired() {
 }
 
 export function setHomeReselectionRequired(required) {
+  if (required) uni.removeStorageSync(CURRENT_STUDENT_KEY)
+  if (homeReselectionRequired() === required) return
+  // 与请求层共享代次。重选结束后，撤权前发出的响应也不能再提交首孩。
+  const revision = Number(uni.getStorageSync("parent_reselection_revision")) || 0
+  uni.setStorageSync("parent_reselection_revision", revision + 1)
   if (required) uni.setStorageSync(HOME_RESELECT_KEY, true)
   else uni.removeStorageSync(HOME_RESELECT_KEY)
 }
@@ -28,7 +33,7 @@ export function setCurrentStudentId(id) {
     uni.removeStorageSync(CURRENT_STUDENT_KEY)
     return
   }
-  uni.setStorageSync(CURRENT_STUDENT_KEY, n)
+  if (!homeReselectionRequired()) uni.setStorageSync(CURRENT_STUDENT_KEY, n)
 }
 
 /**
@@ -40,6 +45,7 @@ export function setCurrentStudentId(id) {
  * 直接拒绝，不回退到第一个孩子），任务页面必须先通过 overview 落盘当前孩子。
  */
 export function getCurrentStudentId() {
+  if (homeReselectionRequired()) return null
   const n = Number(uni.getStorageSync(CURRENT_STUDENT_KEY))
   return n > 0 ? n : null
 }
@@ -47,6 +53,8 @@ export function getCurrentStudentId() {
 export function clearCurrentStudentId() {
   uni.removeStorageSync(CURRENT_STUDENT_KEY)
   setHomeReselectionRequired(false)
+  // 登出和切园已更新会话代次。
+  uni.removeStorageSync("parent_reselection_revision")
 }
 
 /**

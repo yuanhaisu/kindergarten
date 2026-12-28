@@ -1,0 +1,142 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import * as student from "../src/utils/currentStudent.js"
+import * as auth from "../src/utils/auth.js"
+
+function apiModule(name, bindings, methods) {
+  const code = readFileSync(new URL(`../src/api/${name}.js`, import.meta.url), "utf8")
+    .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+    .replace(/^export /gm, "")
+  return new Function(...Object.keys(bindings), `${code}\nreturn { ${methods} }`)(...Object.values(bindings))
+}
+
+// Exercise real storage, HTTP response handling and the native tab bar.
+// Only the platform boundary is simulated. No WeChat account is used.
+function setup(t) {
+  const cache = new Map()
+  const requests = [], routes = [], tips = []
+  const prior = globalThis.uni
+  const uni = globalThis.uni = {
+    getStorageSync: key => cache.get(key) ?? "",
+    setStorageSync(key, value) { cache.set(key, value) },
+    removeStorageSync(key) { cache.delete(key) },
+    request(opts) { requests.push(opts) },
+    reLaunch(opts) { routes.push(opts.url); opts.complete?.() },
+    switchTab(opts) { routes.push(opts.url) },
+    showToast(opts) { tips.push(opts.title) }
+  }
+  t.after(() => {
+    if (prior === undefined) delete globalThis.uni
+    else globalThis.uni = prior
+  })
+  auth.setToken("dummy-session")
+  const http = apiModule("http", {
+    ...auth, ...student, uni, config: { baseURL: "https://example.invalid" },
+    getCurrentPages: () => [{ route: "pages/profile/index" }]
+  }, "requestWithAuth")
+  const home = apiModule("parent-home", http, "fetchParentHomeOverview, switchStudent, fetchHomeFeeds")
+  const roster = apiModule("parent-student", http, "fetchStudents")
+  const growth = apiModule("parent-growth", http, "fetchGrowthFeed")
+  function respond(index, data) {
+    requests[index].success({ statusCode: 200, data: { code: 0, data } })
+  }
+  function tab(index) {
+    let component
+    const code = readFileSync(new URL("../src/custom-tab-bar/index.js", import.meta.url), "utf8")
+    new Function("Component", "wx", code)(definition => { component = definition }, uni)
+    component.methods.onTabTap.call({ data: { selected: 0 } }, { currentTarget: { dataset: { index } } })
+  }
+  return { ...home, ...roster, ...growth, ...http, requests, routes, tips, respond, tab }
+}
+
+test("共享首页撤权后不能通过我的、成长或接送自动采纳首孩", t => {
+  const h = setup(t)
+  student.setCurrentStudentId(8)
+  student.setCurrentStudentId(null)
+  student.setHomeReselectionRequired(true)
+  for (const index of [3, 1, 2]) h.tab(index)
+  assert.deepEqual(h.routes, [])
+  assert.ok(h.tips.some(text => text.includes("选择孩子")))
+  student.syncCurrentStudentFromOverview({ current_student: { id: 7 } })
+  student.setCurrentStudentId(7)
+  assert.equal(student.getCurrentStudentId(), null)
+  assert.equal(student.homeReselectionRequired(), true)
+})
+
+test("重选期间非首页入口、直接指定的业务请求和无孩子的概览都不能代选", async t => {
+  const h = setup(t)
+  student.setHomeReselectionRequired(true)
+  for (const get of [
+    () => h.fetchParentHomeOverview(),
+    () => h.fetchParentHomeOverview(7),
+    () => h.fetchGrowthFeed({ student_id: 7 }),
+    () => h.requestWithAuth({ url: "/common/messages" }),
+    () => h.requestWithAuth({ url: "/parent/tasks/7", method: "POST", data: { student_id: 7 } }),
+    () => h.fetchStudents(),
+    () => h.switchStudent(7)
+  ]) {
+    const pending = get()
+    assert.equal(h.requests.length, 0)
+    await assert.rejects(pending, { code: "STUDENT_SELECTION_REQUIRED" })
+  }
+  assert.ok(h.routes.length > 0)
+  assert.ok(h.routes.every(path => path === "/pages/index/index"))
+  assert.equal(student.getCurrentStudentId(), null)
+})
+
+test("在途概览跨越撤权和重新确认后不得把旧选择写回，切园清理待选状态", async t => {
+  const h = setup(t)
+  student.setCurrentStudentId(8)
+  const delayed = h.fetchParentHomeOverview(8)
+  student.setCurrentStudentId(null)
+  student.setHomeReselectionRequired(true)
+  const recovery = { reselect: true }
+  const roster = h.fetchStudents(recovery)
+  h.respond(1, { list: [{ id: 7 }] })
+  await roster
+  const confirm = h.switchStudent(7, recovery)
+  h.respond(2, { current_student: { id: 7 } })
+  await confirm
+  const overview = h.fetchParentHomeOverview(7, recovery)
+  h.respond(3, { current_student: { id: 7 } })
+  const current = await overview
+  const feeds = h.fetchHomeFeeds({ student_id: 7 }, recovery)
+  h.respond(4, { list: [] })
+  await feeds
+  student.setHomeReselectionRequired(false)
+  student.syncCurrentStudentFromOverview(current.data)
+  h.respond(0, { current_student: { id: 8 } })
+  await assert.rejects(delayed, { code: "SESSION_CHANGED" })
+  assert.equal(student.getCurrentStudentId(), 7)
+  h.tab(1)
+  assert.deepEqual(h.routes, ["/pages/growth/index"])
+  student.setHomeReselectionRequired(true)
+  auth.clearScopedCaches()
+  assert.equal(student.homeReselectionRequired(), false)
+  assert.equal(student.getCurrentStudentId(), null)
+  const first = h.fetchParentHomeOverview()
+  h.respond(5, { current_student: { id: 12 } })
+  student.syncCurrentStudentFromOverview((await first).data)
+  assert.equal(student.getCurrentStudentId(), 12)
+})
+
+test("我的先收到已选孩子拒绝时也进入重选，迟到的旧拒绝不能撤销新选择", async t => {
+  const h = setup(t)
+  student.setCurrentStudentId(8)
+  const stale = h.fetchParentHomeOverview(8)
+  student.setCurrentStudentId(7)
+  const rejectChild = index => h.requests[index].success({
+    statusCode: 403, data: { code: 40300, message: "关系已变更" }
+  })
+  rejectChild(0)
+  await assert.rejects(stale)
+  assert.equal(student.getCurrentStudentId(), 7)
+  assert.equal(student.homeReselectionRequired(), false)
+  const now = h.fetchParentHomeOverview(7)
+  rejectChild(1)
+  await assert.rejects(now)
+  assert.equal(student.getCurrentStudentId(), null)
+  assert.equal(student.homeReselectionRequired(), true)
+  assert.deepEqual(h.routes, ["/pages/index/index"])
+})

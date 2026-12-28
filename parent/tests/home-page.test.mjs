@@ -1051,6 +1051,40 @@ test("旧孩子动态晚到不得覆盖新孩子结果，feed 始终显式携带
   assert.ok(feedCalls.some(([, params]) => params.student_id === 8))
 })
 
+test("重选标记优先于旧页写回的孩子编号，必须显式确认后才可取首页", async (t) => {
+  const requests = []
+  const harness = createHomeHarness(t, {
+    initialSid: 7,
+    fetchers: {
+      fetchStudents: async options => {
+        requests.push(["roster", options?.reselect])
+        return { data: { list: [STUDENTS[0]] } }
+      },
+      switchStudent: async (id, options) => {
+        requests.push(["switch", options?.reselect, id])
+        return { data: overviewFor(id) }
+      },
+      fetchParentHomeOverview: async (id, options) => {
+        requests.push(["overview", options?.reselect, id])
+        return { data: overviewFor(id) }
+      },
+      fetchHomeFeeds: async (params, options) => {
+        requests.push(["feeds", options?.reselect, params.student_id])
+        return { data: { list: feedsFor(params.student_id) } }
+      }
+    }
+  })
+  setHomeReselectionRequired(true)
+  await harness.show()
+  assert.deepEqual(requests, [["roster", true]])
+  assert.equal(harness.selected(), null)
+  assert.match(await harness.render(), /重新选择孩子/)
+  await harness.clickButton(0)
+  assert.deepEqual(requests, [["roster", true], ["switch", true, 7], ["overview", true, 7], ["feeds", true, 7]])
+  assert.equal(harness.selected(), 7)
+  assert.equal(homeReselectionRequired(), false)
+})
+
 test("旧 40300 消歧响应晚到不得覆盖新一次首页加载", async (t) => {
   t.mock.method(console, "warn", () => {})
   const firstOverview = deferred()
@@ -1076,7 +1110,8 @@ test("旧 40300 消歧响应晚到不得覆盖新一次首页加载", async (t) 
   await flush()
   assert.equal(harness.calls.filter(([name]) => name === "students").length, 1)
 
-  // 用户在其他入口已选好有效孩子后回到首页。
+  // 用户在另一个首页实例完成服务端确认后回到这里，迟到的旧名单不能覆盖。
+  setHomeReselectionRequired(false)
   harness.setStudentId(7)
   await harness.show()
   const currentHtml = await harness.render()
