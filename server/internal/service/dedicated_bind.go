@@ -309,7 +309,15 @@ func (s *AuthService) issueBoundTokens(ctx context.Context, bound miniSession, c
 	if err != nil || id.ID != bound.proof.IdentityID || id.OpenID != bound.openID {
 		return nil, ErrTokenRevoked
 	}
-	return s.issueClientTokens(ctx, user, roles, client, id)
+	result, err := s.issueClientTokens(ctx, user, roles, client, id)
+	if err != nil {
+		return nil, err
+	}
+	// Binding and receipt replay are authorized by the pending session.
+	// Only the newly bound session may request media, even when an avatar
+	// was selected between the first successful bind and its retry.
+	result.User.Avatar = ""
+	return result, nil
 }
 
 func transferPending(tx *gorm.DB, m miniSession, input bindInput) (miniSession, error) {
