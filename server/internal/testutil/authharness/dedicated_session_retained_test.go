@@ -5,12 +5,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
+	"kindergarten-server/internal/config"
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/issuance"
 	"kindergarten-server/internal/middleware"
@@ -21,9 +23,10 @@ import (
 
 type retainedFamily struct {
 	*dmpGarden
-	oid     string
-	contact *domain.DedicatedContact
-	child   domain.Student
+	oid                   string
+	contact               *domain.DedicatedContact
+	child                 domain.Student
+	visibleKey, hiddenKey string
 }
 
 type retainedConsent struct{ *service.AuthService }
@@ -76,21 +79,48 @@ const retainedChildren = "/api/v1/parent/students"
 
 func (f *retainedFamily) seedAlbum(t *testing.T) string {
 	t.Helper()
-	a := &domain.Album{KindergartenID: f.kg.ID, ClassID: f.child.ClassID, CreatorID: 1, Title: "合成毕业相册",
-		Category: domain.AlbumCategoryActivity, AlbumDate: time.Now(), PhotoCount: 2, Status: domain.AlbumStatusPublished}
-	db := f.h.DB
-	require.NoError(t, db.Create(a).Error)
+	// Exercise the same upload provenance and signing checks as an active family.
+	g, h := f.dmpGarden, f.h
+	oid := uniqueOpenID("retained-teacher")
+	uid := seedMember(t, h, g.app("teacher"), oid, memberRole{"teacher", g.kg}).ID
+	g.member(uid, "teacher", "13800000012")
+	link := &domain.ClassTeacher{UserID: uid, ClassID: f.child.ClassID, Title: domain.TeacherTitleHead, Status: 1}
+	require.NoError(t, h.DB.Create(link).Error)
 	t.Cleanup(func() {
-		f.h.HardDelete(t, &domain.AlbumPhotoStudent{}, "photo_id IN (SELECT id FROM album_photos WHERE album_id=?)", a.ID)
-		f.h.HardDelete(t, &domain.AlbumPhoto{}, "album_id=?", a.ID)
-		f.h.HardDelete(t, &domain.Album{}, "id=?", a.ID)
+		h.HardDelete(t, link, "id=?", link.ID)
+		h.HardDelete(t, &domain.File{}, "user_id=?", uid)
 	})
-	for _, name := range []string{"portrait", "unconfirmed"} {
-		photo := &domain.AlbumPhoto{AlbumID: a.ID, FileURL: "https://example.invalid/" + name + ".jpg", SubjectsConfirmed: name == "portrait"}
-		require.NoError(t, db.Create(photo).Error)
-		require.NoError(t, db.Create(&domain.AlbumPhotoStudent{KindergartenID: f.kg.ID, PhotoID: photo.ID, StudentID: f.child.ID}).Error)
+	ctx := mediaContext(t, g, "teacher", oid)
+	teacher := service.NewTeacherPortalService(h.DB, nil, nil, nil, repository.NewScopedNoticeRepo(h.DB, g.pairs), nil, config.FaceConfig{})
+	tc, err := teacher.ResolveContext(ctx, uid, g.kg.ID)
+	require.NoError(t, err)
+	files := service.NewFileService(repository.NewFileRepo(h.DB), &mediaStore{}, mediaModules{})
+	upload := func() *service.UploadResult {
+		photo, err := files.Upload(ctx, uid, g.kg.ID, mediaFile(t), "album")
+		require.NoError(t, err)
+		return photo
 	}
-	return retainedAlbums + "/" + strconv.FormatUint(a.ID, 10)
+	visible, unconfirmed := upload(), upload()
+	f.visibleKey, f.hiddenKey = visible.FileURL, unconfirmed.FileURL
+	require.NotEmpty(t, f.hiddenKey)
+	require.NotEqual(t, f.visibleKey, f.hiddenKey)
+	album, err := teacher.CreateAlbum(ctx, tc, service.TeacherAlbumInput{
+		Title: "合成毕业相册", Category: "daily", AlbumDate: time.Now().Format("2006-01-02"),
+		Photos: []service.TeacherAlbumPhotoInput{
+			{FileID: visible.ID, StudentIDs: []uint64{f.child.ID}, SubjectsConfirmed: true},
+			{FileID: unconfirmed.ID, StudentIDs: []uint64{f.child.ID}},
+		},
+	})
+	require.NoError(t, err)
+	id := album["id"].(uint64)
+	t.Cleanup(func() {
+		h.HardDelete(t, &domain.AlbumPhotoStudent{}, "photo_id IN (SELECT id FROM album_photos WHERE album_id=?)", id)
+		h.HardDelete(t, &domain.AlbumStudent{}, "album_id=?", id)
+		h.HardDelete(t, &domain.AlbumPhoto{}, "album_id=?", id)
+		h.HardDelete(t, &domain.Album{}, "id=?", id)
+	})
+	require.NoError(t, h.DB.Model(&domain.Album{}).Where("id=?", id).Update("status", domain.AlbumStatusPublished).Error)
+	return retainedAlbums + "/" + strconv.FormatUint(id, 10)
 }
 
 func (f *retainedFamily) readAlbum(t *testing.T, token, detail string) {
@@ -99,8 +129,10 @@ func (f *retainedFamily) readAlbum(t *testing.T, token, detail string) {
 		res := f.h.Get(t, route+"?scope=all&student_id="+strconv.FormatUint(f.child.ID, 10), token)
 		require.Equal(t, 200, res.Status)
 		require.Contains(t, string(res.Body), `"visible_photo_count":1`)
-		require.Contains(t, string(res.Body), "portrait.jpg")
-		require.NotContains(t, string(res.Body), "unconfirmed.jpg")
+		body := strings.ReplaceAll(string(res.Body), "%2F", "/")
+		require.Contains(t, body, f.visibleKey)
+		require.Contains(t, body, "Signature=")
+		require.NotContains(t, body, f.hiddenKey)
 	}
 }
 
