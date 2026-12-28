@@ -417,6 +417,31 @@
         "parent/11-growth": "当前孩子或权限失效后清空渲染层记录、标题、网格和预览。重新核对后才展示所选孩子。",
         "parent/11-growth:empty": "无访问权限时清空渲染数据并停用相册入口。已授权的筛选空态保留正确导航与末页提示。"
       }
+    },
+    {
+      "version": "teacher-dmp-task-recovery-1229",
+      "snapshot": "teacher-dmp-task-recovery-1229",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "teacher/pages/auth/login": "覆盖登录跳转失败和恢复，失败时不自动重放原操作。",
+        "teacher/pages/auth/consent": "会话失效时重查身份，跳转失败由本次会话处理。",
+        "teacher/09-tasks-index": "两园模拟器核实离线与身份更换后清空旧任务和班级，正常搜索与返回不受影响。",
+        "teacher/10-tasks-detail": "旧标题、幼儿姓名、图文提交和迟到输入在撤权后不能留在页面数据中。",
+        "teacher/10a-tasks-create": "失效后清空草稿和选人状态，正常的未保存返回仍可用。"
+      }
+    },
+    {
+      "version": "parent-dmp-detail-recovery-1229",
+      "snapshot": "parent-dmp-detail-recovery-1229",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "parent/04-consent": "核对过期会话跳转失败时的恢复，不能继续使用旧家庭状态。",
+        "parent/07-notice-detail": "在两园模拟器核实离线与身份变化后撤下通知附件，失效下载不能继续保存。",
+        "parent/10-leave-detail": "核对当前孩子与会话变动，清除失效的请假内容和附件。",
+        "parent/10-leave-detail:cancelled": "在两园模拟器核对已撤销详情的离线、迟到响应和恢复。"
+      }
     }
   ]
 }
