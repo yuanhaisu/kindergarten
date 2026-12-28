@@ -21,10 +21,11 @@ var triggerTargets = map[int64][]string{
 	26: {"miniapp_pairs", "miniapp_endpoints"},
 	27: {"dedicated_contacts", "dedicated_contact_history", "dedicated_member_revisions"},
 	28: {"miniapp_verifications", "miniapp_releases"},
+	29: {"miniapp_bindings", "miniapp_consents"},
 }
 
 func checkForwardMetadata(ctx context.Context, db *sql.DB, command string, args []string) error {
-	target := int64(28)
+	target := int64(29)
 	switch command {
 	case "up", "up-by-one":
 	case "up-to":

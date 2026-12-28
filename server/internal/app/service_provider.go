@@ -31,8 +31,9 @@ func ProvideAuthService(
 	consentRepo *repository.ConsentRepo,
 	cfg *config.Config,
 	mergeSvc *service.IdentityMergeService,
+	pairs *service.PairService,
 ) *service.AuthService {
-	return service.NewAuthService(
+	svc := service.NewAuthService(
 		userRepo,
 		userRoleRepo,
 		wx,
@@ -53,6 +54,8 @@ func ProvideAuthService(
 		// 中间件那层先按 app_id + IP 兜住洪峰（#174 / #167）。
 		middleware.NewBindPhoneLimiter(rdb, middleware.BindPhoneMaxPerMinute, time.Minute),
 	)
+	svc.SetDedicatedPairs(pairs)
+	return svc
 }
 
 // ProvideTenantEpochStore 暴露园所账号级失效存储（#182）。AuthJWT 与

@@ -99,6 +99,8 @@ func TestMigrationMetadataCoverage(t *testing.T) {
 		schema  = "GRANT ALL PRIVILEGES ON `kg_test`.* TO 'synthetic'@'%'"
 		verify  = "GRANT TRIGGER ON `kg_test`.`miniapp_verifications` TO 'synthetic'@'%'"
 		release = "GRANT TRIGGER ON `kg_test`.`miniapp_releases` TO 'synthetic'@'%'"
+		binding = "GRANT TRIGGER ON `kg_test`.`miniapp_bindings` TO 'synthetic'@'%'"
+		consent = "GRANT TRIGGER ON `kg_test`.`miniapp_consents` TO 'synthetic'@'%'"
 		role    = "GRANT `role`@`%` TO `synthetic`@`%`"
 	)
 	for _, tc := range []struct {
@@ -113,15 +115,15 @@ func TestMigrationMetadataCoverage(t *testing.T) {
 		{"inactive_role", 27, "up", []string{role}, false},
 		{"effective_role", 27, "up", []string{role, "GRANT SELECT, TRIGGER ON `kg_test`.* TO 'synthetic'@'%'"}, true},
 		{"global", 25, "up", []string{global}, true},
-		{"schema", 25, "up-to 28", []string{schema}, true},
+		{"schema", 25, "up-to 29", []string{schema}, true},
 		{"global_restricted", 25, "up", []string{global, "REVOKE TRIGGER ON `kg_test`.* FROM 'synthetic'@'%'"}, false},
 		{"latest_by_one", 27, "up-by-one", []string{verify, release}, true},
-		{"release_uncovered", 27, "up", []string{verify}, false},
-		{"two_table_coverage", 27, "up", []string{verify, release}, true},
+		{"release_uncovered", 27, "up-to 28", []string{verify}, false},
+		{"two_table_coverage", 27, "up-to 28", []string{verify, release}, true},
 		{"not_all_pair_tables", 25, "up-to 26", []string{"GRANT TRIGGER ON `kg_test`.`miniapp_pairs` TO 'synthetic'@'%'"}, false},
 		{"contacts", 26, "up-to 27", nil, false},
 		{"evidence", 27, "up-to 28", nil, false},
-		{"column_text", 27, "up", []string{verify, "GRANT SELECT (`ignored, TRIGGER, x`) ON `kg_test`.`miniapp_releases` TO 'synthetic'@'%'"}, false},
+		{"column_text", 27, "up-to 28", []string{verify, "GRANT SELECT (`ignored, TRIGGER, x`) ON `kg_test`.`miniapp_releases` TO 'synthetic'@'%'"}, false},
 		{"mixed_column_grant", 27, "up-to 28", []string{release, "GRANT UPDATE (`fingerprint`), TRIGGER ON `kg_test`.`miniapp_verifications` TO 'synthetic'@'%'"}, true},
 		{"unquoted", 27, "up-by-one", []string{release, "GRANT UPDATE (fingerprint), TRIGGER ON kg_test.miniapp_verifications TO 'synthetic'@'%'"}, true},
 		{"ansi_quotes", 27, "up-by-one", []string{release, `GRANT UPDATE ("fingerprint"), TRIGGER ON "kg_test"."miniapp_verifications" TO "synthetic"@"%"`}, true},
@@ -129,7 +131,11 @@ func TestMigrationMetadataCoverage(t *testing.T) {
 		{"ansi_restriction", 27, "up", []string{global, `REVOKE TRIGGER ON "kg_test".* FROM "synthetic"@"%"`}, false},
 		{"other_restriction", 27, "up", []string{global, "REVOKE TRIGGER ON other.* FROM 'synthetic'@'%'"}, true},
 		{"lookalike_schema", 27, "up", []string{"GRANT TRIGGER ON `kg_test (suffix)`.* TO 'synthetic'@'%'"}, false},
-		{"no_future_tables", 27, "up-to 99", []string{verify, release}, true},
+		{"bindings", 28, "up-to 29", nil, false},
+		{"binding_only", 28, "up-to 29", []string{binding}, false},
+		{"consent_only", 28, "up-to 29", []string{consent}, false},
+		{"binding_scope", 28, "up-by-one", []string{binding, consent}, true},
+		{"no_future_tables", 28, "up-to 99", []string{binding, consent}, true},
 		{"only_next_pair", 25, "up-by-one", []string{"GRANT TRIGGER ON `kg_test`.`miniapp_pairs` TO 'synthetic'@'%'", "GRANT TRIGGER ON `kg_test`.`miniapp_endpoints` TO 'synthetic'@'%'"}, true},
 		{"contacts_incomplete", 26, "up-to 27", []string{"GRANT TRIGGER ON `kg_test`.`dedicated_contacts` TO 'synthetic'@'%'", "GRANT TRIGGER ON `kg_test`.`dedicated_contact_history` TO 'synthetic'@'%'"}, false},
 	} {
@@ -168,7 +174,8 @@ func TestMigrationMetadataScope(t *testing.T) {
 		command string
 		version int64
 	}{
-		{"up-by-one", 24}, {"up-to 28", 28}, {"up", 28}, {"up-by-one", 28}, {"up-to 99", 28},
+		{"up-by-one", 24}, {"up-to 28", 28}, {"up-to 29", 29},
+		{"up", 29}, {"up-by-one", 29}, {"up-to 99", 29},
 	} {
 		db, mock, err := sqlmock.New()
 		require.NoError(t, err)

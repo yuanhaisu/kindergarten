@@ -101,6 +101,12 @@ func (s *AuthService) BindParentPhone(ctx context.Context, in ParentBindPhoneInp
 	if client.Role != domain.ClientRoleParent {
 		return nil, fmt.Errorf("%w: app_id=%q role=%q", ErrBindClientNotParent, client.AppID, client.Role)
 	}
+	if client.ScopeKind == domain.ClientScopeKindergarten {
+		return s.bindDedicatedParent(ctx, client, in)
+	}
+	if client.ScopeKind != domain.ClientScopeShared {
+		return nil, ErrBindPhoneChannelMismatch
+	}
 	// openid 只来自 token：从请求体采信等于允许把任意微信绑进账号。
 	if in.UserID == 0 || strings.TrimSpace(in.OpenID) == "" {
 		return nil, ErrBindPhoneIdentityMissing

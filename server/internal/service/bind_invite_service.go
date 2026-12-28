@@ -90,6 +90,12 @@ func (s *BindInviteService) Bind(ctx context.Context, req BindInviteRequest) (*L
 		return nil, fmt.Errorf("%w: role=%s", ErrBindInviteTeacherOnly, client.Role)
 	}
 
+	if client.ScopeKind == domain.ClientScopeKindergarten {
+		return s.auth.bindDedicatedTeacher(ctx, client, req)
+	}
+	if client.ScopeKind != domain.ClientScopeShared {
+		return nil, ErrBindInviteChannelMismatch
+	}
 	invitation, err := s.invitations.FindByToken(ctx, inviteCode)
 	if err != nil {
 		return nil, fmt.Errorf("load teacher invitation: %w", err)

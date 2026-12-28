@@ -305,6 +305,7 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 
 	authed := v1.Group("")
 	authed.Use(middleware.AuthJWT(h.Secret, h.Auth.TokenRevoker(), h.Auth.TenantEpochStore()))
+	authed.Use(hnd.RequireDedicatedSession)
 	// 首登强制改密（#198）：与 router.go 同源装配，只作用于 admin_web 凭证。
 	authed.Use(middleware.RequirePasswordChange(h.Auth))
 	authed.Use(middleware.RequireActiveKindergarten(kgStatus))
@@ -371,6 +372,7 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 		})
 		// 家长首页（#172）：真实服务，用来验证「正确家长重新绑定后能看到孩子」。
 		authed.GET("/parent/home/overview", hnd.ParentHomeOverview)
+		authed.DELETE("/parent/students/:id", hnd.ParentUnbindStudent)
 	}
 
 	return r, hnd, enforcer, nil

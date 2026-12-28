@@ -1,0 +1,40 @@
+package handler
+
+import (
+	"errors"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+	"kindergarten-server/internal/domain"
+	"kindergarten-server/internal/middleware"
+	"kindergarten-server/internal/service"
+	"kindergarten-server/pkg/response"
+)
+
+func (h *Handler) RequireDedicatedSession(c *gin.Context) {
+	claims := middleware.GetClaims(c)
+	if claims == nil || (claims.ClientScopeKind != domain.ClientScopeKindergarten && claims.Dedicated == nil) {
+		c.Next()
+		return
+	}
+	ctx, err := h.authSvc.DedicatedRequest(c.Request.Context(), claims)
+	if errors.Is(err, service.ErrTokenRevoked) && c.Request.Method == http.MethodPost {
+		switch c.FullPath() {
+		case "/api/v1/common/user/bind-parent-phone":
+			ctx, err = h.authSvc.DedicatedBindRetry(c.Request.Context(), claims, domain.ClientRoleParent)
+		case "/api/v1/common/user/bind-invite":
+			ctx, err = h.authSvc.DedicatedBindRetry(c.Request.Context(), claims, domain.ClientRoleTeacher)
+		}
+	}
+	if err != nil {
+		c.Abort()
+		if errors.Is(err, service.ErrAuthStorageUnavailable) {
+			response.ErrUnavailable(c, "授权服务暂不可用，请稍后再试")
+		} else {
+			response.ErrUnauthorized(c, "当前身份或版本已失效，请重新登录")
+		}
+		return
+	}
+	c.Request = c.Request.WithContext(ctx)
+	c.Next()
+}

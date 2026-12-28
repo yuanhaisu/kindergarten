@@ -1609,6 +1609,10 @@ func (h *Handler) ParentUnbindStudent(c *gin.Context) {
 	switch {
 	case err == nil:
 		response.OK(c, gin.H{})
+	case errors.Is(err, service.ErrTokenRevoked):
+		response.ErrUnauthorized(c, "当前身份已变更，请重新登录")
+	case errors.Is(err, service.ErrAuthStorageUnavailable):
+		response.ErrUnavailable(c, "暂时无法核实成员关系，请稍后再试")
 	case errors.Is(err, service.ErrParentNotFound):
 		response.ErrNotFound(c, "绑定记录不存在")
 	case errors.Is(err, service.ErrParentContext):

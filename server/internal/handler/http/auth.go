@@ -27,8 +27,10 @@ func (h *Handler) SMSDisabled(c *gin.Context) {
 }
 
 type wechatLoginReq struct {
-	AppID string `json:"app_id" binding:"required"`
-	Code  string `json:"code" binding:"required"`
+	KindergartenID uint64 `json:"kindergarten_id"`
+	ReleaseVersion string `json:"release_version"`
+	AppID          string `json:"app_id" binding:"required"`
+	Code           string `json:"code" binding:"required"`
 	// InviteCode 只对老师端有效；家长端携带会被拒绝（见 #175 / #168）。
 	InviteCode string `json:"invite_code"`
 	// Role 是客户端自报角色，仅用于一致性校验；授权角色以 app_id 对应客户端为准。
@@ -39,34 +41,36 @@ type wechatLoginReq struct {
 func (h *Handler) WeChatLogin(c *gin.Context) {
 	var req wechatLoginReq
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.ErrValidation(c, err.Error())
+		response.ErrValidation(c, "请核对小程序登录参数")
 		return
 	}
 
 	result, err := h.authSvc.WeChatLogin(c.Request.Context(), service.WeChatLoginRequest{
-		AppID:      req.AppID,
+		AppID: req.AppID, KindergartenID: req.KindergartenID, ReleaseVersion: req.ReleaseVersion,
 		Code:       req.Code,
 		InviteCode: req.InviteCode,
 		Role:       req.Role,
 	})
 	if err != nil {
 		switch {
+		case errors.Is(err, service.ErrAuthStorageUnavailable):
+			response.ErrUnavailable(c, "认证服务暂不可用，请稍后再试")
 		case errors.Is(err, service.ErrClientUnavailable):
-			log.L(c.Request.Context()).Warn("wechat login rejected: client unavailable", "app_id", req.AppID)
+			log.L(c.Request.Context()).Warn("wechat login rejected: client unavailable")
 			response.ErrForbidden(c, "小程序客户端未注册或已停用，请更新小程序后重试")
 		case errors.Is(err, service.ErrClientIdentityConflict):
 			response.ErrConflict(c, "当前微信身份需要核实，请联系园所管理员")
 		case errors.Is(err, service.ErrClientRoleMismatch):
-			log.L(c.Request.Context()).Warn("wechat login rejected: body role mismatch", "app_id", req.AppID, "role", req.Role)
+			log.L(c.Request.Context()).Warn("wechat login rejected: body role mismatch")
 			response.ErrValidation(c, "请求角色与小程序客户端不一致")
 		case errors.Is(err, service.ErrInviteCodeNotAllowed):
-			log.L(c.Request.Context()).Warn("wechat login rejected: invite_code not allowed", "app_id", req.AppID)
+			log.L(c.Request.Context()).Warn("wechat login rejected: invite_code not allowed")
 			response.ErrValidation(c, "当前小程序不支持邀请码")
 		case errors.Is(err, service.ErrWeChatLoginFailed):
-			log.L(c.Request.Context()).Warn("wechat login code2session failed", "app_id", req.AppID, "err", err)
+			log.L(c.Request.Context()).Warn("wechat login code2session failed")
 			response.ErrBadRequest(c, 40002, "微信登录凭证无效，请重试")
 		default:
-			log.L(c.Request.Context()).Error("wechat login failed", "app_id", req.AppID, "err", err)
+			log.L(c.Request.Context()).Error("wechat login failed")
 			response.ErrInternal(c, "登录失败")
 		}
 		return
@@ -234,6 +238,12 @@ func (h *Handler) BindParentPhone(c *gin.Context) {
 	})
 	if err != nil {
 		switch {
+		case errors.Is(err, service.ErrTokenRevoked):
+			response.ErrUnauthorized(c, "当前身份已变更，请重新登录")
+		case errors.Is(err, service.ErrAuthStorageUnavailable):
+			response.ErrUnavailable(c, "暂时无法核实成员身份，请稍后再试")
+		case errors.Is(err, service.ErrClientIdentityConflict):
+			response.ErrConflict(c, "当前绑定需要由园所核实，请联系园所管理员")
 		case errors.Is(err, service.ErrClientUnavailable):
 			log.L(c.Request.Context()).Warn("bind parent phone rejected: client unavailable", "app_id", claims.AppID)
 			response.ErrForbidden(c, "小程序客户端未注册或已停用，请更新小程序后重试")
@@ -267,7 +277,9 @@ func (h *Handler) BindParentPhone(c *gin.Context) {
 		return
 	}
 
-	h.recordAuthAudit(c, "bind_parent_phone", claims.AppID, result.LoginResult)
+	if claims.Dedicated == nil {
+		h.recordAuthAudit(c, "bind_parent_phone", claims.AppID, result.LoginResult)
+	}
 	response.OK(c, result)
 }
 
