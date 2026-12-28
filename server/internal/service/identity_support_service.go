@@ -13,6 +13,7 @@ import (
 
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
+	"kindergarten-server/pkg/redact"
 )
 
 // 客户端身份支持操作（#172）：园所管理员或平台支持给家长「换微信」与
@@ -53,6 +54,7 @@ const (
 
 // SupportActor 是审计所需的操作者上下文。
 type SupportActor struct {
+	ManagesBothRoles bool
 	// Role is fixed by the authenticated admin route. Existing callers default to parent.
 	Role             string
 	Kind             SupportActorKind
@@ -133,7 +135,7 @@ func NewIdentitySupportService(
 
 // UnbindIdentity 把指定身份从账号上解绑。
 //
-// 只删 user_identities 行本身；删除与审计在同一事务里，审计写失败则解绑回滚。
+// 保留任职和历史记录。身份删除、对应授权撤销与审计在同一事务内。
 func (s *IdentitySupportService) UnbindIdentity(
 	ctx context.Context,
 	actor SupportActor,
@@ -164,10 +166,13 @@ func (s *IdentitySupportService) UnbindIdentity(
 				return err
 			}
 			if kg.AppChannel == domain.AppChannelShared {
-				if err := exclusiveRosterUser(tx, kg.ID, actor.memberRole(), userID); err != nil {
+				if err := sharedSupportScope(tx, kg.ID, actor, userID); err != nil {
 					return err
 				}
 			}
+		} else if _, err := lockUser(tx, userID, ErrSupportUserNotFound); err != nil {
+			// Serialize platform unbinds with invitation rotation and binding.
+			return err
 		}
 		// A row scoped to another app is indistinguishable from a missing identity.
 		var row domain.UserIdentity
@@ -184,13 +189,22 @@ func (s *IdentitySupportService) UnbindIdentity(
 		if err := tx.Delete(&domain.UserIdentity{}, row.ID).Error; err != nil {
 			return err
 		}
-		client, err := repository.NewClientRepo(tx).FindByAppID(ctx, row.AppID)
+		client, err := repository.NewClientRepo(tx.Clauses(clause.Locking{Strength: "UPDATE"})).FindByAppID(ctx, row.AppID)
 		if err != nil {
 			return err
 		}
-		if client != nil && client.AppID == row.AppID && client.ScopeKind == domain.ClientScopeKindergarten {
-			if err := revokeContact(ctx, tx, client.ScopeID, client.Role, userID, nil); err != nil {
-				return err
+		if client != nil && client.AppID == row.AppID {
+			switch client.ScopeKind {
+			case domain.ClientScopeKindergarten:
+				if err := revokeContact(ctx, tx, client.ScopeID, client.Role, user, nil); err != nil {
+					return err
+				}
+			case domain.ClientScopeShared:
+				if client.ScopeID == 0 && client.Role == domain.ClientRoleTeacher {
+					if err := revokeSharedTeacherInvitations(tx, actor, userID); err != nil {
+						return err
+					}
+				}
 			}
 		}
 		unbound = row
@@ -210,6 +224,17 @@ func (s *IdentitySupportService) UnbindIdentity(
 		UnboundIdentityID: unbound.ID,
 		Identities:        supportIdentities(remaining),
 	}, nil
+}
+
+// A garden can revoke only its own invitations. Platform support acts on
+// the shared identity across shared gardens, never on a dedicated client.
+func revokeSharedTeacherInvitations(tx *gorm.DB, actor SupportActor, userID uint64) error {
+	if actor.Kind != SupportActorPlatform {
+		return expireRosterGrants(tx, actor.KindergartenID, domain.ClientRoleTeacher, userID)
+	}
+	gardens := tx.Model(&domain.Kindergarten{}).Select("id").Where("app_channel=?", domain.AppChannelShared)
+	return tx.Where("user_id=? AND status=? AND kindergarten_id IN (?)", userID, domain.TeacherInvitationPending, gardens).
+		Delete(&domain.TeacherInvitation{}).Error
 }
 
 // ViewUser 读取目标账号的支持视图。园所管理员只能看到本园的成员关系，
@@ -302,7 +327,7 @@ func (s *IdentitySupportService) CorrectPhone(
 			if kg.AppChannel == domain.AppChannelDedicated {
 				return correctDedicatedPhone(ctx, tx, actor, actor.memberRole(), userID, domain.NormalizeDedicatedPhone(newPhone))
 			}
-			if err := exclusiveRosterUser(tx, kg.ID, actor.memberRole(), userID); err != nil {
+			if err := sharedSupportScope(tx, kg.ID, actor, userID); err != nil {
 				return err
 			}
 		}
@@ -357,8 +382,17 @@ func (s *IdentitySupportService) CorrectPhone(
 			}
 			return err
 		}
+		if row.Phone != newPhone {
+			// An unused invitation issued before a correction must not follow
+			// the new owner. Only the platform can correct across shared gardens.
+			if err := revokeSharedTeacherInvitations(tx, actor, userID); err != nil {
+				return err
+			}
+		}
+		// Mask at the source for both audit stores, including historical
+		// numbers containing separators. Never log an unparseable raw value.
 		return s.writeAuditTx(ctx, tx, actor, "correct_phone", "user", userID,
-			fmt.Sprintf("phone %s -> %s", row.Phone, newPhone))
+			fmt.Sprintf("phone %s -> %s", redact.Phone(domain.NormalizeDedicatedPhone(row.Phone)), redact.Phone(newPhone)))
 	})
 	if err != nil {
 		return nil, err

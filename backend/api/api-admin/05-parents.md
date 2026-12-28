@@ -12,6 +12,8 @@
 
 > 家长列表（对应前端 `getParents`）
 
+列表与详情均要求 `parent:view`。专属园仅具查看权限时，详情电话也脱敏，列表和详情省略复核状态，隐藏号段不参与搜索和总数计算。另有 `parent:manage` 时，可按本园家长完整预录号搜索并从详情读取原号和复核版本。共享园延续原搜索和详情规则。见[专属园预录联系方式](./dedicated-contacts.md)。
+
 ```json
 // Query: ?keyword=王&class_id=1&page=1&page_size=20
 
@@ -109,6 +111,8 @@
 
 > 编辑家长（对应前端 `updateParent`）
 
+只更新昵称及本园幼儿关联。普通资料保存不写手机号，须保留并发完成的号码更正。更正预录号码单独走下方 `PUT /admin/parents/:id/phone`。
+
 ```json
 // Request
 {
@@ -147,10 +151,9 @@
 }
 ```
 
-> ⚠️ **边界**：这里的 `status` 是园所内的家长档案状态，**不参与登录认证**——改状态
-> 不会吊销已签发的 access / refresh，也不会阻止该微信继续登录家长端。账号级会话失效
-> 只由自助改密、管理员重置密码、管理员账号被复用、删除管理员等账号级动作触发
-> （见 [`16-admins.md`](./16-admins.md)），与家长档案状态无关。
+> **共享园**的家长档案状态变更本身不吊销全局账号访问或刷新令牌。账号级失效规则见[管理员管理](./16-admins.md)。
+>
+> **专属园**禁用家长后本园家长端旧访问和刷新令牌均失效。恢复后需重新复核，旧会话不得恢复，其他园和角色不受影响。见[专属通道契约](../dedicated-miniapps.md)及[名册复核](./dedicated-contacts.md)。
 
 ---
 
@@ -196,7 +199,7 @@
 
 > 解绑客户端身份（#172）。只**物理删除**这一条 `user_identities`（释放
 > `(app_id, open_id)` 唯一键），账号、角色、孩子关联、积分与档案全部保留。
-> 解绑后该微信的**续期**立即失效；已签发的访问凭证在剩余 TTL（默认 ≤15 分钟）内仍可用。
+> 共享通道解绑后该微信的续期立即失效，已签发的访问凭证在剩余 TTL（默认 ≤15 分钟）内仍可用。专属通道解绑后本园本端旧访问和刷新令牌均失效，须重新复核及绑定，详见[专属通道契约](../dedicated-miniapps.md)。
 >
 > 审计与解绑同事务：`operation_logs`，`module=parents`、`action=unbind_identity`、
 > `target_type=user_identity`，detail 中的 openid 只留掩码。
@@ -233,6 +236,8 @@
 > 并发冲突由唯一索引最终裁决，同样返回 `409`。**不会静默删号或合并账号。**
 > 手机号更新与审计同事务：`operation_logs`，`module=parents`、`action=correct_phone`、
 > `target_type=user`。权限码：`parent:manage`。
+>
+> 若共享账号同时在本园任教，更正及解绑还需 `teacher:manage`。跨园、涉及管理员或其他角色时，园方不可直接更正共享登录号码。更正后未使用的原邀请同时作废，已使用记录保留。专属号码遵循[本园名册规则](dedicated-contacts.md)。
 
 ```json
 // Request

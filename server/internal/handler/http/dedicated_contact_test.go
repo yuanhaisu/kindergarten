@@ -43,6 +43,7 @@ func TestDedicatedContactPrivateCodes(t *testing.T) {
 	cl := domain.Class{Name: "test", KindergartenID: kg.ID}
 	require.NoError(t, tx.Create(&cl).Error)
 	require.NoError(t, tx.Create(&domain.UserRole{KindergartenID: &kg.ID, UserID: teacher.ID, Role: "teacher", ClassID: &cl.ID}).Error)
+	require.NoError(t, tx.Create(&domain.TeacherProfile{UserID: teacher.ID, KindergartenID: kg.ID, Status: 1, JoinDate: time.Now()}).Error)
 	task := domain.ParentTask{KindergartenID: kg.ID, ClassID: cl.ID, CreatorID: teacher.ID, Title: "test", Frequency: "daily", StartDate: time.Now(), EndDate: time.Now()}
 	require.NoError(t, tx.Create(&task).Error)
 	h := Handler{

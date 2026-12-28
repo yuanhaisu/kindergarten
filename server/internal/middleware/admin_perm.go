@@ -281,11 +281,21 @@ var adminRoutePermission = map[string]string{
 }
 
 const teacherManagementKey = "admin.teacher.manage"
+const parentManagementKey = "admin.parent.manage"
+const dualManagementKey = "admin.parent.and.teacher.manage"
+
+// CanManageBothRoles is derived solely from the logged-in operator's
+// permission snapshot, never from a role or boolean in the request.
+func CanManageBothRoles(c *gin.Context) bool { return c.GetBool(dualManagementKey) }
 
 // CanManageTeacher uses the same permission snapshot as the route check.
 // Missing permission context never grants access to private profile fields.
 func CanManageTeacher(c *gin.Context) bool {
 	return c.GetBool(teacherManagementKey)
+}
+
+func CanManageParent(c *gin.Context) bool {
+	return c.GetBool(parentManagementKey)
 }
 
 // RequirePermission 按登记表强制管理端接口权限，挂在 adminG 组上（AuthJWT/CasbinRBAC 之后）。
@@ -327,8 +337,14 @@ func RequirePermission(resolver PermissionResolver) gin.HandlerFunc {
 			return
 		}
 		if wildcard || codeIn(codes, code) {
+			if code == "teacher:manage" || code == "parent:manage" {
+				c.Set(dualManagementKey, wildcard || (codeIn(codes, "teacher:manage") && codeIn(codes, "parent:manage")))
+			}
 			if code == "teacher:view" || code == "teacher:manage" {
 				c.Set(teacherManagementKey, wildcard || codeIn(codes, "teacher:manage"))
+			}
+			if code == "parent:view" || code == "parent:manage" {
+				c.Set(parentManagementKey, wildcard || codeIn(codes, "parent:manage"))
 			}
 			c.Next()
 			return

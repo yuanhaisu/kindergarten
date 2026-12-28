@@ -1,4 +1,34 @@
 const CURRENT_STUDENT_KEY = "parent_current_student_id"
+const HOME_RESELECT_KEY = "parent_home_reselect"
+
+// 只记“待选择”，不保留被拒绝的孩子或名单。刷新、重进时不能把撤权误当作首次登录。
+export function homeReselectionRequired() {
+  return uni.getStorageSync(HOME_RESELECT_KEY) === true
+}
+
+// 重选期间复用原生底栏的抽屉状态。只操作当前首页，不能关掉其他页自己的抽屉。
+// 冷启动时组件可能比名单晚挂载，由首页 onReady 和每次 onShow 再同步。
+export function syncHomeSelectionBar() {
+  if (typeof getCurrentPages !== "function") return
+  const pages = getCurrentPages()
+  const page = pages[pages.length - 1]
+  if (page?.route !== "pages/index/index") return
+  const bar = page.$vm?.$scope?.getTabBar?.() || page.getTabBar?.()
+  if (!bar) return
+  const sheetOpen = homeReselectionRequired()
+  if (bar.data.sheetOpen !== sheetOpen) bar.setData({ sheetOpen })
+}
+
+export function setHomeReselectionRequired(required) {
+  if (required) uni.removeStorageSync(CURRENT_STUDENT_KEY)
+  if (homeReselectionRequired() === required) return
+  // 与请求层共享代次。重选结束后，撤权前发出的响应也不能再提交首孩。
+  const revision = Number(uni.getStorageSync("parent_reselection_revision")) || 0
+  uni.setStorageSync("parent_reselection_revision", revision + 1)
+  if (required) uni.setStorageSync(HOME_RESELECT_KEY, true)
+  else uni.removeStorageSync(HOME_RESELECT_KEY)
+  syncHomeSelectionBar()
+}
 
 /**
  * 当前选中的孩子。
@@ -17,7 +47,7 @@ export function setCurrentStudentId(id) {
     uni.removeStorageSync(CURRENT_STUDENT_KEY)
     return
   }
-  uni.setStorageSync(CURRENT_STUDENT_KEY, n)
+  if (!homeReselectionRequired()) uni.setStorageSync(CURRENT_STUDENT_KEY, n)
 }
 
 /**
@@ -29,12 +59,16 @@ export function setCurrentStudentId(id) {
  * 直接拒绝，不回退到第一个孩子），任务页面必须先通过 overview 落盘当前孩子。
  */
 export function getCurrentStudentId() {
+  if (homeReselectionRequired()) return null
   const n = Number(uni.getStorageSync(CURRENT_STUDENT_KEY))
   return n > 0 ? n : null
 }
 
 export function clearCurrentStudentId() {
   uni.removeStorageSync(CURRENT_STUDENT_KEY)
+  setHomeReselectionRequired(false)
+  // 登出和切园已更新会话代次。
+  uni.removeStorageSync("parent_reselection_revision")
 }
 
 /**

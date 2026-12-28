@@ -200,6 +200,11 @@ type ClientConfig struct {
 	ParentReleaseVersion  string `ini:"parent_release_version"`
 }
 
+// Shared clients are retained for legacy test environments and staging only.
+func (c ClientConfig) AllowsShared() bool {
+	return c.Environment == "" || c.Environment == "staging"
+}
+
 type CasbinConfig struct {
 	Enable     bool   `ini:"enable"`
 	ModelPath  string `ini:"model_path"`

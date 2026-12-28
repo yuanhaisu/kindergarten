@@ -1,0 +1,22 @@
+{
+  "template": "portrait",
+  "version": "V3.1",
+  "scenes": [
+    {"id":"D01","space":"S1","cast":["T1","K1"]},
+    {"id":"D02","space":"S2","cast":["T2","K2","K6","K1"]},
+    {"id":"D03","space":"S1","cast":["P1","K1"]},
+    {"id":"D04","space":"S3","cast":["P2","K2"]},
+    {"id":"D05","space":"S7","cast":["T1","K3"]},
+    {"id":"D06","space":"S3","cast":["P3","K3"]},
+    {"id":"D07","space":"S4","cast":["T2","K4"]},
+    {"id":"D08","space":"S5","cast":["P4","K4","T2"]},
+    {"id":"D09","space":"S6","cast":["T3","K5"]},
+    {"id":"D10","space":"S8","cast":["T3","K5","K6"]},
+    {"id":"D11","space":"S2","cast":["T2","K6","K2"]},
+    {"id":"D12","space":"S2","cast":["T2","K6","K4"]}
+  ],
+  "extra": {
+    "id":"D13","space":"S2","cast":["K6"],
+    "sha256":"ed0f1b3a85f93aa1409eb52735e9c6fb1c18ca23435427c6db5e5b2fd3f15514"
+  }
+}

@@ -33,6 +33,10 @@ type fakeClientRepo struct {
 	err    error
 }
 
+func (f fakeClientRepo) SyncTransaction(context.Context, func(*repository.ClientRepo) error) error {
+	return errors.New("read-only client fixture")
+}
+
 func (f fakeClientRepo) Create(context.Context, *domain.Client) error { return nil }
 func (f fakeClientRepo) FindByAppID(context.Context, string) (*domain.Client, error) {
 	return f.client, f.err

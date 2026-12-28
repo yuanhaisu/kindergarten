@@ -96,6 +96,21 @@ func (s *Server) Get(key string) (string, bool) {
 	return v.data, true
 }
 
+// CountPrefix 只报告有效键的数量，便于检查签发中断后是否留下会话，不暴露凭证。
+func (s *Server) CountPrefix(prefix string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	count := 0
+	for key := range s.data {
+		if strings.HasPrefix(key, prefix) {
+			if _, ok := s.lookupLocked(key); ok {
+				count++
+			}
+		}
+	}
+	return count
+}
+
 // Exists 返回键是否存在以及剩余 TTL（-1 表示永不过期）。
 func (s *Server) Exists(key string) (bool, time.Duration) {
 	s.mu.Lock()

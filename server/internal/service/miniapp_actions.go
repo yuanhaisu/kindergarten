@@ -2,7 +2,7 @@ package service
 
 import (
 	"context"
-	"regexp"
+	"errors"
 	"strings"
 	"time"
 
@@ -22,12 +22,13 @@ type PairAction struct {
 	ReleaseVersion string `json:"release_version"`
 }
 
-var privateText = regexp.MustCompile("(?i)([0-9]{11}|[A-Za-z0-9_+/=-]{24}|https?://|secret|access_token|password|bearer )")
-
-func pairReason(reason string) bool { return pairText(reason, 160) && !privateText.MatchString(reason) }
+type verification struct {
+	auth.WeChatTarget
+	rejected bool
+}
 
 func (r PairAction) valid() bool {
-	if r.Revision == 0 || !pairReason(r.Reason) {
+	if r.Revision == 0 || !validPairReason(r.Reason) {
 		return false
 	}
 	role := r.Role == domain.ClientRoleTeacher || r.Role == domain.ClientRoleParent
@@ -56,7 +57,7 @@ func (s *PairService) Apply(ctx context.Context, id uint64, r PairAction, operat
 	failed := func(err error) (PairDetail, error) {
 		return PairDetail{}, s.fail(ctx, id, operator, label, r.Reason, r.Revision, err)
 	}
-	var key auth.WeChatTarget
+	var key verification
 	if r.Action == "verify" || r.Action == "resume" {
 		state, err := s.load(ctx, id, true)
 		if err != nil {
@@ -68,9 +69,21 @@ func (s *PairService) Apply(ctx context.Context, id uint64, r PairAction, operat
 		if s.keys == nil {
 			return failed(ErrPairUnavailable)
 		}
-		key, err = s.keys.VerifyDedicated(ctx, state.app(r.Role).AppID, r.Role)
+		a := state.app(r.Role)
+		if r.Action == "resume" && !a.Suspended {
+			return failed(ErrPairConflict)
+		}
+		key.WeChatTarget, err = s.keys.VerifyDedicated(ctx, a.AppID, r.Role)
 		if err != nil {
-			return failed(ErrPairUnavailable)
+			if !errors.Is(err, auth.ErrDedicatedCredentialRejected) || a.VerifiedAt == nil || a.credential() != key.WeChatTarget {
+				return failed(ErrPairUnavailable)
+			}
+			// Once the current key has been explicitly rejected, a disconnected
+			// operator must not prevent revocation or its audit.
+			key.rejected = true
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer cancel()
 		}
 	}
 	var result PairDetail
@@ -104,13 +117,25 @@ func (s *PairService) Apply(ctx context.Context, id uint64, r PairAction, operat
 			return err
 		}
 		result = s.snapshot(fresh)
+		if key.rejected {
+			return auditPair(tx, id, operator, label, r.Reason, "failed", result.Revision)
+		}
 		if err := auditPair(tx, id, operator, label, r.Reason, "success", result.Revision); err != nil {
 			return err
 		}
-		return s.confirmChange(fresh, r)
+		if err := s.confirmChange(fresh, r); err != nil {
+			return err
+		}
+		if state.upgrade != nil {
+			return state.upgrade.confirm(s.catalog)
+		}
+		return nil
 	})
 	if err != nil {
 		return failed(err)
+	}
+	if key.rejected {
+		return PairDetail{}, ErrPairUnavailable
 	}
 	return result, nil
 }
@@ -143,7 +168,7 @@ func (s *PairService) confirmChange(p pairState, r PairAction) error {
 	}
 }
 
-func (s *PairService) change(tx *gorm.DB, p *pairState, r PairAction, key auth.WeChatTarget) error {
+func (s *PairService) change(tx *gorm.DB, p *pairState, r PairAction, key verification) error {
 	a := p.app(r.Role)
 	switch r.Action {
 	case "open":
@@ -168,13 +193,21 @@ func (s *PairService) change(tx *gorm.DB, p *pairState, r PairAction, key auth.W
 		a.Suspended = true
 		a.AuthVersion++
 	case "verify", "resume":
+		if key.rejected {
+			if a.VerifiedAt == nil || a.credential() != key.WeChatTarget {
+				return ErrPairConflict
+			}
+			a.VerifiedAt = nil
+			a.AuthVersion++
+			return nil
+		}
 		if r.Action == "resume" && !a.Suspended {
 			return ErrPairConflict
 		}
-		if key.AppID != a.AppID || key.Role != a.Role || key.Version == 0 || len(key.Fingerprint) != 64 || !s.keys.DedicatedReady(key) {
+		if key.AppID != a.AppID || key.Role != a.Role || key.Version == 0 || len(key.Fingerprint) != 64 || !s.keys.DedicatedReady(key.WeChatTarget) {
 			return ErrPairUnavailable
 		}
-		if a.CredentialVersion > key.Version || (a.CredentialVersion == key.Version && a.Fingerprint != key.Fingerprint) {
+		if a.CredentialVersion > key.Version || (a.CredentialVersion == key.Version && (a.VerifiedAt == nil || a.Fingerprint != key.Fingerprint)) {
 			return ErrPairConflict
 		}
 		if key.Version != a.CredentialVersion || r.Action == "resume" {
@@ -195,14 +228,14 @@ func (s *PairService) change(tx *gorm.DB, p *pairState, r PairAction, key auth.W
 		return tx.Table("miniapp_verifications").Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "client_id"}}, DoUpdates: clause.AssignmentColumns([]string{"credential_version", "fingerprint"})}).
 			Create(map[string]any{"client_id": a.ClientID, "credential_version": key.Version, "fingerprint": key.Fingerprint}).Error
 	case "release", "rollback":
-		return s.install(tx, *p, a, r)
+		return s.install(tx, p, a, r)
 	default:
 		return ErrPairInvalid
 	}
 	return nil
 }
 
-func (s *PairService) install(tx *gorm.DB, p pairState, a *pairedApp, r PairAction) error {
+func (s *PairService) install(tx *gorm.DB, p *pairState, a *pairedApp, r PairAction) error {
 	if a.Suspended || !s.verified(a) || a.ReleaseVersion == r.ReleaseVersion {
 		return ErrPairConflict
 	}
@@ -211,7 +244,7 @@ func (s *PairService) install(tx *gorm.DB, p pairState, a *pairedApp, r PairActi
 		return ErrPairConflict
 	}
 	if r.Action == "rollback" {
-		if a.RollbackVersion == "" || a.RollbackVersion != r.ReleaseVersion {
+		if a.RollbackVersion == "" || a.RollbackVersion != r.ReleaseVersion || p.peer(a).PendingUpgradeDigest != "" {
 			return ErrPairConflict
 		}
 		var count int64
@@ -221,21 +254,23 @@ func (s *PairService) install(tx *gorm.DB, p pairState, a *pairedApp, r PairActi
 		if count != 1 {
 			return ErrPairConflict
 		}
-	} else {
-		if a.ReleaseVersion != "" && p.peer(a).ReleaseVersion != "" {
-			teacher, err := s.receipt(p, p.teacher)
-			if err != nil {
+		if a.PendingUpgradeDigest != "" {
+			if err := clearPendingUpgrade(tx, a); err != nil {
 				return err
-			}
-			parent, err := s.receipt(p, p.parent)
-			if err != nil {
-				return err
-			}
-			if s.catalog.CheckUpgrade(teacher, parent, next) != nil {
-				return ErrPairConflict
 			}
 		}
-		if err = tx.Table("miniapp_releases").Create(map[string]any{"client_id": a.ClientID, "release_version": next.ReleaseVersion, "receipt_digest": next.Digest(), "created_at": time.Now().UTC()}).Error; err != nil {
+	} else {
+		pending := ""
+		if a.ReleaseVersion != "" && p.peer(a).ReleaseVersion != "" {
+			pending, err = s.beginUpgrade(tx, p, a, next)
+			if err != nil {
+				return err
+			}
+		}
+		if err = tx.Table("miniapp_releases").Create(map[string]any{
+			"client_id": a.ClientID, "release_version": next.ReleaseVersion, "receipt_digest": next.Digest(),
+			"served": false, "pending_upgrade_digest": pending, "created_at": time.Now().UTC(),
+		}).Error; err != nil {
 			return err
 		}
 	}
@@ -251,7 +286,7 @@ func (s *PairService) install(tx *gorm.DB, p pairState, a *pairedApp, r PairActi
 	a.Served = r.Action == "rollback"
 	a.AuthVersion++
 	if p.peer(a).ReleaseVersion != "" {
-		return s.compatible(p)
+		return s.compatible(*p)
 	}
 	if p.BusinessOpen {
 		return ErrPairConflict
@@ -269,7 +304,7 @@ func (s *PairService) savePair(tx *gorm.DB, p *pairState) error {
 	}
 	for _, a := range []*pairedApp{p.teacher, p.parent} {
 		status := domain.ClientStatusDisabled
-		if p.BusinessOpen && !a.Suspended {
+		if p.BusinessOpen && !a.Suspended && a.VerifiedAt != nil {
 			status = domain.ClientStatusEnabled
 			if !a.Served {
 				mark := tx.Table("miniapp_releases").Where("client_id=? AND release_version=? AND receipt_digest=?", a.ClientID, a.ReleaseVersion, a.ReceiptDigest).Update("served", true)

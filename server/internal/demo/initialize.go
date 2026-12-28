@@ -19,10 +19,14 @@ func Initialize(db *gorm.DB, template, base, adminPass, principalPass string) er
 	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "" || (u.Scheme != "https" && (u.Scheme != "http" || u.Hostname() != "127.0.0.1")) {
 		return errors.New("需要独立演示 API 地址")
 	}
+	portrait := template == "portrait"
+	if portrait && base != "http://127.0.0.1:18322" && base != "http://127.0.0.1:18342" {
+		return ErrGuard
+	}
 	classes, size := 6, 20
 	if template == "link" {
 		classes, size = 2, 5
-	} else if template != "standard" {
+	} else if template != "standard" && template != "taoyuan" && !portrait {
 		return ErrGuard
 	}
 	if len(adminPass) < 12 || len(principalPass) < 12 || adminPass == principalPass {
@@ -40,6 +44,15 @@ func Initialize(db *gorm.DB, template, base, adminPass, principalPass string) er
 		if w.School != 0 {
 			var old Roster
 			if w.Template == template && json.Unmarshal([]byte(w.Roster), &old) == nil && old.Base == base {
+				if portrait {
+					status, err := inspectPortraitIdentity(tx, old, w.School)
+					if err != nil {
+						return err
+					}
+					if !status.RosterReady {
+						return ErrConflict
+					}
+				}
 				return nil
 			}
 			return ErrGuard
@@ -53,18 +66,37 @@ func Initialize(db *gorm.DB, template, base, adminPass, principalPass string) er
 				return ErrGuard
 			}
 		}
+		channel := d.AppChannelShared
+		if portrait {
+			if err := requirePortraitContacts(tx); err != nil {
+				return err
+			}
+			channel = d.AppChannelDedicated
+		}
 		op := d.PlatformAdmin{Username: "demo_ops", Name: "演示管理员", PasswordHash: string(hash)}
 		if err = tx.Create(&op).Error; err != nil {
 			return err
 		}
 		kg := repo.NewKindergartenRepo(tx)
 		platform := svc.NewPlatformService(tx, repo.NewPlatformAdminRepo(tx), kg, repo.NewEntitlementRepo(tx), repo.NewOrderRepo(tx), repo.NewUserRepo(tx), repo.NewUserRoleRepo(tx), repo.NewAdminRepo(tx), repo.NewPaymentRepo(tx), repo.NewCommissionRepo(tx), repo.NewDistributorRepo(tx), repo.NewPlatformLogRepo(tx), nil, nil, svc.NewKindergartenEntryService(kg), nil, nil, nil, nil, 0, 0)
-		school, err := platform.Onboard(tx.Statement.Context, svc.OnboardRequest{Name: "阳光幼儿园", Principal: "赵晴", Phone: "13900001000", Address: "星河路 18 号（虚构）", AdminPassword: principalPass}, "demo_ops", "127.0.0.1")
+		schoolName := "阳光幼儿园"
+		if template == "taoyuan" || portrait {
+			schoolName = portraitSchool
+		}
+		school, err := platform.Onboard(tx.Statement.Context, svc.OnboardRequest{AppChannel: channel, Name: schoolName, Principal: "赵晴", Phone: "13900001000", Address: "星河路 18 号（虚构）", AdminPassword: principalPass}, "demo_ops", "127.0.0.1")
 		if err != nil {
 			return err
 		}
 		k := school.KindergartenID
-		r := Roster{Operator: op.ID, Base: base}
+		r := Roster{Portrait: portrait, Operator: op.ID, Base: base}
+		var enrollment *portraitEnrollment
+		if portrait {
+			enrollment, err = newPortraitEnrollment(tx, k)
+			if err != nil {
+				return err
+			}
+			r.PortraitMembers = &enrollment.members
+		}
 		if err = tx.Model(&d.Entitlement{}).Where("kindergarten_id=? AND source=?", k, d.EntitlementSourceTrial).Updates(map[string]any{"source": d.EntitlementSourceGift, "expires_at": time.Now().AddDate(1, 0, 0)}).Error; err != nil {
 			return err
 		}
@@ -92,7 +124,12 @@ func Initialize(db *gorm.DB, template, base, adminPass, principalPass string) er
 		surnames := []rune("林周许陈李郑黄吴张苏白杨徐孙王钱赵叶江沈")
 		for i := 0; i < classes; i++ {
 			c := d.Class{KindergartenID: k, Name: []string{"中一班", "小一班", "大一班", "中二班", "小二班", "大二班"}[i], Grade: []string{"中班", "小班", "大班"}[i%3], Capacity: 30, AcademicYear: ay.Year}
-			if err = tx.Create(&c).Error; err != nil {
+			if portrait {
+				err = enrollment.createClass(&c)
+			} else {
+				err = tx.Create(&c).Error
+			}
+			if err != nil {
 				return err
 			}
 			if err = tx.Create(&d.DietGroupObjectClass{KindergartenID: k, GroupObjectID: diet.ID, ClassID: c.ID}).Error; err != nil {
@@ -101,12 +138,29 @@ func Initialize(db *gorm.DB, template, base, adminPass, principalPass string) er
 			g := Group{Class: c.ID}
 			for j, title := range []d.TeacherTitle{d.TeacherTitleHead, d.TeacherTitleAssistant, d.TeacherTitleNursery} {
 				n := 3*i + j
+				if portrait && i == 0 {
+					staff[n] = []string{"林老师", "周老师", "何老师"}[j]
+				}
 				teacher := d.User{Nickname: staff[n], Phone: fmt.Sprintf("13900002%03d", n), Avatar: asset(base, n+1)}
-				if err = tx.Create(&teacher).Error; err != nil {
+				if portrait && i == 0 {
+					teacher.Avatar = portraitURL(base, fmt.Sprintf("T%d", j+1))
+				}
+				if portrait {
+					err = enrollment.createTeacher(&teacher, c.ID, title, now.AddDate(-2, 0, 0))
+				} else {
+					err = tx.Create(&teacher).Error
+				}
+				if err != nil {
 					return err
+				}
+				if portrait && i == 0 {
+					r.Authors[j] = teacher.ID
 				}
 				if j == 0 {
 					g.Teacher = teacher.ID
+				}
+				if portrait {
+					continue // The roster service owns employment, class assignment and invitation.
 				}
 				for _, row := range []any{&d.TeacherProfile{KindergartenID: k, UserID: teacher.ID, RealName: staff[n], JoinDate: now.AddDate(-2, 0, 0)}, &d.ClassTeacher{ClassID: c.ID, UserID: teacher.ID, Title: title}, &d.UserRole{Role: "teacher", KindergartenID: &k, UserID: teacher.ID, ClassID: &c.ID, Title: string(title)}} {
 					if err = tx.Create(row).Error; err != nil {
@@ -119,27 +173,54 @@ func Initialize(db *gorm.DB, template, base, adminPass, principalPass string) er
 				name := string(surnames[(j+i*3)%20]) + names[j]
 				age := []int{4, 3, 5}[i%3]
 				child := d.Student{KindergartenID: k, ClassID: c.ID, StudentNo: fmt.Sprintf("SUN-%04d", n+1), Name: name, Gender: int8(n%2 + 1), Birthday: time.Date(year-age, time.August, 25-j, 0, 0, 0, 0, zone), EnrollDate: time.Date(year-age+3, time.September, 1, 0, 0, 0, 0, zone), Avatar: asset(base, 21+n)}
+				if portrait && n < 6 {
+					name = []string{"朵朵", "小满", "米粒", "安安", "桐桐", "阿禾"}[n]
+					child.Name = name
+					child.Gender = int8(2 - n%2)
+					age = []int{4, 5, 4, 4, 5, 5}[n]
+					child.Birthday = time.Date(year-age, time.August, 25-j, 0, 0, 0, 0, zone)
+					child.EnrollDate = time.Date(year-age+3, time.September, 1, 0, 0, 0, 0, zone)
+					child.Avatar = portraitURL(base, fmt.Sprintf("K%d", n+1))
+				}
+				if portrait {
+					primary, err := enrollment.createFamily(&child, n, base, now)
+					if err != nil {
+						return err
+					}
+					g.Students = append(g.Students, child.ID)
+					switch n {
+					case 0:
+						r.Parent = primary
+					case 1:
+						r.LeaveParent = primary
+					}
+					continue
+				}
 				if err = tx.Create(&child).Error; err != nil {
 					return err
 				}
 				g.Students = append(g.Students, child.ID)
 				for p := 0; p <= n%2; p++ {
-					user := d.User{Nickname: name + []string{"妈妈", "爸爸"}[p], Phone: fmt.Sprintf("13900003%03d", 2*n+p), Avatar: asset(base, 150+2*n+p)}
+					rel := p
+					user := d.User{Nickname: name + []string{"妈妈", "爸爸"}[rel], Phone: fmt.Sprintf("13900003%03d", 2*n+p), Avatar: asset(base, 150+2*n+p)}
 					if err = tx.Create(&user).Error; err != nil {
 						return err
+					}
+					if template == "taoyuan" && n == 1 && p == 0 {
+						r.LeaveParent = user.ID
 					}
 					if n == 0 {
 						r.Parent = user.ID
 					}
 					if p == 0 {
 						approved := now.AddDate(0, -2, 0)
-						a := d.PickupAuthorization{StudentID: child.ID, UserID: &user.ID, CreatorID: user.ID, Name: user.Nickname, Relation: "mother", Phone: user.Phone, Status: 1, ReviewStatus: 1, AuditedAt: &approved, AllowPickup: true, AllowViewRecord: true, AllowViewStatus: true, AllowGrowthView: true}
+						a := d.PickupAuthorization{StudentID: child.ID, UserID: &user.ID, CreatorID: user.ID, Name: user.Nickname, Relation: []string{"mother", "father"}[rel], Phone: user.Phone, Status: 1, ReviewStatus: 1, AuditedAt: &approved, AllowPickup: true, AllowViewRecord: true, AllowViewStatus: true, AllowGrowthView: true}
 						a.CreatedAt = approved
 						if err = tx.Create(&a).Error; err != nil {
 							return err
 						}
 					}
-					for _, row := range []any{&d.ParentProfile{UserID: user.ID, KindergartenID: k, RealName: user.Nickname}, &d.UserRole{UserID: user.ID, Role: "parent", KindergartenID: &k}, &d.StudentParent{UserID: user.ID, StudentID: child.ID, Relation: []d.ParentRelation{d.RelationMother, d.RelationFather}[p], IsPrimary: p == 0}} {
+					for _, row := range []any{&d.ParentProfile{UserID: user.ID, KindergartenID: k, RealName: user.Nickname}, &d.UserRole{UserID: user.ID, Role: "parent", KindergartenID: &k}, &d.StudentParent{UserID: user.ID, StudentID: child.ID, Relation: []d.ParentRelation{d.RelationMother, d.RelationFather}[rel], IsPrimary: p == 0}} {
 						if err = tx.Create(row).Error; err != nil {
 							return err
 						}
@@ -147,6 +228,15 @@ func Initialize(db *gorm.DB, template, base, adminPass, principalPass string) er
 				}
 			}
 			r.Groups = append(r.Groups, g)
+		}
+		if portrait {
+			identity, err := inspectPortraitIdentity(tx, r, k)
+			if err != nil {
+				return err
+			}
+			if !identity.RosterReady || identity.Channel != d.AppChannelDedicated || identity.PairRegistered {
+				return errors.New("写实样板专属预录自检失败，已撤销本次开通")
+			}
 		}
 		data, err := json.Marshal(r)
 		if err != nil {

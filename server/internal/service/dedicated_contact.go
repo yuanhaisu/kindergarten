@@ -2,8 +2,10 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -32,6 +34,26 @@ func isContactError(err error) bool {
 
 type contactRoster map[uint64]domain.DedicatedContact
 
+// A reviewer must never receive old links with the replacement version.
+// Construct every reader (including GORM preloads) from the same read-only
+// transaction, independently of the server's default isolation level.
+type rosterReader struct {
+	db       *gorm.DB
+	users    *repository.UserRepo
+	roles    *repository.UserRoleRepo
+	parents  *repository.ParentRepo
+	teachers *repository.TeacherRepo
+}
+
+func readRosterSnapshot(ctx context.Context, db *gorm.DB, read func(rosterReader) error) error {
+	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		return read(rosterReader{
+			db: tx, users: repository.NewUserRepo(tx), roles: repository.NewUserRoleRepo(tx),
+			parents: repository.NewParentRepo(tx), teachers: repository.NewTeacherRepo(tx),
+		})
+	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+}
+
 func (r contactRoster) forUser(u *domain.User) (string, *ContactState) {
 	if r == nil {
 		return u.Phone, nil
@@ -45,7 +67,25 @@ func loadRoster(ctx context.Context, db *gorm.DB, kgID uint64, role string, ids 
 	if err != nil || kg.AppChannel == domain.AppChannelShared {
 		return nil, err
 	}
-	return repository.NewDedicatedContactRepo(db).Members(ctx, kgID, role, ids)
+	repo := repository.NewDedicatedContactRepo(db)
+	contacts, err := repo.Members(ctx, kgID, role, ids)
+	if err != nil {
+		return nil, err
+	}
+	var missing []uint64
+	for _, id := range ids {
+		if _, ok := contacts[id]; !ok {
+			missing = append(missing, id)
+		}
+	}
+	versions, err := repo.ReviewVersions(ctx, kgID, role, missing)
+	if err != nil {
+		return nil, err
+	}
+	for id, version := range versions {
+		contacts[id] = domain.DedicatedContact{AuthVersion: version}
+	}
+	return contacts, nil
 }
 
 // A portal may display a masked number only for a currently authorized
@@ -122,7 +162,9 @@ func contactHistory(tx *gorm.DB, kgID uint64, role, phone string, except uint64)
 		Phone   string
 		Deleted bool
 	}
-	err := tx.Table("users u").
+	// A preflight query in an outer transaction can predate a membership
+	// or phone change. Compare the current unconverted roster under lock.
+	err := tx.Table("users u").Clauses(clause.Locking{Strength: "SHARE"}).
 		Select("u.phone, u.deleted_at IS NOT NULL OR r.deleted_at IS NOT NULL AS deleted").
 		Joins("JOIN user_roles r ON r.user_id=u.id AND r.kindergarten_id=? AND r.role=?", kgID, role).
 		Joins("LEFT JOIN dedicated_contacts dc ON dc.kindergarten_id=r.kindergarten_id AND dc.role=r.role AND dc.user_id=r.user_id").
@@ -163,6 +205,19 @@ func resolveRosterUser(ctx context.Context, tx *gorm.DB, kg *domain.Kindergarten
 		u, created, err := repository.NewUserRepo(tx).FindOrCreateByPhone(ctx, phone, defaults)
 		if err != nil {
 			return nil, nil, err
+		}
+		if !created {
+			// A previous lookup may have used an old repeatable-read snapshot.
+			// Confirm the very same number under a current lock before assigning
+			// any role or child, including spreadsheet and shared-account paths.
+			current, err := lockUser(tx, u.ID, ErrSupportPhoneConflict)
+			if err != nil {
+				return nil, nil, err
+			}
+			if current.Phone != strings.TrimSpace(phone) {
+				return nil, nil, ErrSupportPhoneConflict
+			}
+			u = current
 		}
 		if !created && !viaStudent {
 			var count int64

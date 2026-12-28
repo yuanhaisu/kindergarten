@@ -1,7 +1,10 @@
 package middleware
 
 import (
+	"slices"
+
 	"kindergarten-server/internal/auth"
+	"kindergarten-server/internal/domain"
 	"kindergarten-server/pkg/log"
 	"kindergarten-server/pkg/response"
 
@@ -9,6 +12,20 @@ import (
 )
 
 const CtxClaimsKey = "jwt_claims"
+
+// RequireDedicatedMiniapp runs after AuthJWT in production. Previously
+// issued shared access tokens cannot outlive a change of environment.
+func RequireDedicatedMiniapp(c *gin.Context) {
+	claims := GetClaims(c)
+	if claims == nil || claims.ClientScopeKind == domain.ClientScopeShared ||
+		(claims.ClientScopeKind != domain.ClientScopeKindergarten &&
+			(claims.AppID != "" || slices.Contains(claims.Roles, domain.ClientRoleTeacher) || slices.Contains(claims.Roles, domain.ClientRoleParent))) {
+		response.ErrUnauthorized(c, "登录状态已失效，请重新登录")
+		c.Abort()
+		return
+	}
+	c.Next()
+}
 
 // AuthJWT 校验 Bearer access token，并在 jti 非空时检查吊销黑名单。
 // Redis 故障按失败关闭处理：返回 503，而不是放行一枚可能已被登出的 token。

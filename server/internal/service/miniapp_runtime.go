@@ -34,17 +34,19 @@ type LiveMiniapp struct {
 
 type pairedApp struct {
 	domain.MiniappEndpoint
-	AppID          string
-	ReleaseVersion string
-	Status         string
-	Fingerprint    string `json:"-"`
-	ReceiptDigest  string `json:"-"`
-	Served         bool
+	AppID                string
+	ReleaseVersion       string
+	Status               string
+	Fingerprint          string `json:"-"`
+	ReceiptDigest        string `json:"-"`
+	PendingUpgradeDigest string `json:"-"`
+	Served               bool
 }
 
 type pairState struct {
 	domain.MiniappPair
 	teacher, parent *pairedApp
+	upgrade         *checkedUpgrade
 }
 
 func (p pairState) app(role string) *pairedApp {
@@ -112,13 +114,13 @@ func readState(tx *gorm.DB, id uint64) (pairState, error) {
 		Joins("LEFT JOIN miniapp_verifications AS v ON v.client_id=e.client_id AND v.credential_version=e.credential_version").
 		Joins("LEFT JOIN miniapp_releases AS r ON r.client_id=e.client_id AND BINARY r.release_version=BINARY c.release_version").
 		Where("e.kindergarten_id=?", id).
-		Select("e.*,c.app_id,c.release_version,c.status,v.fingerprint,r.receipt_digest,r.served").Scan(&rows).Error
+		Select("e.*,c.app_id,c.release_version,c.status,v.fingerprint,r.receipt_digest,r.pending_upgrade_digest,r.served").Scan(&rows).Error
 	if err != nil || len(rows) != 2 || p.Revision == 0 {
 		return pairState{}, ErrPairUnavailable
 	}
 	for i := range rows {
 		a := &rows[i]
-		if !appIDPattern.MatchString(a.AppID) || a.AuthVersion == 0 {
+		if !appIDPattern.MatchString(a.AppID) || a.AuthVersion == 0 || !validPairName(a.Name) {
 			return pairState{}, ErrPairUnavailable
 		}
 		switch a.Role {
@@ -143,7 +145,10 @@ func (s *PairService) load(ctx context.Context, id uint64, active bool) (pairSta
 		var kg domain.Kindergarten
 		err := tx.Select("id", "app_channel", "status").First(&kg, id).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return ErrPairForbidden
+			if active {
+				return ErrPairForbidden
+			}
+			return ErrPairNotFound
 		}
 		if err != nil {
 			return ErrPairUnavailable
@@ -154,7 +159,7 @@ func (s *PairService) load(ctx context.Context, id uint64, active bool) (pairSta
 		state, err = readState(tx, id)
 		return err
 	})
-	if err != nil && !errors.Is(err, ErrPairForbidden) {
+	if err != nil && !errors.Is(err, ErrPairForbidden) && !errors.Is(err, ErrPairNotFound) {
 		return pairState{}, ErrPairUnavailable
 	}
 	return state, err

@@ -7,6 +7,7 @@ export function fetchParentHomeOverview(studentId, options = {}) {
     url: "/parent/home/overview",
     method: "GET",
     data: { student_id: studentId || undefined },
+    reselect: options.reselect === true,
     silent: Boolean(options.silent)
   })
 }
@@ -16,6 +17,8 @@ export function switchStudent(studentId, options = {}) {
     url: "/parent/home/switch-student",
     method: "PUT",
     data: { student_id: studentId },
+    reselect: options.reselect === true,
+    silent: Boolean(options.silent),
     deferConsentRedirect: Boolean(options.deferConsentRedirect)
   })
 }
@@ -28,10 +31,12 @@ export function fetchAnnouncements(limit = 5) {
   })
 }
 
-export function fetchHomeFeeds(params = {}) {
+export function fetchHomeFeeds(params = {}, options = {}) {
   return requestWithAuth({
     url: "/parent/home/feeds",
     method: "GET",
-    data: params
+    data: params,
+    reselect: options.reselect === true,
+    silent: Boolean(options.silent)
   })
 }

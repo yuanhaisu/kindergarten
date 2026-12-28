@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"kindergarten-server/internal/domain"
 )
@@ -924,16 +927,37 @@ func TestQRCode_RejectsAuthorizationRevokedBeforeLock(t *testing.T) {
 	t.Cleanup(func() { _ = tx.Rollback().Error })
 	require.NoError(t, tx.Exec("SELECT id FROM pickup_authorizations WHERE id = ? FOR UPDATE", authID).Error)
 
-	type qrResult struct {
-		resp map[string]any
-		err  error
-	}
+	// 读到今日指定后才会请求授权行锁。从这里开始计时，避免慢机上先撤销再读取指定。
+	lockRequested := make(chan struct{})
+	notify := sync.OnceFunc(func() { close(lockRequested) })
+	const hook = "test:qr_authorization_lock"
+	queries := f.svc.db.Callback().Query()
+	require.NoError(t, queries.Before("gorm:query").Register(hook, func(q *gorm.DB) {
+		lock, ok := q.Statement.Clauses["FOR"].Expression.(clause.Locking)
+		if q.Statement.Table == "pickup_authorizations" && ok && lock.Strength == "UPDATE" {
+			notify()
+		}
+	}))
+
 	done := make(chan qrResult, 1)
+	t.Cleanup(func() {
+		_ = tx.Rollback().Error // 断言中断时先解除阻塞，已提交时不产生额外写入。
+		<-done                  // 失败路径也要等查询退出，才能移除回调。
+		require.NoError(t, queries.Remove(hook))
+	})
 	go func() {
-		resp, err := f.svc.GetQRCode(ctx(), f.pc)
+		defer close(done)
+		resp, err := f.svc.GetQRCode(t.Context(), f.pc)
 		done <- qrResult{resp: resp, err: err}
 	}()
 
+	select {
+	case <-lockRequested:
+	case result := <-done:
+		t.Fatalf("GetQRCode 未请求授权行锁就返回: state=%v err=%v", result.resp["state"], result.err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("等待 GetQRCode 请求授权行锁超时")
+	}
 	select {
 	case result := <-done:
 		t.Fatalf("GetQRCode 应在授权行锁释放前等待，却提前返回: resp=%v err=%v", result.resp, result.err)

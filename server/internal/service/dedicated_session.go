@@ -206,8 +206,12 @@ func (s *AuthService) loginDedicated(ctx context.Context, client *domain.Client,
 		return nil, ErrAuthStorageUnavailable
 	}
 	wx, err := s.wx.Code2Session(auth.WithWeChatTarget(ctx, live.Target), req.Code, client.Role)
-	if err != nil || wx == nil || wx.OpenID == "" {
+	if errors.Is(err, auth.ErrInvalidLoginCode) {
 		return nil, ErrWeChatLoginFailed
+	}
+	if err != nil || wx == nil || wx.OpenID == "" {
+		// No fallback to another application, and no upstream diagnostics in the response.
+		return nil, ErrAuthStorageUnavailable
 	}
 	var m miniSession
 	var user *domain.User
