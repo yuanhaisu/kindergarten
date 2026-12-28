@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref, watch } from "vue"
-import { onShow, onPullDownRefresh, onReachBottom, onUnload } from "@dcloudio/uni-app"
+import { onShow, onHide, onPullDownRefresh, onReachBottom, onUnload } from "@dcloudio/uni-app"
 import { ensureLogin } from "@/utils/login"
 import { canWriteModule, getModuleAccess, hasModule, loadEntitlements, watchModuleBoundary } from "@/utils/entitlements"
 import { fetchGrowthFeed, likeGrowth, unlikeGrowth } from "@/api/parent-growth"
@@ -61,6 +61,7 @@ const boundaryWatch = watchModuleBoundary("growth", () => {
 
 // 完整刷新与分页共用序号：切孩子或 onShow 重载后，旧分页响应不得回填。
 let loadSeq = 0
+let hidden = false
 const likePending = ref(new Set())
 const likeVersions = new Map()
 const onMediaError = createMediaErrorHandler(() => loadData())
@@ -271,6 +272,7 @@ function appendUnique(current, incoming) {
 }
 
 async function loadData() {
+  if (hidden) return
   const seq = ++loadSeq
   const likeVersionSnapshot = new Map(likeVersions)
   loading.value = true
@@ -280,10 +282,13 @@ async function loadData() {
   loadMoreError.value = ""
   try {
     await ensureLogin()
+    if (seq !== loadSeq) return
     await loadEntitlements(true).finally(() => {
+      if (seq !== loadSeq) return
       entVersion.value += 1
       boundaryWatch.restart()
     })
+    if (seq !== loadSeq) return
     if (!hasModule("growth")) {
       locked.value = true
       hasLoaded.value = true
@@ -400,12 +405,21 @@ async function handleRetry() {
 
 // tabBar 页必须用 onShow：switchTab 切回来不会重跑 onLoad，切完孩子要能看到新数据。
 onShow(() => {
+  hidden = false
   syncTabBar(1)
   loadData()
 })
 onPullDownRefresh(loadData)
 onReachBottom(loadMore)
-onUnload(() => boundaryWatch.stop())
+function leaveGrowth() {
+  hidden = true
+  loadSeq++
+  loading.value = false
+  loadingMore.value = false
+  boundaryWatch.stop()
+}
+onHide(leaveGrowth)
+onUnload(leaveGrowth)
 </script>
 
 <template>

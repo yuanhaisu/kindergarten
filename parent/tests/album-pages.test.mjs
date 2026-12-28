@@ -196,6 +196,20 @@ const growthAlbumPage = compilePage("growth/album.vue", "parent-growth-album-tes
 const albumIndexPage = compilePage("album/index.vue", "parent-album-index-test")
 const albumDetailPage = compilePage("album/detail.vue", "parent-album-detail-test")
 
+for (const [name, page] of [["成长相册", growthAlbumPage], ["班级相册", albumIndexPage], ["照片详情", albumDetailPage]]) {
+  test(name + " 路由指定其他合法孩子仅用于本页，离开后名单完成不覆盖全局", async t => {
+    let release
+    const pending = new Promise(resolve => { release = resolve })
+    const h = createHarness(t, page, { fetchers: { fetchStudents: async () => pending } })
+    await h.load({ id: "20", student_id: "8" })
+    h.unload()
+    release({ data: { list: [{ id: 7 }, { id: 8 }] } })
+    await flush()
+    assert.equal(h.currentSid(), 7)
+    assert.equal(h.calls.some(([name]) => name === "setCurrentStudentId"), false)
+  })
+}
+
 test("13 成长相册迁移 DNA B，聚合摘要、月份分组与照片/视频筛选可用", async (t) => {
   const h = createHarness(t, growthAlbumPage)
   await h.load()

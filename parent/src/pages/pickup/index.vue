@@ -15,7 +15,8 @@
 import { computed, ref } from "vue"
 import { onShow, onHide, onUnload, onPullDownRefresh } from "@dcloudio/uni-app"
 import { ensureLogin } from "@/utils/login"
-import { getCurrentStudentId, syncCurrentStudentFromOverview } from "@/utils/currentStudent"
+import { getCurrentKindergartenID, getSessionVersion, getToken, getUser } from "@/utils/auth"
+import { getCurrentStudentId, getSelectionRevision, syncCurrentStudentFromOverview } from "@/utils/currentStudent"
 import { syncTabBar } from "@/utils/tabbar"
 import {
   designatePickupPerson,
@@ -279,15 +280,41 @@ let loadSeq = 0
 let todayVersion = 0
 let designationVersion = 0
 let loadedStudentId = null
+let displayedScope = ""
+let visible = false
+
+function pickupScope() {
+  return [getSessionVersion(), getUser()?.id, getCurrentKindergartenID(), getSelectionRevision(), getCurrentStudentId()].join("/")
+}
+
+function reloadCurrentStudent() {
+  // 退出或撤权不能由旧操作触发静默登录、首孩回退。
+  if (!getToken() || !getCurrentStudentId()) {
+    clearPickupData("请先在首页选择孩子")
+    return false
+  }
+  return loadData()
+}
+
+// 原生底栏页仍在前台时，全局选择也可能变化。旧点击只能触发重新核验，
+// 不能把甲的「未指定」状态用于乙的接送操作。
+function displayedStudentId(seq = loadSeq) {
+  if (!visible || seq !== loadSeq || !displayedScope) return null
+  if (displayedScope !== pickupScope()) {
+    reloadCurrentStudent()
+    return null
+  }
+  return loadedStudentId
+}
 
 async function loadToday(sid, seq, requestVersion = todayVersion) {
   try {
     const res = await fetchPickupToday(sid, { silent: true })
-    if (seq !== loadSeq || requestVersion !== todayVersion) return
+    if (requestVersion !== todayVersion || !displayedStudentId(seq)) return
     todayInfo.value = res?.data || null
     todayError.value = ""
   } catch (err) {
-    if (seq !== loadSeq || requestVersion !== todayVersion) return
+    if (requestVersion !== todayVersion || !displayedStudentId(seq)) return
     if (isPickupAccessDenied(err)) {
       clearPickupData(err?.message || "当前孩子已失效，请重新选择")
       return
@@ -304,11 +331,11 @@ async function loadToday(sid, seq, requestVersion = todayVersion) {
 async function loadDesignation(sid, seq, requestVersion = designationVersion) {
   try {
     const res = await fetchDesignatedPerson(sid, { silent: true })
-    if (seq !== loadSeq || requestVersion !== designationVersion) return
+    if (requestVersion !== designationVersion || !displayedStudentId(seq)) return
     designation.value = res?.data || null
     designationError.value = ""
   } catch (err) {
-    if (seq !== loadSeq || requestVersion !== designationVersion) return
+    if (requestVersion !== designationVersion || !displayedStudentId(seq)) return
     if (isPickupAccessDenied(err)) {
       clearPickupData(err?.message || "当前孩子已失效，请重新选择")
       return
@@ -323,13 +350,13 @@ async function loadDesignation(sid, seq, requestVersion = designationVersion) {
 async function loadValidPersons(sid, seq) {
   try {
     const res = await fetchAuthorizedPersons(sid, { valid: 1, pageSize: 50 }, { silent: true })
-    if (seq && seq !== loadSeq) return
+    if (!displayedStudentId(seq)) return
     const list = res?.data?.list || []
     validPersons.value = list
     validTotal.value = Number(res?.data?.total || list.length)
     validError.value = ""
   } catch (err) {
-    if (seq && seq !== loadSeq) return
+    if (!displayedStudentId(seq)) return
     if (isPickupAccessDenied(err)) {
       clearPickupData(err?.message || "当前孩子已失效，请重新选择")
       return
@@ -337,13 +364,31 @@ async function loadValidPersons(sid, seq) {
     console.warn("[pickup-index] authorized persons failed:", err?.message || err)
     validError.value = "可接送人加载失败"
   } finally {
-    if (!seq || seq === loadSeq) validResolved.value = true
+    if (seq === loadSeq) validResolved.value = true
   }
+}
+
+function resetDisplayedStudent() {
+  displayedScope = ""
+  loadedStudentId = null
+  todayInfo.value = null
+  designation.value = null
+  validPersons.value = []
+  validTotal.value = 0
+  student.value = { name: "", class_name: "" }
+  overviewDate.value = ""
+  hasLoaded.value = false
+  sheetSeq += 1
+  sheetOpen.value = false
+  sheetPersons.value = []
+  sheetLoading.value = false
+  sheetError.value = ""
+  actingId.value = null
 }
 
 async function loadData() {
   const seq = ++loadSeq
-  const requestedSid = getCurrentStudentId()
+  let scope = pickupScope()
   loading.value = true
   loadError.value = ""
   todayResolved.value = false
@@ -352,32 +397,24 @@ async function loadData() {
   todayError.value = ""
   designationError.value = ""
   validError.value = ""
-  if (loadedStudentId !== requestedSid) {
-    // 切孩请求在途时旧分区必须立刻失效，不能继续用旧孩子状态放行操作。
-    todayInfo.value = null
-    designation.value = null
-    validPersons.value = []
-    validTotal.value = 0
-    student.value = { name: "", class_name: "" }
-    overviewDate.value = ""
-    hasLoaded.value = false
-    sheetOpen.value = false
-  }
+  // 切孩请求在途时旧分区必须立刻失效，不能继续用旧孩子状态放行操作。
+  if (displayedScope && displayedScope !== scope) resetDisplayedStudent()
   try {
     await ensureLogin()
+    if (seq !== loadSeq) return false
+    scope = pickupScope()
+    if (displayedScope && displayedScope !== scope) resetDisplayedStudent()
+    const requestedSid = getCurrentStudentId()
     // 第一步必须是 overview：多孩家庭靠它落盘 current_student。
     const overviewRes = await fetchParentHomeOverview(requestedSid || undefined, { silent: true })
-    if (seq !== loadSeq) return false
-    if (getCurrentStudentId() !== requestedSid) {
-      // 后台 overview 可能先同步了新孩子；旧响应不写回，按新选择重新加载。
-      return loadData()
-    }
+    if (!visible || seq !== loadSeq) return false
+    if (scope !== pickupScope()) return reloadCurrentStudent()
     const data = overviewRes?.data
     if (!data) throw new Error("overview empty")
     const students = Array.isArray(data.students) ? data.students : []
     if (!requestedSid && students.length > 1) {
       loadError.value = "请先在首页选择孩子"
-      sheetOpen.value = false
+      resetDisplayedStudent()
       return false
     }
     const resolvedSid = Number(data.current_student?.id || 0)
@@ -386,26 +423,19 @@ async function loadData() {
       (students.length > 0 && !students.some(item => Number(item.id) === requestedSid))
     )) {
       loadError.value = "当前孩子已失效，请重新选择"
-      sheetOpen.value = false
+      resetDisplayedStudent()
       return false
     }
     syncCurrentStudentFromOverview(data)
     const sid = getCurrentStudentId()
     // 多孩且服务端也没给当前孩子时，宁可报错也不静默挑一个默认孩子。
-    if (!sid) {
-      if (seq === loadSeq) loadError.value = "请先在首页选择孩子"
-      sheetOpen.value = false
+    if (!sid || sid !== resolvedSid) {
+      loadError.value = "请先在首页选择孩子"
+      resetDisplayedStudent()
       return false
     }
-    if (loadedStudentId !== sid) {
-      // 切孩子后旧分区数据不能在新孩子标签下继续可操作。
-      todayInfo.value = null
-      designation.value = null
-      validPersons.value = []
-      validTotal.value = 0
-      sheetOpen.value = false
-    }
     loadedStudentId = sid
+    displayedScope = pickupScope()
     const stu = data.current_student || {}
     student.value = { name: stu.name || "", class_name: stu.class_name || "" }
     const date = String(data.date || "")
@@ -418,16 +448,15 @@ async function loadData() {
       loadValidPersons(sid, seq)
     ])
   } catch (err) {
+    if (!visible || seq !== loadSeq) return false
+    if (scope !== pickupScope()) return reloadCurrentStudent()
     console.warn("[pickup-index] load failed:", err?.message || err)
-    if (seq === loadSeq) {
-      // 已加载页刷新失败也必须退出可操作态；只 toast 会让分区标志停在 false，
-      // 主行动永久显示禁用加载态。整页错误提供明确重试，同时结束分区 loading。
-      todayResolved.value = true
-      designationResolved.value = true
-      validResolved.value = true
-      loadError.value = hasLoaded.value ? "刷新失败，请稍后重试" : "接送信息加载失败"
-      sheetOpen.value = false
-    }
+    // 已加载页刷新失败也必须退出可操作态，整页错误提供重试并结束分区 loading。
+    todayResolved.value = true
+    designationResolved.value = true
+    validResolved.value = true
+    loadError.value = hasLoaded.value ? "刷新失败，请稍后重试" : "接送信息加载失败"
+    resetDisplayedStudent()
     return false
   } finally {
     if (seq === loadSeq) {
@@ -446,7 +475,7 @@ async function handleRetry() {
 }
 
 async function refreshToday() {
-  const sid = getCurrentStudentId()
+  const sid = displayedStudentId()
   if (!sid) return
   const seq = loadSeq
   const requestVersion = ++todayVersion
@@ -456,7 +485,7 @@ async function refreshToday() {
 }
 
 async function refreshDesignation() {
-  const sid = getCurrentStudentId()
+  const sid = displayedStudentId()
   if (!sid) return
   const seq = loadSeq
   const requestVersion = ++designationVersion
@@ -467,6 +496,7 @@ async function refreshDesignation() {
 
 // ---- 导航 -----------------------------------------------------
 function goQRCode() {
+  if (!displayedStudentId()) return
   if (todayState.value === "picked_up") {
     uni.showToast({ title: "今日接送已完成", icon: "none" })
     return
@@ -487,6 +517,7 @@ function goQRCode() {
 }
 
 function goAuthorized() {
+  if (!displayedStudentId()) return
   uni.navigateTo({ url: "/pages/pickup/authorized" })
 }
 
@@ -505,11 +536,8 @@ const growthNavigating = ref(false)
 let growthSeq = 0
 async function goGrowth() {
   if (growthNavigating.value) return
-  const sid = getCurrentStudentId()
-  if (!sid) {
-    uni.showToast({ title: "请先选择孩子", icon: "none" })
-    return
-  }
+  const sid = displayedStudentId()
+  if (!sid) return
   const seq = ++growthSeq
   const pageSeq = loadSeq
   const dateKey = todayKey.value
@@ -523,7 +551,7 @@ async function goGrowth() {
       page: 1,
       page_size: 20
     }, { silent: true })
-    if (seq !== growthSeq || pageSeq !== loadSeq || sid !== getCurrentStudentId()) return
+    if (seq !== growthSeq || !displayedStudentId(pageSeq)) return
     const list = Array.isArray(res?.data?.list) ? res.data.list : []
     const record = list.find(item => String(item.date || "").slice(0, 10) === dateKey)
     if (!record) {
@@ -533,7 +561,7 @@ async function goGrowth() {
     }
     uni.navigateTo({ url: `/pages/growth/detail?id=${record.id}` })
   } catch (err) {
-    if (seq !== growthSeq || pageSeq !== loadSeq || sid !== getCurrentStudentId()) return
+    if (seq !== growthSeq || !displayedStudentId(pageSeq)) return
     // 请求 silent，当前孩子的错误由页面统一提示；旧代际错误直接丢弃。
     console.warn("[pickup-index] growth feed failed:", err?.message || err)
     uni.showToast({ title: err?.message || "成长记录加载失败", icon: "none" })
@@ -544,7 +572,7 @@ async function goGrowth() {
 
 // ---- 指定面板 -------------------------------------------------
 async function refreshSheetPersons() {
-  const sid = getCurrentStudentId()
+  const sid = displayedStudentId()
   if (!sid) return
   const seq = ++sheetSeq
   const pageSeq = loadSeq
@@ -552,13 +580,13 @@ async function refreshSheetPersons() {
   sheetError.value = ""
   try {
     const data = await fetchAllAuthorizedPersons(sid, { valid: 1 }, { silent: true })
-    if (seq !== sheetSeq || pageSeq !== loadSeq || sid !== getCurrentStudentId()) return
+    if (seq !== sheetSeq || !displayedStudentId(pageSeq)) return
     sheetPersons.value = data.list
     validPersons.value = data.list
     validTotal.value = Number(data.total || data.list.length)
     validError.value = ""
   } catch (err) {
-    if (seq !== sheetSeq || pageSeq !== loadSeq || sid !== getCurrentStudentId()) return
+    if (seq !== sheetSeq || !displayedStudentId(pageSeq)) return
     if (isPickupAccessDenied(err)) {
       clearPickupData(err?.message || "当前孩子已失效，请重新选择")
       return
@@ -568,7 +596,7 @@ async function refreshSheetPersons() {
   } finally {
     if (seq === sheetSeq) {
       sheetLoading.value = false
-      if (pageSeq !== loadSeq || sid !== getCurrentStudentId()) {
+      if (pageSeq !== loadSeq) {
         // 旧代际响应不能回填名单，也不能让面板永久停在加载态。
         sheetError.value = "可接送人加载失败"
       }
@@ -577,16 +605,13 @@ async function refreshSheetPersons() {
 }
 
 function openDesignateSheet() {
+  if (!displayedStudentId()) return
   if (todayUnavailable.value) {
     uni.showToast({ title: "今日状态暂不可用，请稍后重试", icon: "none" })
     return
   }
   if (todayState.value === "picked_up") {
     uni.showToast({ title: "今天已接走，无需更改", icon: "none" })
-    return
-  }
-  if (!getCurrentStudentId()) {
-    uni.showToast({ title: "请先选择孩子", icon: "none" })
     return
   }
   if (designationPending.value) {
@@ -613,6 +638,7 @@ function closeSheet() {
 }
 
 function goAddAuthorized() {
+  if (!displayedStudentId()) return
   sheetOpen.value = false
   uni.navigateTo({ url: "/pages/pickup/authorized-create" })
 }
@@ -623,17 +649,10 @@ function clearPickupData(message) {
   designationVersion += 1
   loading.value = false
   uni.stopPullDownRefresh()
-  sheetSeq += 1
-  sheetOpen.value = false
-  sheetLoading.value = false
-  todayInfo.value = null
-  designation.value = null
-  validPersons.value = []
-  validTotal.value = 0
+  resetDisplayedStudent()
   todayError.value = ""
   designationError.value = ""
   validError.value = ""
-  hasLoaded.value = false
   loadError.value = message
 }
 
@@ -641,9 +660,7 @@ function isPickupAccessDenied(err) {
   return Number(err?.statusCode) === 403 || [40300, 40301, 40302].includes(Number(err?.code))
 }
 
-async function currentStudentAccessible() {
-  const current = getCurrentStudentId()
-  if (!current) return false
+async function currentStudentAccessible(current) {
   const overview = await fetchParentHomeOverview(current, { silent: true })
   const data = overview?.data || {}
   const students = Array.isArray(data.students) ? data.students : []
@@ -653,7 +670,7 @@ async function currentStudentAccessible() {
 
 function handleDesignate(person) {
   if (!person || actingId.value) return
-  const sid = getCurrentStudentId()
+  const sid = displayedStudentId()
   if (!sid) return
   // 指定状态未知时确认框无法判断是否会覆盖旧指定，也就给不出「旧码失效」警告；
   // 此时提交会静默作废家长已出示的接送码，必须拦住。
@@ -677,6 +694,8 @@ function handleDesignate(person) {
     uni.showToast({ title: "今日接走人加载失败，请先重试", icon: "none" })
     return
   }
+  if (!sheetOpen.value || sheetLoading.value || sheetError.value ||
+      !sheetPersons.value.some(item => item.id === person.id)) return
   if (person.id === designatedId.value) {
     sheetOpen.value = false
     return
@@ -684,6 +703,8 @@ function handleDesignate(person) {
   const name = person.name || "该接送人"
   const changing = designatedState.value === "active"
   const seq = loadSeq
+  const sheet = sheetSeq
+  const scope = displayedScope
   uni.showModal({
     title: changing ? "更换今日接走人" : "指定今日接走人",
     content: changing
@@ -691,14 +712,14 @@ function handleDesignate(person) {
       : `确定指定${name}为今天接走孩子的人吗？`,
     confirmText: "确定",
     success: async (res) => {
-      if (!res.confirm) return
+      if (!res.confirm || actingId.value || sheet !== sheetSeq || !sheetOpen.value || !displayedStudentId(seq)) return
       actingId.value = person.id
       try {
         let latestToday
         try {
           latestToday = await fetchPickupToday(sid, { silent: true })
         } catch (err) {
-          if (seq !== loadSeq || sid !== getCurrentStudentId()) return
+          if (!displayedStudentId(seq)) return
           console.warn("[pickup-index] preflight today failed:", err?.message || err)
           if (isPickupAccessDenied(err)) {
             clearPickupData(err?.message || "当前孩子已失效，请重新选择")
@@ -710,7 +731,7 @@ function handleDesignate(person) {
           uni.showToast({ title: "今日状态确认失败，请稍后重试", icon: "none" })
           return
         }
-        if (seq !== loadSeq || sid !== getCurrentStudentId()) return
+        if (!displayedStudentId(seq)) return
         todayVersion += 1
         const latestState = latestToday?.data?.state
         todayInfo.value = latestToday.data
@@ -725,11 +746,12 @@ function handleDesignate(person) {
           return
         }
         const designateRes = await designatePickupPerson(person.id, sid)
-        if (seq !== loadSeq || sid !== getCurrentStudentId()) {
-          // 指定提交期间若已触发刷新，旧刷新可能仍显示 A；用新代际重拉服务端 B。
-          await loadData()
+        if (seq !== loadSeq) {
+          // 只为仍展示同一选择的并发刷新对账，不能在后台或其他孩子页面重发。
+          if (scope === displayedScope && displayedStudentId()) await loadData()
           return
         }
+        if (!displayedStudentId(seq)) return
         // POST 已提交时先用真实响应替换旧指定，避免随后 GET 刷新失败仍显示前一位接走人。
         designationVersion += 1
         designation.value = {
@@ -744,16 +766,17 @@ function handleDesignate(person) {
         sheetOpen.value = false
         uni.showToast({ title: "已指定", icon: "success" })
         await Promise.all([refreshToday(), refreshDesignation()])
-        loadValidPersons(sid, seq)
+        if (displayedStudentId(seq)) loadValidPersons(sid, seq)
       } catch (err) {
-        if (seq !== loadSeq || sid !== getCurrentStudentId()) return
+        if (!displayedStudentId(seq)) return
         // requestWithAuth 已弹服务端或网络错误，这里只保留日志避免双重 toast。
         console.warn("[pickup-index] designate failed:", err?.message || err)
         if (isPickupAccessDenied(err)) {
           if (Number(err?.code) === 40300) {
             try {
-              if (await currentStudentAccessible()) {
-                if (seq !== loadSeq || sid !== getCurrentStudentId()) return
+              const accessible = await currentStudentAccessible(sid)
+              if (!displayedStudentId(seq)) return
+              if (accessible) {
                 designationVersion += 1
                 designation.value = { state: "auth_invalid" }
                 designationError.value = ""
@@ -761,6 +784,7 @@ function handleDesignate(person) {
                 return
               }
             } catch (accessErr) {
+              if (!displayedStudentId(seq)) return
               console.warn("[pickup-index] access recheck failed:", accessErr?.message || accessErr)
             }
           }
@@ -782,7 +806,7 @@ function handleDesignate(person) {
           sheetOpen.value = false
         }
       } finally {
-        actingId.value = null
+        if (sheet === sheetSeq) actingId.value = null
       }
     }
   })
@@ -796,6 +820,7 @@ function syncClock() {
 }
 
 onShow(() => {
+  visible = true
   syncClock()
   if (!clockTimer) clockTimer = setInterval(syncClock, 60000)
   syncTabBar(2)
@@ -809,19 +834,16 @@ function stopClock() {
   }
 }
 
-function invalidateGrowthNavigation() {
+function leavePickup() {
+  visible = false
+  stopClock()
   growthSeq += 1
   growthNavigating.value = false
+  clearPickupData("")
 }
 
-onHide(() => {
-  stopClock()
-  invalidateGrowthNavigation()
-})
-onUnload(() => {
-  stopClock()
-  invalidateGrowthNavigation()
-})
+onHide(leavePickup)
+onUnload(leavePickup)
 
 // 刷新粒度是整页：接口只有整页 GET，历史日期组不再单独提供刷新。
 onPullDownRefresh(loadData)

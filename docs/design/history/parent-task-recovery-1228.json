@@ -1,0 +1,304 @@
+{
+  "parent/src/pages/tasks/index.vue": {
+    "current": "fcd06b0bde5ff8efc5ef73c4530e6fe3fc140061243d9da295238e7b11d647c5",
+    "previous": "a2bc2c98a4b36d869e97a1fb8d3a27a3762c2892861b06276f9380a904f274e0",
+    "changes": [
+      {
+        "line": 3,
+        "remove": 1,
+        "restore": "import { onLoad, onShow, onPullDownRefresh, onReachBottom } from \"@dcloudio/uni-app\"\n"
+      },
+      {
+        "line": 5,
+        "remove": 1,
+        "restore": ""
+      },
+      {
+        "line": 7,
+        "remove": 1,
+        "restore": "import { fetchTasks, withStudentScope } from \"@/api/parent-task\"\n"
+      },
+      {
+        "line": 31,
+        "remove": 2,
+        "restore": ""
+      },
+      {
+        "line": 92,
+        "remove": 3,
+        "restore": ""
+      },
+      {
+        "line": 111,
+        "remove": 10,
+        "restore": ""
+      },
+      {
+        "line": 122,
+        "remove": 4,
+        "restore": "  const keepView = Boolean(options.keepView)\n"
+      },
+      {
+        "line": 127,
+        "remove": 4,
+        "restore": "  const requestedSid = getCurrentStudentId()\n  if (requestedSid && Number(requestedSid) !== Number(studentId.value)) {\n    studentId.value = requestedSid\n    tasks.value = []\n    childLabel.value = \"当前孩子\"\n    businessDate.value = \"\"\n    page.value = 1\n    hasMore.value = false\n"
+      },
+      {
+        "line": 132,
+        "remove": 1,
+        "restore": "  if (!keepView) loading.value = true\n"
+      },
+      {
+        "line": 137,
+        "remove": 2,
+        "restore": ""
+      },
+      {
+        "line": 148,
+        "remove": 4,
+        "restore": "    })\n    if (seq !== loadSeq) return\n"
+      },
+      {
+        "line": 177,
+        "remove": 1,
+        "restore": "    if (!keepView) {\n      tasks.value = []\n      page.value = 1\n      hasMore.value = false\n      unbound.value = false\n    }\n"
+      },
+      {
+        "line": 187,
+        "remove": 2,
+        "restore": "  if (!hasLoaded.value || loading.value || retrying.value || loadError.value || !hasMore.value) return\n"
+      },
+      {
+        "line": 190,
+        "remove": 1,
+        "restore": ""
+      },
+      {
+        "line": 196,
+        "remove": 2,
+        "restore": ""
+      },
+      {
+        "line": 207,
+        "remove": 3,
+        "restore": "    })\n    if (seq !== loadSeq) return\n"
+      },
+      {
+        "line": 240,
+        "remove": 5,
+        "restore": ""
+      },
+      {
+        "line": 255,
+        "remove": 1,
+        "restore": "  if (retrying.value || loading.value) return\n"
+      },
+      {
+        "line": 257,
+        "remove": 4,
+        "restore": "  await loadData({ keepView: true })\n"
+      },
+      {
+        "line": 273,
+        "remove": 9,
+        "restore": ""
+      },
+      {
+        "line": 284,
+        "remove": 3,
+        "restore": "  if (hasLoaded.value && !loading.value && !retrying.value) loadData({ keepView: true })\n"
+      }
+    ]
+  },
+  "parent/src/pages/tasks/detail.vue": {
+    "current": "9d48550fb7278d43390e55aec2eeecdfff3bece68e9340dd7be3f1532f5e7085",
+    "previous": "d7aee5ed3ee4c46e87615b057e1baa040cb989a4fff1de54518706924e8a7d86",
+    "changes": [
+      {
+        "line": 2,
+        "remove": 1,
+        "restore": "import { computed, ref } from \"vue\"\n"
+      },
+      {
+        "line": 4,
+        "remove": 2,
+        "restore": "import { getCurrentStudentId, getSelectionRevision, setCurrentStudentId } from \"@/utils/currentStudent\"\nimport { getSessionVersion } from \"@/utils/auth\"\n"
+      },
+      {
+        "line": 48,
+        "remove": 1,
+        "restore": ""
+      },
+      {
+        "line": 95,
+        "remove": 4,
+        "restore": ""
+      },
+      {
+        "line": 102,
+        "remove": 1,
+        "restore": ""
+      },
+      {
+        "line": 112,
+        "remove": 2,
+        "restore": "  requestGuard.invalidateKinds([\"history\", \"media-picker\"])\n"
+      },
+      {
+        "line": 127,
+        "remove": 1,
+        "restore": "  if (taskId.value) loadData(taskId.value, { keepView: true, preserveForm: true })\n"
+      },
+      {
+        "line": 259,
+        "remove": 2,
+        "restore": ""
+      },
+      {
+        "line": 264,
+        "remove": 2,
+        "restore": ""
+      },
+      {
+        "line": 273,
+        "remove": 2,
+        "restore": ""
+      },
+      {
+        "line": 284,
+        "remove": 5,
+        "restore": "    })\n    if (seq !== loadSeq) return\n    const childChanged = Number(previousSid) !== Number(scoped?.sid || 0)\n"
+      },
+      {
+        "line": 336,
+        "remove": 5,
+        "restore": ""
+      },
+      {
+        "line": 353,
+        "remove": 1,
+        "restore": "      sameChild: Number(previousSid) === Number(currentSid.value),\n"
+      },
+      {
+        "line": 367,
+        "remove": 5,
+        "restore": "    if (seq === loadSeq) loading.value = false\n"
+      },
+      {
+        "line": 376,
+        "remove": 1,
+        "restore": "  if (retrying.value || loading.value) return\n"
+      },
+      {
+        "line": 382,
+        "remove": 0,
+        "restore": "  retrying.value = false\n"
+      },
+      {
+        "line": 397,
+        "remove": 0,
+        "restore": "let hidden = false\n"
+      },
+      {
+        "line": 398,
+        "remove": 1,
+        "restore": "function cancelChildSwitch() {\n"
+      },
+      {
+        "line": 400,
+        "remove": 1,
+        "restore": ""
+      },
+      {
+        "line": 402,
+        "remove": 1,
+        "restore": ""
+      },
+      {
+        "line": 404,
+        "remove": 1,
+        "restore": ""
+      },
+      {
+        "line": 406,
+        "remove": 5,
+        "restore": "onHide(cancelChildSwitch)\nonUnload(cancelChildSwitch)\n"
+      },
+      {
+        "line": 415,
+        "remove": 2,
+        "restore": ""
+      },
+      {
+        "line": 418,
+        "remove": 0,
+        "restore": "  const session = getSessionVersion()\n  const revision = getSelectionRevision()\n  const previous = getCurrentStudentId()\n"
+      },
+      {
+        "line": 419,
+        "remove": 5,
+        "restore": "    session === getSessionVersion() && revision === getSelectionRevision() && previous === getCurrentStudentId()\n"
+      },
+      {
+        "line": 425,
+        "remove": 1,
+        "restore": ""
+      },
+      {
+        "line": 435,
+        "remove": 3,
+        "restore": ""
+      },
+      {
+        "line": 444,
+        "remove": 8,
+        "restore": "    if (ticket === switchSeq) switchingChild.value = false\n"
+      },
+      {
+        "line": 519,
+        "remove": 1,
+        "restore": "  if (uploading.value || submitting.value) return\n"
+      },
+      {
+        "line": 522,
+        "remove": 1,
+        "restore": "  const isCurrent = () => requestGuard.isCurrent(token, {\n"
+      },
+      {
+        "line": 528,
+        "remove": 1,
+        "restore": "    if (!isCurrent()) return\n"
+      },
+      {
+        "line": 535,
+        "remove": 8,
+        "restore": "        uni.showLoading({ title: \"上传中\" })\n        uploadMedia(path)\n"
+      },
+      {
+        "line": 608,
+        "remove": 1,
+        "restore": "    if (currentSid.value !== sid || taskId.value !== activeTaskId) return\n"
+      },
+      {
+        "line": 648,
+        "remove": 1,
+        "restore": "    if (currentSid.value !== sid || taskId.value !== activeTaskId) return\n"
+      },
+      {
+        "line": 711,
+        "remove": 2,
+        "restore": "  const changed = hidden && taskId.value && Number(getCurrentStudentId()) !== Number(currentSid.value)\n"
+      },
+      {
+        "line": 714,
+        "remove": 10,
+        "restore": "  if (!bindReturnRefresh.consume(taskId.value) && !changed) return\n"
+      },
+      {
+        "line": 725,
+        "remove": 1,
+        "restore": ""
+      }
+    ]
+  }
+}
