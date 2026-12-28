@@ -235,14 +235,22 @@ func avatarField(field string) bool {
 	return false
 }
 
+func (r *mediaRead) sourceFor(ref media.Reference, key string) (domain.File, bool) {
+	f, found := r.files[key]
+	return f, found && validMediaSource(f, r.kg) && (ref.FileID == 0 || ref.FileID == f.ID)
+}
+
 func (r *mediaRead) allowedReferences(ctx context.Context, mapped map[media.Reference]string) (map[media.Reference]string, error) {
+	if r.role == domain.ClientRoleTeacher && r.route == "/api/v1/doctor/health/queue" {
+		return r.healthQueueAvatars(mapped)
+	}
 	out := map[media.Reference]string{}
 	if err := r.preparePhotos(ctx, mapped); err != nil {
 		return nil, err
 	}
 	for ref, key := range mapped {
-		f, found := r.files[key]
-		if !found || !validMediaSource(f, r.kg) || ref.FileID != 0 && ref.FileID != f.ID {
+		f, valid := r.sourceFor(ref, key)
+		if !valid {
 			continue
 		}
 		ok, err := r.canRead(ctx, ref, f)
