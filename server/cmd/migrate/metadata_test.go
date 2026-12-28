@@ -230,3 +230,52 @@ func TestMigrationGrantScopeAndReadErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestMigrationOverlappingSchemaGrants(t *testing.T) {
+	const (
+		exact        = "GRANT SELECT, ALTER ON `kg\\_test`.* TO 'synthetic'@'%'"
+		pattern      = "GRANT TRIGGER ON `kg_test`.* TO 'synthetic'@'%'"
+		otherPattern = "GRANT SELECT ON `kg%test`.* TO 'synthetic'@'%'"
+		full         = "GRANT SELECT, TRIGGER ON `kg\\_test`.* TO 'synthetic'@'%'"
+		table        = "GRANT TRIGGER ON `kg_test`.`miniapp_releases` TO 'synthetic'@'%'"
+		global       = "GRANT SELECT, TRIGGER ON *.* TO 'synthetic'@'%'"
+	)
+	for _, tc := range []struct {
+		name    string
+		partial bool
+		grants  []string
+		allow   bool
+	}{
+		{"escaped_scope_shadows_pattern", false, []string{exact, pattern}, false},
+		{"order_is_not_proof", false, []string{pattern, exact}, false},
+		{"overlapping_patterns", false, []string{otherPattern, pattern}, false},
+		{"hidden_among_roles", false, []string{pattern, "GRANT `member`@`%` TO `synthetic`@`%`", exact}, false},
+		{"unknown_pattern_format", false, []string{pattern, "GRANT SELECT ON kg%.* TO 'synthetic'@'%'"}, false},
+		{"literal_with_partial_revokes", true, []string{exact, pattern}, true},
+		{"all_candidates_authorized", false, []string{full, pattern}, true},
+		{"unrelated_database", false, []string{"GRANT SELECT ON `other_schema`.* TO 'synthetic'@'%'", pattern}, true},
+		{"independent_table_authority", false, []string{exact, pattern, table}, true},
+		{"independent_global_authority", false, []string{global, exact, pattern}, true},
+		{"global_with_restriction", true, []string{global, "REVOKE TRIGGER ON `kg_test`.* FROM 'synthetic'@'%'"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db, mock, err := sqlmock.New()
+			require.NoError(t, err)
+			defer func() { _ = db.Close() }()
+			mock.ExpectQuery("SELECT DATABASE").WillReturnRows(sqlmock.NewRows([]string{"db", "partial_revokes"}).AddRow("kg_test", tc.partial))
+			rows := sqlmock.NewRows([]string{"grants"})
+			for _, grant := range tc.grants {
+				rows.AddRow(grant)
+			}
+			mock.ExpectQuery("SHOW GRANTS FOR CURRENT_USER").WillReturnRows(rows)
+			err = requireTriggerVisibility(context.Background(), db, []string{"miniapp_releases"})
+			if tc.allow {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, "cannot confirm TRIGGER")
+				require.NotContains(t, err.Error(), "synthetic")
+			}
+			require.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
+}

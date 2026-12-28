@@ -128,6 +128,16 @@ func unquoteName(s string) string {
 	return s
 }
 
+// With partial_revokes OFF, overlapping database grants do not add up.
+// A grant without TRIGGER can shadow one which has it. Do not try to
+// reproduce MySQL's grant ordering: only discard clearly unrelated scopes.
+func mayCoverSchema(name, schema string) bool {
+	if i := strings.IndexAny(name, "\\_%"); i >= 0 {
+		return strings.HasPrefix(strings.ToLower(schema), strings.ToLower(name[:i]))
+	}
+	return strings.EqualFold(name, schema)
+}
+
 func requireTriggerVisibility(ctx context.Context, db *sql.DB, tables []string) error {
 	denied := errors.New("migration metadata: cannot confirm TRIGGER privilege on all affected tables; verify the migration account before retrying")
 	var schema string
@@ -142,6 +152,7 @@ func requireTriggerVisibility(ctx context.Context, db *sql.DB, tables []string) 
 	}
 	defer func() { _ = rows.Close() }()
 	granted := make(map[string]bool)
+	var schemaGrant, uncertainSchema bool
 	for rows.Next() {
 		var line string
 		if err := rows.Scan(&line); err != nil {
@@ -152,13 +163,19 @@ func requireTriggerVisibility(ctx context.Context, db *sql.DB, tables []string) 
 			if strings.HasPrefix(line, "REVOKE ") {
 				return denied // never ignore an unreadable restriction
 			}
+			if !partialRevokes && strings.Contains(line, " ON ") && strings.Contains(line, ".* ") {
+				uncertainSchema = true
+			}
 			continue
 		}
 		privileges := columnNames.ReplaceAllString(m[2], "")
+		dbName := unquoteName(m[3])
 		if privileges != "ALL PRIVILEGES" && !slices.Contains(strings.Split(privileges, ", "), "TRIGGER") {
+			if !partialRevokes && m[1] == "GRANT" && m[3] != "*" && m[4] == "*" && mayCoverSchema(dbName, schema) {
+				uncertainSchema = true
+			}
 			continue
 		}
-		dbName := unquoteName(m[3])
 		if !partialRevokes && m[4] == "*" {
 			dbName = strings.NewReplacer("\\_", "_", "\\%", "%").Replace(dbName)
 		}
@@ -169,7 +186,11 @@ func requireTriggerVisibility(ctx context.Context, db *sql.DB, tables []string) 
 			return denied
 		}
 		if m[4] == "*" {
-			granted["*"] = true
+			if m[3] == "*" {
+				granted["*"] = true
+			} else if partialRevokes || !strings.Contains(schema, "\\") {
+				schemaGrant = true
+			}
 		} else if table := unquoteName(m[4]); table != "*" {
 			granted[table] = true
 		}
@@ -177,8 +198,11 @@ func requireTriggerVisibility(ctx context.Context, db *sql.DB, tables []string) 
 	if rows.Err() != nil {
 		return denied
 	}
+	if granted["*"] || (schemaGrant && !uncertainSchema) {
+		return nil
+	}
 	for _, table := range tables {
-		if !granted["*"] && !granted[table] {
+		if !granted[table] {
 			return denied
 		}
 	}
