@@ -29,7 +29,7 @@ func requirePortraitContacts(tx *gorm.DB) error {
 }
 
 // portraitEnrollment is used only once, in Initialize's transaction on an empty
-// isolated database. It has no WeChat client and cannot open an application.
+// isolated database. It has neither a WeChat client nor a pair issuer and cannot open an application.
 type portraitEnrollment struct {
 	tx            *gorm.DB
 	school, admin uint64
@@ -56,7 +56,7 @@ func newPortraitEnrollment(tx *gorm.DB, k uint64) (*portraitEnrollment, error) {
 	return &portraitEnrollment{
 		tx: tx, school: k, admin: admin.UserID,
 		classes:  svc.NewClassService(classes, roles, logs),
-		teachers: svc.NewTeacherService(tx, repo.NewTeacherRepo(tx), classes, users, roles, kg, logs, repo.NewTeacherInvitationRepo(tx), nil),
+		teachers: svc.NewTeacherService(tx, repo.NewTeacherRepo(tx), classes, users, roles, kg, logs, repo.NewTeacherInvitationRepo(tx), nil, nil),
 		students: svc.NewStudentService(tx, students, classes, users, roles, kg, logs),
 		parents:  svc.NewParentPortalService(tx, repo.NewParentRepo(tx), roles, students, classes, pickup, nil, nil),
 		pickup:   svc.NewPickupService(tx, pickup, students, classes, logs, nil),
