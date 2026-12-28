@@ -246,10 +246,12 @@ async function startReadRefresh(t, target) {
   assert.match(h.requests[3].url, /\/auth\/refresh$/)
   h.readCount = () => h.requests.filter(req => req.url === h.requests[2].url).length
   h.finishRefresh = async () => {
-    h.respond(3, { token: "renewed-session", refresh_token: "renewed-refresh" })
+    const simulatedAccess = "renewed-session"
+    const simulatedRefresh = "renewed-refresh"
+    h.respond(3, { token: simulatedAccess, refresh_token: simulatedRefresh })
     await ticks()
-    assert.equal(auth.getToken(), "renewed-session")
-    assert.equal(auth.getRefreshToken(), "renewed-refresh")
+    assert.equal(auth.getToken(), simulatedAccess)
+    assert.equal(auth.getRefreshToken(), simulatedRefresh)
     assert.deepEqual(h.routes, [])
   }
   return h
