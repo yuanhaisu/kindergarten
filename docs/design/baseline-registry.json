@@ -295,6 +295,16 @@
       "targets": {
         "parent/01-home": "重选时首页收起底栏，选定后恢复。校验晚挂载、冷启动、重试及跨页请求，待微信复查。"
       }
+    },
+    {
+      "version": "parent-selection-recovery-1228",
+      "snapshot": "parent-selection-recovery-1228",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-parent-home-reselect.md",
+      "targets": {
+        "parent/01-home": "同次扫码才能清空入口。重选按钮随孩子和班级名换行增高，可取消另一园手机号引导并恢复本园名单。仅登记合成验证范围。",
+        "parent/31-profile": "个人页离开后停止处理旧请求。切换、撤权和账号变化分别核验。沿用原模板与样式，独立候选待复核。"
+      }
     }
   ]
 }
