@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"kindergarten-server/internal/domain"
 )
@@ -53,11 +54,18 @@ type HealthCheckQueueRow struct {
 	Avatar         string `gorm:"column:avatar"`
 }
 
-const assignedHealthQueue = `s.status=1 AND c.status=1 AND EXISTS (
+func assignedHealthQueue(lock bool) string {
+	condition := `s.status=1 AND c.status=1 AND EXISTS (
  SELECT 1 FROM class_teachers ct WHERE ct.class_id=pr.class_id
- AND ct.user_id=? AND ct.status=1 AND ct.deleted_at IS NULL)`
+ AND ct.user_id=? AND ct.status=1 AND ct.deleted_at IS NULL`
+	// 外层的共享锁不会锁住 EXISTS 子查询中的任教关系。
+	if lock {
+		condition += " FOR SHARE"
+	}
+	return condition + ")"
+}
 
-func (r *HealthCheckRepo) ListQueue(ctx context.Context, kgID uint64, classID *uint64, date string) ([]HealthCheckQueueRow, error) {
+func (r *HealthCheckRepo) queue(ctx context.Context, kgID uint64, classID *uint64, date string, lock bool) *gorm.DB {
 	// 队列的事实源是当日送入记录；晨检行可能尚未创建，因此必须 LEFT JOIN。
 	// 只暴露租户、幼儿、班级都一致的送入行，脏数据不进入可提交队列。
 	base := r.db.WithContext(ctx).Table("pickup_records AS pr").
@@ -66,11 +74,28 @@ func (r *HealthCheckRepo) ListQueue(ctx context.Context, kgID uint64, classID *u
 		Joins("LEFT JOIN morning_health_checks AS hc ON hc.pickup_record_id = pr.id AND hc.kindergarten_id = pr.kindergarten_id AND hc.student_id = pr.student_id AND hc.class_id = pr.class_id AND hc.date = pr.date AND hc.deleted_at IS NULL").
 		Where("pr.kindergarten_id = ? AND pr.date = ? AND pr.type = ? AND pr.deleted_at IS NULL", kgID, date, domain.PickupTypeDropOff)
 	if r.teacherID != nil {
-		base = base.Where(assignedHealthQueue, *r.teacherID)
+		base = base.Where(assignedHealthQueue(lock), *r.teacherID)
 	}
 	if classID != nil && *classID > 0 {
 		base = base.Where("pr.class_id = ?", *classID)
 	}
+	if lock {
+		base = base.Clauses(clause.Locking{Strength: "SHARE"})
+	}
+	return base
+}
+
+// LockBatchQueue 在保存或重放结果的事务内只复核本批送入记录及关联身份。
+func (r *HealthCheckRepo) LockBatchQueue(ctx context.Context, kgID uint64, classID *uint64, date string, pickupIDs []uint64) ([]HealthCheckQueueRow, error) {
+	var rows []HealthCheckQueueRow
+	err := r.queue(ctx, kgID, classID, date, true).
+		Select("COALESCE(hc.id, 0) AS id, pr.id AS pickup_record_id, pr.student_id, pr.class_id").
+		Where("pr.id IN ?", pickupIDs).Order("pr.id ASC").Find(&rows).Error
+	return rows, err
+}
+
+func (r *HealthCheckRepo) ListQueue(ctx context.Context, kgID uint64, classID *uint64, date string) ([]HealthCheckQueueRow, error) {
+	base := r.queue(ctx, kgID, classID, date, false)
 	var rows []HealthCheckQueueRow
 	err := base.Select(`COALESCE(hc.id, 0) AS id, pr.id AS pickup_record_id, pr.student_id,
 		s.name AS student_name, c.name AS class_name, pr.class_id,
@@ -161,7 +186,7 @@ func (r *HealthCheckRepo) StatsByDate(ctx context.Context, kgID uint64, date str
 	filter := ""
 	args := []any{kgID, date, domain.PickupTypeDropOff}
 	if r.teacherID != nil {
-		filter = " AND " + assignedHealthQueue
+		filter = " AND " + assignedHealthQueue(false)
 		args = append(args, *r.teacherID)
 	}
 	err := r.db.WithContext(ctx).Raw(`
