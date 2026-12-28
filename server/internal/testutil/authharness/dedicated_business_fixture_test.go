@@ -74,6 +74,7 @@ func newBusinessLab(t *testing.T) *businessLab {
 	v1.GET("/doctor/health/check/:id", h.Handler.DoctorGetCheckDetail)
 	v1.PUT("/doctor/health/check/:id", h.Handler.DoctorSubmitCheck)
 	v1.POST("/doctor/health/check/:id/media", h.Handler.DoctorAddMedia)
+	v1.GET("/teacher/home/overview", api.TeacherHomeOverview)
 	v1.GET("/teacher/class/students/:id", api.TeacherClassStudent)
 	v1.GET("/teacher/tasks/:id/share-card", api.TeacherGetTaskShareCard)
 	v1.POST("/teacher/tasks", api.TeacherCreateTask)

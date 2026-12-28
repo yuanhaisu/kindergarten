@@ -136,11 +136,16 @@ func (s *TeacherPortalService) ResolveContext(ctx context.Context, userID, kinde
 
 	out := &TeacherPortalContext{
 		UserID: userID, KindergartenID: *role.KindergartenID,
-		TeacherName: strings.TrimSpace(user.Nickname), TeacherAvatar: user.Avatar,
 		Title: role.Title, TitleLabel: role.TitleLabel,
 	}
-	if out.TeacherName == "" {
-		out.TeacherName = "老师"
+	// Dedicated portals only carry the garden's real name. The home page
+	// resolves the current assignment's display profile if it needs one.
+	_, dedicated := sessionFrom(ctx)
+	if !dedicated {
+		out.TeacherName, out.TeacherAvatar = strings.TrimSpace(user.Nickname), user.Avatar
+		if out.TeacherName == "" {
+			out.TeacherName = "老师"
+		}
 	}
 
 	var profile domain.TeacherProfile
@@ -169,7 +174,7 @@ func (s *TeacherPortalService) ResolveContext(ctx context.Context, userID, kinde
 			out.ClassName = ct.Class.Name
 		}
 	}
-	if _, dedicated := sessionFrom(ctx); dedicated && (ct.ID == 0 || ct.Class == nil || ct.Class.Status != 1) {
+	if dedicated && (ct.ID == 0 || ct.Class == nil || ct.Class.Status != 1) {
 		return nil, ErrTeacherContext
 	}
 	if out.ClassID == 0 && role.ClassID != nil {
@@ -277,6 +282,20 @@ func parseTeacherPortalPage(page, pageSize int) pagination.Query {
 }
 
 func (s *TeacherPortalService) HomeOverview(ctx context.Context, tc *TeacherPortalContext) (map[string]any, error) {
+	name, avatar := tc.TeacherName, tc.TeacherAvatar
+	if _, dedicated := sessionFrom(ctx); dedicated {
+		view, err := displayProfile(ctx, &domain.User{BaseModel: domain.BaseModel{ID: tc.UserID}})
+		if err != nil {
+			return nil, err
+		}
+		avatar = view.Avatar
+		if name == "" {
+			name = strings.TrimSpace(view.Nickname)
+			if name == "" {
+				name = "老师"
+			}
+		}
+	}
 	today := teacherPortalDay(time.Now())
 	var totalStudents int64
 	var present int64
@@ -317,7 +336,7 @@ func (s *TeacherPortalService) HomeOverview(ctx context.Context, tc *TeacherPort
 	}
 	return map[string]any{
 		"date": teacherPortalDateString(today), "weekday": today.Format("Monday"),
-		"teacher_name": tc.TeacherName, "teacher_avatar": tc.TeacherAvatar,
+		"teacher_name": name, "teacher_avatar": avatar,
 		"class_name": tc.ClassName, "student_count": totalStudents, "attendance_rate": rate,
 		"class_info":        map[string]any{"id": tc.ClassID, "name": tc.ClassName, "title": tc.Title, "title_label": tc.TitleLabel},
 		"attendance":        map[string]any{"present": present, "leave": leaveCount},

@@ -250,6 +250,10 @@ func (h *Handler) TeacherHomeOverview(c *gin.Context) {
 	}
 	data, err := h.teacherPortalSvc.HomeOverview(c.Request.Context(), tc)
 	if err != nil {
+		if errors.Is(err, service.ErrAuthStorageUnavailable) || errors.Is(err, service.ErrTokenRevoked) || errors.Is(err, service.ErrMediaForbidden) {
+			mediaFailure(c, err)
+			return
+		}
 		teacherPortalErr(c, err, "获取首页概览失败")
 		return
 	}
