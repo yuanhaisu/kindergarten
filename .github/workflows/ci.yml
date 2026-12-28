@@ -698,6 +698,8 @@ jobs:
             OldLoginCannotCreateAfterSuspendResume RequiresFreshSourceOnAnotherInstance \
             UnbindRevokesSnapshotInSameTransaction WeChatUnavailable \
             LoginRegistryFailure RefreshSourceFailure RefreshStoreFailure LoginBeforeIssue LoginAfterRefreshSave \
+            RejectsUnknownLoginFields UndeliveredRefreshCleanup \
+            RetainedOnlyChild RetainedLogin RetainedSiblings RetainedRequiresLiveRelationship \
             UnbindWithdrawnChild UnbindWithdrawnScope UnbindWithdrawnConcurrent UnbindWithdrawnRevocation WithdrawnOnlyCannotLogin; do
             grep -q "\"Action\":\"pass\".*\"Test\":\"TestDedicatedSession$suffix\"" /tmp/authharness.json
           done

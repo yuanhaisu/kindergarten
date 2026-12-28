@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 	"time"
@@ -136,10 +137,11 @@ func NewAuthService(
 }
 
 type LoginResult struct {
-	Token        string    `json:"token"`
-	RefreshToken string    `json:"refresh_token"`
-	ExpiresAt    time.Time `json:"expires_at"`
-	User         *UserInfo `json:"user"`
+	Token         string    `json:"token"`
+	RefreshToken  string    `json:"refresh_token"`
+	ExpiresAt     time.Time `json:"expires_at"`
+	User          *UserInfo `json:"user"`
+	AlbumReadOnly bool      `json:"album_read_only,omitempty"`
 	// 增量字段：旧客户端忽略即可；新版客户端据此进入隐私政策阻断页。
 	ConsentRequired      bool   `json:"consent_required"`
 	CurrentPolicyVersion string `json:"current_policy_version"`
@@ -420,9 +422,17 @@ func (s *AuthService) issueLogin(ctx context.Context, user *domain.User, roles [
 	if client != nil {
 		scope = clientRoleScope(roleNames, kgID)
 	}
-	userInfo, err := s.buildUserInfo(ctx, user, scope)
-	if err != nil {
-		return nil, err
+	var userInfo *UserInfo
+	albumReadOnly := proof != nil && proof.AlbumReadOnly
+	if albumReadOnly {
+		// The client needs only the authenticated user and garden to enter
+		// the selector. Do not load the rest of the family profile.
+		userInfo = &UserInfo{ID: user.ID, Roles: []RoleInfo{{Role: domain.ClientRoleParent, KindergartenID: &kgID}}}
+	} else {
+		userInfo, err = s.buildUserInfo(ctx, user, scope)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if binding != nil && len(userInfo.Roles) == 0 {
 		return nil, binding.targetMissing()
@@ -496,7 +506,11 @@ func (s *AuthService) issueLogin(ctx context.Context, user *domain.User, roles [
 		if err != nil {
 			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
 			defer cancel()
-			_, _ = auth.ConsumeRefresh(cleanup, s.rdb, jti)
+			if _, cleanupErr := auth.ConsumeRefresh(cleanup, s.rdb, jti); cleanupErr != nil && !errors.Is(cleanupErr, redis.Nil) {
+				// Keep the original failure. Neither the request logger's identity
+				// fields nor a Redis diagnostic containing the key may be logged.
+				slog.Warn("undelivered refresh cleanup failed")
+			}
 		}
 	}
 	if err != nil {
@@ -507,6 +521,7 @@ func (s *AuthService) issueLogin(ctx context.Context, user *domain.User, roles [
 		RefreshToken:         jti,
 		ExpiresAt:            time.Now().Add(s.atTTL),
 		User:                 userInfo,
+		AlbumReadOnly:        albumReadOnly,
 		ConsentRequired:      consentRequired,
 		CurrentPolicyVersion: CurrentPrivacyPolicyVersion,
 	}, nil
@@ -586,6 +601,8 @@ type WeChatLoginRequest struct {
 	Code           string
 	InviteCode     string
 	Role           string
+	// 只传字段检查结果，未知字段及其值不进入服务层。
+	InvalidDedicatedFields bool
 }
 
 // An unavailable registry cannot establish the client's scope. Do not infer
@@ -610,6 +627,9 @@ func (s *AuthService) resolveSessionClient(ctx context.Context, appID string) (*
 
 // WeChatLogin 小程序登录（#175）：app_id → 客户端 → 用该角色凭据换 openid。
 func (s *AuthService) WeChatLogin(ctx context.Context, req WeChatLoginRequest) (*LoginResult, error) {
+	if strings.TrimSpace(req.AppID) == "" || strings.TrimSpace(req.Code) == "" {
+		return nil, ErrInvalidWeChatLogin
+	}
 	if s.wx == nil || s.identities == nil {
 		return nil, fmt.Errorf("wechat login not configured")
 	}
@@ -623,12 +643,12 @@ func (s *AuthService) WeChatLogin(ctx context.Context, req WeChatLoginRequest) (
 	}
 
 	// body 里的 role 只做一致性校验：授权角色永远来自客户端注册表。
-	if req.Role != "" && req.Role != client.Role {
-		return nil, fmt.Errorf("%w: body role=%q client role=%q", ErrClientRoleMismatch, req.Role, client.Role)
+	if client.ScopeKind != domain.ClientScopeKindergarten && req.Role != "" && req.Role != client.Role {
+		return nil, ErrClientRoleMismatch
 	}
 	// 邀请码是老师端绑定通道；家长端携带视为客户端行为异常。
 	if req.InviteCode != "" && client.Role != domain.ClientRoleTeacher {
-		return nil, fmt.Errorf("%w: role=%q", ErrInviteCodeNotAllowed, client.Role)
+		return nil, ErrInviteCodeNotAllowed
 	}
 
 	if client.ScopeKind == domain.ClientScopeKindergarten {
@@ -913,6 +933,8 @@ var (
 	ErrKindergartenSuspended = errors.New("KINDERGARTEN_SUSPENDED")
 	// ErrClientUnavailable 客户端未注册或已停用：不得换取 token，也不得建号。
 	ErrClientUnavailable = errors.New("CLIENT_UNAVAILABLE")
+	// ErrInvalidWeChatLogin 表示登录参数缺失或不合规，不携带请求原文。
+	ErrInvalidWeChatLogin = errors.New("INVALID_WECHAT_LOGIN")
 	// ErrClientRoleMismatch 请求体自报角色与客户端注册的角色不一致。
 	ErrClientRoleMismatch = errors.New("CLIENT_ROLE_MISMATCH")
 	// ErrInviteCodeNotAllowed 非老师端客户端携带 invite_code。
