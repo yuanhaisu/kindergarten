@@ -649,8 +649,10 @@ jobs:
             grep -q "\"Action\":\"pass\".*\"Test\":\"$test\"" /tmp/dmp-contacts.json
           done
           go test -json ./internal/service ./internal/handler/http -count=1 -timeout=300s -p 1 \
-            -run '^TestParentChild' | tee /tmp/dmp-child.json
+            -run '^(TestParentChild|TestScopeUnbindUsesStudentAndGarden$|TestQRCode_RejectsAuthorizationRevokedBeforeLock$)' | tee /tmp/dmp-child.json
           ! grep -q '"Action":"skip"' /tmp/dmp-child.json || exit 1
+          grep -q '"Action":"pass".*"Test":"TestScopeUnbindUsesStudentAndGarden"' /tmp/dmp-child.json
+          grep -q '"Action":"pass".*"Test":"TestQRCode_RejectsAuthorizationRevokedBeforeLock"' /tmp/dmp-child.json
           for suffix in ExplicitSelectionNeverFallsBack DedicatedSelectionRequiresChoice GrowthRechecksSelectedChild \
             DedicatedDisablesSelfBinding ConcurrentNumberBinding MessageRoleRevocation ReadAndMessageRevocation SelectionHTTP \
             DepartedNumberCannotBind MarkReadRechecksRevokedScope UnbindRechecksParentRole; do
