@@ -41,13 +41,24 @@ function setup(t) {
   function respond(index, data) {
     requests[index].success({ statusCode: 200, data: { code: 0, data } })
   }
+  let component
+  const code = readFileSync(new URL("../src/custom-tab-bar/index.js", import.meta.url), "utf8")
+  const wxml = readFileSync(new URL("../src/custom-tab-bar/index.wxml", import.meta.url), "utf8")
+  new Function("Component", "wx", code)(definition => { component = definition }, uni)
+  const bar = { data: { ...component.data }, setData(patch) { Object.assign(this.data, patch) } }
+  const priorPages = globalThis.getCurrentPages
+  globalThis.getCurrentPages = () => [{ route: "pages/index/index", getTabBar: () => bar }]
+  t.after(() => {
+    if (priorPages === undefined) delete globalThis.getCurrentPages
+    else globalThis.getCurrentPages = priorPages
+  })
   function tab(index) {
-    let component
-    const code = readFileSync(new URL("../src/custom-tab-bar/index.js", import.meta.url), "utf8")
-    new Function("Component", "wx", code)(definition => { component = definition }, uni)
-    component.methods.onTabTap.call({ data: { selected: 0 } }, { currentTarget: { dataset: { index } } })
+    // 对应原生 wxml，抽屉打开时整个点击区域不挂载。
+    assert.match(wxml, /<view wx:if="{{!sheetOpen}}" class="ctb">\s*<view\s+wx:for="{{list}}"[^>]+bindtap="onTabTap"/)
+    if (bar.data.sheetOpen) return
+    component.methods.onTabTap.call(bar, { currentTarget: { dataset: { index } } })
   }
-  return { ...home, ...roster, ...growth, ...http, requests, routes, tips, respond, tab }
+  return { ...home, ...roster, ...growth, ...http, requests, routes, tips, respond, tab, bar }
 }
 
 test("共享首页撤权后不能通过我的、成长或接送自动采纳首孩", t => {
@@ -57,7 +68,7 @@ test("共享首页撤权后不能通过我的、成长或接送自动采纳首�
   student.setHomeReselectionRequired(true)
   for (const index of [3, 1, 2]) h.tab(index)
   assert.deepEqual(h.routes, [])
-  assert.ok(h.tips.some(text => text.includes("选择孩子")))
+  assert.equal(h.bar.data.sheetOpen, true)
   student.syncCurrentStudentFromOverview({ current_student: { id: 7 } })
   student.setCurrentStudentId(7)
   assert.equal(student.getCurrentStudentId(), null)
