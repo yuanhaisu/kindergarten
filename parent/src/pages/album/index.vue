@@ -5,7 +5,7 @@ import { ensureLogin } from "@/utils/login"
 import { getModuleAccess, hasModule, loadEntitlements, watchModuleBoundary } from "@/utils/entitlements"
 import { fetchParentClassAlbums } from "@/api/parent-class-album"
 import { fetchStudents } from "@/api/parent-student"
-import { getCurrentStudentId, setCurrentStudentId } from "@/utils/currentStudent"
+import { getCurrentStudentId } from "@/utils/currentStudent"
 import { parseRequestedStudentId, resolveMediaStudentId } from "@/utils/mediaStudent.mjs"
 import { formatDateLabel } from "@/utils/time"
 import { createMediaErrorHandler } from "@/utils/mediaRefresh"
@@ -115,8 +115,8 @@ async function loadAlbums(options = {}) {
       hasLoaded.value = true
       return
     }
+    // 相册链接只指定本页的查看对象，不能替代主动切换。
     currentStudentId.value = activeId
-    setCurrentStudentId(activeId)
     const selected = students.value.find((item) => Number(item.id) === activeId)
     className.value = selected?.class_name || "班级"
 

@@ -1,0 +1,355 @@
+<script setup>
+/**
+ * 我的 · 家长端 DNA v1
+ *
+ * 账号资料来自 /common/user/profile，请求失败时保留登录缓存兜底；孩子来自
+ * overview 的当前孩子与绑定列表。累计统计没有契约字段，整块不渲染。
+ */
+import { computed, ref } from "vue"
+import { onShow } from "@dcloudio/uni-app"
+import { clearAuth, getUser, setUser } from "@/utils/auth"
+import { entitlementExpiresAt, expiryHintText, hasModule, loadEntitlements } from "@/utils/entitlements"
+import { ensureLogin } from "@/utils/login"
+import { fetchCurrentUser } from "@/api/auth"
+import { logout } from "@/api/parent-user"
+import { fetchParentHomeOverview, switchStudent } from "@/api/parent-home"
+import {
+  getCurrentStudentId,
+  setCurrentStudentId,
+  syncCurrentStudentFromOverview
+} from "@/utils/currentStudent"
+import { relationLabel } from "@/utils/relation"
+import { syncTabBar } from "@/utils/tabbar"
+import DnaPage from "@/dna/DnaPage.vue"
+import DnaCard from "@/dna/DnaCard.vue"
+import DnaButton from "@/dna/DnaButton.vue"
+import DnaStateBlock from "@/dna/DnaStateBlock.vue"
+
+const APP_VERSION = "v1.0.0"
+
+// B v1 只保留服务与设置；premium 入口不重新出现，过滤逻辑仍供后续授权项复用。
+const menuGroups = [
+  {
+    key: "services",
+    title: "我的服务",
+    items: [
+      {
+        key: "student",
+        title: "幼儿信息",
+        description: "档案、健康与紧急联系人",
+        icon: "/static/icons/dna/pine/icon-profile.svg",
+        path: "/pages/student/index",
+        needsStudent: true
+      },
+      {
+        key: "class",
+        title: "班级信息",
+        descriptionKey: "class",
+        icon: "/static/icons/dna/pine/icon-home.svg",
+        path: "/pages/class/index"
+      }
+    ]
+  },
+  {
+    key: "school",
+    title: "园所与消息",
+    items: [
+      { key: "kindergartens", title: "我的园所", descriptionKey: "kindergarten", path: "/pages/kindergartens/index" },
+      { key: "messages", title: "消息", description: "通知、请假与系统消息", path: "/pages/messages/index" }
+    ]
+  },
+  {
+    key: "settings",
+    title: "设置",
+    items: [
+      { key: "notifications", title: "消息通知", path: "/pages/settings/index" },
+      {
+        key: "privacy",
+        title: "隐私与协议",
+        description: "用户协议、隐私政策、儿童信息授权",
+        path: "/pages/settings/index"
+      },
+      { key: "about", title: "关于养成星球", action: "about" }
+    ]
+  }
+]
+
+const entVersion = ref(0)
+const visibleMenuGroups = computed(() => {
+  entVersion.value
+  return menuGroups
+    .map(group => ({
+      ...group,
+      items: group.items
+        .filter(item => !item.module || hasModule(item.module))
+        .map(item => ({
+          ...item,
+          description: item.descriptionKey === "class"
+            ? currentStudent.value?.class_name || "孩子所在的班级"
+            : item.descriptionKey === "kindergarten"
+              ? displaySchool.value
+              : item.description || ""
+        }))
+    }))
+    .filter(group => group.items.length > 0)
+})
+
+const expiryHint = computed(() => {
+  entVersion.value
+  return expiryHintText(entitlementExpiresAt())
+})
+
+const user = ref(getUser())
+const overview = ref({ current_student: null, students: [] })
+const loading = ref(true)
+const retrying = ref(false)
+const hasLoaded = ref(false)
+const loadError = ref("")
+const childError = ref("")
+const childSheetOpen = ref(false)
+const aboutSheetOpen = ref(false)
+const switching = ref(false)
+const loggingOut = ref(false)
+
+let loadSeq = 0
+
+const isFirstLoading = computed(
+  () => loading.value && !hasLoaded.value && !user.value && !retrying.value
+)
+const showError = computed(() => Boolean(loadError.value) && !user.value)
+const showEmpty = computed(() => hasLoaded.value && !showError.value && !user.value)
+const students = computed(() => Array.isArray(overview.value.students) ? overview.value.students : [])
+const currentStudent = computed(() => overview.value.current_student || null)
+
+function firstChar(value, fallback) {
+  const chars = Array.from(String(value || "").trim())
+  return chars[0] || fallback
+}
+
+const displayName = computed(() => String(user.value?.nickname || "").trim() || "家长")
+const displayPhone = computed(() => String(user.value?.phone || "").trim() || "微信用户")
+const parentRole = computed(() => {
+  const roles = Array.isArray(user.value?.roles) ? user.value.roles : []
+  return roles.find(role => role.role === "parent") || roles[0] || null
+})
+const displaySchool = computed(
+  () => String(parentRole.value?.kindergarten_name || "").trim() || "未绑定园所"
+)
+const selectedStudent = computed(() =>
+  students.value.find(student => Number(student.id) === Number(currentStudent.value?.id)) || currentStudent.value
+)
+const displayRelation = computed(() =>
+  selectedStudent.value?.relation_label || relationLabel(selectedStudent.value?.relation, "家长")
+)
+const accountMeta = computed(() => `${displayPhone.value} · ${displayRelation.value}`)
+const avatarInitial = computed(() => firstChar(user.value?.nickname, "家"))
+const childInitial = computed(() => firstChar(currentStudent.value?.name, "孩"))
+const childMeta = computed(() =>
+  [currentStudent.value?.class_name, displaySchool.value].filter(Boolean).join(" · ")
+)
+
+async function loadProfile() {
+  const seq = ++loadSeq
+  loading.value = true
+  try {
+    await ensureLogin()
+    await loadEntitlements().finally(() => {
+      entVersion.value += 1
+    })
+    const settle = promise => promise.then(
+      value => ({ status: "fulfilled", value }),
+      reason => ({ status: "rejected", reason })
+    )
+    const [profileResult, overviewResult] = await Promise.all([
+      settle(fetchCurrentUser()),
+      settle(fetchParentHomeOverview(getCurrentStudentId() || undefined))
+    ])
+    if (seq !== loadSeq) return
+
+    if (profileResult.status === "fulfilled") {
+      const profile = profileResult.value?.data?.id ? profileResult.value.data : null
+      user.value = profile
+      setUser(profile)
+      loadError.value = ""
+    } else {
+      console.warn("[profile] load failed:", profileResult.reason?.message || profileResult.reason)
+      if (!user.value) loadError.value = "网络开小差了，请稍后重试"
+    }
+
+    if (overviewResult.status === "fulfilled") {
+      overview.value = overviewResult.value?.data || { current_student: null, students: [] }
+      syncCurrentStudentFromOverview(overview.value)
+      childError.value = ""
+    } else {
+      const err = overviewResult.reason
+      if (err?.code === 40300) {
+        overview.value = { current_student: null, students: [] }
+        setCurrentStudentId(null)
+        childError.value = ""
+      } else {
+        console.warn("[profile] child load failed:", err?.message || err)
+        childError.value = "孩子信息加载失败"
+      }
+    }
+    hasLoaded.value = true
+  } catch (err) {
+    if (seq !== loadSeq) return
+    console.warn("[profile] load failed:", err?.message || err)
+    hasLoaded.value = true
+    if (!user.value) loadError.value = "网络开小差了，请稍后重试"
+  } finally {
+    if (seq === loadSeq) loading.value = false
+  }
+}
+
+async function handleRetry() {
+  if (retrying.value || loading.value) return
+  retrying.value = true
+  await loadProfile()
+  retrying.value = false
+  if (showError.value) {
+    uni.showToast({ title: "仍无法加载，请稍后再试", icon: "none" })
+  } else {
+    uni.showToast({ title: "已重新加载", icon: "none" })
+  }
+}
+
+function handleRelogin() {
+  clearAuth()
+  uni.reLaunch({ url: "/pages/auth/login" })
+}
+
+function confirmLogout() {
+  return new Promise(resolve => {
+    uni.showModal({
+      title: "退出登录",
+      content: "退出后需重新微信授权登录。",
+      success: res => resolve(Boolean(res.confirm)),
+      fail: () => resolve(false)
+    })
+  })
+}
+
+async function handleLogout() {
+  if (loggingOut.value || !(await confirmLogout())) return
+  loggingOut.value = true
+  let synced = true
+  try {
+    await logout()
+  } catch (err) {
+    // token 可能已过期：服务端确认失败不阻止本地退出。
+    synced = false
+    console.warn("[profile] logout failed:", err?.message || err)
+  }
+  clearAuth()
+  uni.reLaunch({
+    url: "/pages/auth/login",
+    complete() {
+      if (!synced) {
+        setTimeout(() => {
+          uni.showToast({ title: "已清除本地登录，请重新登录", icon: "none" })
+        }, 400)
+      }
+    }
+  })
+  loggingOut.value = false
+}
+
+const tabBarPaths = ["/pages/index/index", "/pages/growth/index", "/pages/pickup/index", "/pages/profile/index"]
+
+function goPage(path) {
+  if (tabBarPaths.includes(path)) uni.switchTab({ url: path })
+  else uni.navigateTo({ url: path })
+}
+
+function goStudent() {
+  const sid = currentStudent.value?.id
+  if (!sid) {
+    uni.showToast({ title: "还没有绑定孩子", icon: "none" })
+    return
+  }
+  goPage(`/pages/student/index?student_id=${sid}`)
+}
+
+function openChildSheet() {
+  if (switching.value) return
+  childSheetOpen.value = true
+}
+
+function closeChildSheet() {
+  if (!switching.value) childSheetOpen.value = false
+}
+
+function goBindChild() {
+  closeChildSheet()
+  goPage("/pages/auth/bind")
+}
+
+function handleMenu(item) {
+  if (item.action === "about") {
+    aboutSheetOpen.value = true
+    return
+  }
+  if (item.key === "student") {
+    goStudent()
+    return
+  }
+  if (item.path) goPage(item.path)
+}
+
+function openAbout() {
+  aboutSheetOpen.value = true
+}
+
+function closeAbout() {
+  aboutSheetOpen.value = false
+}
+
+function goPolicy(doc) {
+  const type = ["privacy", "terms", "minor"].includes(doc) ? doc : "privacy"
+  goPage(`/pages/auth/policy?doc=${type}`)
+}
+
+async function handleSwitchStudent(student) {
+  if (switching.value || !student?.id) return
+  const targetId = Number(student.id)
+  if (targetId === Number(currentStudent.value?.id)) {
+    closeChildSheet()
+    return
+  }
+
+  const previousId = currentStudent.value?.id
+  const previousStudent = currentStudent.value
+  switching.value = true
+  childSheetOpen.value = false
+  // 当前孩子由本地 id 决定；先落盘，服务端失败也不阻断本机切换。
+  setCurrentStudentId(targetId)
+  overview.value = { ...overview.value, current_student: student }
+  try {
+    const res = await switchStudent(targetId)
+    const returned = res?.data?.current_student
+    if (returned?.id) {
+      overview.value = { ...overview.value, current_student: returned }
+      syncCurrentStudentFromOverview(res.data)
+    }
+  } catch (err) {
+    console.warn("[profile] switch student failed:", err?.message || err)
+  }
+
+  await loadProfile()
+  // 后端可能把不属于该家长的孩子静默回退；不能留下「选中 A、显示 B」。
+  if (childError.value || Number(currentStudent.value?.id) !== targetId) {
+    setCurrentStudentId(previousId)
+    overview.value = { ...overview.value, current_student: previousStudent }
+    uni.showToast({ title: "切换孩子失败，请重试", icon: "none" })
+    await loadProfile()
+  } else {
+    uni.showToast({ title: `已切换到 ${student.name || "该孩子"}`, icon: "none" })
+  }
+  switching.value = false
+}
+
+onShow(() => {
+  syncTabBar(3)
+  loadProfile()
+})

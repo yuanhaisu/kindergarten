@@ -295,6 +295,46 @@
       "targets": {
         "parent/01-home": "重选时首页收起底栏，选定后恢复。校验晚挂载、冷启动、重试及跨页请求，待微信复查。"
       }
+    },
+    {
+      "version": "parent-selection-recovery-1228",
+      "snapshot": "parent-selection-recovery-1228",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-parent-home-reselect.md",
+      "targets": {
+        "parent/01-home": "同次扫码才能清空入口。重选按钮随孩子和班级名换行增高，可取消另一园手机号引导并恢复本园名单。仅登记合成验证范围。",
+        "parent/31-profile": "个人页离开后停止处理旧请求。切换、撤权和账号变化分别核验。沿用原模板与样式，独立候选待复核。"
+      }
+    },
+    {
+      "version": "parent-selection-leave-1228",
+      "snapshot": "parent-selection-leave-1228",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-parent-home-reselect.md",
+      "targets": {
+        "parent/01-home": "首页隐藏时终止该页切换孩子及扫码入口的回写，重进后重新读取。",
+        "parent/13-growth-album": "成长相册按路由核实可访问孩子，不替其他页面更改选择。",
+        "parent/15-album-index": "班级相册在本页使用经验证的孩子，不覆盖全局选择。",
+        "parent/16-album-detail": "照片详情及刷新沿用本页孩子，不写回其他页面。",
+        "parent/17-pickup": "接送页以当前显示且核实的孩子为准，名单、弹窗、指定、撤销及迟到结果均核对选择和页面。",
+        "parent/22-tasks-detail": "消息入口切换孩子需与返回结果一致，离开、切换会话或重新选择后旧请求失效。",
+        "parent/27-student": "档案核实完成后方可写入，离开后旧请求无效，保存健康备注复查当前档案。",
+        "parent/30-messages": "切换成功后再写入，离开后不再回滚，同一会话内只对账全园单条已读确认。"
+      }
+    },
+    {
+      "version": "parent-page-lifetime-1228",
+      "snapshot": "parent-page-lifetime-1228",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-parent-home-reselect.md",
+      "targets": {
+        "parent/01-home": "首次填充期间出现已确认选择时重读一次。失去原上下文且不宜重读时提供重试，避免空骨架。",
+        "parent/06-notice-index": "通知标题只显示本页信息，不代替家长写回选择。",
+        "parent/11-growth": "成长页隐藏时停止消费旧概览与动态，恢复后重新加载。",
+        "parent/21-tasks": "列表离开即停止首次补写及分页，保留空态历史证据。",
+        "parent/22-tasks-detail": "详情中止未展示回应的已读请求，恢复时重新核对孩子。保持同一孩子的草稿和媒体选择。",
+        "parent/30-messages": "全园已读确认先于切换提交时，提交后在当前孩子下重新查询未读数。"
+      }
     }
   ]
 }
