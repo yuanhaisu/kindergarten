@@ -747,11 +747,12 @@ jobs:
             TestDedicatedHealthSubmitReturnsCurrentPhoto TestDedicatedHealthSubmitRequiresClassBeforeWrite \
             TestDedicatedHealthLateEnrollment TestDedicatedHealthConcurrentDecision \
             TestDedicatedHealthMediaPhoto TestDedicatedHealthMediaQueue \
-            TestDedicatedTeacherHomeDisplayProfile TestDedicatedTeacherHomeProfileUnavailable \
+            TestDedicatedTeacherHomeDisplayProfile TestDedicatedTeacherHomeProfileUnavailable TestDedicatedTeacherHomeRosterUnavailable \
             TestDedicatedTeacherMemberDisplays TestDedicatedClassMemberAvatarSource \
             TestDedicatedParentClassTeacherDisplays TestDedicatedParentClassTeacherEligibility \
             TestDedicatedParentClassDisplayUnavailable TestDedicatedBindingReplayAfterAvatar \
             TestDedicatedFamilyDirectory TestDedicatedFamilyDirectoryAudience TestDedicatedAdminBusinessNames \
+            TestDedicatedNoticeReceiptAudience TestDedicatedNoticeReceiptHistory \
             TestDedicatedNoticePeerAvatars TestDedicatedGuardianRelationAvatar TestDedicatedTeacherCommentAudience \
             TestDedicatedHealthBatchLateEnrollment \
             TestDedicatedMediaSigningBoundaryEvidence TestDedicatedMediaSigningBoundaryRetention \
@@ -805,7 +806,7 @@ jobs:
           for suffix in ScopeAndRevocation TeacherRoster ParentsAndChildren AdminScope ReviewAfterRecycle \
             TeacherTurnover ParentStatusAndRoster AssignmentRevisions StudentChanges HistoricalScope \
             ConcurrentEnrollment SharedLoginCompatibility UnbindRollback ClassDirectory PortalRoster PrivateCodes \
-            SupportErrors TeacherView TeacherPermissions ClassChanges ClassGuard DeletedClass \
+            SupportErrors TeacherView TeacherPermissions ClassChanges ClassGuard ClassRelease DeletedClass \
             DepartedTeacherAssignments LegacyRelease LegacyHistoryBoundaries CurrentRosterAfterSnapshot \
             ReviewSnapshot LegacyReviewVersion LegacyCurrentRead MigrationRetry ParentView PortalLinks ReviewScope; do
             grep -q "\"Action\":\"pass\".*\"Test\":\"TestDedicatedContact$suffix\"" /tmp/dmp-contacts.json
@@ -865,7 +866,7 @@ jobs:
             ArchiveMatrix ArchiveDelivery; do
             grep -q "\"Action\":\"pass\".*\"Test\":\"TestPair$suffix\"" /tmp/dmp-pairs.json
           done
-          for suffix in TeacherTurnover HalfPublication UpgradeRollback CloseReopen \
+          for suffix in TeacherTurnover LegacyTeacherTurnover HalfPublication UpgradeRollback CloseReopen \
             SourceOutage SourceSecondGarden SourcePlatformScope SourceCredential; do
             grep -q "\"Action\":\"pass\".*\"Test\":\"TestPairProcess$suffix\"" /tmp/dmp-pairs.json
           done
