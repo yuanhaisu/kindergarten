@@ -43,8 +43,12 @@ func (h *Handler) messageRequestScope(c *gin.Context) (domain.MessageScope, bool
 	}
 
 	scope := domain.MessageScope{KindergartenID: kindergartenID}
+	studentID, ok := parentStudentID(c, nil)
+	if !ok {
+		return domain.MessageScope{}, false
+	}
 	if !claimsHasRole(claims, "parent") {
-		if c.Query("student_id") != "" {
+		if studentID != nil {
 			response.ErrValidation(c, "当前端不支持孩子消息作用域")
 			return domain.MessageScope{}, false
 		}
@@ -56,15 +60,6 @@ func (h *Handler) messageRequestScope(c *gin.Context) (domain.MessageScope, bool
 		return domain.MessageScope{}, false
 	}
 
-	var studentID *uint64
-	if raw := c.Query("student_id"); raw != "" {
-		id, err := strconv.ParseUint(raw, 10, 64)
-		if err != nil || id == 0 {
-			response.ErrValidation(c, "无效的孩子 ID")
-			return domain.MessageScope{}, false
-		}
-		studentID = &id
-	}
 	pc, err := h.parentPortalSvc.ResolveStudentProfileContext(
 		c.Request.Context(), middleware.GetUserID(c), kindergartenID, studentID,
 	)

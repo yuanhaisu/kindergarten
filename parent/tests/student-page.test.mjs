@@ -89,7 +89,9 @@ const profileFor = (id) => ({
 })
 
 function createStudentHarness(t, overrides = {}) {
-  let loadHandler
+  let loadHandler, hideHandler, unloadHandler, showHandler
+  let revision = 0
+  let version = 1
   let currentSid = Object.prototype.hasOwnProperty.call(overrides, "initialSid") ? overrides.initialSid : 7
   const calls = []
   const toasts = []
@@ -106,6 +108,9 @@ function createStudentHarness(t, overrides = {}) {
 
   const fetchers = {
     ensureLogin: async () => { calls.push(["ensureLogin"]) },
+    getSessionVersion: () => version,
+    getToken: () => "dummy",
+    getSelectionRevision: () => revision,
     getCurrentStudentId: () => currentSid,
     setCurrentStudentId: (id) => { currentSid = Number(id) || null; calls.push(["setCurrentStudentId", currentSid]) },
     fetchStudents: async () => {
@@ -133,7 +138,9 @@ function createStudentHarness(t, overrides = {}) {
   const bindings = {
     ...vueBindings,
     onLoad(handler) { loadHandler = handler },
-    onShow() {},
+    onShow(handler) { showHandler = handler },
+    onHide(handler) { hideHandler = handler },
+    onUnload(handler) { unloadHandler = handler },
     DnaPage,
     DnaCard,
     DnaButton,
@@ -153,9 +160,59 @@ function createStudentHarness(t, overrides = {}) {
     toasts,
     render,
     load: async (query = {}) => { loadHandler?.(query); await flush() },
+    show: async () => { showHandler?.(); await flush() },
+    hide: () => hideHandler?.(),
+    unload: () => unloadHandler?.(),
+    changeSession: () => { version++ },
+    changeSelection: () => { revision++ },
     currentSid: () => currentSid
   }
 }
+
+for (const exit of ["hide", "unload", "changeSession", "changeSelection"]) {
+  test("档案迟到不能覆盖当前选择 " + exit, async t => {
+    const pending = deferred()
+    const h = createStudentHarness(t, { fetchers: { fetchStudents: async () => pending.promise } })
+    await h.load({ student_id: "8" })
+    h[exit]()
+    pending.resolve({ data: { list: STUDENTS } })
+    await flush()
+    assert.equal(h.currentSid(), 7)
+    assert.equal(h.calls.some(([name]) => name === "fetchStudentProfile"), false)
+    if (exit === "hide") {
+      await h.show()
+      assert.match(await h.render(), /朵朵/)
+    }
+  })
+}
+
+test("档案在途时离开并更换会话，再次显示不自动采纳原路由孩子", async t => {
+  const pending = deferred()
+  const h = createStudentHarness(t, { fetchers: { fetchStudents: async () => pending.promise } })
+  await h.load({ student_id: "8" })
+  h.hide()
+  h.changeSession()
+  await h.show()
+  pending.resolve({ data: { list: STUDENTS } })
+  await flush()
+  assert.equal(h.currentSid(), 7)
+  assert.equal(h.calls.some(([name]) => name === "fetchStudentProfile"), false)
+})
+
+test("档案加载核验前不切换孩子，旧档案不能保存新会话的健康备注", async t => {
+  const pending = deferred()
+  const h = createStudentHarness(t, { fetchStudentProfile: async () => pending.promise })
+  await h.load({ student_id: "8" })
+  assert.equal(h.currentSid(), 7)
+  pending.resolve({ data: profileFor(8) })
+  await flush()
+  assert.equal(h.currentSid(), 8)
+  h.api.openHealthEdit()
+  h.api.healthDraft.value = "合成数据"
+  h.changeSession()
+  await h.api.saveHealthNote()
+  assert.equal(h.calls.some(([name]) => name === "updateStudentProfile"), false)
+})
 
 test("路由 student_id 优先于本地选择，B 档案与保存上下文都落到 B", async (t) => {
   const harness = createStudentHarness(t, { initialSid: 7 })

@@ -1,4 +1,5 @@
 import config from "@/config/env"
+import { setHomeReselectionRequired } from "@/utils/currentStudent"
 import {
   clearAuth,
   clearScopedCaches,
@@ -261,14 +262,54 @@ function sendSwitch(kindergartenID, version) {
   })
 }
 
+// 原生 tab、冷启动深链和旧页面重试都可能出现在撤权之后。重选期间只允许
+// 首页读取名单，或为已点选的同一孩子依次核对切换、概览和动态。
+let selectingChild = false
+
+function canReselect(url, method, data) {
+  if (url === "/parent/students") return method === "GET"
+  if (!Number.isSafeInteger(data?.student_id) || data.student_id <= 0) return false
+  return (method === "PUT" && url === "/parent/home/switch-student") ||
+    (method === "GET" && (url === "/parent/home/overview" || url === "/parent/home/feeds"))
+}
+
+function requireHomeSelection(refreshHome = false) {
+  const home = "/pages/index/index"
+  if (!selectingChild && (refreshHome || currentRoutePath().split("?")[0] !== home)) {
+    selectingChild = true
+    uni.reLaunch({ url: home, complete() { selectingChild = false } })
+  }
+  return { code: "STUDENT_SELECTION_REQUIRED", message: "请先在首页选择孩子", data: null }
+}
+
 // silent: true 时不弹全局 toast，由调用方自己渲染错误（登录页用内联错误态）。
 // deferConsentRedirect: true 时保留 40301 给页面渲染阻断态，不自动 reLaunch。
 // 默认 false，现有调用方行为不变。
 // replay: 已完成一次刷新的重放；重放再 401 不再续期，直接按失败处理，防止循环。
-function request({ url, method = "GET", data, header = {}, auth = false, silent = false, deferConsentRedirect = false }, replay = false) {
+function request({ url, method = "GET", data, header = {}, auth = false, silent = false, deferConsentRedirect = false, reselect = false, homeRecovery = false, globalReadId, canReplay }, replay = false) {
   return new Promise((resolve, reject) => {
     const version = getSessionVersion()
     const token = auth ? getToken() : ""
+    const scoped = auth && (url.startsWith("/parent/") || url.startsWith("/common/messages"))
+    const revision = () => scoped && uni.getStorageSync?.("parent_reselection_revision")
+    const sentRevision = revision()
+    // “我的”等页面也会请求当前概览。迟到的拒绝不能把刚切换的孩子再次清空。
+    const storedId = () => uni.getStorageSync?.("parent_current_student_id")
+    const sentStudentId = globalReadId ? storedId() : null
+    // 仅首次无参概览可被动填充选择。离开入口后不得在新页面继续消费。
+    const initialPage = !config.dedicated && auth && url === "/parent/home/overview" &&
+      !data?.student_id ? currentRoutePath() : ""
+    const currentOverview = !config.dedicated && auth && !reselect &&
+      url === "/parent/home/overview" && data?.student_id > 0 && data.student_id === storedId()
+    const isStale = () => getSessionVersion() !== version || sentRevision !== revision() ||
+      (initialPage && currentRoutePath() !== initialPage) ||
+      (currentOverview && data.student_id !== storedId())
+    if (scoped && uni.getStorageSync?.("parent_home_reselect") === true &&
+        !(reselect && canReselect(url, method, data))) {
+      return reject(requireHomeSelection())
+    }
+    // 续期仍由同会话共享。仅在重发前复核依赖页面状态的操作。
+    if (replay && canReplay && !canReplay()) return reject(sessionChanged())
 
     uni.request({
       url: `${config.baseURL}${url}`,
@@ -282,7 +323,20 @@ function request({ url, method = "GET", data, header = {}, auth = false, silent 
         ...header
       },
       success(res) {
-        if (getSessionVersion() !== version) return reject(sessionChanged())
+        if (isStale()) {
+          // 同园切孩时只让已发出的全园单条已读确认完成对账。禁止传递旧正文、重放或换会话。
+          const ack = res.data?.data
+          if (auth && token && !config.dedicated && getSessionVersion() === version &&
+              !uni.getStorageSync?.("parent_home_reselect") && storedId() > 0 &&
+              method === "PUT" && Number.isSafeInteger(globalReadId) && globalReadId > 0 &&
+              url === `/common/messages/${globalReadId}/read?student_id=${sentStudentId}` &&
+              Number.isSafeInteger(sentStudentId) && sentStudentId > 0 &&
+              res.statusCode === 200 && res.data?.code === SUCCESS_CODE &&
+              ack?.id === globalReadId && ack?.is_read === true) {
+            return resolve({ code: SUCCESS_CODE, data: { id: globalReadId, is_read: true } })
+          }
+          return reject(sessionChanged())
+        }
         const body = normalizeResponse(res.data)
 
         if (res.statusCode === 401) {
@@ -294,12 +348,12 @@ function request({ url, method = "GET", data, header = {}, auth = false, silent 
             }
             recoverSession(token, version).then(
               () => {
-                if (getSessionVersion() !== version) return reject(sessionChanged())
+                if (isStale()) return reject(sessionChanged())
                 // logout 必须吊销轮换后的会话；重放时不能沿用调用前捕获的旧 refresh。
                 const replayData = auth && url === "/auth/logout"
                   ? { ...(data || {}), refresh_token: getRefreshToken() }
                   : data
-                return request({ url, method, data: replayData, header, auth, silent, deferConsentRedirect }, true).then(resolve, reject)
+                return request({ url, method, data: replayData, header, auth, silent, deferConsentRedirect, reselect, homeRecovery, globalReadId, canReplay }, true).then(resolve, reject)
               },
               reject
             )
@@ -319,6 +373,14 @@ function request({ url, method = "GET", data, header = {}, auth = false, silent 
           return
         }
 
+        // 只有发起概览且仍在前台的首页自己读取名单。其他入口的拒绝
+        // 即使在切回首页以后才到，也要重新打开首页以丢弃在途的旧选择。
+        if (currentOverview && body.code === 40300 &&
+            !(homeRecovery && currentRoutePath().split("?")[0] === "/pages/index/index")) {
+          setHomeReselectionRequired(true)
+          return reject(requireHomeSelection(true))
+        }
+
         // 未同意当前隐私政策：默认跳阻断页；消息页可延迟给页面渲染 consent-required 状态。
         if (res.statusCode === 403 && body.code === 40301) {
           if (!deferConsentRedirect) redirectToConsent()
@@ -333,7 +395,7 @@ function request({ url, method = "GET", data, header = {}, auth = false, silent 
         reject(body)
       },
       fail(err) {
-        if (getSessionVersion() !== version) return reject(sessionChanged())
+        if (isStale()) return reject(sessionChanged())
         if (!silent) {
           uni.showToast({ title: "网络异常", icon: "none" })
         }

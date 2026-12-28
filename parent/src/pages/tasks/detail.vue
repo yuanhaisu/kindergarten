@@ -1,7 +1,8 @@
 <script setup>
-import { computed, ref } from "vue"
-import { onLoad, onShow } from "@dcloudio/uni-app"
+import { computed, nextTick, ref } from "vue"
+import { onLoad, onShow, onHide, onUnload } from "@dcloudio/uni-app"
 import { getCurrentStudentId, setCurrentStudentId } from "@/utils/currentStudent"
+import { getToken } from "@/utils/auth"
 import { parseSceneTaskId } from "@/utils/taskScene"
 import { fetchParentHomeOverview, switchStudent } from "@/api/parent-home"
 import { ensureLogin } from "@/utils/login"
@@ -44,6 +45,7 @@ import {
   fetchTaskDetail,
   markTaskRead,
   resubmitCheckin,
+  taskSelectionKey,
   updateCheckin,
   withdrawCheckin,
   withStudentScope
@@ -90,9 +92,14 @@ const formError = ref("")
 const requestGuard = createTaskRequestGuard()
 const bindReturnRefresh = createTaskBindReturnRefresh()
 let loadSeq = 0
+let hidden = false
+let pendingLoad = null
+let resumeMedia = null
+let displayedKey = taskSelectionKey()
 
 function invalidateChildRequests() {
   requestGuard.invalidate()
+  resumeMedia = null
   if (uploading.value) uni.hideLoading()
   uploading.value = false
   submitting.value = false
@@ -102,7 +109,8 @@ function invalidateChildRequests() {
 }
 
 function invalidateReadRequests() {
-  requestGuard.invalidateKinds(["history", "media-picker"])
+  // 保留表单的同孩刷新不取消正在选取的照片，选择器自身还核对提交编号。
+  requestGuard.invalidateKinds(["history"])
   historyLoading.value = false
 }
 
@@ -116,7 +124,7 @@ function childRequestContext(extra = {}) {
 }
 
 const onMediaError = createMediaErrorHandler(() => {
-  if (taskId.value) loadData(taskId.value, { keepView: true, preserveForm: true })
+  if (!hidden && !switchingChild.value && taskId.value) loadData(taskId.value, { keepView: true, preserveForm: true })
 })
 
 const currentCheckin = computed(() => detail.value.current_checkin || null)
@@ -248,9 +256,13 @@ function resetForm() {
 }
 
 async function loadData(id, options = {}) {
+  pendingLoad = options
+  if (hidden) return
   const keepView = Boolean(options.keepView)
   const preserveForm = Boolean(options.preserveForm)
   const seq = ++loadSeq
+  const active = () => !hidden && seq === loadSeq
+  const key = getToken() && taskSelectionKey()
   const previousSid = currentSid.value
   taskId.value = Number(id) || 0
   if (!keepView) loading.value = true
@@ -258,6 +270,8 @@ async function loadData(id, options = {}) {
   missing.value = false
   try {
     await ensureLogin()
+    if (!active()) return
+    if (key && key !== taskSelectionKey()) throw new Error("任务查看范围已变化")
     const scoped = await withStudentScope(async (sid) => {
       const [task, overview] = await Promise.all([
         fetchTaskDetail(id, { student_id: sid }),
@@ -267,9 +281,11 @@ async function loadData(id, options = {}) {
         })
       ])
       return { task, overview }
-    })
-    if (seq !== loadSeq) return
-    const childChanged = Number(previousSid) !== Number(scoped?.sid || 0)
+    }, active)
+    if (!active()) return
+    if (scoped && scoped.key !== taskSelectionKey()) throw new Error("任务查看范围已变化")
+    const childChanged = displayedKey !== taskSelectionKey() || Number(previousSid) !== Number(scoped?.sid || 0)
+    displayedKey = taskSelectionKey()
     const taskData = scoped?.result?.task?.data
     const preserveCurrentForm = preserveForm && !childChanged
     if (childChanged || !scoped || !taskData?.id || !preserveCurrentForm) invalidateChildRequests()
@@ -317,7 +333,12 @@ async function loadData(id, options = {}) {
       preserveForm: preserveCurrentForm
     }))
     if (isRecord.value) {
-      markTaskRead(id, scoped.sid).catch((err) => {
+      // 先退出加载态，等本次详情更新视图，再确认页面、会话和孩子仍有效。
+      loading.value = false
+      await nextTick()
+      if (!active() || !viewState.value.showContent) return
+      if (scoped.key !== taskSelectionKey()) throw new Error("任务查看范围已变化")
+      markTaskRead(id, scoped.sid, active).catch((err) => {
         console.warn("[tasks/detail] 清除未读标记失败", err?.message || err)
       })
     }
@@ -329,7 +350,7 @@ async function loadData(id, options = {}) {
       preserveForm,
       hasDetail: Boolean(detail.value.id),
       hasChild: Boolean(currentSid.value),
-      sameChild: Number(previousSid) === Number(currentSid.value),
+      sameChild: displayedKey === taskSelectionKey() && Number(previousSid) === Number(currentSid.value),
       missing: missing.value,
       unbound: unbound.value
     })
@@ -343,18 +364,21 @@ async function loadData(id, options = {}) {
     console.warn("[tasks/detail] 加载失败:", err?.message || err)
     loadError.value = missing.value ? "任务不存在或已撤回" : "任务加载失败"
   } finally {
-    if (seq === loadSeq) loading.value = false
+    if (active()) {
+      pendingLoad = null
+      loading.value = false
+      retrying.value = false
+    }
   }
 }
 
 async function handleRetry() {
-  if (retrying.value || loading.value) return
+  if (hidden || retrying.value || loading.value) return
   retrying.value = true
   await loadData(taskId.value, {
     keepView: true,
     preserveForm: Boolean(detail.value.id) && Boolean(currentSid.value)
   })
-  retrying.value = false
 }
 
 function goList() {
@@ -369,22 +393,62 @@ function goBind() {
   uni.navigateTo({ url: "/pages/auth/bind" })
 }
 
+let switchSeq = 0
+
+function leaveDetail() {
+  hidden = true
+  loadSeq += 1
+  switchSeq += 1
+  if (switchingChild.value) pendingLoad = {}
+  switchingChild.value = false
+  retrying.value = false
+}
+onHide(leaveDetail)
+onUnload(() => {
+  leaveDetail()
+  invalidateChildRequests()
+})
+
 async function switchToMessageChild() {
-  if (!linkedStudentId.value || switchingChild.value) return
+  const target = linkedStudentId.value
+  if (hidden || !Number.isSafeInteger(target) || target <= 0 || switchingChild.value) return
+  const key = taskSelectionKey()
+  if (displayedKey !== key) return loadData(taskId.value)
+  const ticket = ++switchSeq
+  const active = () => !hidden && ticket === switchSeq && target === linkedStudentId.value &&
+    key === taskSelectionKey()
+  // 消息入口可在原详情完成前切换，旧详情随即失去更新和已读资格。
+  loadSeq += 1
+  pendingLoad = null
+  retrying.value = false
   switchingChild.value = true
+  loading.value = true
   invalidateChildRequests()
   clearForm()
   childLabel.value = "当前孩子"
   businessDate.value = ""
   try {
-    await switchStudent(linkedStudentId.value)
-    setCurrentStudentId(linkedStudentId.value)
+    const result = await switchStudent(target)
+    if (!active()) return
+    if (Number(result?.data?.current_student?.id) !== target) throw new Error("切换结果不匹配，请重试")
+    setCurrentStudentId(target)
+    displayedKey = taskSelectionKey()
+    currentSid.value = target
+    detail.value = {}
     await loadData(taskId.value)
   } catch (err) {
+    if (!active() || err?.code === "SESSION_CHANGED" || err?.code === "STUDENT_SELECTION_REQUIRED") return
     uni.showToast({ title: err?.message || "切换孩子失败", icon: "none" })
     if (currentSid.value) await loadData(taskId.value)
   } finally {
-    switchingChild.value = false
+    if (ticket === switchSeq) {
+      switchingChild.value = false
+      if (loading.value || displayedKey !== taskSelectionKey()) {
+        detail.value = {}
+        loading.value = false
+        loadError.value = "任务加载失败"
+      }
+    }
   }
 }
 
@@ -452,24 +516,30 @@ async function uploadMedia(path) {
 }
 
 function chooseMedia() {
-  if (uploading.value || submitting.value) return
+  if (hidden || switchingChild.value || uploading.value || submitting.value) return
   const context = childRequestContext()
   const token = requestGuard.start("media-picker", context)
-  const isCurrent = () => requestGuard.isCurrent(token, {
+  const isCurrent = () => displayedKey === taskSelectionKey() && requestGuard.isCurrent(token, {
     studentId: currentSid.value,
     taskId: taskId.value,
     checkinId: currentCheckin.value?.id || 0
   })
   ensureLogin().then(() => {
-    if (!isCurrent()) return
+    if (hidden || !isCurrent()) return
     uni.chooseImage({
       count: 1,
       success: (res) => {
         if (!isCurrent()) return
         const path = res.tempFilePaths?.[0]
         if (!path) return
-        uni.showLoading({ title: "上传中" })
-        uploadMedia(path)
+        // 原生相册可能先返回结果再触发 onShow。只在原页面恢复后上传。
+        const upload = () => {
+          if (!isCurrent()) return
+          uni.showLoading({ title: "上传中" })
+          uploadMedia(path)
+        }
+        if (hidden) resumeMedia = upload
+        else upload()
       }
     })
   }).catch((err) => {
@@ -535,7 +605,7 @@ async function handleSubmit() {
     if (!isCurrent()) return
     editing.value = false
     await loadData(activeTaskId)
-    if (currentSid.value !== sid || taskId.value !== activeTaskId) return
+    if (hidden || currentSid.value !== sid || taskId.value !== activeTaskId) return
     uni.showToast({
       title: activeMode === "modify" ? "已修改，等老师看到" : activeMode === "resubmit" ? "已重新提交" : activeMode === "late" ? "已补交，等老师看到" : "已提交，等老师看到",
       icon: "none"
@@ -575,7 +645,7 @@ async function handleWithdraw() {
     await withdrawCheckin(checkin.id, checkin.version, sid)
     if (!isCurrent()) return
     await loadData(activeTaskId)
-    if (currentSid.value !== sid || taskId.value !== activeTaskId) return
+    if (hidden || currentSid.value !== sid || taskId.value !== activeTaskId) return
     uni.showToast({ title: "已撤回", icon: "none" })
   } catch (err) {
     if (!isCurrent()) return
@@ -638,8 +708,21 @@ onLoad((options) => {
 })
 
 onShow(() => {
-  if (!bindReturnRefresh.consume(taskId.value)) return
+  const resume = hidden && pendingLoad
+  const changed = hidden && taskId.value && displayedKey !== taskSelectionKey()
+  hidden = false
+  if (!bindReturnRefresh.consume(taskId.value) && !changed) {
+    // 选照片也会暂时离开。已加载的同一孩子保留表单和选择器，仅恢复中断的读取。
+    if (resume) loadData(taskId.value, resume)
+    const upload = resumeMedia
+    resumeMedia = null
+    upload?.()
+    return
+  }
+  invalidateChildRequests()
+  displayedKey = taskSelectionKey()
   currentSid.value = getCurrentStudentId() || 0
+  detail.value = {}
   clearForm()
   loadData(taskId.value)
 })

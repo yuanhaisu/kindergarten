@@ -57,6 +57,8 @@ type ParentPortalContext struct {
 	// Relations 是每个孩子与当前家长的 StudentParent 关系码（father/mother/...）。
 	// 首页多孩切换要按孩子取称呼，只有 Relation（当前孩子）不够。
 	Relations map[uint64]string
+	// 仅共享版省略选孩时保留家庭动态，明确选孩的详情按当前孩子验权。
+	familyGrowth bool
 }
 
 type ParentPortalService struct {
@@ -102,62 +104,39 @@ func (s *ParentPortalService) SetModuleAuthorizer(authz ModuleAuthorizer) {
 	s.entitlements = authz
 }
 
+type parentChildSelection uint8
+
+const (
+	parentHomeSelection parentChildSelection = iota
+	parentStrictSelection
+	parentChildrenList
+	parentUnbindSelection
+)
+
+// ResolveContext 沿用共享版首页缺省孩子。专属多孩家庭必须先主动选择。
 func (s *ParentPortalService) ResolveContext(ctx context.Context, userID, kindergartenID uint64, studentID *uint64) (*ParentPortalContext, error) {
-	ur, err := s.roles.FindParentInKindergarten(ctx, userID, kindergartenID)
-	if err != nil || ur == nil {
-		return nil, ErrParentContext
-	}
-	spRows, err := s.parents.ListStudentParentsForUsersInKindergarten(ctx, kindergartenID, []uint64{userID})
-	if err != nil || len(spRows) == 0 {
-		return nil, ErrParentContext
-	}
-	var students []domain.Student
-	relations := make(map[uint64]string, len(spRows))
-	for _, sp := range spRows {
-		if sp.Student != nil {
-			students = append(students, *sp.Student)
-		}
-		relations[sp.StudentID] = string(sp.Relation)
-	}
-	if len(students) == 0 {
-		return nil, ErrParentContext
-	}
-
-	current := &students[0]
-	relation := string(spRows[0].Relation)
-	if studentID != nil && *studentID != 0 {
-		for i := range spRows {
-			if spRows[i].StudentID == *studentID {
-				current = spRows[i].Student
-				relation = string(spRows[i].Relation)
-				break
-			}
-		}
-	}
-
-	pc := &ParentPortalContext{
-		UserID:         userID,
-		KindergartenID: kindergartenID,
-		CurrentStudent: current,
-		Students:       students,
-		Relation:       relation,
-		Relations:      relations,
-	}
-	if current != nil {
-		class, _ := s.classes.FindByID(ctx, kindergartenID, current.ClassID)
-		if class != nil {
-			pc.Class = class
-		}
-	}
-	return pc, nil
+	return s.resolveParentChild(ctx, userID, kindergartenID, studentID, parentHomeSelection)
 }
 
-// ResolveStudentProfileContext 是幼儿档案链路的严格当前孩子解析。
-//
-// 显式 student_id 必须命中当前家长在当前园所的真实绑定；任何失败都不能回退首孩。
-// 未传 student_id 时仅允许「恰好一个可见孩子」自动解析，多孩家庭必须由调用方明确选择。
+// ResolveUnbindContext 仅按路径中的幼儿 ID 查找本人关系。允许解除退学前留下的关系，
+// 结果只交给解绑事务，不得用于读资料或恢复绑定。
+func (s *ParentPortalService) ResolveUnbindContext(ctx context.Context, userID, kindergartenID, id uint64) (*ParentPortalContext, error) {
+	pc, err := s.resolveParentChild(ctx, userID, kindergartenID, &id, parentUnbindSelection)
+	if errors.Is(err, ErrParentForbidden) {
+		return nil, ErrParentNotFound
+	}
+	return pc, err
+}
+
+// ResolveStudentProfileContext 仅在本园恰好绑定一个孩子时允许省略 student_id。
 func (s *ParentPortalService) ResolveStudentProfileContext(
 	ctx context.Context, userID, kindergartenID uint64, studentID *uint64,
+) (*ParentPortalContext, error) {
+	return s.resolveParentChild(ctx, userID, kindergartenID, studentID, parentStrictSelection)
+}
+
+func (s *ParentPortalService) resolveParentChild(
+	ctx context.Context, userID, kindergartenID uint64, studentID *uint64, mode parentChildSelection,
 ) (*ParentPortalContext, error) {
 	if studentID != nil && *studentID == 0 {
 		return nil, ErrParentInvalidParams
@@ -173,50 +152,67 @@ func (s *ParentPortalService) ResolveStudentProfileContext(
 	if err != nil {
 		return nil, err
 	}
-
-	students := make([]domain.Student, 0, len(spRows))
-	relations := make(map[uint64]string, len(spRows))
-	for _, sp := range spRows {
-		if sp.Student != nil {
-			students = append(students, *sp.Student)
+	pc := &ParentPortalContext{
+		UserID: userID, KindergartenID: kindergartenID,
+		Students: make([]domain.Student, 0, len(spRows)), Relations: make(map[uint64]string, len(spRows)),
+	}
+	for _, row := range spRows {
+		st := row.Student
+		// 关联与预加载不是同一条查询，转园或软删除的孩子可能仍在关联行中。
+		if st == nil || st.ID != row.StudentID || st.KindergartenID != kindergartenID {
+			continue
 		}
-		relations[sp.StudentID] = string(sp.Relation)
-	}
-	if len(students) == 0 {
-		return nil, ErrParentContext
+		if mode == parentUnbindSelection {
+			if studentID == nil || st.ID != *studentID {
+				continue
+			}
+		} else if st.Status == parentStudentStatusLeft {
+			continue
+		}
+		if st.Class != nil && st.Class.KindergartenID != kindergartenID {
+			continue
+		}
+		pc.Students = append(pc.Students, *st)
+		pc.Relations[st.ID] = string(row.Relation)
 	}
 
-	currentIndex := 0
-	if studentID != nil {
-		currentIndex = -1
-		for i := range students {
-			if students[i].ID == *studentID {
-				currentIndex = i
+	switch {
+	case studentID != nil:
+		for i := range pc.Students {
+			if pc.Students[i].ID == *studentID {
+				pc.CurrentStudent = &pc.Students[i]
 				break
 			}
 		}
-		if currentIndex == -1 {
+		if pc.CurrentStudent == nil {
 			return nil, ErrParentForbidden
 		}
-	} else if len(students) != 1 {
+	case len(pc.Students) == 0:
+		if mode == parentChildrenList {
+			return pc, nil
+		}
+		return nil, ErrParentContext
+	case len(pc.Students) == 1:
+		pc.CurrentStudent = &pc.Students[0]
+	case mode == parentStrictSelection:
 		return nil, ErrParentInvalidParams
+	default:
+		// 仅服务器登记的共享园可以使用历史缺省规则，不采信客户端声明。
+		var kg domain.Kindergarten
+		if err := s.db.WithContext(ctx).Select("id", "app_channel").First(&kg, kindergartenID).Error; err != nil {
+			return nil, err
+		}
+		if kg.AppChannel != domain.AppChannelShared {
+			if mode == parentChildrenList {
+				return pc, nil
+			}
+			return nil, ErrParentInvalidParams
+		}
+		pc.CurrentStudent = &pc.Students[0]
+		pc.familyGrowth = true
 	}
-
-	current := &students[currentIndex]
-	pc := &ParentPortalContext{
-		UserID:         userID,
-		KindergartenID: kindergartenID,
-		CurrentStudent: current,
-		Students:       students,
-		Relation:       relations[current.ID],
-		Relations:      relations,
-	}
-	if class, err := s.classes.FindByID(ctx, kindergartenID, current.ClassID); err == nil && class != nil {
-		pc.Class = class
-	} else if err != nil {
-		log.L(ctx).Warn("parent student profile: class lookup failed",
-			"user_id", userID, "kindergarten_id", kindergartenID, "student_id", current.ID, "error", err)
-	}
+	pc.Relation = pc.Relations[pc.CurrentStudent.ID]
+	pc.Class = pc.CurrentStudent.Class
 	return pc, nil
 }
 
@@ -238,62 +234,11 @@ func (s *ParentPortalService) ResolveMediaContext(
 	return pc, nil
 }
 
-// ResolveContextAllowEmpty 与 ResolveContext 同义，但允许家长暂无孩子。
-// 用于首登后的「我绑了哪些孩子」与加绑入口：零孩子时必须返回空列表，而不是 403。
+// ResolveContextAllowEmpty 用于登录后的孩子列表，支持空列表和多孩尚未选择的状态。
 func (s *ParentPortalService) ResolveContextAllowEmpty(
 	ctx context.Context, userID, kindergartenID uint64, studentID *uint64,
 ) (*ParentPortalContext, error) {
-	ur, err := s.roles.FindParentInKindergarten(ctx, userID, kindergartenID)
-	if err != nil {
-		return nil, err
-	}
-	if ur == nil {
-		return nil, ErrParentContext
-	}
-	spRows, err := s.parents.ListStudentParentsForUsersInKindergarten(ctx, kindergartenID, []uint64{userID})
-	if err != nil {
-		return nil, err
-	}
-
-	students := make([]domain.Student, 0, len(spRows))
-	relations := make(map[uint64]string, len(spRows))
-	for _, sp := range spRows {
-		if sp.Student != nil {
-			students = append(students, *sp.Student)
-		}
-		relations[sp.StudentID] = string(sp.Relation)
-	}
-
-	var current *domain.Student
-	relation := ""
-	if len(spRows) > 0 && spRows[0].Student != nil {
-		current = spRows[0].Student
-		relation = string(spRows[0].Relation)
-	}
-	if studentID != nil && *studentID != 0 {
-		for i := range spRows {
-			if spRows[i].StudentID == *studentID && spRows[i].Student != nil {
-				current = spRows[i].Student
-				relation = string(spRows[i].Relation)
-				break
-			}
-		}
-	}
-
-	pc := &ParentPortalContext{
-		UserID:         userID,
-		KindergartenID: kindergartenID,
-		CurrentStudent: current,
-		Students:       students,
-		Relation:       relation,
-		Relations:      relations,
-	}
-	if current != nil {
-		if class, err := s.classes.FindByID(ctx, kindergartenID, current.ClassID); err == nil && class != nil {
-			pc.Class = class
-		}
-	}
-	return pc, nil
+	return s.resolveParentChild(ctx, userID, kindergartenID, studentID, parentChildrenList)
 }
 
 // ResolveBindContext 是「加绑孩子」的家长上下文：只要求家长角色，不要求已有孩子。
@@ -311,55 +256,18 @@ func (s *ParentPortalService) ResolveBindContext(ctx context.Context, userID, ki
 	return &ParentPortalContext{UserID: userID, KindergartenID: kindergartenID}, nil
 }
 
-// ResolveTaskContext 是任务链路的家长上下文解析：student_id 必填且必须属于该家长。
-//
-// 与 ResolveContext 的唯一差别：**不回退到第一个孩子**。任务数据按孩子隔离，
-// 回退会把 A 孩子的任务/提交显示成 B 孩子的（tasks 2.2）。把这条规则放在 service，
-// 而不是靠每个 handler 自己比对 `CurrentStudent.ID`，避免新增任务端点时漏掉。
+// ResolveTaskContext 的 student_id 必填，只有本园仍绑定的孩子能进入任务。
 func (s *ParentPortalService) ResolveTaskContext(
 	ctx context.Context, userID, kindergartenID, studentID uint64,
 ) (*ParentPortalContext, error) {
-	if studentID == 0 {
-		return nil, ErrParentInvalidParams
-	}
-	pc, err := s.ResolveContext(ctx, userID, kindergartenID, &studentID)
-	if err != nil {
-		return nil, err
-	}
-	if pc.CurrentStudent == nil || pc.CurrentStudent.ID != studentID {
-		return nil, ErrParentForbidden
-	}
-	return pc, nil
+	return s.ResolveStudentProfileContext(ctx, userID, kindergartenID, &studentID)
 }
 
-// ResolvePickupContext 接送链路的家长上下文解析：与 ResolveTaskContext 同一严格口径，
-// 但允许「家长只有 1 个孩子」时省略 student_id。
-//
-//	student_id 传了：必须属于该家长，否则 ErrParentForbidden（不回退第一个孩子）；
-//	student_id 未传：仅 1 个孩子时自动取该孩子；绑定多个孩子时 ErrParentInvalidParams。
-//
-// 删除授权人等写操作要求调用方额外强制 student_id 必填（见 handler）。
+// ResolvePickupContext 仅在本园恰好绑定一个孩子时允许省略 student_id。
 func (s *ParentPortalService) ResolvePickupContext(
 	ctx context.Context, userID, kindergartenID uint64, studentID *uint64,
 ) (*ParentPortalContext, error) {
-	if studentID == nil || *studentID == 0 {
-		pc, err := s.ResolveContext(ctx, userID, kindergartenID, nil)
-		if err != nil {
-			return nil, err
-		}
-		if len(pc.Students) != 1 {
-			return nil, ErrParentInvalidParams
-		}
-		return pc, nil
-	}
-	pc, err := s.ResolveContext(ctx, userID, kindergartenID, studentID)
-	if err != nil {
-		return nil, err
-	}
-	if pc.CurrentStudent == nil || pc.CurrentStudent.ID != *studentID {
-		return nil, ErrParentForbidden
-	}
-	return pc, nil
+	return s.ResolveStudentProfileContext(ctx, userID, kindergartenID, studentID)
 }
 
 // ListGrowthFeed 家长端统一成长记录流:
@@ -2262,6 +2170,9 @@ func (s *ParentPortalService) ConfirmNotice(ctx context.Context, pc *ParentPorta
 // ==================== Growth Detail / Comments / Likes ====================
 
 func (s *ParentPortalService) verifyGrowthAccess(ctx context.Context, pc *ParentPortalContext, logID uint64) (*domain.GrowthDailyLog, error) {
+	if pc == nil || pc.CurrentStudent == nil || pc.CurrentStudent.ID == 0 {
+		return nil, ErrParentForbidden
+	}
 	var log domain.GrowthDailyLog
 	if err := s.db.WithContext(ctx).Where(repository.GrowthPublishedSQL).Where("id = ? AND kindergarten_id = ?", logID, pc.KindergartenID).First(&log).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -2269,23 +2180,32 @@ func (s *ParentPortalService) verifyGrowthAccess(ctx context.Context, pc *Parent
 		}
 		return nil, err
 	}
-	if log.TargetType == 1 {
-		// 全班记录：未同步到班级动态时对家长不可见，与 feed/相册同规则。
+	// 详情、评论和互动都要复查仍然有效的本园家长关系。旧的上下文只限定候选，
+	// 不得用曾经绑定过的孩子或转班前的班级授予访问权。
+	eligible := s.db.WithContext(ctx).Model(&domain.Student{}).
+		Joins("JOIN student_parents sp ON sp.student_id = students.id AND sp.user_id = ? AND sp.deleted_at IS NULL", pc.UserID).
+		Joins("JOIN user_roles ur ON ur.user_id = sp.user_id AND ur.kindergarten_id = students.kindergarten_id AND ur.role = 'parent' AND ur.deleted_at IS NULL").
+		Where("students.kindergarten_id = ? AND students.status <> ?", pc.KindergartenID, parentStudentStatusLeft)
+	if pc.familyGrowth {
+		eligible = eligible.Where("students.id IN ?", studentIDs(pc.Students))
+	} else {
+		eligible = eligible.Where("students.id = ?", pc.CurrentStudent.ID)
+	}
+	switch log.TargetType {
+	case 1:
 		if !log.SyncToFeed {
 			return nil, ErrParentForbidden
 		}
-		// 全班记录：验证孩子所在班级
-		for _, st := range pc.Students {
-			if st.ClassID == log.ClassID {
-				return &log, nil
-			}
-		}
+		eligible = eligible.Where("students.class_id = ?", log.ClassID)
+	case 2:
+		eligible = eligible.Joins("JOIN growth_log_students gls ON gls.student_id = students.id AND gls.log_id = ? AND gls.deleted_at IS NULL", logID)
+	default:
 		return nil, ErrParentForbidden
 	}
-	// 指定学生记录：验证目标学生在家长孩子中
 	var count int64
-	s.db.WithContext(ctx).Model(&domain.GrowthLogStudent{}).
-		Where("log_id = ? AND student_id IN ?", logID, studentIDs(pc.Students)).Count(&count)
+	if err := eligible.Count(&count).Error; err != nil {
+		return nil, err
+	}
 	if count == 0 {
 		return nil, ErrParentForbidden
 	}
@@ -4820,6 +4740,10 @@ func (s *ParentPortalService) BindStudent(ctx context.Context, pc *ParentPortalC
 		if len(matches) > 1 {
 			return ErrParentStudentAmbiguous
 		}
+		// 先拒绝重复学号，避免把旧学号静默匹配至另一名孩子。
+		if matches[0].Status == parentStudentStatusLeft {
+			return ErrParentStudentNotFound
+		}
 		student = matches[0]
 		sp.StudentID = student.ID
 		var existing domain.StudentParent
@@ -4869,7 +4793,9 @@ func (s *ParentPortalService) UnbindStudent(ctx context.Context, pc *ParentPorta
 	}
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		students := tx.Model(&domain.Student{}).Select("id").Where("kindergarten_id = ?", pc.KindergartenID).
-			Where("EXISTS (SELECT 1 FROM kindergartens k WHERE k.id=students.kindergarten_id AND k.app_channel='shared' AND k.deleted_at IS NULL)")
+			Where(`EXISTS (SELECT 1 FROM kindergartens k
+				JOIN user_roles ur ON ur.kindergarten_id=k.id AND ur.user_id=? AND ur.role='parent' AND ur.deleted_at IS NULL
+				WHERE k.id=students.kindergarten_id AND k.app_channel='shared' AND k.deleted_at IS NULL)`, pc.UserID)
 		res := tx.Where("student_id = ? AND user_id = ? AND student_id IN (?)", id, pc.UserID, students).Delete(&domain.StudentParent{})
 		if res.Error != nil {
 			return res.Error

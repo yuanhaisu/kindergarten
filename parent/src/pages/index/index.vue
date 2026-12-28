@@ -1,14 +1,24 @@
 <script setup>
 import { computed, ref } from "vue"
-import { onLoad, onShow, onPullDownRefresh } from "@dcloudio/uni-app"
+import { onLoad, onReady, onShow, onHide, onPullDownRefresh, onUnload } from "@dcloudio/uni-app"
 import { fetchParentHomeOverview, fetchHomeFeeds, switchStudent } from "@/api/parent-home"
 import { ensureLogin } from "@/utils/login"
-import { getCurrentStudentId, setCurrentStudentId, syncCurrentStudentFromOverview } from "@/utils/currentStudent"
+import {
+  getCurrentStudentId,
+  getSelectionRevision,
+  homeReselectionRequired,
+  setCurrentStudentId,
+  setHomeReselectionRequired,
+  syncHomeSelectionBar,
+  syncCurrentStudentFromOverview
+} from "@/utils/currentStudent"
 import { bindParentPhone, fetchMyKindergartens, switchKindergarten } from "@/api/auth"
 import { fetchStudents } from "@/api/parent-student"
 import { fetchPublicKindergarten } from "@/api/public"
 import {
+  clearScopedCaches,
   getCurrentKindergartenID,
+  getSessionVersion,
   getUser,
   setRefreshToken,
   setToken,
@@ -41,6 +51,11 @@ const entryPublicCode = ref("")
 // 因为 loadHome 成功会把 needBindPhone 重置为 false，不能让它顺手抹掉入口引导。
 const entryBindCode = ref("")
 const entryBindName = ref("")
+let scannedEntry = null
+let entrySeq = 0
+let switchingGarden = null
+let resumeAfterBind = false
+const resolvingEntry = ref(false)
 
 const loading = ref(false)
 const retrying = ref(false)
@@ -50,9 +65,15 @@ const overview = ref({})
 const feeds = ref([])
 const todayTask = ref(null)
 const loadError = ref("")
+const studentListError = "孩子名单加载失败"
+const readingStudents = ref(false)
+const recoveryStudents = ref([])
 // 每次 loadHome 自增；切孩子与 onShow 可能并发，只允许最后一次请求写数据，
 // 否则先发出的旧孩子响应晚到会把 feeds 覆盖回上一个孩子。
 let loadSeq = 0
+let displayedScope = ""
+let unloaded = false
+let hidden = false
 
 const currentStudent = computed(() => overview.value.current_student || {})
 const students = computed(() => overview.value.students || [])
@@ -62,7 +83,9 @@ const heroInitial = computed(() => (currentStudent.value.name || "?").slice(0, 1
 // 绑定卡出现条件：手机号未绑定，或扫码进入的园所还不是本人成员。
 const showPhoneGuide = computed(() => needBindPhone.value || Boolean(entryBindCode.value))
 const showChildGuide = computed(() => needBindChild.value && !showPhoneGuide.value)
-const showGuide = computed(() => showPhoneGuide.value || showChildGuide.value)
+const showGuide = computed(() =>
+  showPhoneGuide.value || showChildGuide.value || readingStudents.value || recoveryStudents.value.length > 0
+)
 const bindTitle = computed(() =>
   entryBindName.value
     ? `绑定手机号加入「${entryBindName.value}」`
@@ -199,87 +222,169 @@ function feedByline(feed) {
   return time ? `${feedCreator(feed)} · ${time}` : feedCreator(feed)
 }
 
-// home/overview 的 40300 同时覆盖「家长角色已失效」与「角色存在但零孩子」。
-// /parent/students 允许后一种状态返回空列表，是唯一能无歧义分流的读接口。
-async function disambiguateHomeParentContext() {
+// 请求层会拒绝跨会话的响应。页面还要防止另一入口改选，以及名单展示后的陈旧点击。
+function homeScope() {
+  return [getSessionVersion(), getCurrentKindergartenID(), getUser()?.id, getCurrentStudentId(), getSelectionRevision()].join("/")
+}
+
+function clearHomeContent() {
+  displayedScope = ""
+  hasLoaded.value = false
+  overview.value = {}
+  feeds.value = []
+  todayTask.value = null
+  recoveryStudents.value = []
+}
+
+function isCurrentHome(seq, scope) {
+  if (seq !== loadSeq) return false
+  if (scope === homeScope()) return true
+  clearHomeContent()
+  // 此调用仍属于可见页面却已失去原作用域。不得留下没有请求在跑的骨架。
+  loadError.value = "孩子信息已更新，请重新加载"
+  return false
+}
+
+// 40300 也可能是显式选择失效。名单仅用于让家长选择，不采纳默认孩子。
+async function loadStudentChoices(seq, reselect) {
+  clearHomeContent()
+  setCurrentStudentId(null)
+  setHomeReselectionRequired(reselect)
+  const scope = homeScope()
+  readingStudents.value = true
+  needBindPhone.value = false
+  needBindChild.value = false
+  loadError.value = ""
   try {
-    const res = await fetchStudents()
+    const res = await fetchStudents({ reselect })
+    if (!isCurrentHome(seq, scope)) return
     const list = res?.data?.list
-    if (!Array.isArray(list)) return "error"
-    return list.length === 0 ? "child" : "error"
+    if (!Array.isArray(list) || list.some(item => !Number.isSafeInteger(item?.id) || item.id <= 0 || !item.name)) {
+      throw new Error("孩子名单格式异常")
+    }
+    if (!list.length) {
+      setHomeReselectionRequired(false)
+      needBindChild.value = true
+    } else if (reselect) {
+      displayedScope = scope
+      recoveryStudents.value = list
+    } else {
+      loadError.value = "首页数据加载失败"
+    }
   } catch (err) {
+    if (!isCurrentHome(seq, scope)) return
     console.warn("[parent-home] student disambiguation failed:", err?.message || err)
     const code = Number(err?.code ?? err?.statusCode)
-    return code === 403 || code === 40300 || code === 40302 ? "phone" : "error"
+    if (code === 403 || code === 40300 || code === 40302) {
+      setHomeReselectionRequired(false)
+      needBindPhone.value = true
+    } else {
+      loadError.value = reselect ? studentListError : "首页数据加载失败"
+    }
+  } finally {
+    if (seq === loadSeq) readingStudents.value = false
   }
 }
 
+// 两路并发时撤权必须立即生效。普通错误要等另一路完成，避免网络报错先到掩盖撤权。
+function deferHomeFailure(error) {
+  const code = Number(error?.code ?? error?.statusCode)
+  if (code === 40300 || code === 40302) throw error
+  return { failure: error }
+}
+
 async function loadHome(options) {
+  if (unloaded || hidden) return
   const preserveError = Boolean(options && options.preserveError)
+  const targetId = options?.studentId
   const seq = ++loadSeq
+  let requestedId
+  let scope = homeScope()
+  let initialOwner = ""
+  const owner = () => [getSessionVersion(), getCurrentKindergartenID(), getUser()?.id, getSelectionRevision()].join("/")
+  function recoverInitialSelection() {
+    // 同一会话首次加载途中出现已核实的选择，丢弃无参响应并按明确编号重读一次。
+    if (seq === loadSeq && !unloaded && !hidden && initialOwner && initialOwner === owner() &&
+        !homeReselectionRequired() && getCurrentStudentId()) return loadHome({ recovered: true })
+  }
+  if (displayedScope && displayedScope !== scope) clearHomeContent()
   loading.value = true
+  readingStudents.value = false
+  switching.value = Boolean(targetId)
   if (!preserveError) loadError.value = ""
 
   try {
     await ensureLogin()
-    // 有缓存孩子时 overview / feeds 两路并发；overview 解析出的孩子变了、
-    // 或早期请求失败，再用新 sid 重取，避免 overview 串行挡住首屏。
-    // 「今晚一件事」已随 overview 下发（G-38），首页不再单独请求任务列表。
-    const cachedSid = getCurrentStudentId()
-    const overviewP = fetchParentHomeOverview(cachedSid)
-    const earlyFeedsP = cachedSid
-      ? fetchHomeFeeds({ page: 1, page_size: 5, student_id: cachedSid }).catch(() => null)
-      : null
-
-    const overviewRes = await overviewP
     if (seq !== loadSeq) return
+    if (targetId && !isCurrentHome(seq, scope)) return
+    scope = homeScope()
+    if (displayedScope && displayedScope !== scope) clearHomeContent()
+    requestedId = targetId || getCurrentStudentId()
+    const reselect = homeReselectionRequired()
+    if (!requestedId && !reselect && !options?.recovered) initialOwner = owner()
+    if (!targetId && reselect) {
+      await loadStudentChoices(seq, true)
+      return
+    }
+    // 切换接口只校验归属。先核对返回的孩子，再取同一孩子的首页，期间不改全局选择。
+    const optionsForHome = { silent: true, reselect, homeRecovery: true }
+    if (targetId) {
+      const confirmed = await switchStudent(targetId, optionsForHome)
+      if (!isCurrentHome(seq, scope)) return
+      if (confirmed?.data?.current_student?.id !== targetId) throw new Error("未能确认选择")
+    }
+    // 两路并发，任一路拒绝即撤下旧内容。概览和动态都确认后再一起显示。
+    const readFeeds = id => fetchHomeFeeds({ page: 1, page_size: 5, student_id: id }, optionsForHome)
+    const [overviewRes, earlyFeeds] = await Promise.all([
+      fetchParentHomeOverview(requestedId, optionsForHome).catch(deferHomeFailure),
+      requestedId ? readFeeds(requestedId).catch(deferHomeFailure) : null
+    ])
+    if (!isCurrentHome(seq, scope)) return recoverInitialSelection()
+    if (overviewRes.failure || earlyFeeds?.failure) throw overviewRes.failure || earlyFeeds.failure
+    const sid = overviewRes.data?.current_student?.id
+    if (!Number.isSafeInteger(sid) || sid <= 0) throw new Error("首页没有有效选择")
+    if (requestedId && sid !== requestedId) {
+      if (targetId) throw new Error("概览与选择不一致")
+      // 旧版服务可能返回首孩。不能写回错误选择，也不能按返回的孩子再取动态。
+      await loadStudentChoices(seq, true)
+      return
+    }
+    requestedId = sid
+    const feedsRes = earlyFeeds || await readFeeds(sid)
+    if (!isCurrentHome(seq, scope)) return recoverInitialSelection()
     overview.value = overviewRes.data || {}
+    recoveryStudents.value = []
     todayTask.value = overviewRes.data?.today_summary?.today_task || null
-    syncCurrentStudentFromOverview(overviewRes.data)
-    const sid = getCurrentStudentId()
-
-    let feedsRes = null
-    if (cachedSid && sid === cachedSid) {
-      feedsRes = await earlyFeedsP
-    }
-    if (!feedsRes) {
-      feedsRes = await fetchHomeFeeds({ page: 1, page_size: 5, student_id: sid || undefined })
-    }
-    if (seq !== loadSeq) return
+    setHomeReselectionRequired(false)
+    if (targetId) setCurrentStudentId(targetId)
+    else syncCurrentStudentFromOverview(overviewRes.data)
+    displayedScope = homeScope()
     feeds.value = feedsRes.data?.list || []
     loadError.value = ""
     needBindPhone.value = false
     needBindChild.value = false
     hasLoaded.value = true
+    if (targetId) uni.showToast({ title: `已切换到 ${currentStudent.value.name || "该孩子"}`, icon: "none" })
   } catch (err) {
-    if (seq !== loadSeq) return
+    if (!isCurrentHome(seq, scope)) return recoverInitialSelection()
     const msg = err?.message || ""
     const code = Number(err?.code ?? err?.statusCode)
     // 不把原始错误直接丢给家长；同时保留 console 线索，失败不是静默的。
     console.warn("[parent-home] load failed:", msg || err)
     if (code === 40302) {
       // 待绑定 token 是确定的手机号门禁，不需要额外请求孩子列表。
+      clearHomeContent()
+      setCurrentStudentId(null)
+      setHomeReselectionRequired(false)
       needBindPhone.value = true
       needBindChild.value = false
       loadError.value = ""
     } else if (code === 40300) {
-      const context = await disambiguateHomeParentContext()
-      // 消歧请求期间可能又触发 onShow / 切孩子，旧响应不能覆盖新状态。
-      if (seq !== loadSeq) return
-      if (context === "phone") {
-        needBindPhone.value = true
-        needBindChild.value = false
-        loadError.value = ""
-      } else if (context === "child") {
-        needBindPhone.value = false
-        needBindChild.value = true
-        loadError.value = ""
-      } else {
-        needBindPhone.value = false
-        needBindChild.value = false
-        loadError.value = "首页数据加载失败"
-      }
-    } else if (msg.includes("未绑定") || msg.includes("孩子信息") || msg.includes("联系管理员")) {
+      await loadStudentChoices(seq, Boolean(requestedId))
+    } else if (targetId) {
+      // 未获确认不提交选择，保留原内容或当前名单，供家长主动重试。
+      uni.showToast({ title: "切换孩子失败，请重试", icon: "none" })
+    } else if (!code && (msg.includes("未绑定") || msg.includes("孩子信息") || msg.includes("联系管理员"))) {
       // 手机号已绑定（已有 parent 角色）但还没有孩子：展示「去绑孩子」，
       // 不能复用手机号卡，否则从 03 返回会再次要求授权手机号。
       if (hasParentRole(getUser())) {
@@ -299,6 +404,7 @@ async function loadHome(options) {
     // 旧请求收尾时不能把新请求的 loading 关掉
     if (seq === loadSeq) {
       loading.value = false
+      switching.value = false
       uni.stopPullDownRefresh()
     }
   }
@@ -309,6 +415,7 @@ async function handleRetry() {
   retrying.value = true
   await loadHome({ preserveError: true })
   retrying.value = false
+  if (loading.value || showGuide.value || (!hasLoaded.value && !loadError.value)) return
   if (loadError.value) {
     uni.showToast({ title: "仍无法加载，请稍后再试", icon: "none" })
   } else {
@@ -316,18 +423,39 @@ async function handleRetry() {
   }
 }
 
+// 公开码相同也可能是两次扫码。授权、清除和回写都绑定到当次入口。
+function sameEntry(pending) {
+  const now = readPendingEntry(uni)
+  return now?.public_code === pending?.public_code && now?.captured_at === pending?.captured_at
+}
+
+function resetEntryGuide() {
+  scannedEntry = null
+  entryBindCode.value = ""
+  entryBindName.value = ""
+  entryPublicCode.value = ""
+  bindPhoneErr.value = ""
+  needBindPhone.value = false
+}
+
 // 读取并消费扫码入口（#176）。
 // 只依据「我的园所」成员列表判断：是成员就自动切换（#169），不是成员就展示
 // 该园的绑定引导（#167）；家长端不提供、也不请求任何其它园所目录。
-async function consumeEntryScene() {
+async function consumeEntryScene(ticket) {
   const pending = readPendingEntry(uni)
+  if (scannedEntry && !sameEntry(scannedEntry)) resetEntryGuide()
   if (!pending) return false
+  const current = () => !unloaded && ticket === entrySeq && sameEntry(pending)
   const code = pending.public_code
+  scannedEntry = pending
   entryPublicCode.value = code
+  resolvingEntry.value = true
 
   try {
     await ensureLogin()
+    if (!current()) return false
     const res = await fetchMyKindergartens()
+    if (!current()) return false
     const memberships = Array.isArray(res?.data) ? res.data : []
     const plan = resolveEntryAction({
       publicCode: code,
@@ -337,24 +465,32 @@ async function consumeEntryScene() {
 
     if (plan.action === "none") {
       clearPendingEntry(uni)
-      entryPublicCode.value = ""
+      resetEntryGuide()
       return false
     }
     if (plan.action === "switch") {
       // switchKindergarten 已换发并落盘双 token、清掉跟随园所的缓存；
       // 入口到此消费完毕，后续 loadHome 会按目标园重新取数。
-      await switchKindergarten(plan.kindergartenID)
+      switchingGarden = switchKindergarten(plan.kindergartenID)
+      try {
+        await switchingGarden
+      } finally {
+        switchingGarden = null
+      }
+      if (!current()) return false
       clearPendingEntry(uni)
-      entryPublicCode.value = ""
+      resetEntryGuide()
       uni.showToast({ title: `已切换到${plan.name || "目标园所"}`, icon: "none" })
       return true
     }
 
     // 不是成员：用公开品牌接口取园所名称（不存在则丢弃入口，避免死引导）。
     const brand = await loadEntryKindergarten(code)
+    if (!current()) return false
     if (!brand) {
+      uni.showToast({ title: "未找到该园所，请确认二维码是否正确", icon: "none" })
       clearPendingEntry(uni)
-      entryPublicCode.value = ""
+      resetEntryGuide()
       return false
     }
     entryBindCode.value = code
@@ -365,6 +501,8 @@ async function consumeEntryScene() {
     // 网络/服务异常不丢弃入口：下次 onShow 还能重试；也不静默，留排查线索。
     console.warn("[parent-home] entry scene failed:", err?.message || err)
     return false
+  } finally {
+    if (ticket === entrySeq) resolvingEntry.value = false
   }
 }
 
@@ -375,16 +513,28 @@ async function loadEntryKindergarten(code) {
     const res = await fetchPublicKindergarten(code)
     return res?.data || null
   } catch (err) {
-    if (err?.code === 40400) {
-      uni.showToast({ title: "未找到该园所，请确认二维码是否正确", icon: "none" })
-      return null
-    }
+    if (err?.code === 40400) return null
     console.warn("[parent-home] entry brand lookup failed:", err?.message || err)
     return { name: "" }
   }
 }
 
+async function cancelEntryBind() {
+  const code = entryBindCode.value
+  if (!code || bindingPhone.value || unloaded) return
+  if (switchingGarden) return
+  entrySeq++
+  resolvingEntry.value = false
+  if (scannedEntry && sameEntry(scannedEntry)) clearPendingEntry(uni)
+  resetEntryGuide()
+  // 退出扫码引导不是切园。原园仍须由家长点选，重读名单，不请求默认概览。
+  await loadHome()
+}
+
 async function handleGetPhoneNumber(e) {
+  if (!showPhoneGuide.value || bindingPhone.value || resolvingEntry.value || unloaded) return
+  const entry = scannedEntry
+  if (!sameEntry(entry)) return
   if (!e.detail.code) {
     bindPhoneErr.value = "获取手机号失败，请重试"
     return
@@ -392,7 +542,10 @@ async function handleGetPhoneNumber(e) {
   bindingPhone.value = true
   bindPhoneErr.value = ""
   try {
+    const previousGarden = getCurrentKindergartenID()
+    const version = getSessionVersion()
     const res = await bindParentPhone(e.detail.code, { publicCode: entryPublicCode.value })
+    if (unloaded || getSessionVersion() !== version) return
     // 绑定成功会换发新 token/refresh_token：必须先落盘再 loadHome，
     // 否则首页仍拿待绑定 token 请求，只会再拿到一次 40302。
     const data = res?.data || {}
@@ -400,35 +553,38 @@ async function handleGetPhoneNumber(e) {
     if (data.token) setToken(data.token)
     if (data.refresh_token) setRefreshToken(data.refresh_token)
     if (data.user) setUser(data.user)
+    if (previousGarden !== getCurrentKindergartenID()) clearScopedCaches()
     // 绑定成功即落到目标园，入口消费掉；但手机号卡先保留到孩子列表返回，
     // 避免列表请求期间 showPhoneGuide 变 false 闪出空的「孩子」hero。
-    clearPendingEntry(uni)
-    entryPublicCode.value = ""
+    if (entry && sameEntry(entry)) clearPendingEntry(uni)
+    const versionAfterBinding = getSessionVersion()
     try {
       const studentsRes = await fetchStudents()
+      if (unloaded || getSessionVersion() !== versionAfterBinding) return
+      resetEntryGuide()
       const list = Array.isArray(studentsRes?.data?.list) ? studentsRes.data.list : []
       if (routeAfterPhoneBind(list) === "bind-child") {
-        needBindPhone.value = false
         needBindChild.value = true
-        entryBindCode.value = ""
-        entryBindName.value = ""
         uni.navigateTo({ url: "/pages/auth/bind" })
         return
       }
-      needBindPhone.value = false
       needBindChild.value = false
-      entryBindCode.value = ""
-      entryBindName.value = ""
       await loadHome()
     } catch (err) {
-      // 手机号已绑定，但列表没读到：保留手机号卡并提示重试；bind-parent-phone 幂等。
+      // 手机号绑定已完成。通过普通首页恢复或重试，不能再次提交授权。
+      if (unloaded || getSessionVersion() !== versionAfterBinding) return
       console.warn("[parent-home] fetch students after phone bind failed:", err?.message || err)
-      bindPhoneErr.value = "手机号已绑定，但读取孩子信息失败，请重试"
+      resetEntryGuide()
+      await loadHome()
     }
   } catch (err) {
     bindPhoneErr.value = toPhoneBindError(err).message
   } finally {
     bindingPhone.value = false
+    if (resumeAfterBind && !unloaded && !hidden) {
+      resumeAfterBind = false
+      await resumeHome()
+    }
   }
 }
 
@@ -437,29 +593,10 @@ function goBindChild() {
 }
 
 async function handleSwitchStudent(student) {
-  if (switching.value || !student || student.id === currentStudent.value.id) return
-  const prevId = currentStudent.value.id
-  switching.value = true
-  // 先落盘：服务端的 switch-student 只校验归属后原样返回，不写任何存储，
-  // 当前孩子完全由本地维护。接口失败也不该阻止本地切换。
-  setCurrentStudentId(student.id)
-  try {
-    await switchStudent(student.id)
-  } catch (err) {
-    console.warn("[parent-home] switch-student failed:", err?.message || err)
-  }
-
-  await loadHome()
-  // 失败有两种形态：请求报错，或后端把不属于该家长的 id 静默回退成第一个孩子。
-  // 两种都不能让「选中 A、内容却是 B」留在页面上。
-  if (loadError.value || currentStudent.value.id !== student.id) {
-    setCurrentStudentId(prevId)
-    uni.showToast({ title: "切换孩子失败，请重试", icon: "none" })
-    await loadHome()
-  } else {
-    uni.showToast({ title: `已切换到 ${student.name || "该孩子"}`, icon: "none" })
-  }
-  switching.value = false
+  if (hidden || unloaded || switching.value || !Number.isSafeInteger(student?.id) || student.id <= 0 || student.id === currentStudent.value.id) return
+  if (!displayedScope || !isCurrentHome(loadSeq, displayedScope)) return
+  if (![...students.value, ...recoveryStudents.value].some(item => item.id === student.id)) return
+  await loadHome({ studentId: student.id })
 }
 
 function handleAction(action) {
@@ -510,9 +647,35 @@ function formatTime(ts) {
 // onShow：tabBar 页 switchTab 切回来不会重跑 onLoad，从详情返回也要刷新。
 // 扫码入口也在这里消费：热启动由 App.onShow 写入暂存后，本页 onShow 紧随其后，
 // 因此「已在首页时被扫码唤起」同样能落园。
-onShow(async () => {
-  await consumeEntryScene()
+onReady(syncHomeSelectionBar)
+async function resumeHome() {
+  if (unloaded) return
+  hidden = false
+  resumeAfterBind = false
+  syncHomeSelectionBar()
+  if (bindingPhone.value) {
+    resumeAfterBind = true
+    return
+  }
+  const ticket = ++entrySeq
+  // 切园接口在同一会话内共享请求。新入口待旧切换落盘后再按新会话核对成员。
+  if (switchingGarden) await switchingGarden.catch(() => {})
+  if (unloaded || ticket !== entrySeq) return
+  resolvingEntry.value = false
+  await consumeEntryScene(ticket)
+  if (unloaded || ticket !== entrySeq) return
   await loadHome()
+}
+onShow(resumeHome)
+onHide(() => {
+  // 底栏切换只隐藏页面。未确认的选择不能在接送等页面打开后才落盘。
+  hidden = true
+  loadSeq++
+  entrySeq++
+  loading.value = false
+  switching.value = false
+  readingStudents.value = false
+  resolvingEntry.value = false
 })
 
 // 扫任务分享码落到首页时（码的 page 可能是首页），scene 里带 t=<task_id>。
@@ -524,6 +687,11 @@ onLoad((options) => {
 })
 
 onPullDownRefresh(() => loadHome())
+onUnload(() => {
+  unloaded = true
+  loadSeq++
+  clearHomeContent()
+})
 </script>
 
 <template>
@@ -577,7 +745,7 @@ onPullDownRefresh(() => loadHome())
       <button
         class="bind-phone-btn"
         open-type="getPhoneNumber"
-        :disabled="bindingPhone"
+        :disabled="bindingPhone || resolvingEntry"
         :loading="bindingPhone"
         @getphonenumber="handleGetPhoneNumber"
       >
@@ -585,6 +753,9 @@ onPullDownRefresh(() => loadHome())
         <text v-else>正在打开微信授权…</text>
       </button>
       <text v-if="bindPhoneErr" class="bind-err">{{ bindPhoneErr }}</text>
+      <view v-if="entryBindCode && getCurrentKindergartenID()" class="bind-child-action">
+        <DnaButton type="secondary" size="md" pill :disabled="bindingPhone" @click="cancelEntryBind">返回当前园所</DnaButton>
+      </view>
       <text class="bind-help">遇到问题？请联系班级老师核对手机号</text>
     </DnaCard>
 
@@ -601,12 +772,28 @@ onPullDownRefresh(() => loadHome())
       <text class="bind-help">学号由班级老师提供；遇到问题请联系老师</text>
     </DnaCard>
 
+    <DnaStateBlock v-else-if="readingStudents" state="loading" title="正在读取孩子名单" />
+    <DnaCard v-else-if="recoveryStudents.length" variant="soft" custom-class="bind-card">
+      <text class="bind-title">请重新选择孩子</text>
+      <text class="bind-desc">原来的选择已失效。请选择要查看的孩子。</text>
+      <view v-for="stu in recoveryStudents" :key="stu.id" class="bind-child-action">
+        <button
+          class="reselect-child"
+          hover-class="none"
+          :disabled="switching || loading"
+          @click="handleSwitchStudent(stu)"
+        >
+          {{ stu.name }}{{ stu.class_name ? " · " + stu.class_name : "" }}
+        </button>
+      </view>
+    </DnaCard>
+
     <template v-if="!showGuide">
       <DnaCard v-if="loadError" :padded="false" custom-class="state-card">
         <DnaStateBlock
           state="error"
           :title="loadError"
-          description="网络开小差了，请稍后重试。"
+          :description="loadError === studentListError ? '暂时无法确认可查看的孩子，请重试。' : '网络开小差了，请稍后重试。'"
           :action-text="retrying ? '重试中…' : '重试'"
           @action="handleRetry"
         />
@@ -1220,6 +1407,38 @@ onPullDownRefresh(() => loadHome())
 
 .bind-child-action {
   margin-top: $spacing-xl;
+}
+
+// 姓名和班级可能超过两行，保留短标签的点击高度，长标签按内容撑开。
+.reselect-child {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 88rpx;
+  padding: $spacing-sm $spacing-xl;
+  border: 1rpx solid $color-identity-dna-hair-strong;
+  border-radius: $border-radius-2xl;
+  font-size: $typography-font-size-base;
+  font-weight: $typography-font-weight-semibold;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+
+  // 避免微信原生禁用灰与下方透明度叠加。
+  &,
+  &[disabled] {
+    background: $color-identity-dna-card;
+    color: $color-identity-dna-pine;
+  }
+
+  &:active {
+    opacity: 0.75;
+  }
+
+  &[disabled] {
+    opacity: 0.55;
+  }
 }
 
 .bind-phone-btn {

@@ -1,9 +1,10 @@
 <script setup>
 import { computed, ref } from "vue"
-import { onLoad, onShow, onPullDownRefresh, onReachBottom } from "@dcloudio/uni-app"
+import { onLoad, onShow, onHide, onUnload, onPullDownRefresh, onReachBottom } from "@dcloudio/uni-app"
 import { ensureLogin } from "@/utils/login"
+import { getToken } from "@/utils/auth"
 import { fetchParentHomeOverview } from "@/api/parent-home"
-import { fetchTasks, withStudentScope } from "@/api/parent-task"
+import { fetchTasks, taskSelectionKey, withStudentScope } from "@/api/parent-task"
 import { getCurrentStudentId } from "@/utils/currentStudent"
 import { formatClock, formatDateLabel, shiftDateKey } from "@/utils/time"
 import { frequencyLabel } from "@/utils/tasks"
@@ -27,6 +28,8 @@ const page = ref(1)
 const hasMore = ref(false)
 const unbound = ref(false)
 let loadSeq = 0
+let hidden = false
+let displayedKey = taskSelectionKey()
 
 const recordTasks = computed(() => tasks.value.filter(isRecordTask))
 const activeTasks = computed(() => recordTasks.value.filter((item) => Number(item.status) !== 0))
@@ -86,6 +89,9 @@ function taskUrl(id) {
 }
 
 function goDetail(id) {
+  if (hidden) return
+  if (displayedKey !== taskSelectionKey()) return loadData()
+  if (!recordTasks.value.some(task => task.id === id)) return
   uni.navigateTo({ url: taskUrl(id) })
 }
 
@@ -102,23 +108,34 @@ function hasNextPage(data, requestedPage, listLength) {
   return listLength === PAGE_SIZE
 }
 
+function clearList() {
+  tasks.value = []
+  childLabel.value = "当前孩子"
+  businessDate.value = ""
+  page.value = 1
+  hasMore.value = false
+  unbound.value = false
+  hasLoaded.value = false
+}
+
 async function loadData(options = {}) {
-  const keepView = Boolean(options.keepView)
+  if (hidden) return
+  const key = taskSelectionKey()
+  const loggedIn = Boolean(getToken())
+  const keepView = Boolean(options.keepView) && displayedKey === key
   const seq = ++loadSeq
-  const requestedSid = getCurrentStudentId()
-  if (requestedSid && Number(requestedSid) !== Number(studentId.value)) {
-    studentId.value = requestedSid
-    tasks.value = []
-    childLabel.value = "当前孩子"
-    businessDate.value = ""
-    page.value = 1
-    hasMore.value = false
+  const active = () => !hidden && seq === loadSeq
+  if (displayedKey !== key) {
+    studentId.value = getCurrentStudentId()
+    clearList()
   }
-  if (!keepView) loading.value = true
+  loading.value = true
   loadError.value = ""
   loadMoreError.value = ""
   try {
     await ensureLogin()
+    if (!active()) return
+    if (loggedIn && key !== taskSelectionKey()) throw new Error("任务查看范围已变化")
     const scoped = await withStudentScope(async (sid) => {
       const [list, overview] = await Promise.all([
         fetchTasks({ student_id: sid, page: 1, page_size: PAGE_SIZE, scope: "all", record_only: true }),
@@ -128,8 +145,10 @@ async function loadData(options = {}) {
         })
       ])
       return { list, overview }
-    })
-    if (seq !== loadSeq) return
+    }, active)
+    if (!active()) return
+    if (scoped && scoped.key !== taskSelectionKey()) throw new Error("任务查看范围已变化")
+    displayedKey = taskSelectionKey()
     if (!scoped) {
       tasks.value = []
       childLabel.value = "未绑定孩子"
@@ -155,12 +174,7 @@ async function loadData(options = {}) {
     if (seq !== loadSeq) return
     console.warn("[tasks-index] 加载失败:", err?.message || err)
     loadError.value = "任务加载失败"
-    if (!keepView) {
-      tasks.value = []
-      page.value = 1
-      hasMore.value = false
-      unbound.value = false
-    }
+    if (!keepView || displayedKey !== taskSelectionKey()) clearList()
   } finally {
     if (seq === loadSeq) {
       loading.value = false
@@ -170,13 +184,17 @@ async function loadData(options = {}) {
 }
 
 async function loadMore() {
-  if (!hasLoaded.value || loading.value || retrying.value || loadError.value || !hasMore.value) return
+  if (hidden || !hasLoaded.value || loading.value || retrying.value || loadError.value || !hasMore.value) return
+  if (displayedKey !== taskSelectionKey()) return loadData()
   const seq = ++loadSeq
+  const active = () => !hidden && seq === loadSeq
   const next = page.value + 1
   loading.value = true
   loadMoreError.value = ""
   try {
     await ensureLogin()
+    if (!active()) return
+    if (displayedKey !== taskSelectionKey()) throw new Error("任务查看范围已变化")
     const scoped = await withStudentScope(async (sid) => {
       const list = await fetchTasks({
         student_id: sid,
@@ -186,8 +204,9 @@ async function loadMore() {
         record_only: true
       })
       return { list }
-    })
-    if (seq !== loadSeq) return
+    }, active)
+    if (!active()) return
+    if (displayedKey !== taskSelectionKey()) throw new Error("任务查看范围已变化")
     if (!scoped) {
       tasks.value = []
       childLabel.value = "未绑定孩子"
@@ -218,6 +237,11 @@ async function loadMore() {
     hasMore.value = list.length > 0 && hasNextPage(data, next, list.length)
   } catch (err) {
     if (seq !== loadSeq) return
+    if (displayedKey !== taskSelectionKey()) {
+      clearList()
+      loadError.value = "任务加载失败"
+      return
+    }
     console.warn("[tasks-index] 加载更多失败:", err?.message || err)
     loadMoreError.value = "加载更多失败"
   } finally {
@@ -228,9 +252,12 @@ async function loadMore() {
 }
 
 async function handleRetry() {
-  if (retrying.value || loading.value) return
+  if (hidden || retrying.value || loading.value) return
   retrying.value = true
-  await loadData({ keepView: true })
+  const retry = loadData({ keepView: true })
+  const seq = loadSeq
+  await retry
+  if (seq !== loadSeq) return
   retrying.value = false
   uni.showToast({ title: loadError.value ? "仍无法加载，请稍后重试" : "已重新加载", icon: "none" })
 }
@@ -243,9 +270,20 @@ function handleRefresh() {
   loadData({ keepView: true })
 }
 
+function leaveList() {
+  hidden = true
+  loadSeq += 1
+  loading.value = false
+  retrying.value = false
+}
+
+onHide(leaveList)
+onUnload(leaveList)
 onLoad(() => loadData())
 onShow(() => {
-  if (hasLoaded.value && !loading.value && !retrying.value) loadData({ keepView: true })
+  const resume = hidden
+  hidden = false
+  if (resume || (hasLoaded.value && !loading.value && !retrying.value)) loadData({ keepView: hasLoaded.value })
 })
 onPullDownRefresh(handleRefresh)
 onReachBottom(loadMore)

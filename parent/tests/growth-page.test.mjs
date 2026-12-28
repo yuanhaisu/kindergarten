@@ -80,11 +80,34 @@ function localDate(year, month, day) {
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`
 }
 
+for (const phase of ["hide", "unload"]) {
+  test("首次无选择，成长页概览已返回但动态迟到时不得写回 " + phase, async t => {
+    const pending = deferred()
+    const h = createGrowthHarness(t, { initialSid: null, fetchers: {
+      fetchParentHomeOverview: async () => ({ data: { current_student: { id: 7, name: "甲" } } }),
+      fetchGrowthFeed: async () => pending.promise
+    } })
+    await h.load()
+    h[phase]()
+    pending.resolve({ data: { list: [], total: 0 } })
+    await flush()
+    assert.equal(h.selected(), null)
+    assert.equal(h.api.hasLoaded.value, false)
+    if (phase === "hide") {
+      await h.load()
+      assert.equal(h.selected(), 7)
+      assert.equal(h.api.hasLoaded.value, true)
+    }
+  })
+}
+
 function createGrowthHarness(t, overrides = {}) {
-  let showHandler
+  let showHandler, hideHandler, unloadHandler
   let pullHandler
   let reachBottomHandler
   let sid = overrides.initialSid === undefined ? 7 : overrides.initialSid
+  let revision = 0
+  let session = 1
   let modules = overrides.modules ?? ["growth"]
   const calls = []
   const toasts = []
@@ -187,8 +210,11 @@ function createGrowthHarness(t, overrides = {}) {
     },
     likeGrowth: async (id) => { calls.push(["like", id]); return { data: { is_liked: true, likes_count: 1 } } },
     unlikeGrowth: async (id) => { calls.push(["unlike", id]); return { data: { is_liked: false, likes_count: 0 } } },
+    getToken: () => "test",
+    getSessionVersion: () => session,
+    getSelectionRevision: () => revision,
     getCurrentStudentId: () => sid,
-    syncCurrentStudentFromOverview: (data) => { sid = Number(data?.current_student?.id) || sid },
+    syncCurrentStudentFromOverview: (data) => { sid ||= Number(data?.current_student?.id) || null },
     syncTabBar: (index) => tabCalls.push(index),
     createMediaErrorHandler: (reload) => reload,
     ...time,
@@ -200,7 +226,8 @@ function createGrowthHarness(t, overrides = {}) {
     onShow(handler) { showHandler = handler },
     onPullDownRefresh(handler) { pullHandler = handler },
     onReachBottom(handler) { reachBottomHandler = handler },
-    onUnload() {},
+    onHide(handler) { hideHandler = handler },
+    onUnload(handler) { unloadHandler = handler },
     DnaPage,
     DnaCard,
     DnaButton,
@@ -224,13 +251,122 @@ function createGrowthHarness(t, overrides = {}) {
     records,
     render,
     show: () => showHandler?.(),
+    hide: () => hideHandler?.(),
+    unload: () => unloadHandler?.(),
+    selected: () => sid,
     pull: () => pullHandler?.(),
     reachBottom: () => reachBottomHandler?.(),
     load: async () => { showHandler?.(); await flush() },
     setModules: (value) => { modules = value },
-    setStudentId: (value) => { sid = value }
+    setStudentId: (value) => {
+      if (sid && sid !== value) revision++
+      sid = value
+    },
+    switchSession: () => { session++ }
   }
 }
+
+test("多孩首次进入成长页先等概览，仅按当前孩子读取首屏、翻页和进入详情", async t => {
+  const overview = deferred()
+  const requests = []
+  const a = { id: 101, scope: "individual", content: "甲的记录" }
+  const b = { id: 102, scope: "individual", content: "乙的记录" }
+  const h = createGrowthHarness(t, { initialSid: null, fetchers: {
+    fetchParentHomeOverview: async () => overview.promise,
+    fetchGrowthFeed: async params => {
+      requests.push(params)
+      const list = params.student_id === 7 ? [params.page === 1 ? a : { ...a, id: 103 }] : [b, a]
+      return { data: { list, total: 2 } }
+    }
+  } })
+  await h.load()
+  assert.deepEqual(requests, [])
+  overview.resolve({ data: { current_student: { id: 7, name: "甲" }, students: [{ id: 7 }, { id: 8 }] } })
+  await flush()
+  assert.equal(h.selected(), 7)
+  assert.match(await h.render(), /甲的记录/)
+  assert.doesNotMatch(await h.render(), /乙的记录/)
+  await h.reachBottom()
+  assert.deepEqual(requests, [
+    { page: 1, page_size: 20, student_id: 7 },
+    { page: 2, page_size: 20, student_id: 7 }
+  ])
+  assert.deepEqual(h.api.feeds.value.map(record => record.id), [101, 103])
+  h.api.goDetail(h.api.feeds.value[0].id)
+  assert.deepEqual(h.navigations, [["navigate", { url: "/pages/growth/detail?id=101" }]])
+})
+
+for (const stage of ["概览", "成长流"]) {
+  test("首次加载等待" + stage + "时另一入口已选乙，旧请求不得继续或落盘", async t => {
+    t.mock.method(console, "warn", () => {})
+    const gate = deferred()
+    const requests = []
+    const h = createGrowthHarness(t, { initialSid: null, fetchers: {
+      fetchParentHomeOverview: async id => {
+        if (stage === "概览") await gate.promise
+        return { data: { current_student: { id: id || 7, name: id ? "乙" : "甲" } } }
+      },
+      fetchGrowthFeed: async params => {
+        requests.push(params.student_id)
+        if (stage === "成长流") await gate.promise
+        return { data: { list: [{ id: params.student_id, content: "孩子" + params.student_id }] } }
+      }
+    } })
+    await h.load()
+    assert.equal(h.selected(), null)
+    h.setStudentId(8)
+    gate.resolve()
+    await flush()
+    assert.equal(h.selected(), 8)
+    assert.deepEqual(requests, stage === "概览" ? [] : [7])
+    assert.doesNotMatch(await h.render(), /甲|孩子7/)
+    assert.match(await h.render(), /重试/)
+    await h.api.handleRetry()
+    assert.match(await h.render(), /孩子8/)
+  })
+}
+
+for (const change of ["换会话", "切回"]) {
+  test("已选孩子并行取概览与成长流，同编号" + change + "时旧响应无效", async t => {
+    t.mock.method(console, "warn", () => {})
+    const gate = deferred()
+    const h = createGrowthHarness(t, { fetchers: {
+      fetchParentHomeOverview: async () => gate.promise
+    } })
+    await h.load()
+    assert.deepEqual(h.calls.find(([name]) => name === "feed")[1], { page: 1, page_size: 20, student_id: 7 })
+    if (change === "换会话") h.switchSession()
+    else {
+      h.setStudentId(8)
+      h.setStudentId(7)
+    }
+    gate.resolve({ data: { current_student: { id: 7, name: "甲" } } })
+    await flush()
+    assert.equal(h.api.feeds.value.length, 0)
+    assert.match(await h.render(), /重试/)
+  })
+}
+
+test("首次选择重试时离页，旧请求不得继续取流、落盘或弹成功提示", async t => {
+  t.mock.method(console, "warn", () => {})
+  const gate = deferred()
+  let attempts = 0
+  const h = createGrowthHarness(t, { initialSid: null, fetchers: {
+    fetchParentHomeOverview: async () => {
+      if (++attempts === 1) throw new Error("network")
+      return gate.promise
+    }
+  } })
+  await h.load()
+  const retry = h.api.handleRetry()
+  await flush()
+  h.hide()
+  gate.resolve({ data: { current_student: { id: 7 } } })
+  await retry
+  assert.equal(h.calls.some(([name]) => name === "feed"), false)
+  assert.equal(h.selected(), null)
+  assert.deepEqual(h.toasts, [])
+})
 
 test("成长时光迁移到 B 页头、筛选与时间线，并隐藏契约缺失字段", async (t) => {
   const harness = createGrowthHarness(t)
@@ -333,6 +469,64 @@ test("点赞连点只发一次请求，并以服务端返回结果驱动状态",
   assert.doesNotMatch(html, />99</)
 })
 
+for (const phase of ["切孩", "隐藏", "卸载"]) {
+  test(phase + "后旧点赞不改同编号记录、不占用或解锁新请求、不弹旧错误", async t => {
+    t.mock.method(console, "warn", () => {})
+    const first = deferred()
+    const second = deferred()
+    let calls = 0
+    const h = createGrowthHarness(t, { fetchers: {
+      likeGrowth: async () => ++calls === 1 ? first.promise : second.promise
+    } })
+    await h.load()
+    const oldLike = h.api.toggleLike(h.api.feeds.value[0])
+    if (phase === "卸载") {
+      h.unload()
+      first.reject(new Error("旧错误"))
+      await oldLike
+      assert.deepEqual(h.toasts, [])
+      return
+    }
+    if (phase === "隐藏") h.hide()
+    else h.setStudentId(8)
+    await h.load()
+    const newLike = h.api.toggleLike(h.api.feeds.value[0])
+    assert.equal(calls, 2)
+    first.resolve({ data: { is_liked: true } })
+    await oldLike
+    assert.equal(h.api.feeds.value[0].is_liked, false)
+    assert.equal(h.api.likePending.value.has(101), true)
+    second.resolve({ data: { is_liked: true } })
+    await newLike
+    assert.equal(h.api.feeds.value[0].is_liked, true)
+    assert.equal(h.api.likePending.value.has(101), false)
+  })
+}
+
+test("点赞被拒绝后，更早开始的刷新不能重新显示已撤下的记录", async t => {
+  t.mock.method(console, "warn", () => {})
+  const gate = deferred()
+  let refreshing = false
+  const h = createGrowthHarness(t, { fetchers: {
+    fetchGrowthFeed: async () => {
+      if (refreshing) await gate.promise
+      return { data: { list: [{ id: 101, content: "已撤下记录" }], total: 1 } }
+    },
+    likeGrowth: async () => { throw { code: 40300 } }
+  } })
+  await h.load()
+  refreshing = true
+  const refresh = h.pull()
+  await flush()
+  await h.api.toggleLike(h.api.feeds.value[0])
+  assert.equal(h.api.feeds.value.length, 0)
+  gate.resolve()
+  await refresh
+  assert.doesNotMatch(await h.render(), /已撤下记录/)
+  assert.match(await h.render(), /重试/)
+  assert.equal(h.api.loading.value, false)
+})
+
 test("照片查看器在当前孩子的照片内翻页，更多照片先进入全量照片层", async (t) => {
   const harness = createGrowthHarness(t)
   await harness.load()
@@ -415,6 +609,51 @@ test("加载更多追加下一页，防重请求并在结束后不再翻页", as
 
   await harness.api.loadMore()
   assert.deepEqual(requests.map(params => params.page), [1, 2])
+})
+
+for (const stage of ["请求前切孩", "在途切孩", "在途撤权", "在途隐藏"]) {
+  test("成长分页" + stage + "不能发出旧操作或混排两名孩子的记录", async t => {
+    t.mock.method(console, "warn", () => {})
+    const page2 = deferred()
+    const requests = []
+    const h = createGrowthHarness(t, { fetchers: {
+      fetchGrowthFeed: async params => {
+        requests.push([params.page, params.student_id])
+        if (params.page === 2) return page2.promise
+        return { data: { list: [{ id: 101, content: "首屏" + params.student_id }], total: 2 } }
+      }
+    } })
+    await h.load()
+    if (stage === "请求前切孩") h.setStudentId(8)
+    const loading = h.reachBottom()
+    if (stage === "在途切孩") h.setStudentId(8)
+    if (stage === "在途隐藏") h.hide()
+    if (stage === "在途撤权") page2.reject({ code: 40300 })
+    else page2.resolve({ data: { list: [{ id: 102, content: "旧分页" }], total: 2 } })
+    await loading
+    assert.doesNotMatch(await h.render(), /旧分页/)
+    if (stage === "在途隐藏") {
+      await h.reachBottom()
+      assert.deepEqual(requests, [[1, 7], [2, 7]])
+      return
+    }
+    assert.doesNotMatch(await h.render(), /首屏7/)
+    if (stage === "请求前切孩") assert.deepEqual(requests, [[1, 7]])
+    else assert.deepEqual(requests, [[1, 7], [2, 7]])
+    assert.match(await h.render(), /重试/)
+  })
+}
+
+test("选孩变化后旧卡片不能再带新孩子去看详情或发出点赞", async t => {
+  const h = createGrowthHarness(t)
+  await h.load()
+  const record = h.api.feeds.value[0]
+  h.setStudentId(8)
+  h.api.goDetail(record.id)
+  await h.api.toggleLike(record)
+  assert.deepEqual(h.navigations, [])
+  assert.equal(h.calls.some(([name]) => name === "like"), false)
+  assert.equal(h.api.feeds.value.length, 0)
 })
 
 test("刷新失败保留旧内容并显示行内重试，重试成功后清除错误", async (t) => {
@@ -631,6 +870,50 @@ test("切换当前孩子后先清除旧孩子快照，再展示新孩子结果",
   assert.doesNotMatch(recoveredHtml, /乐乐的旧快照/)
 })
 
+for (const failure of ["重选", "403", "概览返回其他孩子"]) {
+  test("刷新时" + failure + "立即撤下旧孩子记录和照片，不再无参回退", async t => {
+    t.mock.method(console, "warn", () => {})
+    let denied = false
+    const h = createGrowthHarness(t, { fetchers: {
+      fetchParentHomeOverview: async id => {
+        if (!denied) return { data: { current_student: { id, name: "旧孩子" } } }
+        if (failure === "重选") {
+          h.setStudentId(null)
+          throw { code: "STUDENT_SELECTION_REQUIRED" }
+        }
+        if (failure === "403") throw { code: 40300 }
+        return { data: { current_student: { id: 8, name: "乙" } } }
+      }
+    } })
+    await h.load()
+    h.api.openPreview(h.api.feeds.value[0], 0)
+    denied = true
+    await h.pull()
+    assert.equal(h.api.feeds.value.length, 0)
+    assert.equal(h.api.preview.value.open, false)
+    assert.doesNotMatch(await h.render(), /旧孩子|系好鞋带|record-101-1|已保留上次内容/)
+    assert.equal(h.titles.at(-1), "成长时光")
+    assert.equal(h.selected(), failure === "重选" ? null : 7)
+    assert.deepEqual(h.calls.filter(([name]) => name === "feed").map(([, p]) => p.student_id), [7, 7])
+  })
+}
+
+test("切孩后等待登录时就撤下旧快照，不能在失败后保留旧孩子", async t => {
+  t.mock.method(console, "warn", () => {})
+  const gate = deferred()
+  let wait = false
+  const h = createGrowthHarness(t, { fetchers: { ensureLogin: async () => wait ? gate.promise : true } })
+  await h.load()
+  h.setStudentId(8)
+  wait = true
+  h.show()
+  assert.doesNotMatch(await h.render(), /乐乐|系好鞋带/)
+  gate.reject(new Error("network"))
+  await flush()
+  assert.match(await h.render(), /成长时光加载失败/)
+  assert.equal(h.api.feeds.value.length, 0)
+})
+
 test("功能授权关闭时同时关闭已打开的照片层，不残留媒体", async (t) => {
   const harness = createGrowthHarness(t)
   await harness.load()
@@ -648,9 +931,36 @@ test("功能授权关闭时同时关闭已打开的照片层，不残留媒体",
   assert.doesNotMatch(html, /photo-sheet|record-101-1\.jpg/)
 })
 
+test("概览缺少合法孩子或与名单矛盾时不请求成长流、不落盘，重试可恢复", async t => {
+  t.mock.method(console, "warn", () => {})
+  let overview
+  const h = createGrowthHarness(t, { initialSid: null, fetchers: {
+    fetchParentHomeOverview: async () => ({ data: overview })
+  } })
+  for (const data of [
+    {}, { current_student: { id: null } }, { current_student: { id: 0 } },
+    { current_student: { id: -7 } }, { current_student: { id: 1.5 } },
+    { current_student: { id: Number.MAX_SAFE_INTEGER + 1 } },
+    { current_student: { id: 7 }, students: [{ id: 8 }] }
+  ]) {
+    overview = data
+    await h.load()
+    assert.equal(h.selected(), null)
+    assert.equal(h.calls.some(([name]) => name === "feed"), false)
+    assert.equal(h.api.feeds.value.length, 0)
+    assert.match(await h.render(), /成长时光加载失败/)
+    await h.reachBottom()
+  }
+  overview = { current_student: { id: 7 } }
+  await h.api.handleRetry()
+  assert.equal(h.selected(), 7)
+  assert.equal(h.calls.filter(([name]) => name === "feed").length, 1)
+})
+
 test("缺少当前孩子时全班媒体 fail-closed，只看孩子不保留班级记录", async (t) => {
   const harness = createGrowthHarness(t, { initialSid: null })
-  await harness.load()
+  // 单独验证筛选器的兜底逻辑，真实首载拿不到孩子时不会再请求这些记录。
+  harness.api.feeds.value = harness.records
   const classRecord = harness.records.find(item => item.id === 102)
 
   assert.deepEqual(harness.api.mediaFor(classRecord), [])

@@ -1,11 +1,12 @@
 <script setup>
 import { computed, ref, watch } from "vue"
-import { onShow, onPullDownRefresh, onReachBottom, onUnload } from "@dcloudio/uni-app"
+import { onShow, onHide, onPullDownRefresh, onReachBottom, onUnload } from "@dcloudio/uni-app"
 import { ensureLogin } from "@/utils/login"
+import { getSessionVersion, getToken } from "@/utils/auth"
 import { canWriteModule, getModuleAccess, hasModule, loadEntitlements, watchModuleBoundary } from "@/utils/entitlements"
 import { fetchGrowthFeed, likeGrowth, unlikeGrowth } from "@/api/parent-growth"
 import { fetchParentHomeOverview } from "@/api/parent-home"
-import { getCurrentStudentId, syncCurrentStudentFromOverview } from "@/utils/currentStudent"
+import { getCurrentStudentId, getSelectionRevision, syncCurrentStudentFromOverview } from "@/utils/currentStudent"
 import { syncTabBar } from "@/utils/tabbar"
 import {
   formatDateLabel,
@@ -38,7 +39,6 @@ const loadMoreError = ref("")
 const loadingMore = ref(false)
 const locked = ref(false)
 const currentStudentId = ref(getCurrentStudentId())
-const loadedStudentId = ref(null)
 const childInfo = ref({ name: "", class: "" })
 const page = ref(0)
 const total = ref(0)
@@ -61,6 +61,8 @@ const boundaryWatch = watchModuleBoundary("growth", () => {
 
 // 完整刷新与分页共用序号：切孩子或 onShow 重载后，旧分页响应不得回填。
 let loadSeq = 0
+let hidden = false
+let displayedScope = ""
 const likePending = ref(new Set())
 const likeVersions = new Map()
 const onMediaError = createMediaErrorHandler(() => loadData())
@@ -180,7 +182,7 @@ function badgeKind(badge) {
 }
 
 function goDetail(id) {
-  if (pageLocked.value || !id) return
+  if (pageLocked.value || !id || !stillDisplayed() || !feeds.value.some(item => item.id === id)) return
   uni.navigateTo({ url: `/pages/growth/detail?id=${id}` })
 }
 
@@ -198,7 +200,7 @@ function clampPhotoIndex(index, total) {
 }
 
 function openPhotoGrid(item) {
-  if (pageLocked.value) return
+  if (pageLocked.value || !stillDisplayed()) return
   const items = photoList(item)
   if (!items.length) return
   photoGrid.value = { open: true, recordId: item.id }
@@ -209,7 +211,7 @@ function closePhotoGrid() {
 }
 
 function openPreview(item, index) {
-  if (pageLocked.value) return
+  if (pageLocked.value || !stillDisplayed()) return
   const items = photoList(item)
   if (!items.length) return
   closePhotoGrid()
@@ -221,6 +223,7 @@ function openPreview(item, index) {
 }
 
 function openPreviewFromGrid(index) {
+  if (!stillDisplayed()) return
   const items = photoGridItems.value
   if (!items.length) return
   preview.value = {
@@ -236,6 +239,7 @@ function closePreview() {
 }
 
 function stepPreview(delta) {
+  if (!stillDisplayed()) return
   const totalItems = previewItems.value.length
   if (totalItems < 2) return
   preview.value = {
@@ -244,12 +248,20 @@ function stepPreview(delta) {
   }
 }
 
+// 同一孩子刷新时保留在途点赞。切孩或离页时换一组，旧请求不能解锁新请求。
+function resetLikes() {
+  likePending.value = new Set()
+  likeVersions.clear()
+}
+
 // 与详情页同口径：不做乐观翻转，只接受服务端返回的布尔状态；同一记录在途时忽略连点。
 async function toggleLike(item) {
-  if (pageLocked.value || !canWriteModule("growth") || likePending.value.has(item.id)) return
-  likePending.value.add(item.id)
+  const pending = likePending.value
+  if (pageLocked.value || !stillDisplayed() || !canWriteModule("growth") || pending.has(item.id)) return
+  pending.add(item.id)
   try {
     const response = item.is_liked ? await unlikeGrowth(item.id) : await likeGrowth(item.id)
+    if (pending !== likePending.value || !stillDisplayed()) return
     const next = response?.data?.is_liked
     if (typeof next !== "boolean") throw new Error("点赞状态未更新")
     // 整体替换数组，避免小程序渲染层对深层属性原地赋值的 diff 不稳定。
@@ -258,10 +270,11 @@ async function toggleLike(item) {
     )
     likeVersions.set(item.id, (likeVersions.get(item.id) || 0) + 1)
   } catch (err) {
+    if (pending !== likePending.value || !stillDisplayed(err)) return
     console.warn("[growth-index] like failed:", err?.message || err)
     uni.showToast({ title: err?.message || "操作失败", icon: "none" })
   } finally {
-    likePending.value.delete(item.id)
+    pending.delete(item.id)
   }
 }
 
@@ -270,53 +283,72 @@ function appendUnique(current, incoming) {
   return current.concat(incoming.filter(item => !ids.has(item.id)))
 }
 
-async function loadData() {
-  const seq = ++loadSeq
-  const likeVersionSnapshot = new Map(likeVersions)
-  loading.value = true
-  loadingMore.value = false
-  loadError.value = ""
-  refreshError.value = ""
-  loadMoreError.value = ""
-  try {
-    await ensureLogin()
-    await loadEntitlements(true).finally(() => {
-      entVersion.value += 1
-      boundaryWatch.restart()
-    })
-    if (!hasModule("growth")) {
-      locked.value = true
-      hasLoaded.value = true
-      feeds.value = []
-      total.value = 0
-      page.value = 0
-      loadedStudentId.value = null
-      closePreview()
-      closePhotoGrid()
-      return
-    }
-    locked.value = false
-    const sid = getCurrentStudentId()
-    currentStudentId.value = sid || null
-    if (loadedStudentId.value !== null && loadedStudentId.value !== currentStudentId.value) {
-      // 旧孩子的快照不能在新孩子请求失败时继续展示，也不能保留已打开的照片层。
-      feeds.value = []
-      total.value = 0
-      page.value = 0
-      hasLoaded.value = false
-      childInfo.value = { name: "", class: "" }
-      closePreview()
-      closePhotoGrid()
-    }
-    const [overviewRes, feedRes] = await Promise.all([
-      fetchParentHomeOverview(sid),
-      fetchGrowthFeed({ page: 1, page_size: PAGE_SIZE, student_id: sid || undefined })
-    ])
-    if (seq !== loadSeq) return
+function growthScope() {
+  return [getSessionVersion(), getSelectionRevision(), getCurrentStudentId()].join("/")
+}
 
+function clearGrowth() {
+  if (displayedScope) uni.setNavigationBarTitle({ title: "成长时光" })
+  displayedScope = ""
+  resetLikes()
+  currentStudentId.value = null
+  feeds.value = []
+  total.value = 0
+  page.value = 0
+  hasLoaded.value = false
+  childInfo.value = { name: "", class: "" }
+  closePreview()
+  closePhotoGrid()
+}
+
+function accessDenied(err) {
+  return err?.code === "STUDENT_SELECTION_REQUIRED" || Number(err?.statusCode) === 403 ||
+    [40300, 40301, 40302].includes(Number(err?.code))
+}
+
+function invalidateLoads() {
+  loadSeq++
+  loading.value = false
+  retrying.value = false
+  loadingMore.value = false
+}
+
+function stillDisplayed(err) {
+  if (hidden || !displayedScope) return false
+  if (displayedScope === growthScope() && !accessDenied(err)) return true
+  // 点赞先收到撤权时，不能再让同时进行的刷新恢复已撤下的记录。
+  if (loading.value) uni.stopPullDownRefresh()
+  invalidateLoads()
+  clearGrowth()
+  loadError.value = "加载成长时光失败"
+  return false
+}
+
+async function loadData() {
+  if (hidden) return
+  const seq = ++loadSeq
+  let scope = getToken() ? growthScope() : null
+  function checkScope() {
+    if (scope !== growthScope()) throw new Error("成长记录查看范围已变化")
+  }
+  if (displayedScope && displayedScope !== scope) clearGrowth()
+  function checkedStudent(overviewRes, sid) {
+    const resolvedId = overviewRes.data?.current_student?.id
+    const students = overviewRes.data?.students
+    if (!Number.isSafeInteger(resolvedId) || resolvedId <= 0 || (sid && sid !== resolvedId) ||
+        (Array.isArray(students) && !students.some(student => student?.id === resolvedId))) {
+      clearGrowth()
+      throw new Error("成长记录没有有效的孩子选择")
+    }
+    return resolvedId
+  }
+  function applyFirstPage(overviewRes, feedRes, resolvedId) {
+    if (seq !== loadSeq) return
+    checkScope()
     syncCurrentStudentFromOverview(overviewRes.data)
-    currentStudentId.value = getCurrentStudentId() || null
-    loadedStudentId.value = currentStudentId.value
+    if (getCurrentStudentId() !== resolvedId) throw new Error("未能确认当前孩子")
+    currentStudentId.value = resolvedId
+    displayedScope = growthScope()
     const student = overviewRes.data?.current_student
     childInfo.value = {
       name: student?.name || "",
@@ -339,8 +371,54 @@ async function loadData() {
     uni.setNavigationBarTitle({
       title: childInfo.value.name ? `${childInfo.value.name}的成长时光` : "成长时光"
     })
+  }
+  const likeVersionSnapshot = new Map(likeVersions)
+  loading.value = true
+  loadingMore.value = false
+  loadError.value = ""
+  refreshError.value = ""
+  loadMoreError.value = ""
+  try {
+    await ensureLogin()
+    if (seq !== loadSeq) return
+    if (!scope) scope = growthScope()
+    checkScope()
+    await loadEntitlements(true).finally(() => {
+      if (seq !== loadSeq) return
+      entVersion.value += 1
+      boundaryWatch.restart()
+    })
+    if (seq !== loadSeq) return
+    checkScope()
+    if (!hasModule("growth")) {
+      clearGrowth()
+      locked.value = true
+      hasLoaded.value = true
+      return
+    }
+    locked.value = false
+    const sid = getCurrentStudentId()
+    // 首次不能把家庭列表当作某个孩子的成长记录。先核实编号，两路响应都有效才落盘。
+    if (sid === null) {
+      const overview = await fetchParentHomeOverview(sid)
+      if (seq !== loadSeq) return
+      checkScope()
+      const resolvedId = checkedStudent(overview, sid)
+      const feed = await fetchGrowthFeed({ page: 1, page_size: PAGE_SIZE, student_id: resolvedId })
+      return applyFirstPage(overview, feed, resolvedId)
+    }
+    // 已有合法编号时保留原来的并行取数。概览与请求目标不一致时整组丢弃。
+    if (!Number.isSafeInteger(sid) || sid <= 0) throw new Error("无效的孩子编号")
+    const [overviewRes, feedRes] = await Promise.all([
+      fetchParentHomeOverview(sid),
+      fetchGrowthFeed({ page: 1, page_size: PAGE_SIZE, student_id: sid || undefined })
+    ])
+    if (seq !== loadSeq) return
+    checkScope()
+    applyFirstPage(overviewRes, feedRes, checkedStudent(overviewRes, sid))
   } catch (err) {
     if (seq !== loadSeq) return
+    if (scope !== growthScope() || accessDenied(err)) clearGrowth()
     console.warn("[growth-index] load failed:", err?.message || err)
     if (feeds.value.length === 0) {
       loadError.value = "加载成长时光失败"
@@ -351,13 +429,14 @@ async function loadData() {
   } finally {
     if (seq === loadSeq) {
       loading.value = false
+      retrying.value = false
       uni.stopPullDownRefresh()
     }
   }
 }
 
 async function loadMore() {
-  if (pageLocked.value || loading.value || loadingMore.value || !hasMore.value) return
+  if (pageLocked.value || loading.value || loadingMore.value || !hasMore.value || !stillDisplayed()) return
   const seq = loadSeq
   const sid = currentStudentId.value
   const nextPage = page.value + 1
@@ -367,16 +446,16 @@ async function loadMore() {
     const response = await fetchGrowthFeed({
       page: nextPage,
       page_size: PAGE_SIZE,
-      student_id: sid || undefined
+      student_id: sid
     })
-    if (seq !== loadSeq || currentStudentId.value !== sid) return
+    if (seq !== loadSeq || !stillDisplayed()) return
     const list = Array.isArray(response.data?.list) ? response.data.list : []
     feeds.value = appendUnique(feeds.value, list)
     total.value = Number(response.data?.total) || feeds.value.length
     page.value = nextPage
     if (list.length === 0) total.value = feeds.value.length
   } catch (err) {
-    if (seq !== loadSeq) return
+    if (seq !== loadSeq || !stillDisplayed(err)) return
     console.warn("[growth-index] load more failed:", err?.message || err)
     loadMoreError.value = "加载更多失败，点击重试"
   } finally {
@@ -385,10 +464,12 @@ async function loadMore() {
 }
 
 async function handleRetry() {
-  if (loading.value) return
+  if (hidden || loading.value) return
   retrying.value = true
-  await loadData()
-  retrying.value = false
+  const retry = loadData()
+  const seq = loadSeq
+  await retry
+  if (seq !== loadSeq) return
   if (loadError.value) {
     uni.showToast({ title: "仍无法加载，请稍后再试", icon: "none" })
   } else if (refreshError.value) {
@@ -400,12 +481,20 @@ async function handleRetry() {
 
 // tabBar 页必须用 onShow：switchTab 切回来不会重跑 onLoad，切完孩子要能看到新数据。
 onShow(() => {
+  hidden = false
   syncTabBar(1)
   loadData()
 })
 onPullDownRefresh(loadData)
 onReachBottom(loadMore)
-onUnload(() => boundaryWatch.stop())
+function leaveGrowth() {
+  hidden = true
+  invalidateLoads()
+  resetLikes()
+  boundaryWatch.stop()
+}
+onHide(leaveGrowth)
+onUnload(leaveGrowth)
 </script>
 
 <template>

@@ -33,5 +33,7 @@ func TestGrowthDetailOnlyNamesCurrentBoundRecipient(t *testing.T) {
 	require.NoError(t, err)
 	check(pc, []map[string]any{{"id": testSyncStudentC, "name": "同步学生C", "avatar": ""}})
 	require.NoError(t, db.Delete(&binding).Error)
-	check(pc, []map[string]any{})
+	detail, err := svc.GrowthFeedDetail(ctx, pc, testSyncLogIndOnA)
+	require.ErrorIs(t, err, ErrParentForbidden)
+	require.Nil(t, detail, "撤销当前孩子后即使其他孩子仍有权，也不能返回资料或正文")
 }

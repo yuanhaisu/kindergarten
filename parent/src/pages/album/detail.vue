@@ -4,7 +4,7 @@ import { onLoad, onShow } from "@dcloudio/uni-app"
 import { ensureLogin } from "@/utils/login"
 import { fetchParentClassAlbum } from "@/api/parent-class-album"
 import { fetchStudents } from "@/api/parent-student"
-import { getCurrentStudentId, setCurrentStudentId } from "@/utils/currentStudent"
+import { getCurrentStudentId } from "@/utils/currentStudent"
 import { parseRequestedStudentId, resolveMediaStudentId } from "@/utils/mediaStudent.mjs"
 import { formatDateLabel } from "@/utils/time"
 import { createMediaErrorHandler } from "@/utils/mediaRefresh"
@@ -75,8 +75,8 @@ async function loadData() {
       hasLoaded.value = true
       return
     }
+    // 相册链接只指定本页的查看对象，不能替代主动切换。
     currentStudentId.value = activeId
-    setCurrentStudentId(activeId)
     const res = await fetchParentClassAlbum(albumId.value, {
       student_id: activeId,
       scope: scope.value
