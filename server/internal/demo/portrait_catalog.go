@@ -1,9 +1,9 @@
 package demo
 
 import (
-	_ "embed"
 	"encoding/json"
 	"fmt"
+	"kindergarten-server/internal/demo/portraitcast"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,8 +14,7 @@ import (
 var portraitClass = []string{"T1", "T2", "T3", "K1", "K2", "K3", "K4", "K5", "K6"}
 var portraitParents = []string{"P1", "P2", "P3", "P4"}
 
-//go:embed portrait_catalog.json
-var portraitCatalogJSON []byte
+var portraitCatalogJSON = portraitcast.Catalog()
 
 type portraitCatalog struct {
 	Template, Version string

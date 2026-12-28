@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"gorm.io/gorm"
+	"kindergarten-server/internal/demo/portraitcast"
 	d "kindergarten-server/internal/domain"
 	repo "kindergarten-server/internal/repository"
 	svc "kindergarten-server/internal/service"
@@ -114,6 +115,7 @@ func measureFeed(list any) (FamilyCoverage, error) {
 			ID       uint64
 			FileType string `json:"file_type"`
 			FileURL  string `json:"file_url"`
+			ThumbURL string `json:"thumb_url"`
 		}
 	}
 	raw, err := json.Marshal(list)
@@ -138,7 +140,7 @@ func measureFeed(list any) (FamilyCoverage, error) {
 			return FamilyCoverage{}, ErrGuard
 		}
 		for _, m := range row.Media {
-			if m.ID != 0 && m.FileType == "image" && m.FileURL != "" {
+			if m.ID != 0 && m.FileType == "image" && m.FileURL != "" && portraitcast.AllowFamilyImage(m.FileURL, m.ThumbURL) {
 				images[m.ID] = true
 			}
 		}

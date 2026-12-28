@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
+	"kindergarten-server/internal/demo/portraitcast"
 	d "kindergarten-server/internal/domain"
 	repo "kindergarten-server/internal/repository"
 	svc "kindergarten-server/internal/service"
@@ -20,7 +21,7 @@ func Initialize(db *gorm.DB, template, base, adminPass, principalPass string) er
 		return errors.New("需要独立演示 API 地址")
 	}
 	portrait := template == "portrait"
-	if portrait && base != "http://127.0.0.1:18322" && base != "http://127.0.0.1:18342" {
+	if portrait && base != portraitcast.LegacyOrigin && base != portraitcast.Origin {
 		return ErrGuard
 	}
 	classes, size := 6, 20

@@ -23,6 +23,7 @@
 
 - [x] 4.5 Rehearse a second fictional school offline with scoped IDs, audience validation and versioned scripts
 - [x] 4.6 Rehearse a private family follow-up offline using verified local service snapshots and an aggregate-only director view
+- [x] 4.7 Check each reviewed portrait against the depicted child count, exercise partial tags across the feed, detail and album, and refresh the portrait API before local startup
 
 ## 5. External acceptance
 - [ ] 5.1 Confirm two real dedicated pairs, release and brand manifests, devices and actual family visibility with the delivery workstream

@@ -532,7 +532,7 @@ func parentGrowthPhotoScope(pc *ParentPortalContext) func(*gorm.DB) *gorm.DB {
 		if pc.CurrentStudent == nil {
 			return db.Where("1 = 0")
 		}
-		return db.Where("growth_media.kindergarten_id = ? AND growth_media.file_type = ?", pc.KindergartenID, "image").
+		return restrictFamilyPhotoSources(db).Where("growth_media.kindergarten_id = ? AND growth_media.file_type = ?", pc.KindergartenID, "image").
 			Where("EXISTS (SELECT 1 FROM student_parents sp JOIN students st ON st.id = sp.student_id WHERE sp.user_id = ? AND sp.student_id = ? AND st.kindergarten_id = ? AND st.deleted_at IS NULL AND sp.deleted_at IS NULL)", pc.UserID, pc.CurrentStudent.ID, pc.KindergartenID)
 	}
 }

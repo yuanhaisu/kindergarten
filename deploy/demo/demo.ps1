@@ -82,6 +82,21 @@ function Read-LocalSecret([string]$name) {
  }
  return [Net.NetworkCredential]::new('',(Import-Clixml $path)).Password
 }
+function New-DemoApiBinary {
+ # Stage the build beside the executable. A failed build must not launch an
+ # older API or replace the last good binary with an incomplete one.
+ $target=Join-Path $dir 'api.exe'
+ $staged=Join-Path $dir ('api-'+[Guid]::NewGuid().ToString('N')+'.exe')
+ try {
+   go build -mod=readonly -tags demo -o $staged ./cmd/api
+   Assert-NativeSuccess
+   $built=Get-Item -LiteralPath $staged -Force
+   if ($built.PSIsContainer -or $built.LinkType -or $built.Length -le 0) {throw '本机演示服务构建不完整。'}
+   [IO.File]::Move($staged,$target,$true)
+ } finally {
+   if (Test-Path -LiteralPath $staged -PathType Leaf) {Remove-Item -LiteralPath $staged -Force}
+ }
+}
 function Assert-ProjectOwnership {
  if ($env:DOCKER_HOST -and !$env:DOCKER_HOST.StartsWith('npipe:////./pipe/')) {throw '只允许本机 Docker Desktop。'}
  $endpoint=docker context inspect --format '{{(index .Endpoints "docker").Host}}'
@@ -173,7 +188,7 @@ if ($Action -in 'Install','Start') {
  Assert-NativeSuccess
 }
 if ($Action -eq 'Install') {
- $enrollment=go run ./cmd/demo -template $Template guard
+ $enrollment=go run -tags demo ./cmd/demo -template $Template guard
  Assert-NativeSuccess
  if ($enrollment -ceq 'enrolled') {
    foreach ($name in 'operator','principal') {
@@ -188,21 +203,20 @@ if ($Action -eq 'Install') {
  Assert-NativeSuccess
  $env:DEMO_ADMIN_PASSWORD=Read-LocalSecret 'operator'
  $env:DEMO_PRINCIPAL_PASSWORD=Read-LocalSecret 'principal'
- go run ./cmd/demo -template $Template init
+ go run -tags demo ./cmd/demo -template $Template init
  Assert-NativeSuccess
  $env:DEMO_ADMIN_PASSWORD=$null
  $env:DEMO_PRINCIPAL_PASSWORD=$null
  if (Test-Path -LiteralPath "$dir/enrollment.pending") {Remove-Item -LiteralPath "$dir/enrollment.pending"}
  if ($env:DEMO_PORTRAIT_LOGO) {
-   go run ./cmd/demo -template portrait brand
+   go run -tags demo ./cmd/demo -template portrait brand
    Assert-NativeSuccess
  }
  go run ./cmd/seedbase
  Assert-NativeSuccess
- go run ./cmd/demo -template $Template prepare
+ go run -tags demo ./cmd/demo -template $Template prepare
  Assert-NativeSuccess
- go build -tags demo -o "$dir/api.exe" ./cmd/api
- Assert-NativeSuccess
+ New-DemoApiBinary
  if ($ReuseAdminBuild) {
    if (!(Test-Path "$root/admin/.output/server/index.mjs")) {throw '请先执行一次完整安装'}
    return
@@ -223,7 +237,7 @@ if ($Action -eq 'Install') {
 }
 if ($Action -eq 'Book') {
  if (!$V1) {throw '离线试讲册仅用于写实样板 V1'}
- $html=go run ./cmd/demo -template portrait book
+ $html=go run -tags demo ./cmd/demo -template portrait book
  Assert-NativeSuccess
  $html | Set-Content -Encoding utf8NoBOM "$dir/book.html"
  Write-Host "试讲册已保存到 $dir/book.html，仅供本机内部使用。"
@@ -231,25 +245,28 @@ if ($Action -eq 'Book') {
 }
 if ($Action -eq 'Inventory') {
  if ($Template -ne 'portrait') {throw '仅写实样板提供清单'}
- $inventory = go run ./cmd/demo -template portrait inventory
+ $inventory = go run -tags demo ./cmd/demo -template portrait inventory
  Assert-NativeSuccess
  $inventory | Set-Content -Encoding utf8NoBOM "$dir/inventory.json"
  Write-Host "清单已保存到 $dir/inventory.json"
  return
 }
 if ($Action -eq 'Test') {
- go run ./cmd/demo -template $Template guard
+ go run -tags demo ./cmd/demo -template $Template guard
  Assert-NativeSuccess
  $env:DEMO_TEST_DSN=$env:MYSQL_DSN
- go test -count=1 -timeout 30m -v ./internal/demo
+ go test -tags demo -count=1 -timeout 30m -v ./internal/demo
  Assert-NativeSuccess
  go test -count=1 -tags demo ./internal/app -run '^TestLocalIsolation'
  Assert-NativeSuccess
  return
 }
-go run ./cmd/demo -template $Template check
+go run -tags demo ./cmd/demo -template $Template check
 Assert-NativeSuccess
 if ($Action -eq 'Check') {return}
+# Health checks run from source. A previous portrait installation may still
+# contain an older API, even when the database and reviewed kit are current.
+if ($Action -eq 'Start' -and $Template -eq 'portrait') {New-DemoApiBinary}
 $api=$null
 $web=$null
 try {

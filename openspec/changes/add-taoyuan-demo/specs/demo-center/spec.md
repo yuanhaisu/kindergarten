@@ -45,6 +45,15 @@ The portrait template SHALL use a separate loopback deployment and reviewed fict
 - **WHEN** the operator prepares the isolated school twice
 - **THEN** twelve illustrated targeted logs and three text-only class notes keep their identifiers, authors and recipients without generating consent or photo confirmations
 
+#### Scenario: A reviewed group is only partially tagged
+- **WHEN** a portrait teacher confirms a subset of children in a reviewed group, including just one child
+- **THEN** the local demo keeps the addressed text and the teacher's original, hides the group and its thumbnail from family feeds, details and growth albums, and excludes it from photo counts
+- **AND** the workbench reports the incomplete cast until it is corrected or cleared, including on installations that already contain this state
+
+#### Scenario: A portrait installation starts after a source update
+- **WHEN** the operator starts the stopped local portrait installation using the updated launcher
+- **THEN** the launcher rebuilds the local API with the same rehearsal rules as the check and stops on build failure, preserving the previous binary and enrollment
+
 #### Scenario: Verify classroom and family visibility
 - **WHEN** publishing teachers confirm the full set of depicted students through the growth editor
 - **THEN** the parent feed shows only eligible single-child pictures for the current child and removes them on revocation

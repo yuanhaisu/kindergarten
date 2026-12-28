@@ -99,7 +99,7 @@ func portraitReady(tx *gorm.DB, r Roster, k uint64) (bool, error) {
 		if len(p.children) == 0 {
 			q = q.Where("growth_daily_logs.target_type=1")
 		} else {
-			q = q.Where("growth_daily_logs.target_type=2").Joins("JOIN growth_media m ON m.log_id=growth_daily_logs.id AND m.deleted_at IS NULL AND m.kindergarten_id=i.school AND m.class_id=growth_daily_logs.class_id AND m.file_url=?", portraitURL(r.Base, p.key))
+			q = q.Where("growth_daily_logs.target_type=2").Joins("JOIN growth_media m ON m.log_id=growth_daily_logs.id AND m.deleted_at IS NULL AND m.kindergarten_id=i.school AND m.class_id=growth_daily_logs.class_id AND BINARY m.file_url=? AND BINARY m.thumb_url=BINARY m.file_url AND m.file_type='image'", portraitURL(r.Base, p.key))
 		}
 		var ids []uint64
 		if e := q.Where(repo.GrowthPublishedSQL).Pluck("growth_daily_logs.id", &ids).Error; e != nil {
@@ -112,7 +112,7 @@ func portraitReady(tx *gorm.DB, r Roster, k uint64) (bool, error) {
 			var tagged []uint64
 			if err := tx.Model(&d.GrowthMediaStudent{}).
 				Joins("JOIN growth_media m ON m.id=growth_media_students.media_id AND m.deleted_at IS NULL").
-				Where("m.kindergarten_id=? AND m.log_id=? AND growth_media_students.status=? AND growth_media_students.manual_confirmed=1", k, ids[0], d.MediaStudentStatusConfirmed).
+				Where("m.kindergarten_id=? AND m.log_id=? AND BINARY m.file_url=? AND growth_media_students.status=? AND growth_media_students.manual_confirmed=1", k, ids[0], portraitURL(r.Base, p.key), d.MediaStudentStatusConfirmed).
 				Pluck("growth_media_students.student_id", &tagged).Error; err != nil {
 				return false, err
 			}
