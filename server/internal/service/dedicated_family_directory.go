@@ -160,9 +160,6 @@ func familyNoticeAuthors(ctx context.Context, db *gorm.DB, pc *ParentPortalConte
 	return users, classes, nil
 }
 
-// Comments have no role column. A reply is not evidence of a teacher role.
-// Match parents to students in the published audience, teachers to the
-// current class, and use only an unambiguous, active role's display.
 func familyCommentAuthors(ctx context.Context, db *gorm.DB, pc *ParentPortalContext, log *domain.GrowthDailyLog, rows []domain.GrowthComment, ids []uint64) (map[uint64]commentAuthor, error) {
 	if !familyDisplayScope(ctx, pc) || log.KindergartenID != pc.KindergartenID || log.ClassID != pc.CurrentStudent.ClassID || len(ids) == 0 {
 		return nil, nil
@@ -171,6 +168,12 @@ func familyCommentAuthors(ctx context.Context, db *gorm.DB, pc *ParentPortalCont
 	if err != nil {
 		return nil, err
 	}
+	return dedicatedCommentAuthors(ctx, db, log, rows, ids, teachers)
+}
+
+// Both portals retain the thread but display a family author only through
+// a current child in this log's audience. Reply depth does not imply a role.
+func dedicatedCommentAuthors(ctx context.Context, db *gorm.DB, log *domain.GrowthDailyLog, rows []domain.GrowthComment, ids []uint64, teachers map[uint64]memberDisplay) (map[uint64]commentAuthor, error) {
 	var links []struct {
 		UserID                uint64
 		Relation, StudentName string
@@ -179,7 +182,7 @@ func familyCommentAuthors(ctx context.Context, db *gorm.DB, pc *ParentPortalCont
 		Select("sp.user_id,sp.relation,st.name AS student_name").
 		Joins("JOIN students st ON st.id=sp.student_id AND st.status=1 AND st.deleted_at IS NULL").
 		Joins("JOIN classes c ON c.id=st.class_id AND c.kindergarten_id=st.kindergarten_id AND c.status=1 AND c.deleted_at IS NULL").
-		Where("st.kindergarten_id=? AND st.class_id=? AND sp.user_id IN ? AND sp.deleted_at IS NULL", pc.KindergartenID, log.ClassID, ids)
+		Where("st.kindergarten_id=? AND st.class_id=? AND sp.user_id IN ? AND sp.deleted_at IS NULL", log.KindergartenID, log.ClassID, ids)
 	if log.TargetType == 2 {
 		q = q.Joins("JOIN growth_log_students ls ON ls.student_id=st.id AND ls.log_id=? AND ls.deleted_at IS NULL", log.ID)
 	}
@@ -195,7 +198,7 @@ func familyCommentAuthors(ctx context.Context, db *gorm.DB, pc *ParentPortalCont
 		parentIDs = append(parentIDs, link.UserID)
 		extras[link.UserID] = commentAuthor{Relation: link.Relation, StudentName: link.StudentName}
 	}
-	parents, err := loadDedicatedMemberDisplays(ctx, db, pc.KindergartenID, domain.ClientRoleParent, parentIDs)
+	parents, err := loadDedicatedMemberDisplays(ctx, db, log.KindergartenID, domain.ClientRoleParent, parentIDs)
 	if err != nil {
 		return nil, err
 	}

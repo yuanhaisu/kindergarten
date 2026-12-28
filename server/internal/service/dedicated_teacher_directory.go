@@ -30,32 +30,21 @@ func (s *TeacherPortalService) scopeLeaveApplicants(ctx context.Context, tc *Tea
 	return nil
 }
 
-// Comments can be written by staff or family. A duplicate role must not
-// select one of two profiles by query order. Preserve the business record
-// even when the author no longer has a displayable profile.
-func (s *TeacherPortalService) scopeGrowthComments(ctx context.Context, tc *TeacherPortalContext, rows []domain.GrowthComment, ids []uint64) error {
-	teachers, err := loadDedicatedMemberDisplays(ctx, s.db, tc.KindergartenID, domain.ClientRoleTeacher, ids)
+func (s *TeacherPortalService) teacherCommentAuthors(ctx context.Context, log *domain.GrowthDailyLog, rows []domain.GrowthComment, ids []uint64) (map[uint64]commentAuthor, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	// growthLogRow already limits the viewer to this class. The author must
+	// still teach it too, even if they hold a valid post elsewhere in the garden.
+	q, err := dedicatedDisplayQuery(ctx, s.db, log.KindergartenID, domain.ClientRoleTeacher)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	parents, err := loadDedicatedMemberDisplays(ctx, s.db, tc.KindergartenID, domain.ClientRoleParent, ids)
+	q = q.Joins("JOIN classes cl ON cl.id=? AND cl.kindergarten_id=dp.kindergarten_id AND cl.status=1 AND cl.deleted_at IS NULL", log.ClassID).
+		Joins("JOIN class_teachers ct ON ct.class_id=cl.id AND ct.user_id=dp.user_id AND ct.status=1 AND ct.deleted_at IS NULL")
+	teachers, err := readMemberDisplays(q, ids)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	for i := range rows {
-		row := &rows[i]
-		if row.User == nil {
-			continue
-		}
-		display, teacher := teachers[row.UserID]
-		family, parent := parents[row.UserID]
-		if parent && !teacher {
-			display = family
-		}
-		if parent == teacher {
-			display = memberDisplay{}
-		}
-		row.User = &domain.User{BaseModel: domain.BaseModel{ID: row.UserID}, Nickname: display.Name, Avatar: display.Avatar}
-	}
-	return nil
+	return dedicatedCommentAuthors(ctx, s.db, log, rows, ids, teachers)
 }
