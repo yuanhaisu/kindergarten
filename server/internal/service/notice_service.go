@@ -205,7 +205,7 @@ func (s *NoticeService) GetNoticeDetail(ctx context.Context, kindergartenID, not
 		out["published_at"] = n.PublishedAt.UTC().Format(time.RFC3339)
 	}
 	if ca != nil && ca.ReviewerID != nil && *ca.ReviewerID > 0 {
-		nick, av, ok := s.notices.FindUserDisplay(ctx, *ca.ReviewerID)
+		nick, av, ok := s.notices.FindUserDisplay(ctx, kindergartenID, *ca.ReviewerID)
 		if ok {
 			out["auditor"] = map[string]interface{}{
 				"id":       *ca.ReviewerID,

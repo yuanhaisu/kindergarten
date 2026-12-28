@@ -367,10 +367,11 @@ func (s *StudentService) GetStudent(ctx context.Context, kindergartenID, student
 			IsPrimary:     p.IsPrimary,
 		}
 		if p.User != nil {
-			item.Name = p.User.Nickname
-			item.Phone, _ = roster.forUser(p.User)
-			item.Avatar = p.User.Avatar
-			item.IDCardNumber = p.User.IDCardNumber
+			display, phone, _ := roster.forUser(p.User)
+			item.Name = display.Nickname
+			item.Phone = phone
+			item.Avatar = display.Avatar
+			item.IDCardNumber = display.IDCardNumber
 		}
 		parents = append(parents, item)
 	}

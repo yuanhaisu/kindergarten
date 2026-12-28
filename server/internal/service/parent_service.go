@@ -177,14 +177,14 @@ func (s rosterReader) listParents(
 				Relation: string(sp.Relation), RelationLabel: relationLabel(sp.Relation),
 			})
 		}
-		phone, contact := roster.forUser(u)
+		display, phone, contact := roster.forUser(u)
 		if !canManage {
 			contact = nil
 		}
 		out = append(out, parentListItem{
 			Contact: contact,
-			ID:      uid, Nickname: u.Nickname, Avatar: u.Avatar, Phone: maskPhone(phone),
-			Gender: u.Gender, Children: children, Status: st, StatusLabel: parentStatusLabel(st),
+			ID:      uid, Nickname: display.Nickname, Avatar: display.Avatar, Phone: maskPhone(phone),
+			Gender: display.Gender, Children: children, Status: st, StatusLabel: parentStatusLabel(st),
 			CreatedAt: u.CreatedAt.UTC().Format(time.RFC3339),
 		})
 	}
@@ -275,11 +275,11 @@ func (s rosterReader) getParent(ctx context.Context, kindergartenID, parentUserI
 	if err != nil {
 		return nil, err
 	}
-	phone, contact := roster.forUser(u)
+	display, phone, contact := roster.forUser(u)
 	return &parentDetailResp{
 		Contact: contact,
-		ID:      parentUserID, Nickname: u.Nickname, RealName: prof.RealName, Avatar: u.Avatar,
-		Phone: phone, Gender: u.Gender, Children: children,
+		ID:      parentUserID, Nickname: display.Nickname, RealName: prof.RealName, Avatar: display.Avatar,
+		Phone: phone, Gender: display.Gender, Children: children,
 		Status: prof.Status, StatusLabel: parentStatusLabel(prof.Status),
 		LastLoginAt: lastLogin, CreatedAt: u.CreatedAt.UTC().Format(time.RFC3339),
 	}, nil
@@ -438,12 +438,23 @@ func (s *ParentService) UpdateParent(ctx context.Context, kindergartenID, adminU
 		if err != nil {
 			return err
 		}
-		if nn := strings.TrimSpace(req.Nickname); nn != u.Nickname {
+		nickname := u.Nickname
+		if kg.AppChannel == domain.AppChannelDedicated {
+			display, err := rosterEditDisplay(ctx, tx, actor, u.ID)
+			if err != nil {
+				return err
+			}
+			nickname = display.Nickname
+		}
+		if nn := strings.TrimSpace(req.Nickname); nn != nickname {
 			if err := exclusiveRosterUser(tx, kg.ID, "parent", u.ID); err != nil {
 				return err
 			}
-			if err := tx.Model(u).Update("nickname", nn).Error; err != nil {
-				return err
+			if nn != u.Nickname {
+				if err := tx.Model(u).Update("nickname", nn).Error; err != nil {
+					return err
+				}
+				nickname = nn
 			}
 		}
 		// Preserve unchanged binding IDs and their consent boundaries. Removed
@@ -484,7 +495,7 @@ func (s *ParentService) UpdateParent(ctx context.Context, kindergartenID, adminU
 				return err
 			}
 		}
-		return contactAudit(ctx, tx, actor, "parent", u.ID, "update", fmt.Sprintf(`{"nickname":%q,"bindings_changed":%t}`, redact.Name(u.Nickname), changed))
+		return contactAudit(ctx, tx, actor, "parent", u.ID, "update", fmt.Sprintf(`{"nickname":%q,"bindings_changed":%t}`, redact.Name(nickname), changed))
 	})
 	if err != nil {
 		return nil, err

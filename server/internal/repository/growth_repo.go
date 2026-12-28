@@ -74,7 +74,7 @@ func (r *GrowthRepo) ListLogs(
 			c.name AS class_name,
 			g.content,
 			g.creator_id,
-			u.nickname AS creator_nick,
+			` + RosterNicknameSQL("u", "g.kindergarten_id", "") + ` AS creator_nick,
 			(SELECT COUNT(*) FROM growth_media m WHERE m.log_id = g.id AND m.deleted_at IS NULL) AS media_count,
 			(SELECT COUNT(*) FROM growth_likes lk WHERE lk.log_id = g.id AND lk.deleted_at IS NULL) AS likes_count,
 			(SELECT COUNT(*) FROM growth_comments cm WHERE cm.log_id = g.id AND cm.deleted_at IS NULL) AS comments_count,
@@ -96,7 +96,7 @@ func (r *GrowthRepo) FindLogByID(ctx context.Context, kindergartenID, logID uint
 	var log domain.GrowthDailyLog
 	err := r.db.WithContext(ctx).
 		Preload("Class").
-		Preload("Creator").
+		Preload("Creator", businessCreator(kindergartenID)).
 		Where("kindergarten_id = ? AND id = ? AND deleted_at IS NULL", kindergartenID, logID).
 		First(&log).Error
 	if err != nil {
@@ -208,7 +208,7 @@ func (r *GrowthRepo) StatsByClass(ctx context.Context, kindergartenID uint64, st
 	err := r.db.WithContext(ctx).Raw(`
 SELECT c.name AS class_name,
        COALESCE((
-         SELECT u.nickname FROM class_teachers ct
+         SELECT `+RosterNicknameSQL("u", "c.kindergarten_id", "teacher")+` FROM class_teachers ct
          INNER JOIN users u ON u.id = ct.user_id AND u.deleted_at IS NULL
          WHERE ct.class_id = c.id AND ct.title = 'head' AND ct.deleted_at IS NULL
          ORDER BY ct.id ASC LIMIT 1
@@ -283,7 +283,7 @@ func (r *GrowthRepo) ListLogsForExportDateRange(
 	fromDay, toDayExclusive time.Time,
 ) ([]GrowthLogExportRow, error) {
 	q := r.db.WithContext(ctx).Table("growth_daily_logs AS g").
-		Select(`g.date AS log_date, c.name AS class_name, g.content, u.nickname AS creator, g.created_at`).
+		Select(`g.date AS log_date, c.name AS class_name, g.content, `+RosterNicknameSQL("u", "g.kindergarten_id", "")+` AS creator, g.created_at`).
 		Joins("INNER JOIN classes AS c ON c.id = g.class_id AND c.deleted_at IS NULL").
 		Joins("INNER JOIN users AS u ON u.id = g.creator_id AND u.deleted_at IS NULL").
 		Where("g.kindergarten_id = ? AND g.deleted_at IS NULL", kindergartenID).
@@ -297,13 +297,6 @@ func (r *GrowthRepo) ListLogsForExportDateRange(
 }
 
 // FindUserDisplay 取用户昵称与头像（未删用户）。
-func (r *GrowthRepo) FindUserDisplay(ctx context.Context, userID uint64) (nickname, avatar string, ok bool) {
-	var u domain.User
-	err := r.db.WithContext(ctx).Select("id", "nickname", "avatar").
-		Where("id = ? AND deleted_at IS NULL", userID).
-		First(&u).Error
-	if err != nil {
-		return "", "", false
-	}
-	return u.Nickname, u.Avatar, true
+func (r *GrowthRepo) FindUserDisplay(ctx context.Context, kindergartenID, userID uint64) (nickname, avatar string, ok bool) {
+	return businessReviewer(ctx, r.db, kindergartenID, userID)
 }

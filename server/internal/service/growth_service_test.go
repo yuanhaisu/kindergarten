@@ -95,8 +95,8 @@ func (m *mockGrowthRepo) CountCommentsByLogID(ctx context.Context, logID uint64)
 	return args.Get(0).(int64), args.Error(1)
 }
 
-func (m *mockGrowthRepo) FindUserDisplay(ctx context.Context, userID uint64) (nickname, avatar string, ok bool) {
-	args := m.Called(ctx, userID)
+func (m *mockGrowthRepo) FindUserDisplay(ctx context.Context, kindergartenID, userID uint64) (nickname, avatar string, ok bool) {
+	args := m.Called(ctx, kindergartenID, userID)
 	return args.String(0), args.String(1), args.Bool(2)
 }
 

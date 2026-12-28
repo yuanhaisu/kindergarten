@@ -35,8 +35,9 @@ func (r *ParentRepo) parentListQuery(
 			// viewer may only search digits already visible on the roster.
 			phone = "CASE WHEN rk.app_channel='dedicated' THEN CONCAT(LEFT(dc.phone,3),'****',RIGHT(dc.phone,4)) WHEN rk.app_channel='shared' THEN users.phone END"
 		}
+		name := RosterNicknameSQL("users", "rk.id", domain.ClientRoleParent)
 		q = rosterPhoneSearch(q, kindergartenID, domain.ClientRoleParent).
-			Where("users.nickname LIKE ? OR "+phone+" LIKE ? OR pp.real_name LIKE ?", kw, kw, kw)
+			Where(name+" LIKE ? OR "+phone+" LIKE ? OR pp.real_name LIKE ?", kw, kw, kw)
 	}
 	if classID != nil && *classID > 0 {
 		q = q.Joins("INNER JOIN student_parents sp ON sp.user_id = users.id AND sp.deleted_at IS NULL").
