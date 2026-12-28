@@ -490,6 +490,23 @@ describe('园内预录复核', () => {
     expect(http.put.mock.calls[0][1]).not.toHaveProperty('original_phone')
   })
 
+  it('换号提交后离开页面，迟到的成功不再打开详情、查询名册或提示', async () => {
+    let finish!: () => void
+    http.put.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve }))
+    const wrapper = await openPage(Teachers)
+    await click(wrapper, '编辑')
+    await wrapper.get('input[aria-label="老师手机号"]').setValue('13800004321')
+    await click(wrapper, '保存')
+    expect(http.put).toHaveBeenCalledTimes(1)
+    const count = http.get.mock.calls.length
+    wrapper.unmount()
+    finish()
+    await flushPromises()
+    expect(http.get).toHaveBeenCalledTimes(count)
+    expect(message.success).not.toHaveBeenCalled()
+    expect(message.error).not.toHaveBeenCalled()
+  })
+
   it.each(['success', 'failure'])('换号请求晚到不干扰另一位老师的编辑 %s', async outcome => {
     const other = { ...teacher, id: 6, nickname: '老师乙', contact: pending }
     data['/admin/teachers'].list.push({ ...other, phone: masked })

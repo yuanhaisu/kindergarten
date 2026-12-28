@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import ElementPlus, { ElMessageBox } from 'element-plus'
 import DataTable from '~/components/common/DataTable.vue'
 import Page from '~/pages/teachers/index.vue'
@@ -24,7 +24,7 @@ const noReplay = { noAdminAuthReplay: true }
 
 beforeAll(() => {
   stubResizeObserver()
-  for (const [name, value] of Object.entries({ computed, onMounted, reactive, ref, watch, usePagination })) {
+  for (const [name, value] of Object.entries({ computed, onMounted, onUnmounted, reactive, ref, watch, usePagination })) {
     vi.stubGlobal(name, value)
   }
   vi.stubGlobal('useRoute', () => ({ query: {} }))
