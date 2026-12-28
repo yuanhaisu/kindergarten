@@ -135,3 +135,19 @@ Content authors SHALL be able to create, validate and rehearse an anonymous new 
 #### Scenario: Wrong audience
 - **WHEN** a draft mixes school scopes, unrelated family members, teachers from another class or an incomplete group
 - **THEN** the tool reports the gap and does not generate a guide or change application data
+
+### Requirement: Offline family activity replay
+An operator SHALL be able to rehearse a single fictional follow-up with teacher, family and director perspectives without access to a WeChat account, an installed database or external messages.
+
+#### Scenario: Regenerate a private rehearsal
+- **WHEN** a maintainer opts in with the reviewed local portrait pack and logo
+- **THEN** an isolated disposable local database runs the official migrations, onboarding, preparation and business services, checking private audience, replies, read state, duplicate protection and aggregate counts
+- **AND** a new local edition is written only after successful checks and cleanup, containing only approved synthetic media, authored copy and three sets of task counts
+
+#### Scenario: Rehearse without a network
+- **WHEN** a presenter steps through, compares or restarts the local replay
+- **THEN** no requests, authentication, delivery or persistent changes occur, the director view contains no family details and the presentation distinguishes local service checks from pending real-device acceptance
+
+#### Scenario: Untrusted inputs
+- **WHEN** the media, database scope, trace or expected audience cannot be verified
+- **THEN** no new replay is published and no previous edition or running installation is replaced
