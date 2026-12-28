@@ -1109,6 +1109,10 @@ func (s *TeacherPortalService) RemindNotice(ctx context.Context, tc *TeacherPort
 	}
 	var reminded, skipped int64
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		proof, e := lockReminder(ctx, tx, tc, id)
+		if e != nil {
+			return e
+		}
 		var locked domain.Notice
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where("id = ? AND kindergarten_id = ?", id, tc.KindergartenID).
@@ -1122,7 +1126,13 @@ func (s *TeacherPortalService) RemindNotice(ctx context.Context, tc *TeacherPort
 			return ErrTeacherNoticeState
 		}
 		n = &locked
-		recipients, err := s.notices.ListNoticeRecipientChildren(ctx, tx, tc.KindergartenID, id)
+		var recipients []repository.NoticeRecipientChild
+		var err error
+		if proof != nil {
+			recipients, err = proof.reminderRecipients(tx)
+		} else {
+			recipients, err = s.notices.ListNoticeRecipientChildren(ctx, tx, tc.KindergartenID, id)
+		}
 		if err != nil {
 			return err
 		}

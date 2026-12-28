@@ -25,6 +25,7 @@ type WeChatCall struct {
 // 行为是白名单式：只有测试显式 Stub 过的 code/scene 才能成功；未登记一律报错。
 // 这样「配置缺凭据 → 回退真实网络 → 测试意外通过」不可能发生。
 type FakeWeChat struct {
+	BeforeCodeResponse    func()
 	BeforePhoneResponse   func()
 	BeforeSessionResponse func() // Optional, install before the request.
 	mu                    sync.Mutex
@@ -165,7 +166,11 @@ func (f *FakeWeChat) GetPhoneNumber(ctx context.Context, code string) (*auth.Pho
 }
 
 func (f *FakeWeChat) GetWXACodeUnlimit(ctx context.Context, scene, page string) ([]byte, error) {
-	return f.wxaCode(ctx, "GetWXACodeUnlimit", scene, page, "release")
+	env := "release"
+	if auth.WeChatApplicationID(ctx) != "" {
+		env = f.CodeEnvVersion()
+	}
+	return f.wxaCode(ctx, "GetWXACodeUnlimit", scene, page, env)
 }
 
 func (f *FakeWeChat) GetParentWXACodeUnlimit(ctx context.Context, scene, page, envVersion string) ([]byte, error) {
@@ -183,6 +188,9 @@ func (f *FakeWeChat) wxaCode(ctx context.Context, method, scene, page, envVersio
 			return nil, fmt.Errorf("fake wechat: wxacode scene %q 未登记（测试必须先 StubWXACode）", scene)
 		}
 		png = f.anyWXACode
+	}
+	if f.BeforeCodeResponse != nil {
+		f.BeforeCodeResponse()
 	}
 	return append([]byte(nil), png...), nil
 }

@@ -18,6 +18,7 @@ import (
 	"kindergarten-server/internal/config"
 	handler "kindergarten-server/internal/handler/http"
 	"kindergarten-server/internal/issuance"
+	"kindergarten-server/internal/repository"
 	"kindergarten-server/internal/service"
 	ossx "kindergarten-server/internal/storage/oss"
 	"kindergarten-server/pkg/response"
@@ -237,8 +238,8 @@ func ProvideLogoSigner(storage *ossx.Storage) service.LogoSigner {
 
 // ProvideNoticeScheduler 定时通知发布 worker（openspec: notice-scheduled-publish）。
 // 只构造不启动：启动挂在 AppHandler 装配处，见 NewAppHandlerWithBackgroundWorkers。
-func ProvideNoticeScheduler(db *gorm.DB) *service.NoticeScheduler {
-	return service.NewNoticeSchedulerForApp(db)
+func ProvideNoticeScheduler(repo *repository.NoticeRepo) *service.NoticeScheduler {
+	return service.NewNoticeSchedulerForApp(repo)
 }
 
 // NewAppHandlerWithBackgroundWorkers 装配 AppHandler 时启动进程内后台 worker。

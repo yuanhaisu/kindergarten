@@ -95,13 +95,14 @@ func TestMigration27ContactTriggerPreflight(t *testing.T) {
 // alone is indistinguishable from an account without permission to see it.
 func TestMigrationMetadataCoverage(t *testing.T) {
 	const (
-		global  = "GRANT SELECT, CREATE, TRIGGER, CREATE ROUTINE ON *.* TO 'synthetic'@'%'"
-		schema  = "GRANT ALL PRIVILEGES ON `kg_test`.* TO 'synthetic'@'%'"
-		verify  = "GRANT TRIGGER ON `kg_test`.`miniapp_verifications` TO 'synthetic'@'%'"
-		release = "GRANT TRIGGER ON `kg_test`.`miniapp_releases` TO 'synthetic'@'%'"
-		binding = "GRANT TRIGGER ON `kg_test`.`miniapp_bindings` TO 'synthetic'@'%'"
-		consent = "GRANT TRIGGER ON `kg_test`.`miniapp_consents` TO 'synthetic'@'%'"
-		role    = "GRANT `role`@`%` TO `synthetic`@`%`"
+		global   = "GRANT SELECT, CREATE, TRIGGER, CREATE ROUTINE ON *.* TO 'synthetic'@'%'"
+		schema   = "GRANT ALL PRIVILEGES ON `kg_test`.* TO 'synthetic'@'%'"
+		verify   = "GRANT TRIGGER ON `kg_test`.`miniapp_verifications` TO 'synthetic'@'%'"
+		release  = "GRANT TRIGGER ON `kg_test`.`miniapp_releases` TO 'synthetic'@'%'"
+		binding  = "GRANT TRIGGER ON `kg_test`.`miniapp_bindings` TO 'synthetic'@'%'"
+		consent  = "GRANT TRIGGER ON `kg_test`.`miniapp_consents` TO 'synthetic'@'%'"
+		dispatch = "GRANT TRIGGER ON `kg_test`.`miniapp_notice_dispatches` TO 'synthetic'@'%'"
+		role     = "GRANT `role`@`%` TO `synthetic`@`%`"
 	)
 	for _, tc := range []struct {
 		name    string
@@ -115,7 +116,7 @@ func TestMigrationMetadataCoverage(t *testing.T) {
 		{"inactive_role", 27, "up", []string{role}, false},
 		{"effective_role", 27, "up", []string{role, "GRANT SELECT, TRIGGER ON `kg_test`.* TO 'synthetic'@'%'"}, true},
 		{"global", 25, "up", []string{global}, true},
-		{"schema", 25, "up-to 29", []string{schema}, true},
+		{"schema", 25, "up-to 30", []string{schema}, true},
 		{"global_restricted", 25, "up", []string{global, "REVOKE TRIGGER ON `kg_test`.* FROM 'synthetic'@'%'"}, false},
 		{"latest_by_one", 27, "up-by-one", []string{verify, release}, true},
 		{"release_uncovered", 27, "up-to 28", []string{verify}, false},
@@ -135,7 +136,10 @@ func TestMigrationMetadataCoverage(t *testing.T) {
 		{"binding_only", 28, "up-to 29", []string{binding}, false},
 		{"consent_only", 28, "up-to 29", []string{consent}, false},
 		{"binding_scope", 28, "up-by-one", []string{binding, consent}, true},
-		{"no_future_tables", 28, "up-to 99", []string{binding, consent}, true},
+		{"dispatch", 29, "up-to 30", nil, false},
+		{"dispatch_only", 29, "up-by-one", []string{dispatch}, true},
+		{"dispatch_uncovered", 28, "up-to 30", []string{binding, consent}, false},
+		{"no_future_tables", 29, "up-to 99", []string{dispatch}, true},
 		{"only_next_pair", 25, "up-by-one", []string{"GRANT TRIGGER ON `kg_test`.`miniapp_pairs` TO 'synthetic'@'%'", "GRANT TRIGGER ON `kg_test`.`miniapp_endpoints` TO 'synthetic'@'%'"}, true},
 		{"contacts_incomplete", 26, "up-to 27", []string{"GRANT TRIGGER ON `kg_test`.`dedicated_contacts` TO 'synthetic'@'%'", "GRANT TRIGGER ON `kg_test`.`dedicated_contact_history` TO 'synthetic'@'%'"}, false},
 	} {
@@ -174,8 +178,8 @@ func TestMigrationMetadataScope(t *testing.T) {
 		command string
 		version int64
 	}{
-		{"up-by-one", 24}, {"up-to 28", 28}, {"up-to 29", 29},
-		{"up", 29}, {"up-by-one", 29}, {"up-to 99", 29},
+		{"up-by-one", 24}, {"up-to 28", 28}, {"up-to 29", 29}, {"up-to 30", 30},
+		{"up", 30}, {"up-by-one", 30}, {"up-to 99", 30},
 	} {
 		db, mock, err := sqlmock.New()
 		require.NoError(t, err)

@@ -58,6 +58,7 @@ type Harness struct {
 
 	WeChat *FakeWeChat
 	Auth   *service.AuthService
+	Pairs  *service.PairService
 	// Handler 暴露给后续票在 Engine 上追加路由（如 teacher/parent 业务组）。
 	Handler *handler.Handler
 	Engine  *gin.Engine
@@ -190,10 +191,12 @@ func New(t testing.TB) *Harness {
 	)
 
 	// 家长端园所二维码（#176）：与生产同一套 service 装配，微信走假客户端。
+	h.Pairs = service.NewPairService(h.DB)
 	parentEntryQRSvc := service.NewParentEntryQRService(
 		service.NewKindergartenEntryService(kindergartenRepo),
 		clientSvc,
 		fakeWx,
+		h.Pairs,
 	)
 
 	engine, hnd, enforcer, err := buildEngine(h, setup.repoRoot, kgStatus, settingsSvc, publicBrandSvc, bindInviteSvc, parentEntryQRSvc)
@@ -271,6 +274,7 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 
 	v1 := r.Group("/api/v1")
 	// 公开园所品牌（#170）：未登录可访问，限流与 router.go 保持一致（失败开放）。
+	v1.GET("/public/miniapps/parent-target", middleware.RateLimit(h.RedisClient, "miniapp_target", 60, time.Minute), hnd.PublicParentTarget)
 	v1.GET("/public/kindergartens/:public_code",
 		middleware.RateLimitFailOpen(h.RedisClient, "public_brand", publicBrandRateLimit, time.Minute),
 		hnd.GetPublicKindergartenBrand)
@@ -398,7 +402,7 @@ func (teacherFormPermissions) ResolveAdminCodes(_ context.Context, kg, uid uint6
 func authOnlyHandler(h *Harness, adminSvc *service.AdminService, settingsSvc *service.SettingsService, publicBrandSvc *service.PublicBrandService, bindInviteSvc *service.BindInviteService, parentEntryQRSvc *service.ParentEntryQRService, supportSvc *service.IdentitySupportService, parentPortalSvc *service.ParentPortalService, oplogSvc *service.OperationLogService, platformSvc *service.PlatformService) *handler.Handler {
 	teachers := service.NewTeacherService(h.DB, repository.NewTeacherRepo(h.DB), repository.NewClassRepo(h.DB),
 		repository.NewUserRepo(h.DB), repository.NewUserRoleRepo(h.DB), repository.NewKindergartenRepo(h.DB),
-		repository.NewOperationLogRepo(h.DB), repository.NewTeacherInvitationRepo(h.DB), h.WeChat)
+		repository.NewOperationLogRepo(h.DB), repository.NewTeacherInvitationRepo(h.DB), h.WeChat, h.Pairs)
 	parents := service.NewParentService(h.DB, repository.NewParentRepo(h.DB), repository.NewStudentRepo(h.DB),
 		repository.NewUserRepo(h.DB), repository.NewUserRoleRepo(h.DB), repository.NewKindergartenRepo(h.DB),
 		repository.NewOperationLogRepo(h.DB))
@@ -448,7 +452,7 @@ func authOnlyHandler(h *Harness, adminSvc *service.AdminService, settingsSvc *se
 		bindInviteSvc,
 		parentEntryQRSvc,
 		supportSvc,
-		service.NewPairService(h.DB),
+		h.Pairs,
 	)
 }
 

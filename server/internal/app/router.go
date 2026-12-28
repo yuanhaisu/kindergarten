@@ -61,6 +61,7 @@ func NewRouter(h *AppHandler, e *casbin.Enforcer, secret JWTSecret, platformSecr
 		// 启动打成 503；公开只读数据没有暴力破解面（见 RateLimitFailOpen）。
 		publicBrandLimit := middleware.RateLimitFailOpen(h.rdb, "public_brand", 300, time.Minute)
 		v1.GET("/public/kindergartens/:public_code", publicBrandLimit, h.inner.GetPublicKindergartenBrand)
+		v1.GET("/public/miniapps/parent-target", middleware.RateLimit(h.rdb, "miniapp_target", 60, time.Minute), h.inner.PublicParentTarget)
 
 		// 平台方：独立信任域，凭证 scope=platform（ADR-0014）。
 		// 登录与续期是唯一不需要平台凭证的两个端点；登录额外挂

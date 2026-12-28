@@ -183,6 +183,7 @@ jobs:
             TestMigrationGrantScopeAndReadErrors TestMigration27ContactTriggerPreflight TestMigration27AmbiguousHistory \
             TestMigrationMetadataCoverage/bindings TestMigrationMetadataCoverage/binding_scope \
             TestMigrationMetadataCoverage/binding_only TestMigrationMetadataCoverage/consent_only \
+            TestMigrationMetadataCoverage/dispatch TestMigrationMetadataCoverage/dispatch_only \
             TestMigrationMetadataCoverage/no_future_tables; do
             if ! grep -q "\"Action\":\"pass\".*\"Test\":\"$name\"" /tmp/dmp-migrate.json; then
               echo "::error::迁移预检用例未执行或未通过：$name"
@@ -575,6 +576,8 @@ jobs:
           go run ./cmd/dbcheck miniapp_bindings
           test "$(dmp_sql "SELECT actor_id FROM miniapp_consents WHERE identity_id=101 AND kindergarten_id=102 AND role='parent' AND policy_version='fixture-policy';")" = 103
           test "$(dmp_sql 'SELECT COUNT(*) FROM miniapp_bindings;')" = 0
+          dmp_forward_only 30 miniapp_notice_dispatches 'Dedicated dispatch shape mismatch' 'Preserve dedicated notice history'
+          test "$(dmp_sql 'SELECT COUNT(*) FROM miniapp_notice_dispatches;')" = 0
           go run ./cmd/migrate up
           go run ./cmd/dbcheck pickup_verifications
           go run ./cmd/dbcheck --query "SHOW INDEX FROM pickup_verifications WHERE Key_name = 'idx_pickup_verifications_active_qr'" | grep -q active_qr_code_id
@@ -755,6 +758,19 @@ jobs:
             DedicatedDisablesSelfBinding ConcurrentNumberBinding MessageRoleRevocation ReadAndMessageRevocation SelectionHTTP \
             DepartedNumberCannotBind MarkReadRechecksRevokedScope UnbindRechecksParentRole; do
             grep -q "\"Action\":\"pass\".*\"Test\":\"TestParentChild$suffix\"" /tmp/dmp-child.json
+          done
+          go test -json ./internal/service -count=1 -timeout=300s -run '^TestDedicatedNoticeDispatchMigrationRetry$' | tee /tmp/dmp-dispatch-retry.json
+          ! grep -q '"Action":"skip"' /tmp/dmp-dispatch-retry.json || exit 1
+          grep -q '"Action":"pass".*"Test":"TestDedicatedNoticeDispatchMigrationRetry"' /tmp/dmp-dispatch-retry.json
+      - name: Notice review transaction and dispatch guard
+        working-directory: server
+        run: |
+          set -euo pipefail
+          go test -json ./internal/repository -count=1 -timeout=60s \
+            -run '^(TestReviewDecisionTransaction|TestApprovedNoticeClock|TestReviewRequiresDedicatedGuard)$' | tee /tmp/dmp-notice-review.json
+          ! grep -q '"Action":"skip"' /tmp/dmp-notice-review.json || exit 1
+          for test in TestReviewDecisionTransaction TestApprovedNoticeClock TestReviewRequiresDedicatedGuard; do
+            grep -q "\"Action\":\"pass\".*\"Test\":\"$test\"" /tmp/dmp-notice-review.json
           done
       - name: Dedicated registration and ownership (MySQL)
         working-directory: server

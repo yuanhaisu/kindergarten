@@ -20,7 +20,7 @@ import (
 func invitationTeachers(h *authharness.Harness) *service.TeacherService {
 	return service.NewTeacherService(h.DB, repository.NewTeacherRepo(h.DB), repository.NewClassRepo(h.DB),
 		repository.NewUserRepo(h.DB), repository.NewUserRoleRepo(h.DB), repository.NewKindergartenRepo(h.DB),
-		repository.NewOperationLogRepo(h.DB), repository.NewTeacherInvitationRepo(h.DB), h.WeChat)
+		repository.NewOperationLogRepo(h.DB), repository.NewTeacherInvitationRepo(h.DB), h.WeChat, h.Pairs)
 }
 
 func submitInvitation(t *testing.T, h *authharness.Harness, token, code string) *authharness.Response {

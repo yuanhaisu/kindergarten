@@ -5,8 +5,6 @@ import (
 	"sync"
 	"time"
 
-	"gorm.io/gorm"
-
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
 	"kindergarten-server/pkg/log"
@@ -29,7 +27,7 @@ type NoticeSchedulerRepo interface {
 // NoticeScheduler 定时通知到点发布 worker（openspec/changes/notice-scheduled-publish）。
 //
 // 形态：固定间隔轮询 status=1 且 scheduled_at<=now 的通知，逐条条件更新为已发布。
-// 幂等与多实例安全不靠锁：PublishScheduledNotice 的 WHERE 条件保证同一条通知
+// PublishScheduledNotice 在同一事务内核对权限、更新投递记录与通知，并保证同一条通知
 // 无论被扫到几次、几个实例同时扫，只有一次能拿到 RowsAffected==1，其余跳过。
 type NoticeScheduler struct {
 	repo     NoticeSchedulerRepo
@@ -55,8 +53,8 @@ func NewNoticeScheduler(repo NoticeSchedulerRepo, interval time.Duration) *Notic
 }
 
 // NewNoticeSchedulerForApp 生产构造（不启动；启动点在应用装配处，便于 wire 重新生成后仍生效）。
-func NewNoticeSchedulerForApp(db *gorm.DB) *NoticeScheduler {
-	return NewNoticeScheduler(repository.NewNoticeRepo(db), 0)
+func NewNoticeSchedulerForApp(repo *repository.NoticeRepo) *NoticeScheduler {
+	return NewNoticeScheduler(repo, 0)
 }
 
 // RunOnce 执行一轮扫描并逐条发布，返回本轮成功发布条数。

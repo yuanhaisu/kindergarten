@@ -88,6 +88,10 @@ func (h *Handler) CreateNotice(c *gin.Context) {
 	uid := middleware.GetUserID(c)
 	data, err := h.noticeSvc.CreateNotice(c.Request.Context(), kgID, uid, req, c.ClientIP(), c.GetHeader("User-Agent"))
 	if err != nil {
+		if service.IsNoticeAuthorityChanged(err) {
+			response.ErrConflict(c, "发布权限或接收范围已变化，请刷新后重新提交")
+			return
+		}
 		switch err.Error() {
 		case "NO_KINDERGARTEN":
 			response.ErrForbidden(c, "未绑定园所，请重新登录")
@@ -131,6 +135,10 @@ func (h *Handler) UpdateNotice(c *gin.Context) {
 	}
 	uid := middleware.GetUserID(c)
 	if err := h.noticeSvc.UpdateNotice(c.Request.Context(), kgID, uid, id, req, c.ClientIP(), c.GetHeader("User-Agent")); err != nil {
+		if service.IsNoticeAuthorityChanged(err) {
+			response.ErrConflict(c, "发布权限或接收范围已变化，请刷新后重新提交")
+			return
+		}
 		switch err.Error() {
 		case "NO_KINDERGARTEN":
 			response.ErrForbidden(c, "未绑定园所，请重新登录")
@@ -215,6 +223,10 @@ func (h *Handler) AuditNotice(c *gin.Context) {
 		}
 		if service.IsNoticeNotFound(err) {
 			response.ErrNotFound(c, "通知不存在")
+			return
+		}
+		if service.IsNoticeAuthorityChanged(err) {
+			response.ErrConflict(c, "发布权限或接收范围已变化，请驳回后重新提交")
 			return
 		}
 		response.ErrInternal(c, "审核通知失败")
