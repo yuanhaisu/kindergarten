@@ -734,7 +734,7 @@ jobs:
           grep -q '"Action":"pass".*"Test":"TestDedicatedContactAdminHTTP"' /tmp/authharness.json
           grep -q '"Action":"pass".*"Test":"TestMiniappPublicNamesRejectedBeforeWrite"' /tmp/authharness.json
           grep -q '"Action":"pass".*"Test":"TestTeacherInvitationUnbindRejectsPreviousCode"' /tmp/authharness.json
-          for suffix in StaleSibling ReceiptRevoked ReceiptAndReminder; do
+          for suffix in StaleSibling ReceiptRevoked ReceiptAndReminder Evidence LateRelease; do
             grep -q "\"Action\":\"pass\".*\"Test\":\"TestDedicatedScheduledNotice$suffix\"" /tmp/authharness.json
           done
           for test in TestDedicatedPlatformOnboardThroughOpeningAndClose \
@@ -747,6 +747,9 @@ jobs:
             TestDedicatedHealthSubmitReturnsCurrentPhoto TestDedicatedHealthSubmitRequiresClassBeforeWrite \
             TestDedicatedHealthLateEnrollment TestDedicatedHealthConcurrentDecision \
             TestDedicatedHealthMediaPhoto TestDedicatedHealthMediaQueue \
+            TestDedicatedHealthBatchLateEnrollment \
+            TestDedicatedMediaSigningBoundaryEvidence TestDedicatedMediaSigningBoundaryRetention \
+            TestDedicatedMediaSigningBoundaryBatch TestDedicatedMediaSigningBoundaryRepeatedSources \
             TestDedicatedHealthAssignedQueue TestDedicatedFamilyNoticeMedia TestDedicatedTeacherNoticeMedia \
             TestDedicatedWriteProof TestDedicatedWriteProofCurrentDigest \
             TestDedicatedWriteProofPending TestDedicatedWriteProofPendingPhone \
