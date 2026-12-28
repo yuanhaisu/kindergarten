@@ -286,7 +286,7 @@ function requireHomeSelection(refreshHome = false) {
 // deferConsentRedirect: true 时保留 40301 给页面渲染阻断态，不自动 reLaunch。
 // 默认 false，现有调用方行为不变。
 // replay: 已完成一次刷新的重放；重放再 401 不再续期，直接按失败处理，防止循环。
-function request({ url, method = "GET", data, header = {}, auth = false, silent = false, deferConsentRedirect = false, reselect = false, homeRecovery = false, globalReadId }, replay = false) {
+function request({ url, method = "GET", data, header = {}, auth = false, silent = false, deferConsentRedirect = false, reselect = false, homeRecovery = false, globalReadId, canReplay }, replay = false) {
   return new Promise((resolve, reject) => {
     const version = getSessionVersion()
     const token = auth ? getToken() : ""
@@ -308,6 +308,8 @@ function request({ url, method = "GET", data, header = {}, auth = false, silent 
         !(reselect && canReselect(url, method, data))) {
       return reject(requireHomeSelection())
     }
+    // 续期仍由同会话共享。仅在重发前复核依赖页面状态的操作。
+    if (replay && canReplay && !canReplay()) return reject(sessionChanged())
 
     uni.request({
       url: `${config.baseURL}${url}`,
@@ -351,7 +353,7 @@ function request({ url, method = "GET", data, header = {}, auth = false, silent 
                 const replayData = auth && url === "/auth/logout"
                   ? { ...(data || {}), refresh_token: getRefreshToken() }
                   : data
-                return request({ url, method, data: replayData, header, auth, silent, deferConsentRedirect, reselect, homeRecovery, globalReadId }, true).then(resolve, reject)
+                return request({ url, method, data: replayData, header, auth, silent, deferConsentRedirect, reselect, homeRecovery, globalReadId, canReplay }, true).then(resolve, reject)
               },
               reject
             )
