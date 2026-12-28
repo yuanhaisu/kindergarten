@@ -116,10 +116,12 @@ func (w *pairTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	default:
 		return nil, fmt.Errorf("unknown synthetic WeChat endpoint")
 	}
-	if fault == "upstream" || fault == "rejected" {
+	if fault == "upstream" || fault == "rejected" || fault == "invalid-code" {
 		code := -1 // A busy provider does not repudiate a working credential.
 		if fault == "rejected" {
 			code = 40001
+		} else if fault == "invalid-code" {
+			code = 40029
 		}
 		data = fmt.Sprintf("{\"errcode\":%d,\"errmsg\":%q}", code, r.URL.String()+" pair-canary-upstream")
 	}
@@ -235,8 +237,16 @@ func (p *pairProcess) call(method, path, bearer string, body any, status int, re
 	require.NoError(p.t, p.recv.Decode(&res))
 	require.False(p.t, pairLeak(res.Body))
 	require.Equal(p.t, status, res.Status, "%s %s", method, path)
-	if status == 401 || status == 403 {
+	if status == 401 || status == 403 || status == 400 || status == 503 {
 		requireProcessDenial(p.t, res.Body)
+	}
+	if path == "/auth/login/wechat" {
+		switch status {
+		case http.StatusServiceUnavailable:
+			require.Equal(p.t, 50300, res.EnvelopeCode(p.t))
+		case http.StatusBadRequest:
+			require.Equal(p.t, 40002, res.EnvelopeCode(p.t))
+		}
 	}
 	if (status == 200 || status == 201) && result != nil {
 		// Keep raw responses (including newly issued JWTs) out of test logs,
@@ -514,12 +524,16 @@ func checkPairRestart(t *testing.T, reverse bool) {
 	writePairKey(t, cfg.Keys, app, "teacher", 1)
 	restored.action(a, "verify", "teacher", 200)
 	restored.access(teacher, 200)
-	// TC-DMP-0021. Both failures must leave the previously approved revision intact.
+	// TC-DMP-0021. Provider failures and invalid codes must not expose or revoke a good credential.
 	restored.nextFault = "upstream"
 	restored.action(a, "verify", "teacher", 503)
 	replica.checkFailedTeacherVerification(a.kg.ID, a.pair.Revision)
 	restored.nextFault = "timeout"
-	restored.login(a, "teacher", 400)
+	restored.login(a, "teacher", http.StatusServiceUnavailable)
+	restored.nextFault = "invalid-code"
+	restored.login(a, "teacher", http.StatusBadRequest)
+	restored.access(teacher, http.StatusOK)
+	replica.checkFailedTeacherVerification(a.kg.ID, a.pair.Revision)
 
 	// TC-DMP-0020. Leave the old process on v1, including during the late
 	// response. Only the database revision and cache partition distinguish v2.
