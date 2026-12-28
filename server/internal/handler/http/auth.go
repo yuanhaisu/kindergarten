@@ -1,10 +1,13 @@
 package handler
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 
@@ -29,30 +32,46 @@ func (h *Handler) SMSDisabled(c *gin.Context) {
 type wechatLoginReq struct {
 	KindergartenID uint64 `json:"kindergarten_id"`
 	ReleaseVersion string `json:"release_version"`
-	AppID          string `json:"app_id" binding:"required"`
-	Code           string `json:"code" binding:"required"`
+	AppID          string `json:"app_id"`
+	Code           string `json:"code"`
 	// InviteCode 只对老师端有效；家长端携带会被拒绝（见 #175 / #168）。
 	InviteCode string `json:"invite_code"`
 	// Role 是客户端自报角色，仅用于一致性校验；授权角色以 app_id 对应客户端为准。
 	Role string `json:"role"`
 }
 
+func wechatLoginKey(key string) bool {
+	switch key {
+	case "app_id", "code", "invite_code", "role", "kindergarten_id", "release_version":
+		return true
+	}
+	return false
+}
+
 // WeChatLogin 小程序登录（#175）：角色与微信凭据都取自客户端注册表。
 func (h *Handler) WeChatLogin(c *gin.Context) {
 	var req wechatLoginReq
-	if err := c.ShouldBindJSON(&req); err != nil {
+	raw, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, 1<<20))
+	if err != nil || json.Unmarshal(raw, &req) != nil {
 		response.ErrValidation(c, "请核对小程序登录参数")
 		return
 	}
 
+	// 共享旧包可能附带扩展字段，只有查到真实客户端后才能决定是否拒绝。
+	strict := utf8.Valid(raw) && unambiguousObject(json.NewDecoder(bytes.NewReader(raw)), 1, wechatLoginKey)
 	result, err := h.authSvc.WeChatLogin(c.Request.Context(), service.WeChatLoginRequest{
-		AppID: req.AppID, KindergartenID: req.KindergartenID, ReleaseVersion: req.ReleaseVersion,
-		Code:       req.Code,
-		InviteCode: req.InviteCode,
-		Role:       req.Role,
+		InvalidDedicatedFields: !strict,
+		AppID:                  req.AppID,
+		KindergartenID:         req.KindergartenID,
+		ReleaseVersion:         req.ReleaseVersion,
+		Code:                   req.Code,
+		InviteCode:             req.InviteCode,
+		Role:                   req.Role,
 	})
 	if err != nil {
 		switch {
+		case errors.Is(err, service.ErrInvalidWeChatLogin):
+			response.ErrValidation(c, "请核对小程序登录参数")
 		case errors.Is(err, service.ErrAuthStorageUnavailable):
 			response.ErrUnavailable(c, "认证服务暂不可用，请稍后再试")
 		case errors.Is(err, service.ErrTokenRevoked):
