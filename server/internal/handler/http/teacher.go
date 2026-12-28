@@ -39,7 +39,8 @@ func (h *Handler) ListTeachers(c *gin.Context) {
 		classID = &q.ClassID
 	}
 	pq := pagination.Query{Page: q.Page, PageSize: q.PageSize, Keyword: q.Keyword}
-	list, total, page, pageSize, err := h.teacherSvc.ListTeachers(c.Request.Context(), kgID, pq, classID, q.Status)
+	canManage := middleware.CanManageTeacher(c)
+	list, total, page, pageSize, err := h.teacherSvc.ListTeachers(c.Request.Context(), kgID, pq, classID, q.Status, canManage)
 	if err != nil {
 		if err.Error() == "NO_KINDERGARTEN" {
 			response.ErrForbidden(c, "未绑定园所，请重新登录")
@@ -47,11 +48,6 @@ func (h *Handler) ListTeachers(c *gin.Context) {
 		}
 		response.ErrInternal(c, "获取老师列表失败")
 		return
-	}
-	if !middleware.CanManageTeacher(c) {
-		for i := range list {
-			list[i].Contact = nil
-		}
 	}
 	response.OKList(c, list, total, page, pageSize)
 }

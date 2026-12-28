@@ -220,21 +220,13 @@ func (s *MessageService) MarkRead(ctx context.Context, msgID, userID uint64, sco
 	if msgID == 0 {
 		return nil, ErrMessageType
 	}
-	msg, err := s.msgRepo.FindByID(ctx, msgID, userID, scope)
-	if err != nil {
+	// 条件写入可能因已读、撤权或删除而没有命中。复查同一范围，只返回实际落库的首次已读时间。
+	if err := s.msgRepo.MarkRead(ctx, msgID, userID, scope); err != nil {
 		return nil, err
 	}
-	if msg == nil {
-		return nil, nil
-	}
-
-	if !msg.IsRead {
-		if err := s.msgRepo.MarkRead(ctx, msgID, userID, scope); err != nil {
-			return nil, err
-		}
-		now := time.Now()
-		msg.IsRead = true
-		msg.ReadAt = &now
+	msg, err := s.msgRepo.FindByID(ctx, msgID, userID, scope)
+	if err != nil || msg == nil || !msg.IsRead {
+		return nil, err
 	}
 	return &MarkReadResult{ID: msgID, IsRead: true, ReadAt: msg.ReadAt}, nil
 }

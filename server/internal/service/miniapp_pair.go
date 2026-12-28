@@ -126,7 +126,7 @@ func safePairText(s string, limit int) bool {
 }
 
 func validPairName(name string) bool {
-	return safePairText(name, 64)
+	return issuance.ValidName(name) && safePairText(name, 64)
 }
 
 func validPairReason(reason string) bool {
@@ -200,7 +200,7 @@ func lockDedicatedGarden(tx *gorm.DB, kgID uint64) error {
 
 type pairAuditIPKey struct{}
 
-// WithPairAuditIP 沿用平台路由解析的来源地址，成功事务和失败审计共用请求上下文。
+// WithPairAuditIP 沿用平台路由解析的来源地址，请求取消后失败审计也保留来源。
 func WithPairAuditIP(ctx context.Context, ip string) context.Context {
 	return context.WithValue(ctx, pairAuditIPKey{}, ip)
 }
@@ -283,7 +283,9 @@ func (s *PairService) fail(ctx context.Context, id uint64, operator, action, rea
 	if errors.Is(cause, gorm.ErrDuplicatedKey) || (errors.As(cause, &sqlErr) && (sqlErr.Number == 1062 || sqlErr.Number == 1213)) {
 		cause = ErrPairConflict
 	}
-	if err := auditPair(s.db.WithContext(ctx), id, operator, action, reason, "failed", revision); err != nil {
+	auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	if err := auditPair(s.db.WithContext(auditCtx), id, operator, action, reason, "failed", revision); err != nil {
 		return ErrPairUnavailable
 	}
 	switch cause {

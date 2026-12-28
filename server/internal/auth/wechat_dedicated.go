@@ -41,9 +41,10 @@ func WithWeChatTarget(ctx context.Context, target WeChatTarget) context.Context 
 }
 
 var (
-	ErrDedicatedWeChatUnavailable = errors.New("dedicated WeChat credential unavailable")
-	weChatAppID                   = regexp.MustCompile(`^wx[0-9a-f]{16}$`)
-	weChatEnvironment             = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$`)
+	ErrDedicatedWeChatUnavailable  = errors.New("dedicated WeChat credential unavailable")
+	ErrDedicatedCredentialRejected = errors.New("dedicated WeChat credential rejected")
+	weChatAppID                    = regexp.MustCompile(`^wx[0-9a-f]{16}$`)
+	weChatEnvironment              = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$`)
 )
 
 // WithDedicated configures a copy; service wiring must use the returned client.
@@ -148,8 +149,9 @@ func (w *WeChatClient) DedicatedReady(target WeChatTarget) bool {
 	return err == nil && entry.WeChatTarget == target
 }
 
-// VerifyDedicated bypasses any cached token. The caller must commit the
-// returned snapshot only after rechecking its expected registry revision.
+// VerifyDedicated bypasses the cache. On a definitive credential rejection
+// only, return the exact failed snapshot for conditional revocation. Neither
+// success nor revocation may be committed against a different registration.
 func (w *WeChatClient) VerifyDedicated(ctx context.Context, appID, role string) (WeChatTarget, error) {
 	entry, err := w.loadDedicated(appID, role)
 	if err != nil {
@@ -159,6 +161,9 @@ func (w *WeChatClient) VerifyDedicated(ctx context.Context, appID, role string) 
 		return WeChatTarget{}, ErrDedicatedWeChatUnavailable
 	}
 	if _, err := w.accessToken(ctx, entry, true); err != nil {
+		if errors.Is(err, ErrDedicatedCredentialRejected) {
+			return entry.WeChatTarget, err
+		}
 		return WeChatTarget{}, err
 	}
 	return entry.WeChatTarget, nil

@@ -50,6 +50,9 @@ func dsnLocIssue(dsn string) string {
 }
 
 func ProvideGorm(cfg *config.Config) (*gorm.DB, error) {
+	if err := validateLocalRuntime(cfg); err != nil {
+		return nil, err
+	}
 	if issue := dsnLocIssue(cfg.MySQL.DSN); issue != "" {
 		slog.Warn(issue)
 	}
@@ -65,7 +68,7 @@ func ProvideGorm(cfg *config.Config) (*gorm.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err = validateDemoTarget(db); err != nil {
+	if err = validateDemoTarget(db, cfg); err != nil {
 		_ = sqlDB.Close()
 		return nil, err
 	}
@@ -89,9 +92,13 @@ func ProvideRedis(cfg *config.Config) *redis.Client {
 // ProvideWeChatClient 注入两端各自的微信凭据。
 // 返回类型保持 *auth.WeChatClient 单值，避免改动 Wire 的 provider 形状。
 func ProvideWeChatClient(cfg *config.Config, rdb *redis.Client) *auth.WeChatClient {
+	shared := cfg.WeChat
+	if !cfg.Clients.AllowsShared() {
+		shared = config.WeChatConfig{}
+	}
 	w := auth.NewWeChatClient(
-		cfg.WeChat.TeacherAppID, cfg.WeChat.TeacherSecret,
-		cfg.WeChat.ParentAppID, cfg.WeChat.ParentSecret,
+		shared.TeacherAppID, shared.TeacherSecret,
+		shared.ParentAppID, shared.ParentSecret,
 		cfg.WeChat.CodeEnvVersion,
 		rdb,
 	)
@@ -242,16 +249,33 @@ func NewAppHandlerWithBackgroundWorkers(h *handler.Handler, scheduler *service.N
 	if err := syncClientRegistry(clients, cfg); err != nil {
 		return nil, err
 	}
-	scheduler.Start()
-	return NewAppHandler(h).
+	if !localDemoBuild {
+		scheduler.Start()
+	}
+	handler := NewAppHandler(h).
 		WithCORS(cfg.App.AllowedCORSOrigins()).
-		WithInfra(db, rdb), nil
+		WithInfra(db, rdb)
+	handler.dedicatedOnly = !cfg.Clients.AllowsShared()
+	return handler, nil
 }
 
 // syncClientRegistry 把配置里的两端 AppID 幂等同步到 clients 表（#163）。
 // 失败阻断启动：配置与启用中的客户端不一致时，登录会出现「有入口无凭据」
 // 或「同角色两条 enabled 无法确定用哪条」。
 func syncClientRegistry(clients *service.ClientService, cfg *config.Config) error {
+	if !cfg.Clients.AllowsShared() {
+		wx := cfg.WeChat
+		if wx.TeacherAppID != "" || wx.TeacherSecret != "" || wx.ParentAppID != "" || wx.ParentSecret != "" || wx.AppID != "" || wx.Secret != "" {
+			return fmt.Errorf("shared WeChat configuration is forbidden outside test environments")
+		}
+		if !validDedicatedConfig(cfg) {
+			return fmt.Errorf("invalid dedicated miniapp environment or directories")
+		}
+		// Existing enabled shared clients must be reconciled explicitly.
+		// Never modify them or provision a new login as part of startup.
+		_, err := clients.SyncFromConfig(context.Background(), nil)
+		return err
+	}
 	specs := service.SharedClientSpecs(
 		cfg.WeChat.TeacherAppID, cfg.WeChat.ParentAppID,
 		cfg.Clients.TeacherReleaseVersion, cfg.Clients.ParentReleaseVersion,

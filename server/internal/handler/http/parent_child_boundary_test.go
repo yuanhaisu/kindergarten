@@ -23,11 +23,18 @@ import (
 
 func TestParentChildSelectionHTTP(t *testing.T) {
 	gin.SetMode(gin.TestMode)
+	for _, channel := range []string{domain.AppChannelDedicated, domain.AppChannelShared} {
+		t.Run(channel, func(t *testing.T) { checkChildSelectionHTTP(t, channel) })
+	}
+}
+
+func checkChildSelectionHTTP(t *testing.T, channel string) {
+	t.Helper()
 	db := testdb.Open(t).Begin()
 	require.NoError(t, db.Error)
 	t.Cleanup(func() { require.NoError(t, db.Rollback().Error) })
 
-	kg := domain.Kindergarten{Name: "选孩测试园", AppChannel: domain.AppChannelDedicated}
+	kg := domain.Kindergarten{Name: "选孩测试园", AppChannel: channel}
 	require.NoError(t, db.Create(&kg).Error)
 	class := domain.Class{Name: "选孩测试班", KindergartenID: kg.ID, Status: 1}
 	require.NoError(t, db.Create(&class).Error)
@@ -56,17 +63,22 @@ func TestParentChildSelectionHTTP(t *testing.T) {
 			repository.NewCalendarRepo(db), repository.NewNoticeRepo(db)),
 		msgSvc: service.NewMessageService(repository.NewMessageRepo(db)),
 	}
+	scope, scopeID := domain.ClientScopeKindergarten, kg.ID
+	if channel == domain.AppChannelShared {
+		scope, scopeID = domain.ClientScopeShared, 0
+	}
 	r := gin.New()
 	r.Use(func(c *gin.Context) {
 		c.Set(middleware.CtxClaimsKey, &auth.AccessClaims{
 			UserID: strconv.FormatUint(parent.ID, 10), Roles: []string{"parent"}, KindergartenID: kg.ID,
-			ClientScopeKind: domain.ClientScopeKindergarten, ClientScopeID: kg.ID,
+			ClientScopeKind: scope, ClientScopeID: scopeID,
 		})
 		c.Next()
 	})
 	r.GET("/parent/students", h.ParentListStudents)
 	r.POST("/parent/students/bind", h.ParentBindStudent)
 	r.GET("/parent/growth/feed", h.ParentGrowthFeed)
+	r.DELETE("/parent/growth/feed/:id/like", h.ParentGrowthUnlike)
 	r.GET("/parent/student/profile", h.ParentStudentProfile)
 	r.PUT("/parent/home/switch-student", h.ParentSwitchStudent)
 	r.DELETE("/parent/students/:id", h.ParentUnbindStudent)
@@ -85,7 +97,52 @@ func TestParentChildSelectionHTTP(t *testing.T) {
 	}
 
 	selA, selB := fmt.Sprintf("?student_id=%d", a), fmt.Sprintf("?student_id=%d", b)
+	// Both children are valid. A mistake in the selection must not remove
+	// the like on a record targeted only at the sibling, or disclose it.
+	entry := domain.GrowthDailyLog{KindergartenID: kg.ID, ClassID: class.ID, CreatorID: parent.ID,
+		Date: time.Now(), TargetType: 2, Content: "仅乙可见"}
+	require.NoError(t, db.Create(&entry).Error)
+	require.NoError(t, db.Create(&domain.GrowthLogStudent{LogID: entry.ID, StudentID: b}).Error)
+	require.NoError(t, db.Create(&domain.GrowthLike{LogID: entry.ID, UserID: parent.ID}).Error)
+	unlike := fmt.Sprintf("/parent/growth/feed/%d/like", entry.ID)
+	countLikes := func(want int64) {
+		t.Helper()
+		var n int64
+		require.NoError(t, db.Model(&domain.GrowthLike{}).Where("log_id = ? AND user_id = ?", entry.ID, parent.ID).Count(&n).Error)
+		require.Equal(t, want, n)
+	}
+	send(http.MethodDelete, unlike+selA, "", http.StatusNotFound)
+	countLikes(1)
+	send(http.MethodDelete, unlike+selB, "", http.StatusOK)
+	countLikes(0)
+	require.NoError(t, db.Delete(&entry).Error)
+	send(http.MethodDelete, unlike+selB, "", http.StatusNotFound)
+
 	msgPath := fmt.Sprintf("/common/messages/%d", msg.ID)
+	remove := fmt.Sprintf("/parent/students/%d", b)
+	if channel == domain.AppChannelShared {
+		send(http.MethodGet, msgPath+selB, "", http.StatusOK)
+		send(http.MethodDelete, remove+selA, "", http.StatusUnprocessableEntity)
+		send(http.MethodGet, msgPath+selB, "", http.StatusOK)
+		send(http.MethodDelete, remove, "", http.StatusOK)
+		send(http.MethodDelete, remove, "", http.StatusNotFound)
+		send(http.MethodDelete, "/parent/students/999999999", "", http.StatusNotFound)
+		send(http.MethodGet, msgPath+selB, "", http.StatusForbidden)
+		send(http.MethodGet, "/parent/growth/feed"+selB, "", http.StatusForbidden)
+		send(http.MethodGet, "/parent/growth/feed", "", http.StatusOK)
+		// A historic relation can be removed even though this child is no longer selectable.
+		require.NoError(t, db.Model(&domain.Student{}).Where("id=?", a).Updates(map[string]any{
+			"student_no": "FORMER", "status": 3, "avatar": "removed-avatar",
+		}).Error)
+		send(http.MethodGet, "/parent/student/profile"+selA, "", http.StatusForbidden)
+		unlink := fmt.Sprintf("/parent/students/%d", a)
+		send(http.MethodDelete, unlink, "", http.StatusOK)
+		send(http.MethodDelete, unlink, "", http.StatusNotFound)
+		body := send(http.MethodPost, "/parent/students/bind", `{"student_no":"FORMER"}`, http.StatusNotFound)
+		require.NotContains(t, body, "removed-avatar")
+		require.NotContains(t, body, "甲")
+		return
+	}
 	for _, route := range []string{"/parent/growth/feed", "/parent/student/profile", msgPath} {
 		for _, query := range []string{"?student_id=", "?student_id=0", "?student_id=bad", "?student_id=-1", "?student_id=18446744073709551616", selA + "&student_id=" + fmt.Sprint(b)} {
 			send(http.MethodGet, route+query, "", http.StatusUnprocessableEntity)
@@ -115,15 +172,12 @@ func TestParentChildSelectionHTTP(t *testing.T) {
 	send(http.MethodPut, "/parent/home/switch-student", body, http.StatusOK)
 	send(http.MethodGet, msgPath+selA, "", http.StatusNotFound)
 	require.Contains(t, send(http.MethodGet, msgPath+selB, "", http.StatusOK), "仅乙可见")
-	remove := fmt.Sprintf("/parent/students/%d", b)
 	send(http.MethodDelete, remove+selA, "", http.StatusUnprocessableEntity)
 	send(http.MethodGet, msgPath+selB, "", http.StatusOK)
-	// This routing-only fixture has synthetic claims and no live session. A
-	// dedicated write must refuse it. The successful HTTP delete with a real
-	// signed session is covered by TestDedicatedSessionUnbindRevokesSnapshotInSameTransaction.
+	// A synthetic role claim alone cannot authorize a dedicated roster write.
 	send(http.MethodDelete, remove, "", http.StatusNotFound)
 	send(http.MethodGet, msgPath+selB, "", http.StatusOK)
-	// Revoke in the roster and verify the reader cannot reuse the old selection.
+	// After a roster revocation the reader must not fall back to the sibling.
 	change := db.Where("user_id=? AND student_id=?", parent.ID, b).Delete(&domain.StudentParent{})
 	require.NoError(t, change.Error)
 	require.EqualValues(t, 1, change.RowsAffected)

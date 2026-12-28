@@ -79,11 +79,19 @@ func expectParentEnvelopeRole(t *testing.T, mock sqlmock.Sqlmock, found bool) {
 	query.WillReturnRows(rows)
 }
 
+func expectParentEnvelopeChildren(t *testing.T, mock sqlmock.Sqlmock) *sqlmock.ExpectedQuery {
+	t.Helper()
+	// The joined child and the binding must both be live. Keep this exact
+	// query on the empty and error paths so neither can hide a scope change.
+	const query = "SELECT `student_parents`.`id`,`student_parents`.`created_at`,`student_parents`.`updated_at`,`student_parents`.`deleted_at`,`student_parents`.`student_id`,`student_parents`.`user_id`,`student_parents`.`relation`,`student_parents`.`is_primary` " +
+		"FROM `student_parents` INNER JOIN students s ON s.id = student_parents.student_id AND s.kindergarten_id = ? AND s.deleted_at IS NULL " +
+		"WHERE student_parents.user_id IN (?) AND `student_parents`.`deleted_at` IS NULL ORDER BY student_parents.user_id ASC, student_parents.student_id ASC"
+	return mock.ExpectQuery("^"+regexp.QuoteMeta(query)+"$").WithArgs(int64(parentEnvelopeKindergartenID), int64(parentEnvelopeUserID))
+}
+
 func expectParentEnvelopeNoChildren(t *testing.T, mock sqlmock.Sqlmock) {
 	t.Helper()
-	mock.ExpectQuery(regexp.QuoteMeta(
-		"SELECT `student_parents`.`id`,`student_parents`.`created_at`,`student_parents`.`updated_at`,`student_parents`.`deleted_at`,`student_parents`.`student_id`,`student_parents`.`user_id`,`student_parents`.`relation`,`student_parents`.`is_primary` FROM `student_parents` INNER JOIN students s ON s.id = student_parents.student_id AND s.kindergarten_id = ? WHERE student_parents.user_id IN (?) AND `student_parents`.`deleted_at` IS NULL ORDER BY student_parents.user_id ASC, student_parents.student_id ASC",
-	)).WithArgs(int64(parentEnvelopeKindergartenID), int64(parentEnvelopeUserID)).
+	expectParentEnvelopeChildren(t, mock).RowsWillBeClosed().
 		WillReturnRows(sqlmock.NewRows([]string{"id", "student_id", "user_id", "relation", "is_primary"}))
 }
 
@@ -121,6 +129,19 @@ func TestParentBindStudent_NoParentRoleReturnsActualEnvelope(t *testing.T) {
 	assert.JSONEq(t,
 		`{"code":40300,"message":"未绑定家长身份,请联系管理员","data":null}`,
 		w.Body.String())
+}
+
+func TestParentBindStudent_DedicatedRejectsBeforeStudentLookup(t *testing.T) {
+	r, mock := newParentEnvelopeTestHandler(t)
+	expectParentEnvelopeRole(t, mock, true)
+	mock.ExpectBegin()
+	mock.ExpectQuery("SELECT .*app_channel.*kindergartens.*JOIN user_roles.*ur.deleted_at IS NULL.*(FOR SHARE|LOCK IN SHARE MODE)").
+		WithArgs(parentEnvelopeUserID, parentEnvelopeKindergartenID, 1).
+		WillReturnRows(sqlmock.NewRows([]string{"app_channel"}).AddRow("dedicated"))
+	mock.ExpectRollback()
+	w := performParentEnvelopeRequest(r, http.MethodPost, "/parent/students/bind", `{"student_no":"ABC_123"}`)
+	require.Equal(t, http.StatusForbidden, w.Code)
+	assert.JSONEq(t, `{"code":40300,"message":"请联系园方核实孩子与家长的关系","data":null}`, w.Body.String())
 }
 
 func TestParentBindStudent_RoleQueryErrorReturnsActualEnvelope(t *testing.T) {
@@ -204,9 +225,7 @@ func TestParentListStudents_RepositoryQueryErrorsReturnActualEnvelope(t *testing
 			name: "children query",
 			setup: func(t *testing.T, mock sqlmock.Sqlmock) {
 				expectParentEnvelopeRole(t, mock, true)
-				mock.ExpectQuery(regexp.QuoteMeta("SELECT `student_parents`.`id`")).
-					WithArgs(int64(parentEnvelopeKindergartenID), int64(parentEnvelopeUserID)).
-					WillReturnError(errors.New("children query failed"))
+				expectParentEnvelopeChildren(t, mock).WillReturnError(errors.New("children query failed"))
 			},
 		},
 	} {

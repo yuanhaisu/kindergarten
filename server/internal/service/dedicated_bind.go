@@ -129,7 +129,13 @@ func (s *AuthService) bindDedicatedParent(ctx context.Context, client *domain.Cl
 	input := bindInput{digest: requestDigest("parent", code, in.PublicCode, strconv.FormatUint(in.KindergartenID, 10)), publicCode: in.PublicCode}
 	if !m.retryOnly {
 		resp, e := s.wx.GetPhoneNumber(auth.WithWeChatTarget(ctx, m.app.Target), code)
-		if e != nil || resp == nil || resp.ErrCode != 0 || resp.PhoneInfo.CountryCode != "86" {
+		if errors.Is(e, auth.ErrInvalidLoginCode) {
+			return nil, ErrBindPhoneCodeInvalid
+		}
+		if e != nil || resp == nil || resp.ErrCode != 0 {
+			return nil, ErrAuthStorageUnavailable
+		}
+		if resp.PhoneInfo.CountryCode != "86" {
 			return nil, ErrBindPhoneCodeInvalid
 		}
 		input.phone = domain.NormalizeDedicatedPhone(resp.PhoneInfo.PurePhoneNumber)
@@ -198,6 +204,15 @@ func resolveBindMember(tx *gorm.DB, m miniSession, input bindInput) (uint64, *do
 	}
 	if !c.Active || !c.Confirmed || c.Phone != input.phone {
 		return 0, nil, ErrClientIdentityConflict
+	}
+	// The dedicated unique key does not cover unconverted roster entries.
+	// Recheck them under the garden lock. Prior use alone is harmless once
+	// the garden has reviewed the current contact.
+	if _, err := contactHistory(tx, kg, role, input.phone, c.UserID); err != nil {
+		if errors.Is(err, ErrDedicatedContactReview) {
+			return 0, nil, ErrClientIdentityConflict
+		}
+		return 0, nil, ErrAuthStorageUnavailable
 	}
 	return c.UserID, nil, nil
 }

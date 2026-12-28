@@ -40,6 +40,8 @@ func TestMiniappPublicNamesRejectedBeforeWrite(t *testing.T) {
 				"app_secret=" + strings.Repeat("z", 32), "TOKEN：fixture", "Bearer fixture",
 				"联系" + uniquePhone(), "１３８ ００００ ００００", "证件" + strings.Repeat("1", 17) + "X",
 				"https://example.invalid/private", "api.weixin.qq.com/path", "密钥：示例值", "app\u200bsecret=fixture",
+				"甲园/老师", "甲园\\老师", "甲园<老师>", "甲\u200b园", "甲\ue001园", "甲\u0378园",
+				"HTtp:老师", "HTTPS:老师", "token\u3000:fixture", "wx0123456789abcdef", strings.Repeat("🌳", 65),
 			} {
 				r := valid
 				if role == "teacher" {
