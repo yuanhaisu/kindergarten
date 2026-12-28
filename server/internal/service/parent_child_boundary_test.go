@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 
 	"kindergarten-server/internal/domain"
 )
@@ -240,4 +241,102 @@ func TestParentChildReadAndMessageRevocation(t *testing.T) {
 	var saved domain.Message
 	require.NoError(t, f.db.First(&saved, msg.ID).Error)
 	require.False(t, saved.IsRead)
+}
+
+func TestParentChildDepartedNumberCannotBind(t *testing.T) {
+	for _, state := range []string{"new", "previously-unlinked"} {
+		t.Run(state, func(t *testing.T) {
+			db, svc := setupBindFixture(t)
+			ctx := context.Background()
+			pc, err := svc.ResolveBindContext(ctx, testBindParent, testBindKG)
+			require.NoError(t, err)
+			if state == "previously-unlinked" {
+				_, err = svc.BindStudent(ctx, pc, "2025001")
+				require.NoError(t, err)
+				require.NoError(t, svc.UnbindStudent(ctx, pc, testBindStudent))
+			}
+			require.NoError(t, db.Model(&domain.Student{}).Where("id=?", testBindStudent).
+				Update("status", parentStudentStatusLeft).Error)
+			relations := func() []domain.StudentParent {
+				var rows []domain.StudentParent
+				require.NoError(t, db.Unscoped().Where("user_id=? AND student_id=?", testBindParent, testBindStudent).Find(&rows).Error)
+				return rows
+			}
+			before := relations()
+			result, err := svc.BindStudent(ctx, pc, "2025001")
+			require.ErrorIs(t, err, ErrParentStudentNotFound)
+			require.Nil(t, result)
+			require.Equal(t, before, relations())
+			require.NoError(t, db.Model(&domain.Student{}).Where("id=?", testBindStudent).Update("status", 1).Error)
+			target := testBindStudent
+			_, err = svc.ResolveContext(ctx, testBindParent, testBindKG, &target)
+			require.ErrorIs(t, err, ErrParentForbidden, "恢复在读不应激活被拒绝的关系")
+		})
+	}
+}
+
+func TestParentChildMarkReadRechecksRevokedScope(t *testing.T) {
+	f := newMessageScopeFixture(t)
+	ctx := context.Background()
+	const uid, kg, child = testMessageScopeParent, testMessageScopeKG, testMessageScopeChildA
+	scope := f.scope(child)
+	msg := f.createMessage(t, &domain.Message{
+		UserID: uid, KindergartenID: kg, StudentID: child, Context: domain.MessageContextChild,
+		Type: string(domain.MessageTypeGrowth), Title: "已读写入前撤销",
+	})
+	// Move the revocation to the exact boundary before the scoped UPDATE.
+	hook := "test:revoke_before_mark_read"
+	revoked := false
+	require.NoError(t, f.db.Callback().Update().Before("gorm:update").Register(hook, func(tx *gorm.DB) {
+		if tx.Statement.Table == "messages" && !revoked {
+			change := tx.Session(&gorm.Session{NewDB: true}).Where("student_id=? AND user_id=?", child, uid).
+				Delete(&domain.StudentParent{})
+			if change.Error != nil {
+				_ = tx.AddError(change.Error)
+			}
+			revoked = change.RowsAffected == 1
+		}
+	}))
+	defer func() { require.NoError(t, f.db.Callback().Update().Remove(hook)) }()
+	result, err := f.svc.MarkRead(ctx, msg.ID, uid, scope)
+	require.NoError(t, err)
+	require.True(t, revoked)
+	require.Nil(t, result, "未能标记该消息时不能返回已读成功")
+	var after domain.Message
+	require.NoError(t, f.db.First(&after, msg.ID).Error)
+	require.False(t, after.IsRead)
+	require.Nil(t, after.ReadAt)
+	// A legitimate replay keeps the first persisted timestamp.
+	other := f.createMessage(t, &domain.Message{
+		UserID: uid, KindergartenID: kg, StudentID: testMessageScopeChildB, Context: domain.MessageContextChild,
+		Type: string(domain.MessageTypeGrowth), Title: "同胞已读",
+	})
+	first, err := f.svc.MarkRead(ctx, other.ID, uid, f.scope(testMessageScopeChildB))
+	require.NoError(t, err)
+	require.NotNil(t, first)
+	require.NotNil(t, first.ReadAt)
+	again, err := f.svc.MarkRead(ctx, other.ID, uid, f.scope(testMessageScopeChildB))
+	require.NoError(t, err)
+	require.Equal(t, first, again)
+}
+
+func TestParentChildUnbindRechecksParentRole(t *testing.T) {
+	db, svc := setupBindFixture(t)
+	ctx := context.Background()
+	pc, err := svc.ResolveBindContext(ctx, testBindParent, testBindKG)
+	require.NoError(t, err)
+	_, err = svc.BindStudent(ctx, pc, "2025001")
+	require.NoError(t, err)
+	selected, err := svc.ResolveUnbindContext(ctx, testBindParent, testBindKG, testBindStudent)
+	require.NoError(t, err)
+	require.NotNil(t, selected.CurrentStudent)
+	change := db.Where("user_id=? AND kindergarten_id=? AND role='parent'", testBindParent, testBindKG).Delete(&domain.UserRole{})
+	require.NoError(t, change.Error)
+	require.EqualValues(t, 1, change.RowsAffected)
+	require.ErrorIs(t, svc.UnbindStudent(ctx, selected, testBindStudent), ErrParentNotFound)
+	var remaining int64
+	require.NoError(t, db.Model(&domain.StudentParent{}).
+		Where("user_id=? AND student_id=?", testBindParent, testBindStudent).
+		Count(&remaining).Error)
+	require.EqualValues(t, 1, remaining)
 }

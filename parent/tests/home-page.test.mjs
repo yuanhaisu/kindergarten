@@ -8,6 +8,7 @@ import * as vue from "vue"
 import { renderToString } from "@vue/server-renderer"
 
 import * as time from "../src/utils/time.js"
+import { homeReselectionRequired, setHomeReselectionRequired, syncHomeSelectionBar } from "../src/utils/currentStudent.js"
 import { hasParentRole, routeAfterPhoneBind } from "../src/utils/onboarding.mjs"
 import { toPhoneBindError } from "../src/utils/authErrors.mjs"
 import { toBindError } from "../src/utils/bindError.js"
@@ -159,9 +160,13 @@ function feedsFor(studentId) {
 
 function createHomeHarness(t, overrides = {}) {
   let showHandler
+  let readyHandler
   let pullHandler
   let loadHandler
-  let currentSid = overrides.initialSid ?? 7
+  let unloadHandler
+  const buttonClicks = []
+  let currentSid = overrides.initialSid === undefined ? 7 : overrides.initialSid
+  const storage = overrides.storage || new Map()
   let cachedUser = overrides.cachedUser === undefined
     ? { id: 9, nickname: "李静", roles: [{ role: "parent", kindergarten_id: 4 }] }
     : overrides.cachedUser
@@ -170,6 +175,9 @@ function createHomeHarness(t, overrides = {}) {
   const navigations = []
   const previousUni = globalThis.uni
   globalThis.uni = {
+    getStorageSync(key) { return storage.get(key) ?? "" },
+    setStorageSync(key, value) { storage.set(key, value) },
+    removeStorageSync(key) { storage.delete(key) },
     showToast(options) { toasts.push(options) },
     navigateTo(options) { navigations.push(["navigate", options]) },
     switchTab(options) { navigations.push(["switchTab", options]) },
@@ -195,6 +203,9 @@ function createHomeHarness(t, overrides = {}) {
       return { data: { current_student: STUDENTS.find((item) => item.id === studentId) } }
     },
     getCurrentStudentId: () => currentSid,
+    homeReselectionRequired,
+    setHomeReselectionRequired,
+    syncHomeSelectionBar,
     setCurrentStudentId: (id) => { currentSid = Number(id) || null; calls.push(["setCurrentStudentId", currentSid]) },
     syncCurrentStudentFromOverview: (data) => {
       const id = Number(data?.current_student?.id) || 0
@@ -206,6 +217,7 @@ function createHomeHarness(t, overrides = {}) {
     fetchStudents: async () => ({ data: { list: STUDENTS } }),
     fetchPublicKindergarten: async () => ({ data: { name: "测试园所" } }),
     getCurrentKindergartenID: () => 4,
+    getSessionVersion: () => 1,
     getUser: () => cachedUser,
     setRefreshToken: () => {},
     setToken: () => {},
@@ -226,12 +238,19 @@ function createHomeHarness(t, overrides = {}) {
   const bindings = {
     ...vueBindings,
     onShow(handler) { showHandler = handler },
+    onReady(handler) { readyHandler = handler },
     onPullDownRefresh(handler) { pullHandler = handler },
     onLoad(handler) { loadHandler = handler },
+    onUnload(handler) { unloadHandler = handler },
     PageShell,
     DnaPage,
     DnaCard,
-    DnaButton,
+    DnaButton: {
+      ...DnaButton,
+      setup(props, { emit }) {
+        buttonClicks.push(() => { if (!props.disabled) emit("click") })
+      }
+    },
     DnaStateBlock,
     ...fetchers
   }
@@ -239,6 +258,7 @@ function createHomeHarness(t, overrides = {}) {
   const api = component.setup({}, { expose() {} })
   const renderTemplate = new Function(...Object.keys(templateBindings), compiledTemplate)(...Object.values(templateBindings))
   const render = async () => {
+    buttonClicks.length = 0
     const app = vue.createSSRApp({ setup() { return api }, render: renderTemplate })
     return renderToString(app)
   }
@@ -248,7 +268,11 @@ function createHomeHarness(t, overrides = {}) {
     toasts,
     navigations,
     render,
+    selected: () => currentSid,
+    clickButton: async index => { buttonClicks[index](); await flush() },
+    unload: () => unloadHandler?.(),
     show: () => showHandler?.(),
+    ready: () => readyHandler?.(),
     pull: () => pullHandler?.(),
     load: async (options) => { loadHandler?.(options); await showHandler?.(); await flush() },
     setStudentId: (value) => { currentSid = value },
@@ -376,6 +400,7 @@ test("首页用真实 40300 包络区分陈旧家长与零孩子，且不渲染�
   const staleHtml = await staleHarness.render()
 
   assert.equal(staleHarness.api.needBindPhone.value, true)
+  assert.equal(staleHarness.selected(), null)
   assert.equal(staleHarness.api.needBindChild.value, false)
   assert.equal(staleHarness.calls.filter(([name]) => name === "students").length, 1)
   assert.match(staleHtml, /bind-card/)
@@ -398,6 +423,7 @@ test("首页用真实 40300 包络区分陈旧家长与零孩子，且不渲染�
   const childHtml = await childHarness.render()
 
   assert.equal(childHarness.api.needBindPhone.value, false)
+  assert.equal(childHarness.selected(), null)
   assert.equal(childHarness.api.needBindChild.value, true)
   assert.equal(childHarness.calls.filter(([name]) => name === "students").length, 1)
   assert.match(childHtml, /bind-card/)
@@ -432,6 +458,7 @@ test("首页按 40302 错误码立即显示手机号门禁，不发起学生消�
     const html = await harness.render()
 
     assert.equal(harness.api.needBindPhone.value, true)
+    assert.equal(harness.selected(), null)
     assert.equal(harness.api.needBindChild.value, false)
     assert.equal(harness.calls.filter(([name]) => name === "students").length, 0)
     assert.match(html, /绑定手机号以查看孩子信息/)
@@ -483,7 +510,351 @@ test("首页 40300 仅把 students 的家长身份错误映射到手机号门禁
   }
 })
 
-test("首页 40300 遇到非空孩子列表或异常时只显示通用错误", async (t) => {
+function attachHomeBar(t, page = { route: "pages/index/index" }) {
+  const prior = globalThis.getCurrentPages
+  const bar = {
+    data: { sheetOpen: false },
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+  page.$vm = { $scope: { getTabBar: () => bar } }
+  globalThis.getCurrentPages = () => [page]
+  t.after(() => {
+    if (prior === undefined) delete globalThis.getCurrentPages
+    else globalThis.getCurrentPages = prior
+  })
+  return bar
+}
+
+test("冷启动重选时底栏晚于首页挂载也不显示，外页抽屉不被首页重置", async t => {
+  const storage = new Map([["parent_home_reselect", true]])
+  const home = createHomeHarness(t, { storage, initialSid: null })
+  await home.load()
+  const page = { route: "pages/index/index" }
+  const bar = attachHomeBar(t, page)
+  home.ready()
+  assert.equal(bar.data.sheetOpen, true)
+  bar.data.sheetOpen = false
+  await home.show()
+  assert.equal(bar.data.sheetOpen, true)
+  page.route = "pages/pickup/index"
+  setHomeReselectionRequired(false)
+  home.ready()
+  assert.equal(bar.data.sheetOpen, true)
+})
+
+test("已选孩子被撤权时立即清空内容和选择，只在家长主动选择本园剩余孩子后恢复", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const bar = attachHomeBar(t)
+  let revoked = false
+  const roster = deferred()
+  const harness = createHomeHarness(t, {
+    initialSid: 8,
+    fetchers: {
+      fetchParentHomeOverview: async (id) => {
+        harness.calls.push(["overview", id])
+        if (revoked && id === 8) throw { code: 40300 }
+        return { data: { ...overviewFor(id), students: revoked ? [STUDENTS[0]] : STUDENTS } }
+      },
+      fetchStudents: () => roster.promise
+    }
+  })
+  await harness.load()
+  assert.match(await harness.render(), /朵朵今天自己整理了小书包/)
+  revoked = true
+  const refresh = harness.pull()
+  await flush()
+  assert.equal(harness.selected(), null)
+  assert.match(await harness.render(), /正在读取孩子名单/)
+  assert.equal(bar.data.sheetOpen, true)
+  assert.doesNotMatch(await harness.render(), /朵朵|小二班|收集十片叶子|07:52|quick-grid|feed-section/)
+  roster.resolve({ data: { list: [{ ...STUDENTS[0], is_current: true }] } })
+  await refresh
+  const html = await harness.render()
+  assert.match(html, /重新选择孩子/)
+  assert.match(html, /<button[^>]*>[^<]*乐乐[^<]*小一班/)
+  assert.doesNotMatch(html, /朵朵|网络|绑定孩子|微信手机号|quick-grid|task-card|feed-section/)
+  await harness.api.handleSwitchStudent(STUDENTS[1])
+  assert.equal(harness.selected(), null)
+  assert.deepEqual(harness.calls.filter(([key]) => key === "overview"), [["overview", 8], ["overview", 8]])
+  assert.equal(harness.calls.filter(([key]) => key === "switchStudent").length, 0)
+
+  await harness.clickButton(0)
+  assert.equal(harness.selected(), 7)
+  assert.equal(bar.data.sheetOpen, false)
+  assert.deepEqual(harness.calls.filter(([key]) => key === "switchStudent"), [["switchStudent", 7]])
+  assert.match(await harness.render(), /乐乐主动帮小朋友分餐具/)
+  assert.doesNotMatch(await harness.render(), /朵朵|重新选择孩子/)
+})
+
+test("撤权后名单加载失败，重试、刷新和重新进入只重读名单，禁止省略孩子查询首页", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const storage = new Map()
+  const requests = []
+  let attempts = 0
+  const fetchers = {
+    fetchParentHomeOverview: async id => {
+      requests.push(["overview", id])
+      throw { code: 40300 }
+    },
+    fetchStudents: async () => {
+      requests.push(["students"])
+      if (++attempts === 1) throw { code: 50000 }
+      return { data: { list: [STUDENTS[0]] } }
+    }
+  }
+  const home = createHomeHarness(t, { initialSid: 8, fetchers, storage })
+  await home.load()
+  assert.equal(home.selected(), null)
+  assert.match(await home.render(), /孩子名单加载失败/)
+  assert.doesNotMatch(await home.render(), /网络开小差|微信手机号|去绑定孩子/)
+  await home.api.handleRetry()
+  assert.match(await home.render(), /重新选择孩子/)
+  await home.show()
+  await home.pull()
+  const reopened = createHomeHarness(t, { initialSid: null, fetchers, storage })
+  await reopened.load()
+  assert.match(await reopened.render(), /重新选择孩子/)
+  assert.equal(reopened.calls.some(([key]) => key === "feeds"), false)
+  assert.deepEqual(requests, [["overview", 8], ...Array(5).fill(["students"])])
+})
+
+test("动态先被拒绝就清空旧内容，迟到的概览不得恢复旧选择，也不重试已拒绝的动态", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const pending = deferred()
+  let revoked = false
+  const harness = createHomeHarness(t, {
+    initialSid: 8,
+    fetchers: {
+      fetchParentHomeOverview: async () => revoked ? pending.promise : { data: overviewFor(8) },
+      fetchHomeFeeds: async ({ student_id }) => {
+        harness.calls.push(["feeds", student_id])
+        if (revoked) throw { code: 40300 }
+        return { data: { list: feedsFor(student_id) } }
+      },
+      fetchStudents: async () => ({ data: { list: [STUDENTS[0]] } })
+    }
+  })
+  await harness.load()
+  revoked = true
+  const refresh = harness.pull()
+  await flush()
+  assert.equal(harness.selected(), null)
+  assert.doesNotMatch(await harness.render(), /朵朵|小二班|今晚一件事/)
+  pending.resolve({ data: overviewFor(8) })
+  await refresh
+  assert.match(await harness.render(), /重新选择孩子/)
+  assert.deepEqual(harness.calls.filter(([key]) => key === "feeds"), [["feeds", 8], ["feeds", 8]])
+})
+
+test("概览或动态先报网络故障时，另一路的撤权仍优先处理", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  for (const denied of ["overview", "feeds"]) {
+    const pending = deferred()
+    const read = async route => {
+      if (route === denied) return pending.promise
+      throw new Error("network")
+    }
+    const home = createHomeHarness(t, {
+      initialSid: 8,
+      fetchers: {
+        fetchParentHomeOverview: () => read("overview"),
+        fetchHomeFeeds: () => read("feeds"),
+        fetchStudents: async () => ({ data: { list: [STUDENTS[0]] } })
+      }
+    })
+    const load = home.show()
+    await flush()
+    pending.reject({ code: 40300 })
+    await load
+    assert.equal(home.selected(), null)
+    assert.match(await home.render(), /重新选择孩子/)
+  }
+})
+
+test("重选确认前不写入缓存，候选再次撤权时只刷新名单，不尝试其他孩子", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const confirmation = deferred()
+  let roster = STUDENTS
+  const harness = createHomeHarness(t, {
+    initialSid: 9,
+    fetchers: {
+      fetchParentHomeOverview: async id => {
+        harness.calls.push(["overview", id])
+        if (id === 9) throw { code: 40300 }
+        return { data: { ...overviewFor(id), students: roster } }
+      },
+      fetchStudents: async () => ({ data: { list: roster } }),
+      switchStudent: async id => {
+        harness.calls.push(["switchStudent", id])
+        if (id === 7) return confirmation.promise
+        return { data: { current_student: STUDENTS[1] } }
+      }
+    }
+  })
+  await harness.load()
+  const selecting = harness.api.handleSwitchStudent(STUDENTS[0])
+  await harness.api.handleSwitchStudent(STUDENTS[1])
+  await flush()
+  assert.equal(harness.selected(), null)
+  roster = [STUDENTS[1]]
+  confirmation.reject({ code: 40300 })
+  await selecting
+  assert.equal(harness.selected(), null)
+  assert.deepEqual(harness.calls.filter(([key]) => key === "overview" || key === "switchStudent"),
+    [["overview", 9], ["switchStudent", 7]])
+  assert.match(await harness.render(), /重新选择孩子[\s\S]*朵朵/)
+  assert.doesNotMatch(await harness.render(), /乐乐|最新动态/)
+  await harness.api.handleSwitchStudent(STUDENTS[1])
+  assert.equal(harness.selected(), 8)
+  assert.match(await harness.render(), /朵朵今天自己整理了小书包/)
+})
+
+test("切园、切会话或其他入口改选后，旧名单、旧点击和切换确认均不写回", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  for (const phase of ["roster", "click", "confirm", "overview", "denied"]) {
+    const delayed = deferred()
+    let school = 4
+    let version = 1
+    const requests = []
+    const roster = { data: { list: [STUDENTS[0]] } }
+    const harness = createHomeHarness(t, {
+      initialSid: 8,
+      fetchers: {
+        getSessionVersion: () => version,
+        getCurrentKindergartenID: () => school,
+        fetchParentHomeOverview: async id => {
+          requests.push(["overview", id])
+          if (phase === "denied" || id === 7) return delayed.promise
+          throw { code: 40300 }
+        },
+        fetchStudents: async () => phase === "roster" ? delayed.promise : roster,
+        switchStudent: async id => {
+          requests.push(["switch", id])
+          return phase === "confirm" ? delayed.promise : { data: { current_student: STUDENTS[0] } }
+        }
+      }
+    })
+    let work = harness.show()
+    await flush()
+    if (phase === "overview" || phase === "confirm") {
+      work = harness.api.handleSwitchStudent(STUDENTS[0])
+      await flush()
+    }
+    if (phase === "click" || phase === "roster") school++
+    else if (phase === "confirm") version++
+    else harness.setStudentId(12)
+    if (phase === "click") await harness.api.handleSwitchStudent(STUDENTS[0])
+    if (phase === "denied") delayed.reject({ code: 40300 })
+    else delayed.resolve(phase === "roster" ? roster : { data: overviewFor(7) })
+    await work
+    assert.equal(harness.selected(), phase === "overview" || phase === "denied" ? 12 : null, phase)
+    assert.equal(requests.length, { roster: 1, click: 1, confirm: 2, overview: 3, denied: 1 }[phase], phase)
+    assert.doesNotMatch(await harness.render(), /乐乐|朵朵|切换成功|重新选择孩子/, phase)
+    assert.equal(harness.toasts.length, 0, phase)
+  }
+})
+
+test("重选确认返回错孩、网络失败或离开页面后才返回都不能提交候选", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const pending = deferred()
+  let count = 0
+  const home = createHomeHarness(t, {
+    initialSid: 8,
+    fetchers: {
+      fetchParentHomeOverview: async id => {
+        home.calls.push(["overview", id])
+        if (id === 8) throw { code: 40300 }
+        return { data: overviewFor(id) }
+      },
+      fetchStudents: async () => ({ data: { list: [STUDENTS[0]] } }),
+      switchStudent: async () => {
+        count++
+        if (count === 1) return { data: { current_student: STUDENTS[1] } }
+        if (count === 2) throw new Error("network")
+        return pending.promise
+      }
+    }
+  })
+  await home.load()
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await home.api.handleSwitchStudent(STUDENTS[0])
+    assert.equal(home.selected(), null)
+    assert.match(await home.render(), /重新选择孩子/)
+  }
+  const confirmation = home.api.handleSwitchStudent(STUDENTS[0])
+  await flush()
+  home.unload()
+  pending.resolve({ data: { current_student: STUDENTS[0] } })
+  await confirmation
+  assert.equal(home.selected(), null)
+  assert.deepEqual(home.calls.filter(([key]) => key === "overview"), [["overview", 8]])
+  assert.equal(home.toasts.some(toast => toast.title.startsWith("已切换")), false)
+})
+
+test("真正首次进入的共享单孩沿用概览选择，已选孩子被错误替换时不能读取首孩动态", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const harness = createHomeHarness(t, {
+    initialSid: null,
+    fetchers: {
+      fetchParentHomeOverview: async id => {
+        harness.calls.push(["overview", id])
+        return { data: { ...overviewFor(7), students: [STUDENTS[0]] } }
+      },
+      fetchStudents: async () => ({ data: { list: [STUDENTS[0]] } })
+    }
+  })
+  await harness.load()
+  assert.equal(harness.selected(), 7)
+  assert.match(await harness.render(), /乐乐主动帮小朋友分餐具/)
+  assert.doesNotMatch(await harness.render(), /重新选择孩子|child-switch/)
+  harness.setStudentId(8)
+  await harness.show()
+  assert.equal(harness.selected(), null)
+  assert.match(await harness.render(), /重新选择孩子/)
+  assert.doesNotMatch(await harness.render(), /乐乐主动帮小朋友分餐具/)
+  assert.deepEqual(harness.calls.filter(([key]) => key === "overview"), [["overview", null], ["overview", 8]])
+  assert.deepEqual(harness.calls.filter(([key]) => key === "feeds").map(([, data]) => data.student_id), [7, 8])
+})
+
+test("首次未选孩子但概览已指定孩子，随后动态撤权仍须重选", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const home = createHomeHarness(t, {
+    initialSid: null,
+    fetchers: {
+      fetchHomeFeeds: async () => { throw { code: 40300 } },
+      fetchStudents: async () => ({ data: { list: [STUDENTS[1]] } })
+    }
+  })
+  await home.load()
+  assert.equal(home.selected(), null)
+  assert.match(await home.render(), /重新选择孩子[\s\S]*朵朵/)
+  assert.doesNotMatch(await home.render(), /乐乐|去绑定孩子|网络开小差/)
+})
+
+test("孩子信息查询故障保留选择，错误数据不作为可选名单", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  let unavailable = true
+  const home = createHomeHarness(t, {
+    initialSid: 8,
+    fetchers: {
+      fetchParentHomeOverview: async () => {
+        if (unavailable) throw { code: 50000, message: "孩子信息加载失败" }
+        throw { code: 40300 }
+      },
+      fetchStudents: async () => ({ data: { list: [{ id: 0, name: "无效孩子" }] } })
+    }
+  })
+  await home.load()
+  assert.equal(home.selected(), 8)
+  assert.match(await home.render(), /首页数据加载失败/)
+  unavailable = false
+  await home.api.handleRetry()
+  assert.equal(home.selected(), null)
+  assert.match(await home.render(), /孩子名单加载失败/)
+  assert.doesNotMatch(await home.render(), /无效孩子|微信手机号|去绑定孩子/)
+})
+
+test("首页未显式选孩时 40300 遇到非空孩子列表或异常只显示通用错误", async (t) => {
   t.mock.method(console, "warn", () => {})
   const cases = [
     {
@@ -507,6 +878,7 @@ test("首页 40300 遇到非空孩子列表或异常时只显示通用错误", a
   ]
   for (const item of cases) {
     const harness = createHomeHarness(t, {
+      initialSid: null,
       fetchers: {
         fetchParentHomeOverview: async () => {
           throw { code: 40300, message: "未绑定孩子信息,请联系管理员", data: null }
@@ -630,7 +1002,8 @@ test("多孩切换成功后同步本地选择、overview 与动态到新孩子",
   assert.ok(harness.toasts.some((toast) => /已切换到 朵朵/.test(toast.title)))
 })
 
-test("多孩切换被后端静默回退时恢复旧孩子与旧动态，不保留选中 A 内容 B", async (t) => {
+test("多孩切换被后端静默回退时不提交错误选择，不重新请求首孩动态", async (t) => {
+  t.mock.method(console, "warn", () => {})
   const harness = createHomeHarness(t, {
     fetchers: {
       fetchParentHomeOverview: async (requestedSid) => ({
@@ -649,12 +1022,13 @@ test("多孩切换被后端静默回退时恢复旧孩子与旧动态，不保�
   assert.equal(harness.api.loadError.value, "")
   assert.match(html, /乐乐主动帮小朋友分餐具/)
   assert.doesNotMatch(html, /朵朵今天自己整理了小书包/)
-  assert.ok(harness.calls.some(([name, id]) => name === "setCurrentStudentId" && id === 8))
-  assert.ok(harness.calls.some(([name, id]) => name === "setCurrentStudentId" && id === 7))
+  assert.equal(harness.selected(), 7)
+  assert.equal(harness.calls.some(([name, id]) => name === "setCurrentStudentId" && id === 8), false)
+  assert.deepEqual(harness.calls.filter(([name]) => name === "feeds").map(([, data]) => data.student_id), [7, 8])
   assert.ok(harness.toasts.some((toast) => /切换孩子失败，请重试/.test(toast.title)))
 })
 
-test("多孩切换的新动态请求失败时回滚本地选择并重新加载旧孩子", async (t) => {
+test("多孩切换的新动态请求失败时保留已核实的本地选择和原内容", async (t) => {
   t.mock.method(console, "warn", () => {})
   const harness = createHomeHarness(t, {
     fetchers: {
@@ -716,6 +1090,40 @@ test("旧孩子动态晚到不得覆盖新孩子结果，feed 始终显式携带
   assert.ok(feedCalls.some(([, params]) => params.student_id === 8))
 })
 
+test("重选标记优先于旧页写回的孩子编号，必须显式确认后才可取首页", async (t) => {
+  const requests = []
+  const harness = createHomeHarness(t, {
+    initialSid: 7,
+    fetchers: {
+      fetchStudents: async options => {
+        requests.push(["roster", options?.reselect])
+        return { data: { list: [STUDENTS[0]] } }
+      },
+      switchStudent: async (id, options) => {
+        requests.push(["switch", options?.reselect, id])
+        return { data: overviewFor(id) }
+      },
+      fetchParentHomeOverview: async (id, options) => {
+        requests.push(["overview", options?.reselect, id])
+        return { data: overviewFor(id) }
+      },
+      fetchHomeFeeds: async (params, options) => {
+        requests.push(["feeds", options?.reselect, params.student_id])
+        return { data: { list: feedsFor(params.student_id) } }
+      }
+    }
+  })
+  setHomeReselectionRequired(true)
+  await harness.show()
+  assert.deepEqual(requests, [["roster", true]])
+  assert.equal(harness.selected(), null)
+  assert.match(await harness.render(), /重新选择孩子/)
+  await harness.clickButton(0)
+  assert.deepEqual(requests, [["roster", true], ["switch", true, 7], ["overview", true, 7], ["feeds", true, 7]])
+  assert.equal(harness.selected(), 7)
+  assert.equal(homeReselectionRequired(), false)
+})
+
 test("旧 40300 消歧响应晚到不得覆盖新一次首页加载", async (t) => {
   t.mock.method(console, "warn", () => {})
   const firstOverview = deferred()
@@ -741,6 +1149,9 @@ test("旧 40300 消歧响应晚到不得覆盖新一次首页加载", async (t) 
   await flush()
   assert.equal(harness.calls.filter(([name]) => name === "students").length, 1)
 
+  // 用户在另一个首页实例完成服务端确认后回到这里，迟到的旧名单不能覆盖。
+  setHomeReselectionRequired(false)
+  harness.setStudentId(7)
   await harness.show()
   const currentHtml = await harness.render()
   assert.match(currentHtml, /乐乐主动帮小朋友分餐具/)

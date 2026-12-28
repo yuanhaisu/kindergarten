@@ -72,6 +72,7 @@ func TestDedicatedSessionVerifiesEveryAxis(t *testing.T) {
 	req["kindergarten_id"] = b.kg.ID
 	wrong := h.PostJSON(t, "/api/v1/auth/login/wechat", req)
 	require.Equal(t, 400, wrong.Status)
+	require.Equal(t, 40002, wrong.EnvelopeCode(t))
 	require.NotContains(t, string(wrong.Body), req["code"])
 }
 
@@ -205,7 +206,12 @@ func TestDedicatedSessionUnbindRevokesSnapshotInSameTransaction(t *testing.T) {
 	ctx, err := h.Auth.DedicatedRequest(context.Background(), claims)
 	require.NoError(t, err)
 	portal := service.NewParentPortalService(h.DB, nil, nil, nil, nil, nil, nil, nil)
-	pc := &service.ParentPortalContext{KindergartenID: g.kg.ID, UserID: u.ID}
+	var other domain.StudentParent
+	require.NoError(t, h.DB.Where("user_id=? AND student_id<>?", u.ID, sibling.ID).First(&other).Error)
+	var selected domain.Student
+	require.NoError(t, h.DB.First(&selected, other.StudentID).Error)
+	pc := &service.ParentPortalContext{KindergartenID: g.kg.ID, UserID: u.ID, CurrentStudent: &selected}
+	require.ErrorIs(t, portal.UnbindStudent(ctx, pc, sibling.ID), service.ErrParentNotFound, "cannot unbind an unselected child")
 	path := "/api/v1/parent/students/" + strconv.FormatUint(sibling.ID, 10)
 	deleted := h.Do(t, "DELETE", path, first.Token, nil)
 	require.Equal(t, 200, deleted.Status, string(deleted.Body))
@@ -214,14 +220,41 @@ func TestDedicatedSessionUnbindRevokesSnapshotInSameTransaction(t *testing.T) {
 	require.Equal(t, 401, refreshRequest(t, h, first.RefreshToken).Status)
 	next := g.login("parent", oid)
 	require.Equal(t, 200, h.Get(t, "/api/v1/common/user/profile", next.Token).Status)
-	var other domain.StudentParent
-	require.NoError(t, h.DB.Where("user_id=?", u.ID).First(&other).Error)
 	// The stale request started with an old snapshot but reached the write late.
-	require.Error(t, portal.UnbindStudent(ctx, pc, other.StudentID))
+	require.ErrorIs(t, portal.UnbindStudent(ctx, pc, other.StudentID), service.ErrTokenRevoked)
 	require.NoError(t, h.DB.First(&other, other.ID).Error)
 	lastPath := "/api/v1/parent/students/" + strconv.FormatUint(other.StudentID, 10)
 	require.Equal(t, 200, h.Do(t, "DELETE", lastPath, next.Token, nil).Status)
 	require.Equal(t, 401, h.Get(t, "/api/v1/common/user/profile", next.Token).Status)
 	require.Equal(t, 401, refreshRequest(t, h, next.RefreshToken).Status)
 	assertRowCount(t, h, &domain.StudentParent{}, 0, "user_id=?", u.ID)
+}
+
+func TestDedicatedSessionWeChatUnavailable(t *testing.T) {
+	h := authharness.New(t)
+	g := newDMPLab(t, h).open()
+	for _, role := range []string{"parent", "teacher"} {
+		oid := uniqueOpenID("unavailable")
+		cleanupBindUsers(t, h, g.app(role), oid)
+		req := g.credentials(role, oid)
+		n := len(h.WeChat.Calls())
+		h.WeChat.SessionFailure = context.DeadlineExceeded
+		res := h.PostJSON(t, "/api/v1/auth/login/wechat", req)
+		h.WeChat.SessionFailure = nil
+		require.Equal(t, 503, res.Status)
+		require.Equal(t, 50300, res.EnvelopeCode(t))
+		require.NotContains(t, string(res.Body), req["code"])
+		require.NotContains(t, string(res.Body), "deadline")
+		require.NotContains(t, string(res.Body), "token")
+		require.Len(t, h.WeChat.Calls(), n+1, "never retry with the other application")
+		var count int64
+		require.NoError(t, h.DB.Unscoped().Model(&domain.UserIdentity{}).
+			Where("app_id=? AND open_id=?", g.app(role), oid).Count(&count).Error)
+		require.Zero(t, count)
+		missing := g.credentials(role, "")
+		res = h.PostJSON(t, "/api/v1/auth/login/wechat", missing)
+		require.Equal(t, 503, res.Status)
+		require.Equal(t, 50300, res.EnvelopeCode(t))
+		require.NotEmpty(t, g.login(role, oid).Token)
+	}
 }

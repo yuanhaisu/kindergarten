@@ -142,10 +142,13 @@ func (w *WeChatClient) request(ctx context.Context, endpoint string, body []byte
 func weChatResponseError(operation string, code int) error {
 	// Only fixed local messages may accompany an upstream error code.
 	if code == 40029 {
-		return fmt.Errorf("wechat %s failed: %d invalid code", operation, code)
+		return fmt.Errorf("wechat %s failed: %d %w", operation, code, ErrInvalidLoginCode)
 	}
 	return fmt.Errorf("wechat %s failed: %d", operation, code)
 }
+
+// ErrInvalidLoginCode identifies a rejected user code separately from service outages.
+var ErrInvalidLoginCode = errors.New("invalid code")
 
 // Code2Session selects by the trusted credential snapshot. The role also
 // identifies the shared client when the request has no dedicated target.

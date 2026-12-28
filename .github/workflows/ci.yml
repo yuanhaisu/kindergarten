@@ -418,6 +418,26 @@ jobs:
             test "$(dmp_version)" = 27
             dmp_sql "DROP TRIGGER fixture_served; CALL kg_validate_pair_evidence();"
           }
+          dmp_binding_shape() {
+            # 旧同意表已隔离。保留中断后创建的绑定表，模拟触发器改写归属。
+            local mismatch='Dedicated binding shape mismatch'
+            dmp_sql 'CREATE TRIGGER fixture_binding BEFORE INSERT ON miniapp_bindings FOR EACH ROW SET NEW.target_user_id=42;'
+            dmp_expect_error up-to 29 "$mismatch"
+            test "$(dmp_version)" = 28
+            dmp_sql 'DROP TRIGGER fixture_binding; CALL kg_check_miniapp_bindings();'
+            dmp_sql "INSERT INTO miniapp_consents VALUES(101,102,'parent','fixture-policy',103,NOW(3));"
+            dmp_sql 'CREATE TRIGGER fixture_consent BEFORE UPDATE ON miniapp_consents FOR EACH ROW SET NEW.actor_id=42;'
+            dmp_expect_error up-to 29 "$mismatch"
+            test "$(dmp_version)" = 28
+            dmp_sql 'DROP TRIGGER fixture_consent; ALTER TABLE miniapp_consents ALTER actor_id SET DEFAULT 42;'
+            dmp_expect_error up-to 29 "$mismatch"
+            test "$(dmp_version)" = 28
+            dmp_sql 'ALTER TABLE miniapp_consents ALTER actor_id DROP DEFAULT; ALTER TABLE miniapp_bindings ADD CONSTRAINT fixture_check CHECK (contact_id=42);'
+            dmp_expect_error up-to 29 "$mismatch"
+            test "$(dmp_version)" = 28
+            dmp_sql 'ALTER TABLE miniapp_bindings DROP CHECK fixture_check; CALL kg_check_miniapp_bindings();'
+            test "$(dmp_sql 'SELECT sentinel FROM preserved_miniapp_consents;')" = 7
+          }
           dmp_forward_only() {
             local version="$1" tab="$2" prev=$(($1 - 1))
             test "$(dmp_version)" = "$prev"
@@ -431,6 +451,8 @@ jobs:
               dmp_registry_shape
             elif [ "$version" = 28 ]; then
               dmp_evidence_shape
+            elif [ "$version" = 29 ]; then
+              dmp_binding_shape
             fi
             go run ./cmd/migrate up-to "$version"
             go run ./cmd/dbcheck "$tab"
@@ -490,6 +512,7 @@ jobs:
           test "$(dmp_sql 'SELECT COUNT(*) FROM miniapp_releases;')" = 0
           dmp_forward_only 29 miniapp_consents 'Dedicated binding shape mismatch' 'Preserve dedicated binding receipts'
           go run ./cmd/dbcheck miniapp_bindings
+          test "$(dmp_sql "SELECT actor_id FROM miniapp_consents WHERE identity_id=101 AND kindergarten_id=102 AND role='parent' AND policy_version='fixture-policy';")" = 103
           test "$(dmp_sql 'SELECT COUNT(*) FROM miniapp_bindings;')" = 0
           dmp_forward_only 30 miniapp_notice_dispatches 'Dedicated dispatch shape mismatch' 'Preserve dedicated notice history'
           test "$(dmp_sql 'SELECT COUNT(*) FROM miniapp_notice_dispatches;')" = 0
@@ -609,8 +632,10 @@ jobs:
         run: |
           set -o pipefail
           go test -json ./internal/testutil/authharness -count=1 -timeout 600s | tee /tmp/authharness.json
-          for test in TestDedicatedSessionVerifiesEveryAxis TestDedicatedSessionRequiresFreshSourceOnAnotherInstance TestDedicatedBindRequiresSameSourceAndIdentity TestDedicatedBindTeacherInviteConcurrentAndRevokedRetry TestDedicatedBindConsentIsPinnedToIdentityAndGarden; do
-            grep -q "\"Action\":\"pass\".*\"Test\":\"$test\"" /tmp/authharness.json
+          for suffix in RequiresSameSourceAndIdentity ParentSamePhoneSeparateGardensAndRole ParentRejectsConflictAndWrongScope \
+            TeacherInviteConcurrentAndRevokedRetry TeacherAuditFailureRollsBack ConsentIsPinnedToIdentityAndGarden \
+            ParentChangesDuringPhoneExchange ConflictIsLocalAndDoesNotResurrectHistory ParentRechecksLegacyPhone PhoneUnavailable; do
+            grep -q "\"Action\":\"pass\".*\"Test\":\"TestDedicatedBind$suffix\"" /tmp/authharness.json
           done
           if grep -q '"Action":"skip"' /tmp/authharness.json; then
             echo "::error::authharness 出现 skip：CI 不允许静默跳过（检查 KDG_TEST_MYSQL_DSN 与 MySQL service）"
@@ -621,6 +646,12 @@ jobs:
             echo "::error::authharness 没有执行任何测试（覆盖不允许降低）"
             exit 1
           fi
+          for suffix in RejectsOrphanClientBeforeWeChat DoesNotAcceptDedicatedContextOnSharedClient \
+            VerifiesEveryAxis RevocationSurvivesRestore ConflictsAndParentRelations \
+            OldLoginCannotCreateAfterSuspendResume RequiresFreshSourceOnAnotherInstance \
+            UnbindRevokesSnapshotInSameTransaction WeChatUnavailable; do
+            grep -q "\"Action\":\"pass\".*\"Test\":\"TestDedicatedSession$suffix\"" /tmp/authharness.json
+          done
           grep -q '"Action":"pass".*"Test":"TestDedicatedContactAdminHTTP"' /tmp/authharness.json
           grep -q '"Action":"pass".*"Test":"TestMiniappPublicNamesRejectedBeforeWrite"' /tmp/authharness.json
           grep -q '"Action":"pass".*"Test":"TestTeacherInvitationUnbindRejectsPreviousCode"' /tmp/authharness.json
@@ -639,7 +670,7 @@ jobs:
             TestDedicatedAlbumRetentionNeverUpgradesExistingSession TestDedicatedAlbumRetentionConsentRechecksFinalInstant \
             TestDedicatedWriteLateDenialReturnsUnauthorized TestDedicatedWriteLosingCredentialsDuringProfileReturnsUnavailable \
             TestDedicatedScheduledNoticeRevoked TestDedicatedScheduledNoticeAtMostOnce \
-            TestDedicatedMediaRechecksConsentAndAdminPermissionBeforeSigning; do
+            TestDedicatedMediaSigningRechecksGrowthAndLiveChild TestDedicatedMediaRechecksConsentAndAdminPermissionBeforeSigning; do
             grep -q "\"Action\":\"pass\".*\"Test\":\"$test\"" /tmp/authharness.json || exit 1
           done
           grep -q '"Action":"pass".*"Test":"TestPlatformSupportSeesAllMembershipsAndAuditsSeparately"' /tmp/authharness.json
@@ -688,6 +719,24 @@ jobs:
           for test in TestSharedRosterRechecksPhoneAfterSnapshot TestDedicatedTeacherPhoneEditRequiresCurrentRosterPhone \
             TestSharedRosterSupportRestrictsOtherScopes TestSharedRosterUnbindTeacherInvitations TestSharedRosterCorrectionAudit; do
             grep -q "\"Action\":\"pass\".*\"Test\":\"$test\"" /tmp/dmp-contacts.json
+          done
+          go test -json ./internal/service ./internal/handler/http -count=1 -timeout=300s -p 1 \
+            -run '^(TestParentChild|TestScopeUnbindUsesStudentAndGarden$|TestQRCode_RejectsAuthorizationRevokedBeforeLock$)' | tee /tmp/dmp-child.json
+          ! grep -q '"Action":"skip"' /tmp/dmp-child.json || exit 1
+          grep -q '"Action":"pass".*"Test":"TestScopeUnbindUsesStudentAndGarden"' /tmp/dmp-child.json
+          grep -q '"Action":"pass".*"Test":"TestQRCode_RejectsAuthorizationRevokedBeforeLock"' /tmp/dmp-child.json
+          for suffix in ExplicitSelectionNeverFallsBack DedicatedSelectionRequiresChoice GrowthRechecksSelectedChild \
+            DedicatedDisablesSelfBinding ConcurrentNumberBinding MessageRoleRevocation ReadAndMessageRevocation SelectionHTTP \
+            DepartedNumberCannotBind MarkReadRechecksRevokedScope UnbindRechecksParentRole; do
+            grep -q "\"Action\":\"pass\".*\"Test\":\"TestParentChild$suffix\"" /tmp/dmp-child.json
+          done
+          go test -json ./internal/service -count=1 -timeout=300s -run '^TestDedicatedNoticeDispatchMigrationRetry$' | tee /tmp/dmp-dispatch-retry.json
+          ! grep -q '"Action":"skip"' /tmp/dmp-dispatch-retry.json || exit 1
+          grep -q '"Action":"pass".*"Test":"TestDedicatedNoticeDispatchMigrationRetry"' /tmp/dmp-dispatch-retry.json
+          go test -json ./internal/service -count=1 -timeout=300s -run '^TestDedicatedMedia(Provenance|Profile)Migration(Retry)?$' | tee /tmp/dmp-media-retry.json
+          ! grep -q '"Action":"skip"' /tmp/dmp-media-retry.json || exit 1
+          for suffix in ProvenanceMigration ProvenanceMigrationRetry ProfileMigration ProfileMigrationRetry; do
+            grep -q "\"Action\":\"pass\".*\"Test\":\"TestDedicatedMedia$suffix\"" /tmp/dmp-media-retry.json
           done
       - name: Notice review transaction and dispatch guard
         working-directory: server
