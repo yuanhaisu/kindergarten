@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>家园观察手记 · 桃园幼儿园内部试讲</title>
+<style>
+:root {
+  color-scheme:light;
+  --paper:#faf8f1; --ink:#183b39; --muted:#536660; --line:#cdd4c8;
+  --clay:#954227; --gold:#e8a23a; --pale:#f2eee2;
+  --serif:"Source Han Serif SC","Noto Serif CJK SC","Songti SC","STSong","SimSun",serif;
+}
+* {box-sizing:border-box}
+body {margin:0;background:var(--paper);color:var(--ink);font:16px/1.7 "Microsoft YaHei","PingFang SC",sans-serif}
+[hidden] {display:none!important}
+img {max-width:100%;display:block}
+button {cursor:pointer;font:inherit;color:inherit;border:none;background:transparent;min-height:44px;padding:0}
+button:hover {color:var(--clay)}
+button:focus-visible,summary:focus-visible {outline:3px solid var(--clay);outline-offset:4px}
+h1,h2,p,figure,blockquote,dd,dl {margin:0}
+h1:focus {outline:none}
+.shell {width:min(91%,1400px);margin:auto}
+header,.brand,.tools,nav,.folio,.cta,.person,.foot,.choices,.tabs,.counter,footer,figcaption {display:flex;align-items:center}
+header,nav,.foot,figcaption,footer {justify-content:space-between}
+header {gap:16px;padding:15px 0;border-bottom:1.5px solid var(--ink)}
+.brand {gap:17px}
+#logo {width:85px;mix-blend-mode:multiply}
+.brand strong {display:block;font:700 21px/1.5 var(--serif);letter-spacing:.06em}
+small,figcaption,footer,.byline,.caption {color:var(--muted);font-size:14px}
+.brand small {display:block;letter-spacing:.1em;font-size:12px}
+.tools {gap:24px;font-size:14px}
+.stamp {color:var(--clay);letter-spacing:.08em}
+.reset {display:inline-flex;align-items:center;gap:7px}
+.reset svg {width:17px;height:17px}
+nav {gap:16px;padding-top:8px}
+nav button {display:flex;align-items:center;gap:10px;color:var(--muted);position:relative;border-bottom:2px solid transparent}
+nav button[aria-current=step] {color:var(--ink);border-color:var(--clay);font-weight:700}
+.num {font:italic 18px/1 Georgia,serif;color:var(--clay)}
+nav span.rule {height:1px;flex:1;background:var(--line)}
+main {margin:clamp(22px,2.5vw,40px) auto clamp(20px,2vw,36px)}
+.spread {display:grid;align-items:center;grid-template-columns:minmax(0,1.7fr) minmax(340px,1fr);gap:5.2%}
+.spread>* {min-width:0}
+#zoom {display:block;width:100%;cursor:zoom-in}
+#hero {width:100%;aspect-ratio:3/2;object-fit:contain;background:var(--pale)}
+figcaption {padding-top:10px;gap:7px;flex-wrap:wrap}
+figcaption span:first-child {color:var(--ink)}
+.folio {gap:12px;color:var(--clay);letter-spacing:.13em;font-size:14px;font-weight:700}
+.folio:before {content:"";width:32px;height:3px;background:var(--gold)}
+h1,h2,.quote {font-family:var(--serif);text-wrap:balance}
+h1 {font-size:clamp(32px,3.05vw,52px);line-height:1.35;margin:16px 0;letter-spacing:.025em}
+.cover h1 {font-size:clamp(41px,4vw,67px);line-height:1.28;margin:21px 0 24px}
+.cover em {position:relative;font-style:normal;display:inline-block}
+.cover em svg {position:absolute;width:110%;height:13%;left:-5%;top:91%}
+h2 {font-size:clamp(24px,2.1vw,35px);line-height:1.5;margin:12px 0}
+.copy,.explain {font-size:clamp(16px,1.28vw,20px);line-height:1.9;color:#2f433c;text-wrap:pretty}
+.copy {margin-bottom:20px}
+.cta {min-height:50px;gap:24px;justify-content:space-between;background:var(--ink);color:white;
+  border-radius:4px;padding:10px 21px;font-weight:bold;letter-spacing:.04em;margin-top:24px}
+.cta:hover {color:white;background:#285550}
+.cta svg {width:25px}
+.secondary {margin-top:12px;text-decoration:underline;text-underline-offset:5px}
+.facing {grid-template-columns:1fr 1fr;align-items:stretch;gap:5%;min-height:clamp(435px,38vw,600px)}
+.sheet,.prose {display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:26px 0}
+.sheet {background:var(--pale);padding:clamp(28px,3.4vw,55px);border-top:4px solid var(--gold)}
+.sheet.night {background:var(--ink);color:#fffef5}
+.night .byline,.night small {color:#d8e5de}
+.person {gap:13px;line-height:1.5}
+.person img {width:56px;height:56px;object-fit:cover;object-position:center 20%;border-radius:50%}
+.person strong {font-size:17px;display:block}
+.quote {font-weight:700;font-size:clamp(22px,2.05vw,33px);line-height:1.7;margin:19px 0 10px}
+.note {width:100%;padding-top:18px;margin-top:20px;border-top:1px solid #c8c8b7;font-size:17px;line-height:1.8}
+.note .person {margin-bottom:10px}
+.comment {font-size:clamp(17px,1.4vw,22px);line-height:1.8}
+.choices,.tabs {flex-wrap:wrap;gap:10px;margin:18px 0 8px}
+.option,.tabs button {border:1px solid #96a69c;border-radius:4px;padding:8px 15px;text-align:left}
+.option[aria-pressed=true],.tabs button[aria-pressed=true] {border-color:var(--ink);background:var(--ink);color:white}
+.explain {margin-top:10px;padding-left:16px;border-left:3px solid var(--gold)}
+.state {display:inline-block;margin-top:16px;color:var(--clay);font-weight:bold}
+.counter {justify-content:space-between;gap:12px;width:100%;border-top:1px solid #627c74;padding-top:20px;margin-top:28px}
+.counter dt {color:#d8e5de;font-size:15px}
+.counter dd {font:36px/1.4 Georgia,serif;font-variant-numeric:tabular-nums}
+#waiting {font:clamp(92px,10vw,158px)/1 Georgia,serif;color:#ffd08a;padding-right:10px}
+.total {margin:16px 0 4px;font-size:26px}
+.foot {border-top:1.5px solid var(--ink);padding-top:10px;gap:12px;flex-wrap:wrap}
+details {flex:1;min-width:0}
+summary {cursor:pointer;padding:10px 0;color:var(--clay);width:fit-content}
+details p {padding:0 0 12px;max-width:65ch}
+footer {align-items:flex-start;gap:12px;padding:12px 0 20px;border-top:1px solid var(--line);font-size:13px}
+dialog {border:none;background:var(--paper);color:inherit;padding:12px;width:fit-content;max-width:96vw;max-height:97dvh}
+dialog::backdrop {background:#102121d9}
+dialog img {max-height:79dvh;width:auto;object-fit:contain}
+dialog button {display:block;margin-left:auto;padding:0 16px}
+@media(max-width:1050px) {
+  .spread {gap:3.8%}
+  .facing {grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .cover h1 {font-size:39px}
+  .cover .copy {font-size:16px;margin-bottom:15px}
+  .cta {margin-top:17px}
+  .sheet {padding:26px}
+  nav {gap:10px}
+  nav button {gap:7px;font-size:15px}
+}
+@media(max-width:860px) {
+  .shell {max-width:690px}
+  .spread {display:flex;flex-direction:column;align-items:stretch;gap:20px;min-height:0}
+  .cover h1 {font-size:clamp(34px,5vw,44px);margin:10px 0 14px}
+  .cover br {display:none}
+  .cover h1,.quote {text-wrap:pretty}
+  .sheet {padding:23px 26px}
+  .prose {padding:0}
+  h1 {font-size:30px;margin:10px 0}
+  .person img {width:48px;height:48px}
+  .quote {margin:12px 0}
+  .note {margin-top:12px;padding-top:12px}
+  main {margin:22px auto}
+  .tools {gap:14px}
+  .brand {gap:10px}
+  .brand strong {font-size:18px}
+  #logo {width:73px}
+  .brand small {font-size:11px}
+  .total {margin-top:8px}
+  #waiting {font-size:78px}
+  .counter {margin-top:16px;padding-top:12px}
+  .counter dd {font-size:30px}
+}
+@media(max-width:640px) {
+  .shell {width:90%}
+  header {padding:10px 0;gap:6px}
+  .brand strong {font-size:17px;letter-spacing:0}
+  .brand small {font-size:10px;letter-spacing:0}
+  #logo {width:55px}
+  .tools {flex-direction:column;gap:0;align-items:flex-end;font-size:12px}
+  .stamp {font-size:11px;letter-spacing:0}
+  .reset {min-height:30px;gap:4px}
+  .reset svg {width:14px}
+  nav {gap:0}
+  nav span.rule {display:none}
+  nav button {font-size:13px;gap:4px;flex-direction:column;padding:3px 0 5px;line-height:1.45}
+  .num {font-size:15px}
+  main {margin-top:16px}
+  figcaption,small,.byline {font-size:12px}
+  .folio {font-size:13px}
+  .cover h1 {font-size:clamp(29px,7.7vw,38px);line-height:1.32}
+  .cover br {display:block}
+  .copy,.cover .copy {line-height:1.75}
+  .sheet {padding:18px 20px}
+  .quote {font-size:21px;line-height:1.65}
+  .note {font-size:16px}
+  .cta {width:100%;font-size:16px}
+  .choices,.tabs {font-size:14px;gap:6px;margin-top:12px}
+  .tabs button,.option {padding:8px 11px}
+  footer {flex-direction:column;gap:4px;font-size:12px}
+  .foot {font-size:14px}
+}
+@media(max-width:370px) {
+  #logo {width:42px}
+  .brand {gap:6px}
+  .brand strong {font-size:15px}
+  nav button {font-size:12px}
+  .tabs button {padding:7px}
+}
+</style>
+</head>
+<body>
+<div class="shell">
+  <header>
+    <div class="brand">
+      <img id="logo" alt="桃园幼儿园">
+      <div><strong>家园观察手记</strong><small>长沙市雨花区桃园幼儿园</small></div>
+    </div>
+    <div class="tools">
+      <span class="stamp">内部试讲 · 离线回放</span>
+      <button class="reset" id="restart">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1 7M4 3v7h7"/></svg>
+        重新开始
+      </button>
+    </div>
+  </header>
+  <nav aria-label="选择回放环节">
+    <button><span class="num">01</span>前厅一刻</button><span class="rule"></span>
+    <button><span class="num">02</span>家庭观察</button><span class="rule"></span>
+    <button><span class="num">03</span>教师回应</button><span class="rule"></span>
+    <button><span class="num">04</span>家长再读</button><span class="rule"></span>
+    <button><span class="num">05</span>园长核对</button>
+  </nav>
+  <main id="page"><p>请在浏览器中打开完整的本机回放文件。若资料不完整，请联系维护人员重新生成。</p></main>
+  <div class="foot">
+    <details id="coach"><summary>试讲提示</summary><p id="tip"></p></details>
+    <button id="back">← 上一幕</button>
+  </div>
+  <footer>
+    <span>人物与情节均为虚构，图片由 AI 合成。仅供内部试讲。</span>
+    <span>本机服务验证 · 不会发送消息 · 微信真机待验</span>
+  </footer>
+</div>
+<dialog aria-label="查看前厅场景大图"><img alt="前厅场景大图"><button id="close">关闭大图</button></dialog>
+<script type="application/json" id="kit">/*REPLAY_KIT*/</script>
+<script>
+(() => {
+  'use strict'
+  const $ = selector => document.querySelector(selector)
+  const payload = $('#kit')
+  const kit = JSON.parse(payload.textContent)
+  payload.remove()
+  document.currentScript.remove()
+  const page = $('#page')
+  const nav = [...document.querySelectorAll('nav button')]
+  const modal = $('dialog')
+  const url = key => 'data:image/jpeg;base64,' + kit.Photos[key]
+  const arrow = '<svg aria-hidden="true" viewBox="0 0 26 16" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M0 8h24M17 1l7 7-7 7"/></svg>'
+  const pages = [
+    `<figure>
+       <button id="zoom" aria-label="放大前厅插图"><img id="hero" data-photo="D04" alt="桃园前厅，小满指着绿色坡道画给爸爸看"></button>
+       <figcaption><span>把实验带回家　·　周老师记录</span><span>前厅　/　合成配图</span></figcaption>
+     </figure>
+     <article class="cover">
+       <div class="folio">中一班　·　坡道游戏</div>
+       <h1>小满的纸筒，<br>会停在<em>哪儿<svg viewBox="0 0 110 9" preserveAspectRatio="none" aria-hidden="true"><path d="M1 7Q46 -3 108 4Q53 2 9 9Z" fill="#e8a23a"/></svg></em>？</h1>
+       <p class="copy" data-text="Scene"></p>
+       <button class="cta" id="next">读爸爸的记录</button>
+     </article>`,
+    `<section class="sheet">
+       <div class="person"><img data-photo="P2" alt=""><div><strong>小满爸爸</strong><div class="byline" data-text="Question"></div></div></div>
+       <blockquote class="quote" data-text="Observation"></blockquote>
+       <div class="note">
+         <div class="person"><img data-photo="T1" alt=""><div><strong>林老师</strong><div class="byline">给这个家庭的回应</div></div></div>
+         <p class="comment" data-text="FirstReply"></p>
+       </div>
+     </section>
+     <article class="prose">
+       <div class="folio">家庭观察　·　个人任务</div>
+       <h1 data-text="Title"></h1>
+       <p class="copy" data-text="Instruction"></p>
+       <small>这一次，林老师只邀请了小满一家。</small>
+       <button class="cta" id="unfold" aria-controls="observation" aria-expanded="false">展开爸爸的观察</button>
+       <div id="observation" hidden>
+         <p class="note"><strong>小满爸爸</strong>　<span data-text="Submission"></span></p>
+         <button class="cta" id="next">换到老师的视角</button>
+       </div>
+     </article>`,
+    `<section class="sheet night">
+       <div class="person"><img data-photo="P2" alt=""><div><strong>小满爸爸</strong><div class="byline">家庭记录　·　待回应</div></div></div>
+       <blockquote class="quote" data-text="Submission"></blockquote>
+       <small>个人任务　/　未公开</small>
+     </section>
+     <article class="prose">
+       <div class="folio">教师视角　·　读懂这次尝试</div>
+       <h1>你先聊哪一点？</h1>
+       <p class="copy">想象小满就坐在你身边，选一句和他聊聊。</p>
+       <div class="choices" role="group" aria-label="选择试讲角度">
+         <button class="option" aria-pressed="false">纸筒停住了</button>
+         <button class="option" aria-pressed="false">你把毛巾对折了</button>
+       </div>
+       <small>两个选项只供试讲，不会改动老师的原话。</small>
+       <p id="feedback" aria-live="polite" class="explain" hidden></p>
+       <button class="cta" id="next">回看林老师的原话</button>
+     </article>`,
+    `<section class="sheet">
+       <div class="person"><img data-photo="T1" alt=""><div><strong>林老师</strong><div class="byline">回应了家庭记录　·　小星星</div></div></div>
+       <blockquote class="quote" data-text="Reply"></blockquote>
+       <small data-text="Title"></small>
+     </section>
+     <article class="prose">
+       <div class="folio">家长视角　·　同一份记录</div>
+       <h1>老师看见了那次对折。</h1>
+       <p class="copy">回到家，爸爸可以接着问，“毛巾重新铺平，车站要不要挪一挪？”</p>
+       <div class="person"><img data-photo="K2" alt=""><div><strong>小满的家庭任务</strong><div id="unread" class="byline" aria-live="polite">已提交　·　有新回应</div></div></div>
+       <button class="secondary" id="mark">回放家长标记已读</button>
+       <button class="cta" id="next">看看园长如何核对</button>
+     </article>`,
+    `<section class="sheet night" aria-label="单个任务统计" aria-live="polite" aria-atomic="true">
+       <small id="phase"></small>
+       <div class="total"><span id="waiting"></span>条待回应</div>
+       <dl class="counter">
+         <div><dt>已提交</dt><dd id="submissions"></dd></div>
+         <div><dt>已回应</dt><dd id="responded"></dd></div>
+         <div><dt>回应率</dt><dd id="rate"></dd></div>
+       </dl>
+     </section>
+     <article class="prose">
+       <div class="folio">园长视角　·　中一班</div>
+       <h1>还有几条没回应？</h1>
+       <p class="comment">只看个人任务「<span data-text="Title"></span>」</p>
+       <div class="tabs" role="group" aria-label="切换任务进度">
+         <button>刚布置</button><button>家长提交后</button><button>老师回应后</button>
+       </div>
+       <p class="explain" id="meaning" aria-live="polite"></p>
+       <button class="cta" id="again">再讲一次</button>
+     </article>`
+  ]
+  const cues = [
+    '先让大家看看画里那根纸筒，猜猜孩子指的是起点还是终点。这张图只用来讲场景，不能据此说家长端已经收到照片。',
+    '让对方展开第二段观察。第一次只说了地垫像刹车，第二次孩子自己换了做法。家里只需记下这件小事。',
+    '请对方先选一句。留几秒，听听对方会怎么追问。两个选项都只是试讲引子。',
+    '请对方找出老师提到的具体动作，再回放已读。读过回应和提交过任务是两件事，不能把已读当成家长满意。',
+    '请对方在三个时间点之间切换。刚布置和已回应都可能显示零条待回应，要结合提交数判断。这里仅核对一题，不能据此评价全园。'
+  ]
+  let current = 0
+  const initial = () => ({ unfolded:false, choice:-1, read:false, phase:2 })
+  let state = initial()
+  function restart() {
+    state = initial()
+    goTo(0)
+  }
+  function goTo(index, focus = true) {
+    current = index
+    $('#coach').open = false
+    $('#tip').textContent = cues[index]
+    $('#back').hidden = index === 0
+    nav.forEach((b,i) => i === index ? b.setAttribute('aria-current','step') : b.removeAttribute('aria-current'))
+    page.className = index === 0 ? 'spread' : 'spread facing'
+    page.innerHTML = pages[index]
+    page.querySelectorAll('[data-text]').forEach(el => { el.textContent = kit[el.dataset.text] })
+    page.querySelectorAll('[data-photo]').forEach(el => { el.src = url(el.dataset.photo) })
+    page.querySelectorAll('.cta').forEach(el => el.insertAdjacentHTML('beforeend',arrow))
+    if ($('#next')) $('#next').onclick = () => goTo(index+1)
+    if (index === 0) {
+      $('#zoom').onclick = () => {
+        $('dialog img').src = url('D04')
+        modal.showModal()
+      }
+    }
+    if (index === 1) {
+      function unfold() {
+        state.unfolded = true
+        $('#unfold').hidden = true
+        $('#unfold').setAttribute('aria-expanded','true')
+        $('#observation').hidden = false
+      }
+      if (state.unfolded) unfold()
+      $('#unfold').onclick = () => {
+        unfold()
+        $('#observation').tabIndex = -1
+        $('#observation').focus()
+      }
+    }
+    if (index === 2) {
+      const buttons = [...page.querySelectorAll('.option')]
+      function choose(i) {
+        state.choice = i
+        $('#feedback').hidden = false
+        buttons.forEach(other => other.setAttribute('aria-pressed', String(other === buttons[i])))
+        $('#feedback').textContent = i === 0
+          ? '先和他分享纸筒停下来的快乐。再问问他，第二次和第一次有什么不一样？'
+          : '你留意到了他自己想出的办法。顺着这一步，明天还能再试一次。'
+      }
+      buttons.forEach((b,i) => { b.onclick = () => choose(i) })
+      if (state.choice >= 0) choose(state.choice)
+    }
+    if (index === 3) {
+      function markRead() {
+        state.read = true
+        $('#unread').textContent = '已提交　·　已读回应'
+        $('#mark').hidden = true
+      }
+      if (state.read) markRead()
+      $('#mark').onclick = () => {
+        markRead()
+        $('#next').focus({preventScroll:true})
+      }
+    }
+    if (index === 4) {
+      const tabs = [...page.querySelectorAll('.tabs button')]
+      const explain = [
+        '任务已经布置，还没有家庭记录。暂时没有可回应的内容，回应率留空。',
+        '收到一条记录，还在等老师回应。此时需要跟进的是这条记录。',
+        '提交数仍是一条。老师回应后，待回应从一条变成零条。'
+      ]
+      function compare(i) {
+        state.phase = i
+        const [submitted,replied,pending] = kit.Counts[i]
+        tabs.forEach((b,j) => b.setAttribute('aria-pressed', String(i === j)))
+        $('#phase').textContent = '单题统计　/　' + tabs[i].textContent
+        $('#waiting').textContent = pending
+        $('#submissions').textContent = submitted
+        $('#responded').textContent = replied
+        $('#rate').textContent = submitted ? Math.floor(100 * replied / submitted) + '%' : '—'
+        $('#meaning').textContent = explain[i]
+      }
+      tabs.forEach((b,i) => { b.onclick = () => compare(i) })
+      compare(state.phase)
+      $('#again').onclick = restart
+    }
+    const heading = $('h1')
+    heading.tabIndex = -1
+    if (focus) {
+      heading.focus({preventScroll:true})
+      window.scrollTo(0,0)
+    }
+  }
+  nav.forEach((b,i) => { b.onclick = () => goTo(i) })
+  $('#back').onclick = () => goTo(current-1)
+  $('#restart').onclick = restart
+  $('#close').onclick = () => modal.close()
+  modal.onclose = () => $('dialog img').removeAttribute('src')
+  $('#logo').src = 'data:image/webp;base64,' + kit.Mark
+  goTo(0,false)
+})()
+</script>
+</body>
+</html>
