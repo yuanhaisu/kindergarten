@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from "vue"
-import { onLoad, onShow, onPullDownRefresh, onUnload } from "@dcloudio/uni-app"
+import { onLoad, onReady, onShow, onPullDownRefresh, onUnload } from "@dcloudio/uni-app"
 import { fetchParentHomeOverview, fetchHomeFeeds, switchStudent } from "@/api/parent-home"
 import { ensureLogin } from "@/utils/login"
 import {
@@ -8,6 +8,7 @@ import {
   homeReselectionRequired,
   setCurrentStudentId,
   setHomeReselectionRequired,
+  syncHomeSelectionBar,
   syncCurrentStudentFromOverview
 } from "@/utils/currentStudent"
 import { bindParentPhone, fetchMyKindergartens, switchKindergarten } from "@/api/auth"
@@ -245,7 +246,7 @@ async function loadStudentChoices(seq, reselect) {
   needBindChild.value = false
   loadError.value = ""
   try {
-    const res = await fetchStudents()
+    const res = await fetchStudents({ reselect })
     if (!isCurrentHome(seq, scope)) return
     const list = res?.data?.list
     if (!Array.isArray(list) || list.some(item => !Number.isSafeInteger(item?.id) || item.id <= 0 || !item.name)) {
@@ -302,20 +303,22 @@ async function loadHome(options) {
     scope = homeScope()
     if (displayedScope && displayedScope !== scope) clearHomeContent()
     requestedId = targetId || getCurrentStudentId()
-    if (!requestedId && homeReselectionRequired()) {
+    const reselect = homeReselectionRequired()
+    if (!targetId && reselect) {
       await loadStudentChoices(seq, true)
       return
     }
     // 切换接口只校验归属。先核对返回的孩子，再取同一孩子的首页，期间不改全局选择。
+    const optionsForHome = { silent: true, reselect }
     if (targetId) {
-      const confirmed = await switchStudent(targetId, { silent: true })
+      const confirmed = await switchStudent(targetId, optionsForHome)
       if (!isCurrentHome(seq, scope)) return
       if (confirmed?.data?.current_student?.id !== targetId) throw new Error("未能确认选择")
     }
     // 两路并发，任一路拒绝即撤下旧内容。概览和动态都确认后再一起显示。
-    const readFeeds = id => fetchHomeFeeds({ page: 1, page_size: 5, student_id: id }, { silent: true })
+    const readFeeds = id => fetchHomeFeeds({ page: 1, page_size: 5, student_id: id }, optionsForHome)
     const [overviewRes, earlyFeeds] = await Promise.all([
-      fetchParentHomeOverview(requestedId, { silent: true }).catch(deferHomeFailure),
+      fetchParentHomeOverview(requestedId, optionsForHome).catch(deferHomeFailure),
       requestedId ? readFeeds(requestedId).catch(deferHomeFailure) : null
     ])
     if (!isCurrentHome(seq, scope)) return
@@ -334,10 +337,10 @@ async function loadHome(options) {
     overview.value = overviewRes.data || {}
     recoveryStudents.value = []
     todayTask.value = overviewRes.data?.today_summary?.today_task || null
+    setHomeReselectionRequired(false)
     syncCurrentStudentFromOverview(overviewRes.data)
     displayedScope = homeScope()
     feeds.value = feedsRes.data?.list || []
-    setHomeReselectionRequired(false)
     loadError.value = ""
     needBindPhone.value = false
     needBindChild.value = false
@@ -576,7 +579,9 @@ function formatTime(ts) {
 // onShow：tabBar 页 switchTab 切回来不会重跑 onLoad，从详情返回也要刷新。
 // 扫码入口也在这里消费：热启动由 App.onShow 写入暂存后，本页 onShow 紧随其后，
 // 因此「已在首页时被扫码唤起」同样能落园。
+onReady(syncHomeSelectionBar)
 onShow(async () => {
+  syncHomeSelectionBar()
   await consumeEntryScene()
   await loadHome()
 })
