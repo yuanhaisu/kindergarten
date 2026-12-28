@@ -745,6 +745,8 @@ jobs:
             TestDedicatedPlatformUnbindDuringAlbumRead TestDedicatedParentLeaveGraduatedSibling \
             TestDedicatedParentPickupLateRevocation \
             TestDedicatedHealthSubmitReturnsCurrentPhoto TestDedicatedHealthSubmitRequiresClassBeforeWrite \
+            TestDedicatedHealthLateEnrollment TestDedicatedHealthConcurrentDecision \
+            TestDedicatedHealthMediaPhoto TestDedicatedHealthMediaQueue \
             TestDedicatedHealthAssignedQueue TestDedicatedFamilyNoticeMedia TestDedicatedTeacherNoticeMedia \
             TestDedicatedWriteProof TestDedicatedWriteProofCurrentDigest \
             TestDedicatedWriteProofPending TestDedicatedWriteProofPendingPhone \
