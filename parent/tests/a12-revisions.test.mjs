@@ -66,3 +66,17 @@ test("A12 rejects changes to the parent page, shared metadata or page inventory"
   assert.throws(() => verify({ ...lock, pages: { ...pages, "parent/30-kindergartens": { title: "B" } } }))
   assert.throws(() => verify({ ...lock, pages: {} }))
 })
+
+test("A12 separates the original profile script from the current revision without changing template or style", () => {
+  const read = path => readFileSync(new URL("../../" + path, import.meta.url), "utf8").replaceAll("\r\n", "\n")
+  const original = read("docs/design/history/a12-1217/profile-script-1217.txt")
+  const current = read("parent/src/pages/profile/index.vue")
+  const verify = (before, after) => verifyDelta("profile-script-1217.txt", before, after)
+  verify(original, current)
+  assert.throws(() => verify(original + " ", current))
+  assert.throws(() => verify(original, current.replace("leaveProfile()", "other()")))
+  assert.throws(() => verify(original, current.replace("<template>", "<template> ")))
+  assert.throws(() => verify(original, current + "\n"))
+  const root = fileURLToPath(new URL("../../", import.meta.url))
+  assert.throws(() => verifyRevision(root, "parent/src/pages/profile/index.vue", "0".repeat(64)))
+})
