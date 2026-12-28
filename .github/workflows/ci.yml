@@ -744,6 +744,10 @@ jobs:
             TestDedicatedBusinessAlbumDetails TestDedicatedBusinessPickupRevocation \
             TestDedicatedPlatformUnbindDuringAlbumRead TestDedicatedParentLeaveGraduatedSibling \
             TestDedicatedParentPickupLateRevocation \
+            TestDedicatedHealthSubmitReturnsCurrentPhoto TestDedicatedHealthSubmitRequiresClassBeforeWrite \
+            TestDedicatedHealthAssignedQueue TestDedicatedFamilyNoticeMedia TestDedicatedTeacherNoticeMedia \
+            TestDedicatedWriteProof TestDedicatedWriteProofCurrentDigest \
+            TestDedicatedWriteProofPending TestDedicatedWriteProofPendingPhone \
             TestDedicatedHistoryAmbiguousParent TestDedicatedHistoryParentNumberRecycled \
             TestDedicatedHistoryMixedRolesPreserveAudit \
             TestDedicatedAlbumRetentionNeverUpgradesExistingSession TestDedicatedAlbumRetentionConsentRechecksFinalInstant \
