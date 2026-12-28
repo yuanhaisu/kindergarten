@@ -20,6 +20,7 @@ type mediaScope struct {
 	route              string
 	db                 *gorm.DB
 	classID, studentID uint64
+	peerNoticeID       uint64
 	noticeFamily       func(*gorm.DB) *gorm.DB
 	admin              bool
 	requireConsent     bool

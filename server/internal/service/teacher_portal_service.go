@@ -930,7 +930,15 @@ func (s *TeacherPortalService) GetNotice(ctx context.Context, tc *TeacherPortalC
 	}
 	var creator domain.User
 	if _, dedicated := sessionFrom(ctx); dedicated {
-		people, err := loadDedicatedMemberDisplays(ctx, s.db, tc.KindergartenID, domain.ClientRoleTeacher, []uint64{n.CreatorID})
+		mediaFrom(ctx).peerNoticeID = n.ID
+		profiles, err := dedicatedDisplayQuery(ctx, s.db, tc.KindergartenID, domain.ClientRoleTeacher)
+		if err != nil {
+			return nil, err
+		}
+		if n.CreatorID != tc.UserID {
+			profiles = noticeMemberQuery(profiles, n.ID, tc.UserID, domain.ClientRoleTeacher)
+		}
+		people, err := readMemberDisplays(profiles, []uint64{n.CreatorID})
 		if err != nil {
 			return nil, err
 		}
@@ -1338,6 +1346,8 @@ func (s *TeacherPortalService) NoticeReadStatus(ctx context.Context, tc *Teacher
 			if err != nil {
 				return nil, err
 			}
+			mediaFrom(ctx).peerNoticeID = n.ID
+			members = noticeMemberQuery(members, n.ID, tc.UserID, domain.ClientRoleParent)
 			display = members.Select("dp.user_id AS id, MAX(dp.nickname) AS nickname, MAX(dp.avatar) AS avatar").
 				Group("dp.user_id").Having("COUNT(*) = 1")
 		}

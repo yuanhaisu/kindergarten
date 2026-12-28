@@ -44,6 +44,26 @@ func (r *mediaRead) memberRef(ref media.Reference) media.Reference {
 	return ref
 }
 
+// The portal context keeps only the first class. A visible notice may
+// instead target another current class taught by this viewer. Restrict
+// member display to the intersection, including during final signing.
+func noticeMemberQuery(q *gorm.DB, noticeID, viewer uint64, role string) *gorm.DB {
+	const targets = `EXISTS (SELECT 1 FROM notice_targets nt
+		JOIN notices n ON n.id=nt.notice_id AND n.kindergarten_id=nt.kindergarten_id AND n.deleted_at IS NULL
+		JOIN classes cl ON cl.id=nt.class_id AND cl.kindergarten_id=nt.kindergarten_id AND cl.status=1 AND cl.deleted_at IS NULL
+		JOIN class_teachers viewer ON viewer.class_id=cl.id AND viewer.user_id=? AND viewer.status=1 AND viewer.deleted_at IS NULL
+		WHERE nt.notice_id=? AND nt.kindergarten_id=dp.kindergarten_id AND nt.deleted_at IS NULL
+		AND (n.status<>? OR n.creator_id=viewer.user_id) AND `
+	if role == domain.ClientRoleTeacher {
+		return q.Where(targets+`n.creator_id=dp.user_id AND EXISTS (SELECT 1 FROM class_teachers peer
+			WHERE peer.class_id=cl.id AND peer.user_id=dp.user_id AND peer.status=1 AND peer.deleted_at IS NULL))`,
+			viewer, noticeID, domain.NoticeStatusDraft)
+	}
+	return q.Where(targets+`EXISTS (SELECT 1 FROM student_parents sp
+		JOIN students st ON st.id=sp.student_id AND st.class_id=cl.id AND st.kindergarten_id=nt.kindergarten_id AND st.status=1 AND st.deleted_at IS NULL
+		WHERE sp.user_id=dp.user_id AND sp.deleted_at IS NULL))`, viewer, noticeID, domain.NoticeStatusDraft)
+}
+
 // Prime one query per represented role under the same lock used to sign.
 // A member profile is neither a global user image nor a student's photo.
 func (r *mediaRead) prepareMemberAvatars(ctx context.Context, mapped map[media.Reference]string) error {
@@ -73,7 +93,9 @@ func (r *mediaRead) prepareMemberAvatars(ctx context.Context, mapped map[media.R
 		if err != nil {
 			return err
 		}
-		if !r.admin {
+		if r.role == domain.ClientRoleTeacher && r.peerNoticeID != 0 {
+			q = noticeMemberQuery(q, r.peerNoticeID, r.uid, role)
+		} else if !r.admin {
 			if role == domain.ClientRoleTeacher {
 				q = q.Where("EXISTS (SELECT 1 FROM class_teachers ct WHERE ct.class_id=? AND ct.user_id=dp.user_id AND ct.status=1 AND ct.deleted_at IS NULL)", r.classID)
 			} else {
