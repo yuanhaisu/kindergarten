@@ -52,7 +52,7 @@ func (h *Handler) PlatformMiniapps(c *gin.Context) {
 
 func readPairRequest(c *gin.Context, out any) bool {
 	raw, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, 4096))
-	if err != nil || !utf8.Valid(raw) || !unambiguousObject(json.NewDecoder(bytes.NewReader(raw)), 2) {
+	if err != nil || !utf8.Valid(raw) || !unambiguousObject(json.NewDecoder(bytes.NewReader(raw)), 2, pairRequestKey) {
 		return false
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
@@ -69,9 +69,8 @@ func pairRequestKey(key string) bool {
 	return false
 }
 
-// Registration and lifecycle operations have at most two object levels.
 // encoding/json normally merges repeated keys and treats case aliases as equivalent.
-func unambiguousObject(d *json.Decoder, levels int) bool {
+func unambiguousObject(d *json.Decoder, levels int, allowedKey func(string) bool) bool {
 	tok, err := d.Token()
 	if err != nil || tok == nil {
 		return false
@@ -87,7 +86,7 @@ func unambiguousObject(d *json.Decoder, levels int) bool {
 	for d.More() {
 		key, err := d.Token()
 		name, ok := key.(string)
-		if err != nil || !ok || !pairRequestKey(name) || seen[name] || !unambiguousObject(d, levels-1) {
+		if err != nil || !ok || !allowedKey(name) || seen[name] || !unambiguousObject(d, levels-1, allowedKey) {
 			return false
 		}
 		seen[name] = true

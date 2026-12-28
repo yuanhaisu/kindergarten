@@ -2,17 +2,18 @@ package authharness_test
 
 import (
 	"context"
-	"kindergarten-server/internal/auth"
-	"kindergarten-server/internal/issuance"
-	"kindergarten-server/internal/repository"
-	"kindergarten-server/internal/service"
+	"encoding/json"
 	"strconv"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 
+	"kindergarten-server/internal/auth"
 	"kindergarten-server/internal/domain"
+	"kindergarten-server/internal/issuance"
+	"kindergarten-server/internal/repository"
+	"kindergarten-server/internal/service"
 	"kindergarten-server/internal/testutil/authharness"
 )
 
@@ -36,7 +37,7 @@ func TestDedicatedSessionDoesNotAcceptDedicatedContextOnSharedClient(t *testing.
 	h.WeChat.StubCode2Session(code, openID, "")
 	cleanupBindUsers(t, h, app, openID)
 	res := h.PostJSON(t, "/api/v1/auth/login/wechat", map[string]any{"app_id": app, "code": code, "role": "parent", "kindergarten_id": 9, "release_version": "1"})
-	require.NotEqual(t, 200, res.Status)
+	requireSessionFailure(t, res, 403, code, openID, app)
 	require.Empty(t, h.WeChat.Calls())
 }
 
@@ -48,14 +49,38 @@ func TestDedicatedSessionVerifiesEveryAxis(t *testing.T) {
 		for _, role := range []string{"parent", "teacher"} {
 			oid := uniqueOpenID("pending")
 			cleanupBindUsers(t, h, g.app(role), oid)
-			for _, patch := range []map[string]any{{"role": ""}, {"kindergarten_id": g.kg.ID + 7}, {"release_version": "2"}, {"kindergarten_id": 0}, {"app_id": g.app(map[string]string{"teacher": "parent", "parent": "teacher"}[role])}} {
+			other := map[string]string{"teacher": "parent", "parent": "teacher"}[role]
+			for _, tc := range []struct {
+				field  string
+				value  any
+				status int
+			}{
+				{"app_id", nil, 422},
+				{"code", nil, 422},
+				{"code", "   ", 422},
+				{"role", nil, 422},
+				{"role", "", 422},
+				{"role", sourceFailure, 422},
+				{"kindergarten_id", nil, 422},
+				{"kindergarten_id", 0, 422},
+				{"release_version", nil, 422},
+				{"release_version", "", 422},
+				{"release_version", "1..0", 422},
+				{"kindergarten_id", g.kg.ID + 7, 403},
+				{"release_version", "2", 403},
+				{"role", other, 403},
+				{"app_id", g.app(other), 403},
+			} {
 				req := g.credentials(role, oid)
-				for k, v := range patch {
-					req[k] = v
+				code := req["code"].(string)
+				if tc.value == nil {
+					delete(req, tc.field)
+				} else {
+					req[tc.field] = tc.value
 				}
 				n := len(h.WeChat.Calls())
 				result := h.PostJSON(t, "/api/v1/auth/login/wechat", req)
-				require.Contains(t, []int{403, 422}, result.Status)
+				requireSessionFailure(t, result, tc.status, code, oid, g.app(role), g.app(other))
 				require.Len(t, h.WeChat.Calls(), n)
 			}
 			login := g.login(role, oid)
@@ -74,6 +99,42 @@ func TestDedicatedSessionVerifiesEveryAxis(t *testing.T) {
 	require.Equal(t, 400, wrong.Status)
 	require.Equal(t, 40002, wrong.EnvelopeCode(t))
 	require.NotContains(t, string(wrong.Body), req["code"])
+}
+
+func TestDedicatedSessionRejectsUnknownLoginFields(t *testing.T) {
+	h := authharness.New(t)
+	g := newDMPLab(t, h).open()
+	const path = "/api/v1/auth/login/wechat"
+	oid := uniqueOpenID("shape")
+	cleanupBindUsers(t, h, g.app("parent"), oid)
+	req := g.credentials("parent", oid)
+	raw, err := json.Marshal(req)
+	require.NoError(t, err)
+	for _, tail := range []string{
+		`,"synthetic-private-diagnostic":"private-value"}`,
+		`,"Role":"parent"}`,
+		`,"role":"parent"}`,
+		`} {}`,
+	} {
+		body := []byte(string(raw[:len(raw)-1]) + tail)
+		res := h.Do(t, "POST", path, "", body)
+		requireSessionFailure(t, res, 422, oid, req["code"].(string), "private-value")
+		require.Empty(t, h.WeChat.Calls())
+		require.Zero(t, h.Redis.CountPrefix("refresh:"))
+	}
+	g.act("suspend", "parent", "")
+	requireSessionFailure(t, h.PostJSON(t, path, req), 403, oid, req["code"].(string))
+	require.Empty(t, h.WeChat.Calls())
+
+	// Existing shared clients may omit role and send additional metadata.
+	app := uniqueAppID("legacy")
+	seedSharedClient(t, h, app, "parent")
+	code := uniqueCode("legacy")
+	h.WeChat.StubCode2Session(code, oid, "")
+	cleanupBindUsers(t, h, app, oid)
+	res := h.PostJSON(t, path, map[string]any{"app_id": app, "code": code, "legacy": true})
+	require.Equal(t, 200, res.Status)
+	require.Len(t, h.WeChat.Calls(), 1)
 }
 
 func TestDedicatedSessionRevocationSurvivesRestore(t *testing.T) {
