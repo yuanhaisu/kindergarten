@@ -49,7 +49,7 @@ func failSessionQuery(tx *gorm.DB) {
 
 // Let the fake Redis server commit SET first. This can model a lost reply
 // or a revocation committed while the application is waiting for Redis.
-type afterRefreshSave func() error
+type afterRefreshSave func(key string) error
 
 func (afterRefreshSave) DialHook(next redis.DialHook) redis.DialHook { return next }
 func (afterRefreshSave) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
@@ -59,7 +59,7 @@ func (saved afterRefreshSave) ProcessHook(next redis.ProcessHook) redis.ProcessH
 	return func(ctx context.Context, cmd redis.Cmder) error {
 		err := next(ctx, cmd)
 		if err == nil && cmd.Name() == "set" && strings.HasPrefix(cmd.Args()[1].(string), "refresh:") {
-			return saved()
+			return saved(cmd.Args()[1].(string))
 		}
 		return err
 	}
@@ -86,7 +86,7 @@ func TestDedicatedSessionRefreshStoreFailure(t *testing.T) {
 				return
 			}
 			var saved bool
-			h.RedisClient.AddHook(afterRefreshSave(func() error {
+			h.RedisClient.AddHook(afterRefreshSave(func(string) error {
 				saved = true
 				return errors.New(sourceFailure)
 			}))
@@ -100,6 +100,78 @@ func TestDedicatedSessionRefreshStoreFailure(t *testing.T) {
 			require.True(t, saved)
 			requireSessionFailure(t, res, 503, oid)
 			require.Zero(t, h.Redis.CountPrefix("refresh:"))
+		})
+	}
+}
+
+func TestDedicatedSessionUndeliveredRefreshCleanup(t *testing.T) {
+	for _, cause := range []string{"lost_reply", "renew", "revoked", "already_missing"} {
+		t.Run(cause, func(t *testing.T) {
+			h := authharness.New(t)
+			g := newDMPLab(t, h).open()
+			app, oid := g.app("teacher"), uniqueOpenID("cleanup")
+			u := seedMember(t, h, app, oid, memberRole{"teacher", g.kg})
+			member := g.member(u.ID, "teacher", uniquePhone())
+			var old, pending string
+			if cause == "renew" {
+				old = g.login("teacher", oid).RefreshToken
+			}
+			wantStatus, wantWarnings := 503, 1
+			if cause == "revoked" {
+				wantStatus = 401
+			} else if cause == "already_missing" {
+				wantWarnings = 0
+			}
+			h.RedisClient.AddHook(afterRefreshSave(func(key string) error {
+				pending = strings.TrimPrefix(key, "refresh:")
+				if cause == "already_missing" {
+					n, err := h.RedisClient.Del(context.Background(), key).Result()
+					require.NoError(t, err)
+					require.EqualValues(t, 1, n)
+				} else {
+					h.Redis.SetFailWrites(true) // GETDEL fails after the new grant was stored.
+				}
+				if cause == "revoked" {
+					return h.DB.Model(member).Update("auth_version", member.AuthVersion+1).Error
+				}
+				return errors.New(sourceFailure)
+			}))
+			logs := captureLogs(t)
+			var res *authharness.Response
+			input := old
+			if old != "" {
+				res = refreshRequest(t, h, old)
+			} else {
+				req := g.credentials("teacher", oid)
+				input = req["code"].(string)
+				res = h.PostJSON(t, "/api/v1/auth/login/wechat", req)
+			}
+			h.Redis.SetFailWrites(false)
+			require.NotEmpty(t, pending)
+			requireSessionFailure(t, res, wantStatus, input, pending, oid, app, "simulated getdel failure")
+			if old != "" {
+				requireSessionFailure(t, refreshRequest(t, h, old), 401, old)
+			}
+			if exists, ttl := h.Redis.Exists("refresh:" + pending); exists {
+				require.Positive(t, ttl, "an undelivered grant must expire even during an outage")
+			}
+			logs.mu.Lock()
+			defer logs.mu.Unlock()
+			warnings := 0
+			for _, record := range logs.records {
+				if record.Level == slog.LevelWarn && record.Message == "undelivered refresh cleanup failed" {
+					require.Zero(t, record.NumAttrs())
+					warnings++
+				}
+				for _, private := range []string{input, pending, oid, app, sourceFailure, "simulated getdel failure"} {
+					require.False(t, strings.Contains(record.Message, private))
+					record.Attrs(func(a slog.Attr) bool {
+						require.False(t, strings.Contains(a.String(), private))
+						return true
+					})
+				}
+			}
+			require.Equal(t, wantWarnings, warnings)
 		})
 	}
 }
@@ -161,7 +233,7 @@ func TestDedicatedSessionLoginAfterRefreshSave(t *testing.T) {
 			u := seedMember(t, h, g.app("teacher"), oid, memberRole{"teacher", g.kg})
 			member := g.member(u.ID, "teacher", uniquePhone())
 			var saved bool
-			h.RedisClient.AddHook(afterRefreshSave(func() error {
+			h.RedisClient.AddHook(afterRefreshSave(func(string) error {
 				saved = true
 				require.Equal(t, 1, h.Redis.CountPrefix("refresh:"))
 				switch tc.stage {
