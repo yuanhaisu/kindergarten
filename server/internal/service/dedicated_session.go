@@ -234,13 +234,20 @@ func (s *AuthService) loginDedicated(ctx context.Context, client *domain.Client,
 		m, e = s.pairs.grant(tx, current, user.ID, wx.OpenID, len(roles) == 0)
 		return e
 	})
-	if errors.Is(err, ErrPairForbidden) {
+	if errors.Is(err, ErrPairForbidden) || errors.Is(err, ErrPairNotFound) {
 		return nil, ErrClientUnavailable
 	}
 	if err != nil {
 		return nil, authSourceError(err)
 	}
-	return s.issueClientTokens(m.context(ctx), user, roles, client, identity)
+	login, err := s.issueClientTokens(m.context(ctx), user, roles, client, identity)
+	switch {
+	case errors.Is(err, ErrIdentityUnbound):
+		return nil, ErrClientIdentityConflict
+	case errors.Is(err, ErrKindergartenSuspended), errors.Is(err, ErrPairForbidden):
+		return nil, ErrClientUnavailable
+	}
+	return login, err
 }
 
 func (m miniSession) matches(userID, kg uint64, roles []string, client *domain.Client, id *domain.UserIdentity) bool {
@@ -279,6 +286,11 @@ func (s *PairService) checkGrant(ctx context.Context, uid, kg uint64, appID, ope
 		return nil
 	})
 	if err != nil {
+		// Existing credentials are revoked, but a concurrent login should
+		// report the same disabled application as the initial check.
+		if errors.Is(err, ErrPairForbidden) {
+			return miniSession{}, errors.Join(ErrTokenRevoked, ErrPairForbidden)
+		}
 		if errors.Is(authSourceError(err), ErrAuthStorageUnavailable) {
 			return miniSession{}, ErrAuthStorageUnavailable
 		}
