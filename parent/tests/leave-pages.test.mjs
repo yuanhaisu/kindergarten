@@ -215,6 +215,7 @@ function createHarness(t, page, overrides = {}) {
   const bindings = {
     ...vueBindings,
     onLoad(handler) { handlers.load = handler },
+    onUnload(handler) { handlers.unload = handler },
     onShow(handler) { handlers.show = handler },
     onPullDownRefresh(handler) { handlers.pull = handler },
     ...fetchers
@@ -395,6 +396,7 @@ test("10 缺失或非法 id 显示返回列表动作，不发起无效重试", a
 test("专属请假凭证保存先重取签名，下载中身份变化不能写入本地相册", async (t) => {
   const parentSession = {
     version: 1,
+    onMediaInvalidated() { return () => {} },
     checkMedia(version) { if (parentSession.version !== version) throw { code: "SESSION_CHANGED" } }
   }
   let fetched = 0

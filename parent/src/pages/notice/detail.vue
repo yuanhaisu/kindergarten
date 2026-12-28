@@ -6,7 +6,7 @@
  * 确认只执行一次，成功只采用服务端返回的 is_confirmed / confirmed_at。
  */
 import { computed, ref } from "vue"
-import { onLoad } from "@dcloudio/uni-app"
+import { onLoad, onUnload } from "@dcloudio/uni-app"
 import { redirectUnavailable } from "@/utils/unavailable.mjs"
 import { fetchNoticeDetail, confirmNotice, markNoticeRead } from "@/api/parent-notice"
 import { parentSession } from "@/utils/dedicatedSession.mjs"
@@ -47,6 +47,51 @@ const attachmentErrors = ref({})
 
 let loadSeq = 0
 let touchStartX = null
+const pageVersion = parentSession?.version
+let disposed = false
+
+function current(seq = loadSeq) {
+  return !disposed && seq === loadSeq && pageVersion === parentSession?.version
+}
+
+function finishSave() {
+  if (!savingAttachment.value) return
+  savingAttachment.value = false
+  uni.hideLoading()
+}
+
+function clearDetail(withdrawn = false) {
+  loadSeq++
+  closePreview()
+  detail.value = null
+  attachmentErrors.value = {}
+  confirmError.value = ""
+  readError.value = ""
+  revoked.value = withdrawn
+  loading.value = false
+  loadError.value = withdrawn ? "" : "通知加载失败"
+  finishSave()
+}
+
+function markRevoked() {
+  if (parentSession) return clearDetail(true)
+  revoked.value = true
+  readError.value = ""
+  confirmError.value = ""
+}
+
+if (parentSession) {
+  function dispose() {
+    disposed = true
+    noticeId.value = 0
+    clearDetail()
+  }
+  const stopMedia = parentSession.onMediaInvalidated(dispose)
+  onUnload(() => {
+    stopMedia()
+    dispose()
+  })
+}
 
 const showSkeleton = computed(
   () => loading.value || (!hasLoaded.value && !loadError.value && !revoked.value)
@@ -78,6 +123,10 @@ const attachments = computed(() =>
 const currentAttachment = computed(() => attachments.value[previewIndex.value] || null)
 const canPrev = computed(() => previewIndex.value > 0)
 const canNext = computed(() => previewIndex.value < attachments.value.length - 1)
+
+// 微信只合并本次提交的键。关闭时显式提交空数组，清掉隐藏分支中的正文及附件。
+const noticeViews = computed(() => showSheet.value ? [detail.value] : [])
+const previews = computed(() => previewOpen.value && currentAttachment.value ? [currentAttachment.value] : [])
 
 const ATTACHMENT_TYPE_LABELS = {
   image: "图片",
@@ -160,25 +209,22 @@ const readLine = computed(() => {
 async function markRead(id, seq) {
   try {
     await markNoticeRead(id, { silent: true })
-    if (seq !== loadSeq || !detail.value) return
+    if (!current(seq) || !detail.value) return
     readError.value = ""
     // 接口只返回 id；read_at 留给下次详情刷新，不在这里伪造时间。
     if (!detail.value.is_read) detail.value = { ...detail.value, is_read: true }
   } catch (err) {
-    if (seq !== loadSeq) return
+    if (!current(seq)) return
     console.warn("[notice-detail] mark read failed:", err?.message || err)
     // 读取成功但标记已读时已撤回：按撤回只读处理，不留下悬空的确认栏。
-    if (Number(err?.code) === 40400) {
-      revoked.value = true
-      readError.value = ""
-      confirmError.value = ""
-      return
-    }
+    if (Number(err?.code) === 40400) return markRevoked()
+    if (parentSession && Number(err?.code) === 40300) return clearDetail()
     readError.value = "已读状态未同步，可稍后重试"
   }
 }
 
 async function loadData(id) {
+  if (!current()) return
   const seq = ++loadSeq
   loading.value = true
   loadError.value = ""
@@ -190,19 +236,21 @@ async function loadData(id) {
   attachmentErrors.value = {}
   try {
     const res = await fetchNoticeDetail(id)
-    if (seq !== loadSeq) return
+    if (!current(seq)) return
     const data = res?.data || null
     if (!data) {
       detail.value = null
       loadError.value = "通知加载失败"
       return
     }
+    if (parentSession && Number(data.id) !== id) return clearDetail()
+    if (parentSession && Number(data.status) === 3) return markRevoked()
     detail.value = data
     hasLoaded.value = true
     revoked.value = Number(data.status) === 3
     if (!revoked.value) markRead(id, seq)
   } catch (err) {
-    if (seq !== loadSeq) return
+    if (!current(seq)) return
     console.warn("[notice-detail] load failed:", err?.message || err)
     detail.value = null
     if (Number(err?.code) === 40400) revoked.value = true
@@ -217,15 +265,17 @@ async function handleRetry() {
   retrying.value = true
   await loadData(noticeId.value)
   retrying.value = false
-  if (hasLoaded.value && !loadError.value) uni.showToast({ title: "已重新加载", icon: "none" })
+  if (current() && showSheet.value) uni.showToast({ title: "已重新加载", icon: "none" })
 }
 
 async function handleConfirm() {
-  if (confirming.value || !needConfirmBar.value) return
+  const seq = loadSeq
+  if (!current(seq) || confirming.value || !needConfirmBar.value) return
   confirming.value = true
   confirmError.value = ""
   try {
     const res = await confirmNotice(detail.value.id, { silent: true })
+    if (!current(seq)) return
     const data = res?.data
     if (!data || data.is_confirmed !== true || !data.confirmed_at) {
       throw new Error("NOTICE_CONFIRM_RESPONSE_INVALID")
@@ -238,19 +288,11 @@ async function handleConfirm() {
     }
     readError.value = ""
   } catch (err) {
+    if (!current(seq)) return
     console.warn("[notice-detail] confirm failed:", err?.message || err)
     const code = Number(err?.code)
-    if (code === 40400) {
-      revoked.value = true
-      confirmError.value = ""
-      return
-    }
-    if (code === 40013) {
-      // 确认瞬间通知被撤回：直接进入只读撤回态，底栏随 needConfirmBar 一起消失。
-      revoked.value = true
-      confirmError.value = ""
-      return
-    }
+    if (code === 40400 || code === 40013) return markRevoked()
+    if (parentSession && code === 40300) return clearDetail()
     if (code > 0 && code < 50000) {
       confirmError.value = String(err?.message || "").trim() || "确认失败，请重试"
       return
@@ -313,7 +355,7 @@ function onPreviewTouchEnd(event) {
 }
 
 function onAttachmentError(att, index) {
-  if (!att) return
+  if (!att || (parentSession && (!current() || !attachments.value.includes(att)))) return
   // 用列表渲染时的 index 计算 key：att.id 缺失或不在当前列表时会算出 attachment--1，刷新入口就永远对不上。
   const key = attachmentKey(att, index)
   attachmentErrors.value = { ...attachmentErrors.value, [key]: "load" }
@@ -337,11 +379,32 @@ function canSaveAttachment(att) {
 }
 
 async function fetchFreshAttachment(att) {
-  const res = await fetchNoticeDetail(noticeId.value)
-  if (parentSession && Number(res.data?.status) === 3) throw new Error("ATTACHMENT_NO_LONGER_VISIBLE")
+  const seq = loadSeq
+  let res
+  try {
+    res = await fetchNoticeDetail(noticeId.value)
+  } catch (err) {
+    if (!parentSession) throw err
+    if (current(seq)) clearDetail(Number(err?.code) === 40400)
+    return
+  }
+  if (!current(seq)) return
+  if (parentSession && Number(res.data?.id) !== noticeId.value) return clearDetail()
+  if (parentSession && Number(res.data?.status) === 3) return markRevoked()
   const fresh = (Array.isArray(res.data?.attachments) ? res.data.attachments : []).find(
     (item) => Number(item.id) === Number(att.id)
   )
+  if (parentSession) {
+    if (!fresh?.file_url || !isImageAttachment(fresh)) return clearDetail()
+    const previous = currentAttachment.value?.id
+    detail.value = { ...detail.value, attachments: res.data.attachments }
+    attachmentErrors.value = {}
+    const index = attachments.value.findIndex(item => item.id === previous)
+    if (index < 0) closePreview()
+    else previewIndex.value = index
+    previewError.value = false
+    return fresh
+  }
   if (!fresh?.file_url) throw new Error("ATTACHMENT_NO_LONGER_VISIBLE")
   const nextAttachments = attachments.value.map((item) =>
     Number(item.id) === Number(att.id) ? { ...item, ...fresh } : item
@@ -358,6 +421,7 @@ async function fetchFreshAttachment(att) {
 
 async function refreshAttachmentSignature(att = currentAttachment.value) {
   if (!att?.id || !noticeId.value || refreshingAttachment.value) return
+  if (parentSession && (!current() || savingAttachment.value || !attachments.value.includes(att))) return
   refreshingAttachment.value = true
   try {
     await fetchFreshAttachment(att)
@@ -427,9 +491,10 @@ function saveToAlbum(filePath) {
   })
 }
 
-async function downloadForSave(att, version) {
+async function downloadForSave(att, version, seq) {
   if (parentSession) {
     const fresh = await fetchFreshAttachment(att)
+    if (!current(seq) || !fresh) throw { code: "SESSION_CHANGED" }
     parentSession.checkMedia(version)
     return downloadImage(fresh.file_url)
   }
@@ -449,8 +514,10 @@ async function downloadForSave(att, version) {
 }
 
 async function saveAttachment(att) {
+  const seq = loadSeq
   const version = parentSession?.version
   if (!att || savingAttachment.value) return
+  if (parentSession && (!current(seq) || refreshingAttachment.value || !attachments.value.includes(att))) return
   if (!canSaveAttachment(att)) {
     uni.showToast({ title: "暂不支持保存该文件", icon: "none" })
     return
@@ -463,20 +530,24 @@ async function saveAttachment(att) {
   savingAttachment.value = true
   uni.showLoading({ title: "保存中…", mask: true })
   try {
-    if (!(await getSaveAuth())) {
-      uni.hideLoading()
+    const allowed = await getSaveAuth()
+    if (!current(seq)) return
+    if (!allowed) {
+      finishSave()
       promptOpenSetting()
       return
     }
     parentSession?.checkMedia(version)
-    const filePath = await downloadForSave(att, version)
+    const filePath = await downloadForSave(att, version, seq)
+    if (!current(seq)) return
     parentSession?.checkMedia(version)
     await saveToAlbum(filePath)
-    uni.hideLoading()
+    if (!current(seq)) return
+    finishSave()
     uni.showToast({ title: "已保存到相册", icon: "success" })
   } catch (err) {
-    uni.hideLoading()
-    if (err?.code === "SESSION_CHANGED") return
+    if (!current(seq) || err?.code === "SESSION_CHANGED") return
+    finishSave()
     if (err?.code === "auth") promptOpenSetting()
     else if (err?.code === "cancel") uni.showToast({ title: "已取消保存", icon: "none" })
     else if (err?.code === "download" || err?.code === "refresh") {
@@ -489,11 +560,12 @@ async function saveAttachment(att) {
       uni.showToast({ title: "下载失败，请刷新后重试", icon: "none" })
     } else uni.showToast({ title: "保存失败，请稍后再试", icon: "none" })
   } finally {
-    savingAttachment.value = false
+    if (seq === loadSeq) finishSave()
   }
 }
 
 onLoad((options) => {
+  if (!current()) return
   if (options?.variant === "signup") return redirectUnavailable()
   const rawID = String(options?.id ?? "").trim()
   const id = Number(rawID)
@@ -518,7 +590,7 @@ onLoad((options) => {
       <view class="page-bar-side" />
     </view>
 
-    <view v-if="showSheet" class="notice-sheet">
+    <view v-for="notice in noticeViews" :key="notice.id" class="notice-sheet">
       <view
         v-if="showConfirmBanner"
         class="confirm-banner"
@@ -535,7 +607,7 @@ onLoad((options) => {
         <text v-if="publishedLabel" class="notice-published">{{ publishedLabel }}</text>
       </view>
 
-      <text class="notice-title">{{ detail.title }}</text>
+      <text class="notice-title">{{ notice.title }}</text>
 
       <view class="notice-author">
         <view class="author-avatar">
@@ -609,15 +681,15 @@ onLoad((options) => {
         </view>
       </view>
 
-      <view v-if="!detail.need_confirm" class="no-confirm-row">
+      <view v-if="!notice.need_confirm" class="no-confirm-row">
         <text class="read-icon">{{ ICON.check }}</text>
         <text class="no-confirm-text">无需确认</text>
       </view>
 
       <view
-        v-if="detail.is_read"
+        v-if="notice.is_read"
         class="read-block"
-        :class="{ 'is-confirmed': detail.is_confirmed && !revoked }"
+        :class="{ 'is-confirmed': notice.is_confirmed && !revoked }"
       >
         <text class="read-icon">{{ ICON.check }}</text>
         <text class="read-line">{{ readLine }}</text>
@@ -625,13 +697,13 @@ onLoad((options) => {
 
       <text v-if="readError" class="read-error">{{ readError }}</text>
 
-      <view v-if="revoked && detail" class="revoked-note" role="status">
+      <view v-if="revoked" class="revoked-note" role="status">
         <text class="revoked-note-icon">{{ ICON.alert }}</text>
         <text class="revoked-note-text">该通知已撤回，无需确认。</text>
       </view>
     </view>
 
-    <view v-else-if="showSkeleton" class="skeleton-card" aria-label="正在加载通知">
+    <view v-if="showSkeleton" class="skeleton-card" aria-label="正在加载通知">
       <view class="sk sk-pill" />
       <view class="sk sk-title" />
       <view class="sk sk-author" />
@@ -644,10 +716,10 @@ onLoad((options) => {
       v-else-if="showError"
       state="error"
       title="通知加载失败"
-      description="网络异常，请稍后重试"
-      :action-text="retrying ? '重试中…' : '重试'"
+      :description="noticeId ? '网络异常，请稍后重试' : '请返回后重新打开'"
+      :action-text="noticeId ? (retrying ? '重试中…' : '重试') : '返回通知列表'"
       action-size="md"
-      @action="handleRetry"
+      @action="noticeId ? handleRetry() : goBack()"
     />
 
     <DnaStateBlock
@@ -660,9 +732,9 @@ onLoad((options) => {
       @action="goBack"
     />
 
-    <view v-if="previewOpen" class="viewer" @touchmove.stop.prevent>
+    <view v-for="photo in previews" :key="photo.id" class="viewer" @touchmove.stop.prevent>
       <view class="viewer-top">
-        <text class="viewer-title">{{ currentAttachment?.file_name || "通知附件" }}</text>
+        <text class="viewer-title">{{ photo.file_name || "通知附件" }}</text>
         <view class="viewer-close" aria-label="关闭预览" @click="closePreview">
           <text>{{ ICON.close }}</text>
         </view>
@@ -670,11 +742,11 @@ onLoad((options) => {
 
       <view class="viewer-stage" @touchstart="onPreviewTouchStart" @touchend="onPreviewTouchEnd">
         <image
-          v-if="currentAttachment && !previewError"
+          v-if="!previewError"
           class="viewer-image"
-          :src="currentAttachment.file_url"
+          :src="photo.file_url"
           mode="aspectFit"
-          @error="onAttachmentError(currentAttachment, previewIndex)"
+          @error="onAttachmentError(photo, previewIndex)"
         />
         <view v-else class="viewer-error">
           <text class="viewer-error-title">图片暂时无法加载</text>
@@ -717,7 +789,7 @@ onLoad((options) => {
           size="lg"
           :disabled="savingAttachment || previewError"
           pill
-          @click="saveAttachment(currentAttachment)"
+          @click="saveAttachment(photo)"
         >
           {{ savingAttachment ? "保存中…" : "保存原图" }}
         </DnaButton>
