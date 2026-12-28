@@ -153,21 +153,27 @@ func (r *mediaRead) notice(ref media.Reference, f domain.File) (bool, error) {
 	if !strings.Contains(r.route, "/notices") {
 		return false, nil
 	}
-	q := r.tx.Table("notice_attachments na").Joins("JOIN notices n ON n.id=na.notice_id AND n.deleted_at IS NULL").
-		Where("na.deleted_at IS NULL AND n.kindergarten_id=? AND na.file_url=?", r.kg, f.FileURL)
+	q := r.tx.Table("notice_attachments na").Joins("JOIN notices ON notices.id=na.notice_id AND notices.deleted_at IS NULL").
+		Where("na.deleted_at IS NULL AND notices.kindergarten_id=? AND na.file_url=?", r.kg, f.FileURL)
 	if ref.ID != 0 {
 		q = q.Where("na.id=?", ref.ID)
 	}
 	if ref.ParentID != 0 {
-		q = q.Where("n.id=?", ref.ParentID)
+		q = q.Where("notices.id=?", ref.ParentID)
 	}
-	if !r.admin {
-		target := "EXISTS (SELECT 1 FROM notice_targets nt WHERE nt.notice_id=n.id AND nt.kindergarten_id=n.kindergarten_id AND nt.class_id=? AND nt.deleted_at IS NULL)"
-		if r.child != nil {
-			q = q.Where(target, r.classID).Where("n.status=?", domain.NoticeStatusPublished)
-		} else {
-			q = q.Where("(("+target+" AND n.status<>?) OR n.creator_id=?)", r.classID, domain.NoticeStatusDraft, r.uid)
+	if r.role == domain.ClientRoleParent {
+		if r.child == nil || r.noticeFamily == nil {
+			return false, nil
 		}
+		q = r.noticeFamily(q).Where("notices.status=?", domain.NoticeStatusPublished)
+	} else if !r.admin {
+		// 老师上下文只选首个任教班。非草稿须命中当前任一有效任教班，创建者也不例外。
+		q = q.Where(`((notices.status=? AND notices.creator_id=?) OR
+			(notices.status<>? AND EXISTS (SELECT 1 FROM notice_targets nt
+				JOIN classes c ON c.id=nt.class_id AND c.kindergarten_id=nt.kindergarten_id AND c.status=1 AND c.deleted_at IS NULL
+				JOIN class_teachers ct ON ct.class_id=c.id AND ct.user_id=? AND ct.status=1 AND ct.deleted_at IS NULL
+				WHERE nt.notice_id=notices.id AND nt.kindergarten_id=notices.kindergarten_id AND nt.deleted_at IS NULL)))`,
+			domain.NoticeStatusDraft, r.uid, domain.NoticeStatusDraft, r.uid)
 	}
 	return existsMedia(q)
 }

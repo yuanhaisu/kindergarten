@@ -2247,6 +2247,10 @@ func (s *ParentPortalService) GetNotice(ctx context.Context, pc *ParentPortalCon
 	if err != nil {
 		return nil, err
 	}
+	// 只传递本次详情的候选范围。签发附件时在园锁内重新核验原班级和监护关系。
+	mediaFrom(ctx).noticeFamily = func(q *gorm.DB) *gorm.DB {
+		return repo.FilterByTargetHit(q.Where("notices.id = ?", id), classIDs)
+	}
 	creator := map[string]any{
 		"id": n.CreatorID, "nickname": "", "avatar": "",
 		"role": "", "role_label": "", "class_name": "",
