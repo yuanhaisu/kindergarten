@@ -56,16 +56,17 @@ func (r *AuditRepo) DecideNotice(ctx context.Context, decision *domain.ContentAu
 		if decision.ReviewedAt == nil {
 			return gorm.ErrInvalidData
 		}
+		var permit *NoticePermit
 		if dedicated {
 			if decision.Status == domain.AuditStatusApproved {
 				status, _ := approvedNoticeState(n.ScheduledAt, *decision.ReviewedAt)
-				ok, e := checkDispatch(ctx, tx, r.guard, &n, status == domain.NoticeStatusPublished)
-				if e != nil {
-					return e
+				permit, err = checkDispatch(ctx, tx, r.guard, &n, status == domain.NoticeStatusPublished)
+				if err != nil {
+					return err
 				}
 				// A stale approval cannot silently become an approval or a rejection.
 				// Leave the review pending for an explicit rejection and resubmission.
-				if !ok {
+				if permit == nil {
 					stale = true
 					return nil
 				}
@@ -89,7 +90,13 @@ func (r *AuditRepo) DecideNotice(ctx context.Context, decision *domain.ContentAu
 			patch["status"], patch["published_at"] = approvedNoticeState(n.ScheduledAt, *decision.ReviewedAt)
 			delete(patch, "scheduled_at")
 		}
-		return tx.Model(&n).Updates(patch).Error
+		if err := tx.Model(&n).Updates(patch).Error; err != nil {
+			return err
+		}
+		if permit != nil {
+			return permit.confirm()
+		}
+		return nil
 	})
 	if err == nil && stale {
 		return ErrNoticeAuthorityChanged

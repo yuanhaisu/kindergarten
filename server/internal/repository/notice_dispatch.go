@@ -13,7 +13,21 @@ import (
 // NoticeGuard resolves the actor from the authenticated request at submission.
 // During a retry it must use only the immutable actor and tenant of that attempt.
 type NoticeGuard interface {
-	NoticeAuthority(context.Context, *gorm.DB, *domain.Notice, NoticeAuthority) (NoticeAuthority, error)
+	NoticeAuthority(context.Context, *gorm.DB, *domain.Notice, NoticeAuthority) (NoticePermit, error)
+}
+
+// NoticePermit lives for one transaction. Persist only the stable proof.
+// After the last database write, recheck release files that SQL cannot lock.
+type NoticePermit struct {
+	NoticeAuthority
+	Recheck func() error
+}
+
+func (p NoticePermit) confirm() error {
+	if p.Recheck == nil {
+		return gorm.ErrInvalidTransaction
+	}
+	return p.Recheck()
 }
 
 type NoticeAuthority struct {
@@ -87,41 +101,46 @@ func captureDispatch(ctx context.Context, tx *gorm.DB, guard NoticeGuard, n *dom
 	if current.Status == domain.NoticeStatusPublished {
 		state = "published"
 	}
-	return tx.Create(&noticeDispatch{KindergartenID: n.KindergartenID, NoticeID: n.ID, NoticeAuthority: a, State: state}).Error
+	if err := tx.Create(&noticeDispatch{KindergartenID: n.KindergartenID, NoticeID: n.ID, NoticeAuthority: a.NoticeAuthority, State: state}).Error; err != nil {
+		return err
+	}
+	return a.confirm()
 }
 
 // Revocation is a durable outcome. Errors reading the authority source are
 // transient and must roll back both the notice and the dispatch for retry.
-func checkDispatch(ctx context.Context, tx *gorm.DB, guard NoticeGuard, n *domain.Notice, publish bool) (bool, error) {
+func checkDispatch(ctx context.Context, tx *gorm.DB, guard NoticeGuard, n *domain.Notice, publish bool) (*NoticePermit, error) {
 	var d noticeDispatch
 	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("active_notice_id=? AND kindergarten_id=?", n.ID, n.KindergartenID).Take(&d).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		// An identical stale review may be retried by either review API.
 		var previous int64
 		if e := tx.Model(&noticeDispatch{}).Where("kindergarten_id=? AND notice_id=?", n.KindergartenID, n.ID).Count(&previous).Error; e != nil {
-			return false, e
+			return nil, e
 		}
 		if previous > 0 {
-			return false, nil
+			return nil, nil
 		}
 		// Never reconstruct old queue authority using today's recipients.
 		d = noticeDispatch{KindergartenID: n.KindergartenID, NoticeID: n.ID, State: "cancelled", Reason: "missing_authority", NoticeAuthority: NoticeAuthority{Origin: "unknown"}}
-		return false, tx.Create(&d).Error
+		return nil, tx.Create(&d).Error
 	}
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	a, err := guard.NoticeAuthority(ctx, tx, n, d.NoticeAuthority)
 	if err != nil && !errors.Is(err, ErrNoticeAuthorityChanged) {
-		return false, err
+		return nil, err
 	}
-	if err != nil || a != d.NoticeAuthority {
-		return false, closeDispatch(tx, n, "cancelled", "authority_changed")
+	if err != nil || a.NoticeAuthority != d.NoticeAuthority {
+		return nil, closeDispatch(tx, n, "cancelled", "authority_changed")
 	}
 	if publish {
-		return true, closeDispatch(tx, n, "published", "")
+		if err := closeDispatch(tx, n, "published", ""); err != nil {
+			return nil, err
+		}
 	}
-	return true, nil
+	return &a, nil
 }
 
 func (r *NoticeRepo) PublishScheduledNotice(ctx context.Context, id uint64, now time.Time) (bool, error) {
@@ -147,12 +166,13 @@ func (r *NoticeRepo) PublishScheduledNotice(ctx context.Context, id uint64, now 
 		if err != nil {
 			return err
 		}
+		var permit *NoticePermit
 		if dedicated {
-			valid, err := checkDispatch(ctx, tx, r.guard, &n, true)
+			permit, err = checkDispatch(ctx, tx, r.guard, &n, true)
 			if err != nil {
 				return err
 			}
-			if !valid {
+			if permit == nil {
 				return tx.Model(&n).Updates(map[string]any{"status": domain.NoticeStatusDraft, "scheduled_at": nil, "published_at": nil}).Error
 			}
 		}
@@ -164,6 +184,9 @@ func (r *NoticeRepo) PublishScheduledNotice(ctx context.Context, id uint64, now 
 			return gorm.ErrInvalidTransaction
 		}
 		published = true
+		if permit != nil {
+			return permit.confirm()
+		}
 		return nil
 	})
 	return published && err == nil, err

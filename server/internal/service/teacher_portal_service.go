@@ -1240,6 +1240,9 @@ func (s *TeacherPortalService) RemindNotice(ctx context.Context, tc *TeacherPort
 			}
 			reminded++
 		}
+		if proof != nil {
+			return proof.confirm()
+		}
 		return nil
 	})
 	if err != nil {
