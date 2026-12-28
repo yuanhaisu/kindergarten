@@ -40,6 +40,14 @@ func NewHealthCheckService(db *gorm.DB, hc *repository.HealthCheckRepo, msgRepo 
 	return &HealthCheckService{db: db, hc: hc, msgRepo: msgRepo, fileRepo: fileRepo, policy: policy}
 }
 
+// 专属小程序按每次请求的任教关系读取，不把小程序的限制带入后台和共享版。
+func (s *HealthCheckService) visibleChecks(ctx context.Context) *repository.HealthCheckRepo {
+	if m, ok := sessionFrom(ctx); ok {
+		return s.hc.ForTeacher(m.uid)
+	}
+	return s.hc
+}
+
 // ==================== Queue ====================
 
 type HealthCheckQueueItem struct {
@@ -56,7 +64,7 @@ type HealthCheckQueueItem struct {
 }
 
 func (s *HealthCheckService) GetQueue(ctx context.Context, kgID uint64, classID *uint64, date string) ([]HealthCheckQueueItem, error) {
-	rows, err := s.hc.ListQueue(ctx, kgID, classID, date)
+	rows, err := s.visibleChecks(ctx).ListQueue(ctx, kgID, classID, date)
 	if err != nil {
 		return nil, err
 	}
@@ -98,7 +106,7 @@ func (s *HealthCheckService) EnsureCheckByPickupRecordID(ctx context.Context, kg
 	if _, err := time.Parse("2006-01-02", date); err != nil || pickupRecordID == 0 {
 		return nil, fmt.Errorf("%w: date 或 pickup_record_id 无效", ErrHealthCheckBatchInvalid)
 	}
-	rows, err := s.hc.ListQueue(ctx, kgID, nil, date)
+	rows, err := s.visibleChecks(ctx).ListQueue(ctx, kgID, nil, date)
 	if err != nil {
 		return nil, err
 	}
@@ -111,6 +119,9 @@ func (s *HealthCheckService) EnsureCheckByPickupRecordID(ctx context.Context, kg
 	}
 	if queueRow == nil {
 		return nil, ErrHealthCheckQueueItemNotFound
+	}
+	if err := selectWriteTarget(ctx, doctorID, kgID, queueRow.ClassID, 0, domain.ClientRoleTeacher); err != nil {
+		return nil, err
 	}
 
 	existing, err := s.hc.FindByPickupRecordIDUnscoped(ctx, pickupRecordID)
@@ -197,7 +208,7 @@ type MediaItem struct {
 }
 
 func (s *HealthCheckService) SubmitCheck(ctx context.Context, kgID, doctorID, checkID uint64, req SubmitHealthCheckReq) (*HealthCheckSubmitResult, error) {
-	check, err := s.hc.FindByID(ctx, kgID, checkID)
+	check, err := s.visibleChecks(ctx).FindByID(ctx, kgID, checkID)
 	if err != nil {
 		return nil, err
 	}
@@ -206,6 +217,11 @@ func (s *HealthCheckService) SubmitCheck(ctx context.Context, kgID, doctorID, ch
 	}
 	if check.CheckStatus == domain.HealthCheckCompleted {
 		return nil, ErrHealthCheckAlreadyDone
+	}
+
+	// 锁定服务端查到的班级。任教撤销后须在落库前拒绝，不能等到返回照片时才报错。
+	if err := selectWriteTarget(ctx, doctorID, kgID, check.ClassID, 0, domain.ClientRoleTeacher); err != nil {
+		return nil, err
 	}
 
 	// Handle skip (child not arrived)
@@ -285,7 +301,7 @@ func (s *HealthCheckService) SubmitCheck(ctx context.Context, kgID, doctorID, ch
 	}
 	if res.RowsAffected == 0 {
 		// 区分「记录不存在」与「已完成」，避免把并发竞争报成成功
-		current, findErr := s.hc.FindByID(ctx, kgID, checkID)
+		current, findErr := s.visibleChecks(ctx).FindByID(ctx, kgID, checkID)
 		if findErr != nil {
 			return nil, findErr
 		}
@@ -295,7 +311,7 @@ func (s *HealthCheckService) SubmitCheck(ctx context.Context, kgID, doctorID, ch
 		return nil, ErrHealthCheckAlreadyDone
 	}
 
-	updated, err := s.hc.FindByID(ctx, kgID, checkID)
+	updated, err := s.visibleChecks(ctx).FindByID(ctx, kgID, checkID)
 	if err != nil {
 		return nil, err
 	}
@@ -366,10 +382,10 @@ func (s *HealthCheckService) SubmitBatch(ctx context.Context, kgID, doctorID uin
 		if existing.RequestHash != requestHash {
 			return nil, ErrHealthCheckBatchKeyConflict
 		}
-		return replayHealthBatch(existing)
+		return s.replayHealthBatch(ctx, existing, req.Date)
 	}
 
-	queueRows, err := s.hc.ListQueue(ctx, kgID, req.ClassID, req.Date)
+	queueRows, err := s.visibleChecks(ctx).ListQueue(ctx, kgID, req.ClassID, req.Date)
 	if err != nil {
 		return nil, err
 	}
@@ -425,12 +441,20 @@ func (s *HealthCheckService) SubmitBatch(ctx context.Context, kgID, doctorID uin
 		if existing.RequestHash != requestHash {
 			return nil, ErrHealthCheckBatchKeyConflict
 		}
-		return replayHealthBatch(existing)
+		return s.replayHealthBatch(ctx, existing, req.Date)
 	}
 	return result, nil
 }
 
 func (s *HealthCheckService) submitBatchItem(ctx context.Context, kgID, doctorID uint64, date string, row repository.HealthCheckQueueRow, item SubmitHealthCheckBatchItem) HealthCheckBatchItemResult {
+	// 单次批量可跨任教班级，每项保有独立的写入复核范围。
+	if m, ok := sessionFrom(ctx); ok && m.write != nil {
+		m.write = &writeScope{}
+		ctx = m.context(ctx)
+		if err := selectWriteTarget(ctx, doctorID, kgID, row.ClassID, 0, domain.ClientRoleTeacher); err != nil {
+			return failedHealthBatchItem(item.PickupRecordID, row.ID, item.OverallStatus, err, "当前班级不可用")
+		}
+	}
 	result := HealthCheckBatchItemResult{
 		PickupRecordID: item.PickupRecordID,
 		CheckID:        row.ID,
@@ -493,7 +517,7 @@ func (s *HealthCheckService) submitBatchItem(ctx context.Context, kgID, doctorID
 	submitted, err := s.SubmitCheck(ctx, kgID, doctorID, checkID, item.SubmitHealthCheckReq)
 	if err != nil {
 		if errors.Is(err, ErrHealthCheckAlreadyDone) {
-			current, findErr := s.hc.FindByID(ctx, kgID, checkID)
+			current, findErr := s.visibleChecks(ctx).FindByID(ctx, kgID, checkID)
 			if findErr != nil {
 				return failedHealthBatchItem(item.PickupRecordID, checkID, item.OverallStatus, findErr, "读取晨检状态失败")
 			}
@@ -553,10 +577,26 @@ func healthBatchRequestHash(req SubmitHealthCheckBatchReq) (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
-func replayHealthBatch(batch *domain.HealthCheckBatch) (*HealthCheckBatchResult, error) {
+func (s *HealthCheckService) replayHealthBatch(ctx context.Context, batch *domain.HealthCheckBatch, date string) (*HealthCheckBatchResult, error) {
 	var result HealthCheckBatchResult
 	if err := json.Unmarshal([]byte(batch.ResponseJSON), &result); err != nil {
 		return nil, fmt.Errorf("decode health batch result: %w", err)
+	}
+	// 命中相同请求只复用处理结果，任教关系仍按当前队列检查。
+	if _, dedicated := sessionFrom(ctx); dedicated {
+		rows, err := s.visibleChecks(ctx).ListQueue(ctx, batch.KindergartenID, batch.ClassID, date)
+		if err != nil {
+			return nil, err
+		}
+		allowed := make(map[uint64]uint64, len(rows))
+		for _, row := range rows {
+			allowed[row.PickupRecordID] = row.ID
+		}
+		for _, item := range result.Results {
+			if item.CheckID != 0 && allowed[item.PickupRecordID] != item.CheckID {
+				return nil, ErrHealthCheckQueueItemNotFound
+			}
+		}
 	}
 	result.Deduplicated = true
 	return &result, nil
@@ -704,18 +744,19 @@ func (s *HealthCheckService) notifyAbnormalParents(ctx context.Context, check *d
 }
 
 func (s *HealthCheckService) GetDetail(ctx context.Context, kgID, checkID uint64) (*HealthCheckDetail, error) {
-	check, err := s.hc.FindByID(ctx, kgID, checkID)
+	check, err := s.visibleChecks(ctx).FindByID(ctx, kgID, checkID)
 	if err != nil {
 		return nil, err
 	}
 	if check == nil {
 		return nil, ErrHealthCheckNotFound
 	}
-	mediaFrom(ctx).classID = check.ClassID
 	return s.buildDetail(ctx, check)
 }
 
 func (s *HealthCheckService) buildDetail(ctx context.Context, check *domain.MorningHealthCheck) (*HealthCheckDetail, error) {
+	// 详情、完成和跳过都按本次晨检记录的班级复核附件。
+	mediaFrom(ctx).classID = check.ClassID
 	type nameRow struct {
 		StudentName string `gorm:"column:student_name"`
 		ClassName   string `gorm:"column:class_name"`
@@ -761,7 +802,7 @@ func (s *HealthCheckService) AddMedia(ctx context.Context, kgID, checkID, fileID
 	if _, ok := healthMediaCategories[category]; !ok {
 		return nil, fmt.Errorf("%w: 未知拍摄部位 %q", ErrHealthCheckMediaInvalid, category)
 	}
-	check, err := s.hc.FindByID(ctx, kgID, checkID)
+	check, err := s.visibleChecks(ctx).FindByID(ctx, kgID, checkID)
 	if err != nil {
 		return nil, err
 	}
@@ -850,11 +891,11 @@ type SymptomCount struct {
 }
 
 func (s *HealthCheckService) GetStats(ctx context.Context, kgID uint64, date string) (*HealthStatsResp, error) {
-	byClass, err := s.hc.StatsByDate(ctx, kgID, date)
+	byClass, err := s.visibleChecks(ctx).StatsByDate(ctx, kgID, date)
 	if err != nil {
 		return nil, err
 	}
-	symptoms, err := s.hc.SymptomRanking(ctx, kgID, date)
+	symptoms, err := s.visibleChecks(ctx).SymptomRanking(ctx, kgID, date)
 	if err != nil {
 		return nil, err
 	}
