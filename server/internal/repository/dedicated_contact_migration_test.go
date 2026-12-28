@@ -44,6 +44,9 @@ func TestDedicatedContactMigrationRetry(t *testing.T) {
 	goose.SetBaseFS(migrations.FS)
 	require.NoError(t, goose.SetDialect("mysql"))
 	require.NoError(t, goose.UpToContext(ctx, db, ".", 26))
+	t.Run("membership preflight", func(t *testing.T) {
+		testDedicatedMembershipPreflight(t, db)
+	})
 	run := func(stmt string) {
 		t.Helper()
 		_, err := db.Exec(stmt)
@@ -98,4 +101,57 @@ func TestDedicatedContactMigrationRetry(t *testing.T) {
 	expect("SELECT auth_version FROM dedicated_member_revisions WHERE kindergarten_id=701 AND role='parent' AND user_id=702", 11)
 	expect("SELECT COUNT(*) FROM dedicated_contacts", 0)
 	expect("SELECT COUNT(*) FROM dedicated_contact_history", 0)
+}
+
+// TC-DMP-0013. Run the operator's query before any dedicated contact tables exist.
+func testDedicatedMembershipPreflight(t *testing.T, db *sql.DB) {
+	query, err := os.ReadFile("../../migrations/preflight/dedicated_memberships.sql")
+	require.NoError(t, err)
+	tx, err := db.Begin()
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, tx.Rollback()) })
+	seed := func(stmt string) {
+		t.Helper()
+		_, err := tx.Exec(stmt)
+		require.NoError(t, err)
+	}
+	check := func(duplicates, mixed int) {
+		t.Helper()
+		rows, err := tx.Query(string(query))
+		require.NoError(t, err)
+		defer func() { require.NoError(t, rows.Close()) }()
+		columns, err := rows.Columns()
+		require.NoError(t, err)
+		require.Equal(t, []string{"duplicate_memberships", "mixed_role_users"}, columns)
+		require.True(t, rows.Next())
+		var gotDuplicates, gotMixed int
+		require.NoError(t, rows.Scan(&gotDuplicates, &gotMixed))
+		require.Equal(t, duplicates, gotDuplicates)
+		require.Equal(t, mixed, gotMixed)
+		require.False(t, rows.Next())
+		require.False(t, rows.NextResultSet())
+		require.NoError(t, rows.Err())
+	}
+	check(0, 0)
+	seed(`INSERT INTO kindergartens(id,name,app_channel) VALUES
+		(1,'A','dedicated'),(2,'B','dedicated'),(3,'C','shared')`)
+	seed(`INSERT INTO users(id,nickname) VALUES
+		(1,'parent'),(2,'teacher'),(3,'shared'),(4,'A parent'),(5,'both channels'),
+		(6,'B parent'),(7,'same garden')`)
+	seed(`INSERT INTO user_roles(user_id,kindergarten_id,role) VALUES
+		(1,1,'parent'),(1,2,'parent'),(2,1,'teacher'),(2,2,'teacher'),
+		(3,3,'parent'),(3,3,'teacher')`)
+	seed(`INSERT INTO user_roles(user_id,kindergarten_id,role,deleted_at) VALUES
+		(1,2,'teacher',NOW()),(3,1,'parent',NOW())`)
+	check(0, 0)
+
+	seed("INSERT INTO user_roles(user_id,kindergarten_id,role) VALUES (4,1,'parent'),(4,2,'teacher')")
+	check(0, 1)
+	seed(`INSERT INTO user_roles(user_id,kindergarten_id,role) VALUES
+		(6,2,'parent'),(6,1,'teacher'),(7,1,'parent'),(7,1,'teacher')`)
+	check(0, 3)
+	// Count an account once even when several of its memberships conflict.
+	seed(`INSERT INTO user_roles(user_id,kindergarten_id,role) VALUES
+		(4,1,'teacher'),(4,1,'teacher'),(5,2,'teacher'),(5,3,'parent')`)
+	check(1, 4)
 }
