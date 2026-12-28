@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 行为测试：rollback.sh 的静态优先顺序与失败语义（ticket #76，spec #71）。
 #
-# 回滚顺序刻意与发布相反：先切 admin/website symlink，再拉取/启动 api 并等 /ready，
+# 回滚顺序刻意与发布相反：先切 admin/website symlink，再启动 api 并等 /ready，
 # 最后才写 .current_tag。发布时新静态可能调用新接口，所以 api 必须先就绪；
 # 回滚窗口里旧静态 + 新 api 在 ADR-0009 的向后兼容约束下安全，反过来会让新页面打到旧 api。
 # 本文件锁住该反序，防止后来的人“对齐”成发布顺序。
@@ -50,6 +50,7 @@ case_root() {
 
 add_release() {
   local rel=$1 part
+  write_image_record "$CASE_ROOT" staging "$rel" "$DIGEST"
   for part in admin website; do
     mkdir -p "$CASE_ROOT/$part/releases/$rel"
     echo "$part $rel" > "$CASE_ROOT/$part/releases/$rel/index.html"
@@ -65,13 +66,11 @@ write_deploy_env() {
 
 # docker stub 在调用时快照 .current_tag：用“调用瞬间的版本标记”证明它还没被写。
 make_docker_stub() {
-  cat > "$STUB_DIR/docker" <<'STUB'
-#!/usr/bin/env bash
+  make_compose_stub <<'STUB'
 tag=$(cat "$KINDERGARTEN_ROOT/.current_tag" 2>/dev/null || echo '<none>')
 printf 'docker %s | current_tag=%s\n' "$*" "$tag" >> "$STUB_LOG"
 exit 0
 STUB
-  chmod +x "$STUB_DIR/docker"
 }
 
 make_curl_stub() { # ok|fail
@@ -108,16 +107,17 @@ run_capture bash "$rollback_script" staging "$tag"
 assert_rc 0
 assert_output_contains "rollback ok: staging $tag"
 
-# 反序锁定：admin → website → api pull → api up → /ready。
+# 反序锁定：预检 → admin → website → api up → /ready。
+assert_before "kindergarten-check-miniapps api staging" "ln -sfn $CASE_ROOT/admin/releases/$tag"
 assert_before "ln -sfn $CASE_ROOT/admin/releases/$tag $CASE_ROOT/admin/current" \
   "ln -sfn $CASE_ROOT/website/releases/$tag $CASE_ROOT/website/current"
 assert_before "ln -sfn $CASE_ROOT/website/releases/$tag $CASE_ROOT/website/current" \
-  "compose pull api"
-assert_before "compose pull api" "compose up -d api"
-assert_before "compose up -d api" "curl -fsS http://127.0.0.1:8081/ready"
+  "compose up -d --pull never --no-build api"
+assert_log_absent "compose pull"
+assert_before "compose up -d --pull never --no-build api" "curl -fsS http://127.0.0.1:8081/ready"
 
 # 版本标记最后写：api 启动与 /ready 探测时仍是旧 tag。
-assert_log_contains "docker compose up -d api | current_tag=v-old"
+assert_log_contains "docker compose up -d --pull never --no-build api | current_tag=v-old"
 assert_log_contains "curl -fsS http://127.0.0.1:8081/ready | current_tag=v-old"
 
 assert_file_content "$CASE_ROOT/.current_tag" "$tag"

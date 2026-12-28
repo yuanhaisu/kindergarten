@@ -103,6 +103,48 @@ write_stub() { # name；脚本体从 stdin 读入
   chmod +x "$STUB_DIR/$name"
 }
 
+printf -v DIGEST 'sha256:%064d' 1
+printf -v OLD_DIGEST 'sha256:%064d' 2
+export DIGEST OLD_DIGEST
+
+write_image_record() { # root env tag digest
+  mkdir -p "$1/.release-images"
+  printf '%s %s %s\n' "$2" "$3" "$4" > "$1/.release-images/$3"
+}
+
+# 每次都尝试读完输入，确保通过 SSH stdin 运行时脚本不会被 Docker 截断。
+# 配置查询使用合成的服务，不读取工作树或主机上的任何环境文件。
+make_compose_stub() {
+  {
+    cat <<'STUB'
+#!/usr/bin/env bash
+if [ ! -t 0 ]; then cat >/dev/null; fi
+if [[ "$*" == 'compose --profile * config --format json' ]]; then
+  image="registry.invalid/fixture/kindergarten-server@${IMAGE_DIGEST:?}"
+  migrate=$image
+  case ${DRIFT:-} in
+    legacy) image=registry.invalid/fixture/kindergarten-server:latest; migrate=$image ;;
+    migrate) migrate="registry.invalid/fixture/kindergarten-server@$OLD_DIGEST" ;;
+    after_preflight) if grep -q kindergarten-check-miniapps "$STUB_LOG"; then migrate=legacy:latest; fi ;;
+    after_seedbase) if grep -q seedbase "$STUB_LOG"; then image=legacy:latest; fi ;;
+    empty) exit 0 ;;
+    failure) exit 1 ;;
+  esac
+  printf '{"services":{"api":{"image":"%s"},"migrate":{"image":"%s","environment":{"MYSQL_DSN":"do-not-log"}},"seedbase":{"image":"%s"}}}\n' \
+    "$image" "$migrate" "$image"
+  exit 0
+fi
+STUB
+    cat
+  } | write_stub docker
+}
+
+make_ok_compose_stub() {
+  make_compose_stub <<'STUB'
+printf 'docker %s digest=%s\n' "$*" "$IMAGE_DIGEST" >> "$STUB_LOG"
+STUB
+}
+
 # 记录调用并成功退出；用于 docker / curl 的成功路径。
 make_ok_stub() { # name
   local name=$1

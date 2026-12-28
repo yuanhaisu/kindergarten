@@ -22,12 +22,13 @@
   因此租户管理员手机号必须是全新的专用号。
 - 步骤 2–6 建议在同一个 shell 会话执行；中途断开后需要重新执行步骤 3 获取平台 token。
 
-每开一个新 shell，先定义 compose 快捷函数。staging 必须同时带 `-f docker-compose.local.yml`，
-否则镜像名会落到 `.env` 里的占位 ACR 地址：
+日常使用 `docker-compose.yml` 和同目录 `.env`。旧的本地构建覆盖文件只用于隔离实验。
+按[双端部署配置](../../deploy/config/miniapps.md#镜像摘要与旧站升级)核对本环境成功部署记录和原构建输出，在独立 shell 导出对应的 `COMPOSE_FILE`、`IMAGE_DIGEST`，并核对镜像和挂载。
 
 ```bash
 cd /opt/kindergarten/staging
-dc() { docker compose -f docker-compose.yml -f docker-compose.local.yml "$@"; }
+[[ "${IMAGE_DIGEST:-}" =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1
+dc() { docker compose "$@"; }
 ```
 
 ## 1. Preflight
@@ -41,13 +42,19 @@ curl -fsS https://test-api.nurtureplanet.cn/ready; echo
 curl -fsS https://test-api.nurtureplanet.cn/health; echo
 
 # 运行镜像必须包含两个初始化命令（2026-11-16 核查时旧镜像尚未包含）
-IMG=$(docker inspect -f '{{.Config.Image}}' kindergarten-api-staging)
-docker run --rm --entrypoint /bin/ls "$IMG" -l \
+IMG=$(dc config --format json | jq -er --arg d "$IMAGE_DIGEST" '.services.api.image | select(endswith("/kindergarten-server@" + $d))') || exit 1
+EXPECTED_ID=$(docker image inspect -f '{{.Id}}' "$IMG") || exit 1
+[[ $(docker inspect -f '{{.Image}}' kindergarten-api-staging) == "$EXPECTED_ID" ]] || exit 1
+docker run --rm --pull never --entrypoint /bin/ls "$IMG" -l \
   /app/kindergarten-platformadmin /app/kindergarten-setadmin
 # 期望：两个文件都存在。出现 No such file or directory 时先做 §1.1，再继续。
 ```
 
 ### 1.1 更新运行镜像（仅当 preflight 缺二进制）
+
+日常预发遇到缺失时停止初始化。用[部署手册](deployment.md)的审批和摘要流程升级后，重新核对新版本和运行镜像。
+
+#### 仅供隔离实验的历史做法
 
 `server/Dockerfile` 已构建并复制 `kindergarten-platformadmin` / `kindergarten-setadmin` 到 `/app/`。
 staging 上 Docker Hub 不可达，沿用现有「本地构建 → `docker save | gzip` → `ssh docker load`」流程：
@@ -72,8 +79,7 @@ dc ps api
 # 重新执行 §1 的二进制检查
 ```
 
-> 想保留旧镜像的 tag 便于回滚时，可改 `docker-compose.local.yml` 里两处
-> `image: kindergarten-server:staging` 为新 TAG，再 `dc up -d api`。
+> 上述本地构建与换标签仅适用于隔离实验。实验用覆盖文件须让 api、migrate 和 seedbase 使用同一目标镜像。日常环境按部署手册执行，不覆盖镜像来源。
 
 ## 2. 平台管理员：创建或重置
 
@@ -91,7 +97,7 @@ read -rsp '平台管理员口令（至少 8 位，建议 16+ 位随机）: ' PLA
 
 export PLATFORM_ADMIN_USERNAME PLATFORM_ADMIN_NAME PLATFORM_ADMIN_PASSWORD
 dc run --rm -e PLATFORM_ADMIN_USERNAME -e PLATFORM_ADMIN_NAME -e PLATFORM_ADMIN_PASSWORD \
-  --entrypoint /app/kindergarten-platformadmin api
+  --entrypoint /app/kindergarten-platformadmin seedbase
 unset PLATFORM_ADMIN_PASSWORD
 
 # 期望输出二选一：
@@ -176,7 +182,7 @@ cd /opt/kindergarten/staging
 
 read -rsp '租户管理员口令（至少 8 位，含大写、小写、数字）: ' SETADMIN_PASSWORD; echo
 export SETADMIN_PASSWORD
-dc run --rm -e SETADMIN_PASSWORD --entrypoint /app/kindergarten-setadmin api \
+dc run --rm -e SETADMIN_PASSWORD --entrypoint /app/kindergarten-setadmin seedbase \
   -phone "$TENANT_PHONE" -kg "$KG_ID"
 unset SETADMIN_PASSWORD
 
@@ -317,11 +323,12 @@ ssh <ssh-user>@<staging-public-ip> \
 sudo bash -c '
 set -a; . /etc/kindergarten/staging/deploy.env; set +a
 cd /opt/kindergarten/staging
+export IMAGE_DIGEST="$1" COMPOSE_FILE="$2" COMPOSE_PATH_SEPARATOR=:
 # compose 的 migrate 服务用 MYSQL_DSN: ${MIGRATE_MYSQL_DSN} 从 source 后的环境插值，
 # 所以不需要 -e 覆盖（-e 只会传宿主机的 MYSQL_DSN，而 deploy.env 设置的是 MIGRATE_MYSQL_DSN）。
-docker compose -f docker-compose.yml -f docker-compose.local.yml --profile migrate \
-  run --rm --entrypoint /app/kindergarten-migrate migrate status
-'
+docker compose --profile migrate \
+  run --rm --pull never --entrypoint /app/kindergarten-migrate migrate status
+' bash "${IMAGE_DIGEST:?}" "${COMPOSE_FILE:?}"
 # 期望：打印 goose 版本列表；无 Access denied / Unknown database / connection refused。
 ```
 
@@ -330,7 +337,7 @@ docker compose -f docker-compose.yml -f docker-compose.local.yml --profile migra
 ```bash
 unset TOKEN PLATFORM_USER PLATFORM_PASS PLATFORM_ADMIN_PASSWORD SETADMIN_PASSWORD \
       TENANT_INIT_PASSWORD TENANT_PASS NEW_PASS TENANT_TOKEN LOGIN RESP CREATE CHANGE RELOGIN \
-      MIGRATE_PW DSN IMG 2>/dev/null || true
+      MIGRATE_PW DSN IMG EXPECTED_ID IMAGE_DIGEST COMPOSE_FILE 2>/dev/null || true
 [ -n "${tmp:-}" ] && rm -f "$tmp"
 ```
 
@@ -364,4 +371,4 @@ unset TOKEN PLATFORM_USER PLATFORM_PASS PLATFORM_ADMIN_PASSWORD SETADMIN_PASSWOR
 | `deploy.sh` 退出码 2 | DSN 缺失 / 含空白 / 缺 `@tcp(` / 缺 `parseTime=True` / 仍含 `CHANGE_ME`；按提示检查单引号与截断 |
 | `migrate status` 报 `Access denied` | `kg_migrate` 未创建、口令与 DSN 不一致，或 `deploy.env` 没有被 source 到 |
 | `migrate` 报 DDL 权限不足 | `kg_migrate` 没有该库的 `ALL PRIVILEGES`；重跑 7.1 的 GRANT |
-| `docker run ... /app/kindergarten-platformadmin` 不存在 | 运行镜像还是旧版；按 §1.1 重建并加载镜像 |
+| `docker run ... /app/kindergarten-platformadmin` 不存在 | 停止初始化，按 §1.1 核对并升级 |

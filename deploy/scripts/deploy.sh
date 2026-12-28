@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
 # 由 GitHub Actions 通过 SSH stdin 执行：
-#   ssh deploy@host "bash -s -- prod v2026.11.04-1 /tmp/admin-....tar.gz /tmp/website-....tar.gz" < deploy/scripts/deploy.sh
+#   ssh deploy@host "bash -s -- prod v2026.11.04-1 /tmp/admin-....tar.gz $digest" < deploy/scripts/deploy.sh
 # 只校验 deploy.env 时可加 DEPLOY_VALIDATE_ONLY=1：校验通过即退出，不读 tarball、不动容器。
 #
-# 顺序：迁移 → 基础种子 → 拉取/启动 api → /ready 探测 → 切换 admin/website symlink → 记录 tag。
+# 顺序：按摘要拉取并预检 → 迁移 → 基础种子 → 启动 api → /ready 探测 → 切换静态链接 → 记录版本。
 # api 必须先于静态包就绪：新静态包可能调用新接口，反序会出现「新页面打旧 api」的 502/404 窗口。
-# 迁移或种子失败不动旧 api 与静态包；api 不就绪只回滚 api；静态切换失败则回滚静态与 api。
+# 迁移或种子失败不动旧 api 与静态包；api 不就绪只回滚 api；静态切换失败须先确认旧入口已恢复。
 set -euo pipefail
 
-env=${1:?usage: deploy.sh <prod|staging> <tag> <admin-tar> [website-tar]}
-tag=${2:?usage: deploy.sh <prod|staging> <tag> <admin-tar> [website-tar]}
-admin_tar=${3:?usage: deploy.sh <prod|staging> <tag> <admin-tar> [website-tar]}
-website_tar=${4:-}
+usage='usage: deploy.sh <prod|staging> <tag> <admin-tar> <sha256:digest> [website-tar]'
+env=${1:?"$usage"}
+tag=${2:?"$usage"}
+admin_tar=${3:?"$usage"}
+readonly release_digest=${4:-}
+website_tar=${5:-}
 
 case "$env" in
   prod|staging) ;;
@@ -58,10 +60,23 @@ case "$dsn" in
   *CHANGE_ME*) dsn_fail "MIGRATE_MYSQL_DSN still contains the CHANGE_ME placeholder" ;;
 esac
 
+# 发布和回滚经 SSH 单独传入，固定使用主文件和同目录 .env。仅专属预发可显式叠加。
+export COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.yml}" COMPOSE_PATH_SEPARATOR=:
+case "$env:$COMPOSE_FILE" in
+  prod:docker-compose.yml|staging:docker-compose.yml|staging:docker-compose.yml:docker-compose.staging-dedicated.yml) ;;
+  *) echo "invalid Compose selection for deployment target" >&2; exit 2 ;;
+esac
+
 # 只做配置校验（runbook 的发布前 dry validation）：不要求静态包，也不动容器。
 if [ "${DEPLOY_VALIDATE_ONLY:-}" = "1" ]; then
   echo "==> deploy env validation OK: $deploy_env"
   exit 0
+fi
+
+# 正式执行只信任此次发布的构建摘要。禁止从进程、deploy.env 或 .env 补齐。
+if [[ ! $release_digest =~ ^sha256:[0-9a-f]{64}$ || $# -gt 5 ]]; then
+  echo "!! invalid release tag or missing/invalid image digest; $usage" >&2
+  exit 2
 fi
 
 if [ ! -f "$admin_tar" ]; then
@@ -86,61 +101,177 @@ wait_ready() {
 
 cd "$root"
 
+# 两个脚本均可单独通过 SSH stdin 执行，不能依赖远端另装一份公共脚本。
+exec 9< .
+flock -n 9 || { echo "!! deployment already in progress" >&2; exit 1; }
+
+valid_tag() {
+  [[ $1 =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$ ]]
+}
+
+# 只接受本环境该版本的单行成功记录，拒绝链接、错位和尾随内容。
+recorded_digest() {
+  local file=".release-images/$1" saved_env saved_tag digest
+  valid_tag "$1" && [[ ! -L .release-images && -f $file && ! -L $file ]] &&
+    read -r saved_env saved_tag digest < "$file" &&
+    [[ $saved_env == "$env" && $saved_tag == "$1" && $digest =~ ^sha256:[0-9a-f]{64}$ ]] &&
+    printf '%s %s %s\n' "$env" "$1" "$digest" | cmp -s - "$file" || {
+      echo "!! missing or invalid verified image record" >&2
+      return 1
+    }
+  printf '%s\n' "$digest"
+}
+
+# 旧主机上的 Compose 可能仍引用标签。每一步均核对生效的三项服务，不输出配置。
+pinned_compose() {
+  local -x IMAGE_DIGEST=$1
+  shift
+  if ! docker compose --profile '*' config --format json </dev/null 2>/dev/null |
+      jq -es --arg digest "$IMAGE_DIGEST" '
+        length == 1 and (.[0].services | [.api, .migrate, .seedbase] |
+          .[0].image as $image |
+          ($image | endswith("/kindergarten-server@" + $digest)) and
+          all(.[]; .image == $image and .build == null))
+      ' >/dev/null 2>&1; then
+    echo "!! Compose must pin api, migrate and seedbase to the verified image" >&2
+    return 1
+  fi
+  docker compose "$@" </dev/null
+}
+
+check_miniapps() {
+  pinned_compose "$1" run --rm --pull missing --no-deps --entrypoint /app/kindergarten-check-miniapps api "$env"
+}
+
+if ! valid_tag "$tag" || [[ -L .release-images || -L .current_tag ]]; then
+  echo "!! invalid release tag or image history path" >&2
+  exit 2
+fi
 prev_tag=""
-[ -f .current_tag ] && prev_tag=$(cat .current_tag)
-prev_admin=""
-[ -L admin/current ] && prev_admin=$(readlink -f admin/current)
+prev_digest=""
+if [[ -e .current_tag ]]; then
+  [[ -f .current_tag ]] || exit 1
+  prev_tag=$(cat .current_tag)
+  prev_digest=$(recorded_digest "$prev_tag")
+elif [[ -e admin/current || -L admin/current ]]; then
+  echo "!! missing current version for existing site" >&2
+  exit 1
+fi
+
+# 发布前检查旧站升级前提及同名版本。只在 API 与静态切换均通过后提交记录。
+record=".release-images/$tag"
+mkdir -p -m 700 .release-images
+if [[ -e $record || -L $record ]]; then
+  existing=$(recorded_digest "$tag")
+  if [[ $existing != "$release_digest" ]]; then
+    echo "!! release tag already bound to another image digest" >&2
+    exit 1
+  fi
+fi
+pending=$(mktemp -d .release-images/.pending.XXXXXXXX)
+trap 'rm -f "$pending/image" "$pending/tag"; rmdir "$pending"' EXIT
+(umask 077; printf '%s %s %s\n' "$env" "$tag" "$release_digest" > "$pending/image")
+printf '%s\n' "$tag" > "$pending/tag"
+
+# ln -sfn 遇到实目录会在目录内创建子链接。切换前须能确定入口及其恢复目标。
+previous_release() {
+  local link=$1
+  if [[ ! -e $link && ! -L $link ]]; then return 0; fi
+  if [[ ! -L $link || ! -d $link ]]; then
+    echo "!! invalid static link: $link" >&2
+    return 1
+  fi
+  readlink -f "$link"
+}
+
+prev_admin=$(previous_release admin/current)
+if [[ -n $prev_admin ]] && ! [[ $prev_admin -ef admin/releases/$prev_tag ]]; then
+  echo "!! admin/current does not match .current_tag; manual recovery required" >&2
+  exit 1
+fi
 prev_website=""
-[ -L website/current ] && prev_website=$(readlink -f website/current)
+if [[ -n $website_tar ]]; then prev_website=$(previous_release website/current); fi
 
 rollback_api() {
   if [ -z "$prev_tag" ]; then
     echo "!! no previous tag recorded; leaving api as-is" >&2
     return 0
   fi
+  if [[ $(recorded_digest "$prev_tag") != "$prev_digest" ]] || ! check_miniapps "$prev_digest"; then
+    echo "!! previous API failed miniapp preflight; refusing rollback" >&2
+    return 1
+  fi
   echo "==> rollback api -> $prev_tag"
-  IMAGE_TAG="$prev_tag" docker compose up -d api || true
-  wait_ready 15 || true
+  if ! pinned_compose "$prev_digest" up -d --pull never --no-build api || ! wait_ready 15; then
+    echo "!! previous API failed to recover" >&2
+    return 1
+  fi
+}
+
+set_static_link() {
+  local link=$1 target=$2
+  [[ -d $target && ( -L $link || ! -e $link ) ]] &&
+    ln -sfn "$target" "$link" &&
+    [[ -L $link && $link -ef $target ]]
 }
 
 restore_link() {
-  local link=$1
-  local prev=$2
-  if [ -n "$prev" ] && [ -d "$prev" ]; then
+  local link=$1 prev=$2
+  if [[ -n $prev ]]; then
     echo "==> restore $link -> $prev"
-    ln -sfn "$prev" "$link" || true
-  elif [ -L "$link" ]; then
-    rm -f "$link" || true
+    set_static_link "$link" "$prev"
+  else
+    if [[ -L $link ]]; then rm -f "$link" || return 1; fi
+    [[ ! -e $link && ! -L $link ]]
   fi
+}
+
+# 同一镜像摘要不能证明静态包相同。已有目录（含失败残留）一律不覆盖。
+switch_release() {
+  local part=$1 archive=$2
+  local release="$root/$part/releases/$tag"
+  echo "==> switch $part ($env $tag)"
+  mkdir -p "$root/$part/releases" || return 1
+  mkdir "$release" || return 1
+  tar -xzf "$archive" -C "$release" || return 1
+  set_static_link "$root/$part/current" "$release"
 }
 
 switch_static() {
-  echo "==> switch admin ($env $tag)"
-  mkdir -p "admin/releases/$tag" || return 1
-  tar -xzf "$admin_tar" -C "admin/releases/$tag" || return 1
-  ln -sfn "$root/admin/releases/$tag" "$root/admin/current" || return 1
-
+  switch_release admin "$admin_tar" || return 1
   if [ -n "$website_tar" ]; then
-    echo "==> switch website ($env $tag)"
-    mkdir -p "website/releases/$tag" || return 1
-    tar -xzf "$website_tar" -C "website/releases/$tag" || return 1
-    ln -sfn "$root/website/releases/$tag" "$root/website/current" || return 1
+    switch_release website "$website_tar" || return 1
   fi
 }
 
-echo "==> migrate ($env $tag)"
-# deploy.sh 经 SSH stdin 传入（ssh ... < deploy.sh），compose run 默认会转发
-# stdin，若容器/客户端读取就会吞掉脚本剩余部分。重定向 /dev/null 防止截断。
-IMAGE_TAG="$tag" docker compose --profile migrate run --rm migrate < /dev/null
+record_release() {
+  ln -T "$pending/image" "$record" || return 1
+  if ! mv -T "$pending/tag" .current_tag; then
+    if [[ $record -ef $pending/image ]]; then
+      rm -f "$record"
+    fi
+    return 1
+  fi
+}
 
-# 幂等基础种子（字典/膳食/园长角色）。复用 api 服务的挂载与 DML 账号，
-# 不另开 compose service；失败即中止，不动旧 api 与静态包。
+echo "==> miniapp preflight ($env $tag)"
+check_miniapps "$release_digest"
+
+if [[ -e $record || -L $record || -e admin/releases/$tag || -L admin/releases/$tag ||
+      ( -n $website_tar && ( -e website/releases/$tag || -L website/releases/$tag ) ) ]]; then
+  echo "!! release already exists; refusing to overwrite static assets" >&2
+  exit 1
+fi
+
+echo "==> migrate ($env $tag)"
+pinned_compose "$release_digest" --profile migrate run --rm --pull never migrate
+
+# 幂等基础种子使用 app.ini 中的 DML 账号，不挂载专属密钥、发行证据或迁移账号。
 echo "==> seedbase ($env $tag)"
-IMAGE_TAG="$tag" docker compose run --rm --entrypoint /app/kindergarten-seedbase api < /dev/null
+pinned_compose "$release_digest" run --rm --pull never seedbase
 
 echo "==> deploy api ($env $tag)"
-IMAGE_TAG="$tag" docker compose pull api
-if ! IMAGE_TAG="$tag" docker compose up -d api; then
+if ! pinned_compose "$release_digest" up -d --pull never --no-build api; then
   echo "!! api failed to start for $env $tag; rolling back" >&2
   rollback_api
   exit 1
@@ -152,13 +283,19 @@ if ! wait_ready 30; then
   exit 1
 fi
 
-if ! switch_static; then
+if ! switch_static || ! record_release; then
   echo "!! static switch failed for $env $tag; restoring links and api" >&2
-  restore_link "$root/admin/current" "$prev_admin"
-  restore_link "$root/website/current" "$prev_website"
+  restored=true
+  restore_link "$root/admin/current" "$prev_admin" || restored=false
+  if [[ -n $website_tar ]]; then
+    restore_link "$root/website/current" "$prev_website" || restored=false
+  fi
+  if [[ $restored != true ]]; then
+    echo "!! static recovery failed; refusing API rollback; isolate traffic, manual recovery required" >&2
+    exit 1
+  fi
   rollback_api
   exit 1
 fi
 
-printf '%s\n' "$tag" > .current_tag
 echo "==> deploy ok: $env $tag"

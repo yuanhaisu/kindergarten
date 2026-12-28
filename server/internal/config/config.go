@@ -243,6 +243,10 @@ type ConsentConfig struct {
 }
 
 func Load(path string) (*Config, error) {
+	return load(path, "")
+}
+
+func load(path, apiProfile string) (*Config, error) {
 	f, err := ini.Load(path)
 	if err != nil {
 		return nil, err
@@ -252,10 +256,16 @@ func Load(path string) (*Config, error) {
 	if err := f.MapTo(&c); err != nil {
 		return nil, err
 	}
+	explicitCodeVersion := c.WeChat.CodeEnvVersion != ""
 	c.WeChat.normalize()
 
 	overrideFromEnv(&c)
 	c.WeChat.normalize()
+	if apiProfile != "" {
+		if err := c.validateMiniapps(apiProfile, explicitCodeVersion); err != nil {
+			return nil, err
+		}
+	}
 	return &c, nil
 }
 

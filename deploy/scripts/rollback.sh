@@ -27,25 +27,101 @@ if [ -f "$deploy_env" ]; then
   set +a
 fi
 
+# 发布和回滚经 SSH 单独传入，固定使用主文件和同目录 .env。仅专属预发可显式叠加。
+export COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.yml}" COMPOSE_PATH_SEPARATOR=:
+case "$env:$COMPOSE_FILE" in
+  prod:docker-compose.yml|staging:docker-compose.yml|staging:docker-compose.yml:docker-compose.staging-dedicated.yml) ;;
+  *) echo "invalid Compose selection for deployment target" >&2; exit 2 ;;
+esac
+
 cd "$root"
+
+# 两个脚本均可单独通过 SSH stdin 执行，不能依赖远端另装一份公共脚本。
+exec 9< .
+flock -n 9 || { echo "!! deployment already in progress" >&2; exit 1; }
+
+valid_tag() {
+  [[ $1 =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$ ]]
+}
+
+# 只接受本环境该版本的单行成功记录，拒绝链接、错位和尾随内容。
+recorded_digest() {
+  local file=".release-images/$1" saved_env saved_tag digest
+  valid_tag "$1" && [[ ! -L .release-images && -f $file && ! -L $file ]] &&
+    read -r saved_env saved_tag digest < "$file" &&
+    [[ $saved_env == "$env" && $saved_tag == "$1" && $digest =~ ^sha256:[0-9a-f]{64}$ ]] &&
+    printf '%s %s %s\n' "$env" "$1" "$digest" | cmp -s - "$file" || {
+      echo "!! missing or invalid verified image record" >&2
+      return 1
+    }
+  printf '%s\n' "$digest"
+}
+
+# 旧主机上的 Compose 可能仍引用标签。每一步均核对生效的三项服务，不输出配置。
+pinned_compose() {
+  local -x IMAGE_DIGEST=$1
+  shift
+  if ! docker compose --profile '*' config --format json </dev/null 2>/dev/null |
+      jq -es --arg digest "$IMAGE_DIGEST" '
+        length == 1 and (.[0].services | [.api, .migrate, .seedbase] |
+          .[0].image as $image |
+          ($image | endswith("/kindergarten-server@" + $digest)) and
+          all(.[]; .image == $image and .build == null))
+      ' >/dev/null 2>&1; then
+    echo "!! Compose must pin api, migrate and seedbase to the verified image" >&2
+    return 1
+  fi
+  docker compose "$@" </dev/null
+}
+
+check_miniapps() {
+  pinned_compose "$1" run --rm --pull missing --no-deps --entrypoint /app/kindergarten-check-miniapps api "$env"
+}
+
+if ! valid_tag "$tag" || [[ -L .current_tag ]]; then
+  echo "!! invalid release tag or image history path" >&2
+  exit 2
+fi
 
 if [ ! -d "admin/releases/$tag" ]; then
   echo "admin release not found: $root/admin/releases/$tag; refusing to roll back" >&2
   exit 1
 fi
 
-echo "==> switch admin ($env $tag)"
-ln -sfn "$root/admin/releases/$tag" "$root/admin/current"
-if [ -d "website/releases/$tag" ]; then
-  echo "==> switch website ($env $tag)"
-  ln -sfn "$root/website/releases/$tag" "$root/website/current"
+# 先核对全部待切入口。实目录会让 ln 在其下另建链接，损坏链接则没有可核对的原目标。
+parts=(admin)
+if [[ -d website/releases/$tag ]]; then
+  parts+=(website)
 else
   echo "website release not found: $root/website/releases/$tag (keep current)" >&2
 fi
+for part in "${parts[@]}"; do
+  link="$root/$part/current"
+  if [[ ( -e $link || -L $link ) && ( ! -L $link || ! -d $link ) ]]; then
+    echo "!! invalid static link: $link" >&2
+    exit 1
+  fi
+done
+
+# 在首次切换前验证目标镜像认识当前专属配置。旧版或缺失预检入口时保持原状。
+target_digest=$(recorded_digest "$tag")
+check_miniapps "$target_digest"
+pending=$(mktemp .current_tag.XXXXXXXX)
+trap 'rm -f "$pending"' EXIT
+printf '%s\n' "$tag" > "$pending"
+
+for part in "${parts[@]}"; do
+  echo "==> switch $part ($env $tag)"
+  link="$root/$part/current"
+  release="$root/$part/releases/$tag"
+  if ! ln -sfn "$release" "$link" || ! [[ -L $link && $link -ef $release ]]; then
+    echo "!! failed to switch $part; refusing API rollback; manual recovery required" >&2
+    exit 1
+  fi
+done
 
 echo "==> rollback api ($env $tag)"
-IMAGE_TAG="$tag" docker compose pull api
-IMAGE_TAG="$tag" docker compose up -d api
+pinned_compose "$target_digest" up -d --pull never --no-build api
 
 ready=false
 for _ in $(seq 1 30); do
@@ -61,5 +137,5 @@ if [ "$ready" != "true" ]; then
   exit 1
 fi
 
-printf '%s\n' "$tag" > .current_tag
+mv -T "$pending" .current_tag
 echo "==> rollback ok: $env $tag"

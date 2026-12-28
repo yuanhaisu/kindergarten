@@ -25,7 +25,7 @@
 2. 证书 SAN 覆盖 `api` / `admin` / `test-api` / `test-admin` / `www` / `test-www`（以及 apex）；少一个主机名会让对应的 server block 握手失败。
 3. 两个小程序后台已配置 request / upload / download 合法域名（`api` 与 `test-api`）。
 4. GitHub Environments `staging`、`production` 已配置 Secrets；`production` 已配置 required reviewer。
-5. ECS 已安装 Docker + Compose 插件、Nginx、curl；安全组仅开 80/443，SSH 限管理员 IP。
+5. ECS 已安装 Docker + Compose 插件、Nginx、curl。按[镜像摘要与旧站升级](../../deploy/config/miniapps.md#镜像摘要与旧站升级)核对脚本依赖、主机模板及版本记录。安全组仅开 80/443，SSH 限管理员 IP。
 6. RDS 已创建 `kg_app`（DML）与 `kg_migrate`（DDL）账号；`kg_migrate` 凭据只放在 `deploy.env` 与 GitHub Secrets。
 
 ## 1.0 staging 首次部署（2026-11-15 实际）
@@ -37,8 +37,8 @@
 1. **DNS**：`test-api` / `test-admin` / `test-www` → `<staging-public-ip>`，TTL 600。解析线路必须是「默认」或额外加「境外」，否则 Let's Encrypt 会看到 NXDOMAIN。
 2. **安全组**：A（`sg-np-staging`）开放 80/443，22 限管理员 IP；B（`sg-np-idle`）只开 22。
 3. **安装**：Docker 24 + Compose、Nginx 1.30、acme.sh 3.1.5、jq/curl/git/rsync/httpd-tools。
-4. **配置**：`/etc/kindergarten/staging/app.ini`（0600）。MySQL/Redis 指向 compose 服务名；OSS 用 `<oss-internal-endpoint>` + `<bucket-staging>`；微信 teacher/parent AppID/Secret 填真实值。
-5. **容器**：`docker compose -f docker-compose.yml -f docker-compose.local.yml up -d mysql redis` → `run --rm migrate` → `run --rm --entrypoint /app/kindergarten-seedbase api` → `up -d api`。
+4. **配置**：`/etc/kindergarten/staging/app.ini`（0600）。MySQL/Redis 指向 compose 服务名。共享与专属预发分别按[双端部署配置](../../deploy/config/miniapps.md)准备。
+5. **容器**：日常使用 `docker-compose.yml` 和同目录 `.env`。按[双端部署配置](../../deploy/config/miniapps.md)导出核准的 `IMAGE_DIGEST`，先准备 mysql 和 redis，再用部署脚本执行镜像预检、迁移、种子和 API 启动。仅专属预发按上页显式增加只读挂载。
 6. **静态包**：解压到 `admin/releases/<tag>`、`website/releases/<tag>`，`current` 指向该 release（当前 `staging-20261115-1`）。
 
    > **构建即检查（管理端）**：`npm run generate` 的 `postgenerate` 会自动执行
@@ -220,9 +220,8 @@ sudo mkdir -p /opt/kindergarten/{prod,staging}/{admin,website}/releases
 sudo mkdir -p /etc/kindergarten/{prod,staging}
 sudo chown -R deploy:deploy /opt/kindergarten /etc/kindergarten
 
-# 2) 配置：从模板渲染，填入真实密钥
-sudo -u deploy cp deploy/config/app.ini.tmpl /tmp/app.ini
-sudo -u deploy envsubst < /tmp/app.ini > /etc/kindergarten/prod/app.ini
+# 2) 按 deploy/config/miniapps.md 配置 production、release 和专属挂载。
+# 由受控账号在私有目录用 envsubst 渲染 deploy/config/app.ini.tmpl，核对后安装。
 sudo chmod 600 /etc/kindergarten/prod/app.ini
 # deploy.env 至少包含（DSN 必须用单引号包住，否则 source 时 & 会被 shell 当成后台执行）：
 #   MIGRATE_MYSQL_DSN='kg_migrate:***@tcp(<rds-host>:3306)/kindergarten?charset=utf8mb4&parseTime=True&loc=Asia%2FShanghai'
@@ -232,7 +231,11 @@ sudo chmod 600 /etc/kindergarten/prod/deploy.env
 # 3) Docker Compose
 cd /opt/kindergarten/prod
 # 将 deploy/docker-compose.prod.yml 部署为 docker-compose.yml。
-# .env 里 ACR_REGISTRY=ghcr.io，ACR_NAMESPACE=<github-owner>，IMAGE_TAG 为已批准版本。
+# .env 里 ACR_REGISTRY=ghcr.io，ACR_NAMESPACE=<github-owner>。
+# 在本次独立 shell 中先按 deploy/config/miniapps.md 核对并设置 IMAGE_DIGEST。
+export COMPOSE_FILE=docker-compose.yml
+[[ "${IMAGE_DIGEST:-}" =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1
+export IMAGE_DIGEST
 # 手动迁移前按 deploy.sh 的做法从受保护的 deploy.env 导出 MIGRATE_MYSQL_DSN。
 
 # 4) Nginx
@@ -241,12 +244,13 @@ sudo nginx -t && sudo systemctl reload nginx
 
 # 5) 首次迁移 + 基础种子
 cd /opt/kindergarten/prod
-docker compose --profile migrate run --rm migrate
+docker compose run --rm --pull missing --no-deps --entrypoint /app/kindergarten-check-miniapps api prod || exit 1
+docker compose --profile migrate run --rm --pull never migrate || exit 1
 # 基础数据（幂等；使用 app.ini 里的 DML 账号）
-docker compose run --rm --entrypoint /app/kindergarten-seedbase api
+docker compose run --rm --pull never seedbase || exit 1
 ```
 
-> 镜像内置三个二进制：`kindergarten-server`、`kindergarten-migrate`、`kindergarten-seedbase`。
+> 镜像应包含 API、双端配置预检、迁移和基础种子程序。见[双端部署配置与预检范围](../../deploy/config/miniapps.md)。
 > **不要**用应用启动代替迁移或种子。
 
 ## 2. 日常发布
@@ -256,12 +260,13 @@ docker compose run --rm --entrypoint /app/kindergarten-seedbase api
 
 1. 核对已合并的目标提交、CI、验收及兼容回退目标。确认 GitHub `production` 环境已配置必需审批人。取得发布授权后才可推送符合 `vYYYY.MM.DD-N` 的标签。
 2. GitHub Actions `release`：
-   - 构建后端镜像并推送到 `ghcr.io/<github-owner>/kindergarten-server:<tag>`，核对目标环境的镜像来源及拉取权限；
+   - 构建后端镜像并推送到 `ghcr.io/<github-owner>/kindergarten-server:<tag>`。核对构建输出的仓库与摘要、拉取权限。预发与生产使用同一构建摘要。
    - 构建 admin 静态包（官网不随 tag release 发布，见官网发布 Runbook）；
    - 自动部署 staging；
    - 等待 `production` 环境人工批准；
    - 生产发布前调用 `snapshot-rds.sh`，确认本次备份任务达到 `Finished`。若实际数据库不支持此脚本，停止发布并先核实备份恢复方案；
    - 执行迁移与基础种子（`seedbase`）、启动 API 并等 `/ready`、再切 admin symlink（顺序不能反）。
+   - 重试前逐环境核对版本记录和静态目录。已有成功记录、`admin/releases/<tag>` 或此次一并发布的 `website/releases/<tag>` 已存在时，即使镜像摘要相同也会在迁移前拒绝覆盖。保留失败现场，核对实际运行版本与恢复点。仅无记录且无上述残留的失败步骤可按原流程重试。已有版本的恢复走 `3，替换静态内容须使用新版本。不同版本可复用核准的镜像摘要。
 3. 生产验证：
    ```bash
    curl -fsS https://api.<domain>/ready
@@ -293,7 +298,11 @@ docker compose run --rm --entrypoint /app/kindergarten-seedbase api
 | 数据库 | 迁移只向前。灾备时恢复至新实例，核对快照后发生的撤回和审计记录，验证迁移与权限后再切 DSN |
 | 小程序 | 仅可回退到与当前接口、协议和隐私规则兼容的已验版本，受微信平台能力限制 |
 
-`rollback.sh` 先切管理端静态链接，若有同标签官网目录也会切换，随后拉取并启动 API。切换前核实所有受影响的静态版本，若 API 启动失败，静态链接可能已变更。
+`rollback.sh` 在切换静态链接前先读取[该环境目标版本的摘要记录](../../deploy/config/miniapps.md#镜像摘要与旧站升级)，按摘要取得镜像并预检双端配置。通过后切管理端静态链接，若有同标签官网目录也会切换，随后只用已预检的镜像启动 API。切换前核实所有受影响的静态版本，若 API 启动失败，静态链接可能已变更。不得降级到仅支持共享应用的镜像。
+
+部署与手动回滚都会检查本次要切换的 `admin/current` 和 `website/current`。入口可以不存在，已存在时必须是指向有效目录的符号链接。发现实目录、普通文件或损坏链接时先核查现场，禁止直接覆盖。重新部署前还要核实已有管理端入口指向 `.current_tag` 对应的版本目录，避免上次恢复失败后再次自动切回错误的 API。官网可独立发布，版本号不要求与管理端相同。切换后须检查实际指向。
+
+`deploy.sh` 在静态切换或版本登记失败时先恢复本次涉及的静态入口。只有确认入口已恢复到此前的目录或原先的缺省状态，才会尝试切回旧 API。遇到 `manual recovery required` 时立即隔离流量，核实管理端、官网的实际链接与页面内容以及正在运行的 API 摘要，保留日志和原版本目录。此时 `.current_tag` 可能与实际运行状态不一致。按核实过的兼容组合恢复后再验收。
 
 回滚后独立验证 `/health`、`/ready`、5xx 告警、三份正文及未授权照片不可见，再决定是否恢复流量。
 
@@ -332,11 +341,13 @@ docker compose run --rm --entrypoint /app/kindergarten-seedbase api
 
 ## 7. 常用命令
 
+使用 Compose 前，按[双端部署配置](../../deploy/config/miniapps.md)在独立 shell 导出目标环境的 `COMPOSE_FILE` 和经核准的 `IMAGE_DIGEST`。切换环境时重新核对。迁移须先完成审批、备份和同摘要预检。
+
 ```bash
 # staging（当前）
 cd /opt/kindergarten/staging
-docker compose -f docker-compose.yml -f docker-compose.local.yml ps
-docker compose -f docker-compose.yml -f docker-compose.local.yml logs -f --tail=100 api
+docker compose ps
+docker compose logs -f --tail=100 api
 curl -s https://test-api.nurtureplanet.cn/ready
 
 # prod（未来）
@@ -344,8 +355,8 @@ cd /opt/kindergarten/prod && docker compose ps
 docker compose logs -f --tail=200 api
 
 # 迁移状态 / 执行
-docker compose --profile migrate run --rm --entrypoint /app/kindergarten-migrate migrate status
-docker compose --profile migrate run --rm migrate   # 默认 entrypoint 是 up
+docker compose --profile migrate run --rm --pull never --entrypoint /app/kindergarten-migrate migrate status
+docker compose --profile migrate run --rm --pull never migrate   # 默认 entrypoint 是 up
 
 # 只读核对表结构
 cd /path/to/repo/server
@@ -375,7 +386,7 @@ sudo nginx -t && sudo systemctl reload nginx
 | GitHub Actions 推 GHCR 超时 | 核对构建日志、镜像地址与包写入权限后再重试 |
 | acme.sh 报 NXDOMAIN 但国内能解析 | 检查 A 记录的解析线路是否为「默认/境外」；用 `1.1.1.1` 验证 |
 | acme.sh 连接 CA 超时 | 服务器 IPv6 出口不通；加 `--request-v4`，确认 `ACME_USE_IPV4_REQUESTS=1` |
-| `docker pull` 超时 | Docker Hub 从广州不可达；本地构建后 `docker save` / `ssh docker load`，或配镜像加速 |
+| `docker pull` 超时 | 核对批准的仓库、拉取权限和网络。保留原构建摘要，无法取得同一镜像时停止发布 |
 | `np-staging` 实例到期 | 2026-12-14；提前续费并开自动续费 |
 
 ## 9. 安全清单（每次上线前）

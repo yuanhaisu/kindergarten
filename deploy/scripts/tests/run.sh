@@ -18,7 +18,7 @@ scripts_dir=$(cd "$here/.." && pwd)
 
 # 运行器与用例依赖的宿主命令；缺失时明确失败，不静默跳过。
 # jq / tar 是被测脚本的真实依赖，测试不替换它们。
-required=(bash jq tar mktemp readlink seq grep awk ln)
+required=(bash jq tar mktemp readlink seq grep awk ln mv cmp flock)
 missing=()
 for cmd in "${required[@]}"; do
   command -v "$cmd" >/dev/null 2>&1 || missing+=("$cmd")
@@ -29,7 +29,7 @@ if [ "${#missing[@]}" -gt 0 ]; then
   exit 2
 fi
 
-# 语法先于行为：三个部署脚本与用例自身都要通过 bash -n。
+# 语法先于行为：部署脚本与用例自身都要通过 bash -n。
 shopt -s nullglob
 syntax_targets=("$scripts_dir"/*.sh "$here"/*.sh)
 shopt -u nullglob

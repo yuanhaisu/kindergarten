@@ -1,8 +1,32 @@
 name: kindergarten-staging
 
+x-server-image: &server-image "${ACR_REGISTRY:?}/${ACR_NAMESPACE:?}/kindergarten-server@${IMAGE_DIGEST:?IMAGE_DIGEST required}"
+
+x-application-config: &application-config
+  type: bind
+  source: /etc/kindergarten/staging/app.ini
+  target: /etc/kindergarten/app.ini
+  read_only: true
+  bind:
+    create_host_path: false
+
 services:
+  seedbase:
+    image: *server-image
+    profiles: ["seedbase"]
+    restart: "no"
+    entrypoint: ["/app/kindergarten-seedbase"]
+    environment:
+      CONFIG_PATH: /etc/kindergarten/app.ini
+      TZ: Asia/Shanghai
+    volumes:
+      - *application-config
+    depends_on:
+      mysql:
+        condition: service_healthy
+
   migrate:
-    image: ${ACR_REGISTRY}/${ACR_NAMESPACE}/kindergarten-server:${IMAGE_TAG}
+    image: *server-image
     container_name: kindergarten-migrate-staging
     profiles: ["migrate"]
     restart: "no"
@@ -13,20 +37,21 @@ services:
       # 迁移账号（DDL）只给 migrate 容器；api 容器继续用 app.ini 里的 DML 账号。
       MYSQL_DSN: ${MIGRATE_MYSQL_DSN}
     volumes:
-      - /etc/kindergarten/staging/app.ini:/etc/kindergarten/app.ini:ro
+      - *application-config
     depends_on:
       mysql:
         condition: service_healthy
 
   api:
-    image: ${ACR_REGISTRY}/${ACR_NAMESPACE}/kindergarten-server:${IMAGE_TAG}
+    image: *server-image
     container_name: kindergarten-api-staging
     restart: unless-stopped
     environment:
+      KINDERGARTEN_MINIAPP_PROFILE: shared-staging
       CONFIG_PATH: /etc/kindergarten/app.ini
       TZ: Asia/Shanghai
     volumes:
-      - /etc/kindergarten/staging/app.ini:/etc/kindergarten/app.ini:ro
+      - *application-config
     ports:
       - "127.0.0.1:8081:8080"
     depends_on:
