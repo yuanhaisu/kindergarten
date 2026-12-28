@@ -1332,3 +1332,117 @@ test("已是目标园成员时沿用自动切园，不出现非成员取消引�
   assert.doesNotMatch(await h.render(), /返回当前园所|请重新选择孩子|微信手机号/)
   assert.equal(h.selected(), 7)
 })
+
+test("新入口已切园或过期，旧入口不能保留授权卡或让迟到的查园结果复活", async t => {
+  for (const late of [false, true]) {
+    const firstBrand = deferred()
+    let entry = { public_code: "ab234567", captured_at: 41 }
+    let switches = 0
+    const h = createHomeHarness(t, { fetchers: {
+      readPendingEntry: () => entry, clearPendingEntry: () => { entry = null },
+      fetchPublicKindergarten: async () => firstBrand.promise,
+      resolveEntryAction: ({ publicCode }) => publicCode === "ab234567"
+        ? { action: "bind" } : { action: "switch", kindergartenID: 8 },
+      switchKindergarten: async () => { switches++ }
+    } })
+    const first = h.show()
+    await flush()
+    if (!late) {
+      firstBrand.resolve({ data: { name: "旧园引导" } })
+      await first
+      assert.match(await h.render(), /旧园引导/)
+    }
+    entry = late ? { public_code: "cd234567", captured_at: 42 } : null
+    await h.show()
+    firstBrand.resolve({ data: { name: "旧园引导" } })
+    await first
+    assert.equal(switches, late ? 1 : 0)
+    assert.equal(entry, null)
+    assert.doesNotMatch(await h.render(), /旧园引导|返回当前园所|微信手机号一键授权/)
+  }
+})
+
+test("扫码入口更新后不能按旧名单发起切园，也不清掉新入口", async t => {
+  let entry = { public_code: "ab234567", captured_at: 41 }
+  let switches = 0
+  const roster = deferred()
+  const h = createHomeHarness(t, { fetchers: {
+    readPendingEntry: () => entry, clearPendingEntry: () => { entry = null },
+    fetchMyKindergartens: () => roster.promise,
+    resolveEntryAction: () => ({ action: "switch", kindergartenID: 8 }),
+    switchKindergarten: async () => { switches++ }
+  } })
+  const work = h.show()
+  await flush()
+  entry = { public_code: "cd234567", captured_at: 42 }
+  roster.resolve({ data: [] })
+  await work
+  assert.equal(switches, 0)
+  assert.equal(entry?.public_code, "cd234567")
+})
+
+test("同园新扫码不会被旧引导的取消或手机号授权吞掉", async t => {
+  for (const action of ["cancel", "bind"]) {
+    let entry = { public_code: "ab234567", captured_at: 41 }
+    const bind = deferred()
+    let submits = 0
+    const h = createHomeHarness(t, { fetchers: {
+      readPendingEntry: () => entry, clearPendingEntry: () => { entry = null },
+      resolveEntryAction: () => ({ action: "bind" }),
+      bindParentPhone: async () => { submits++; if (action === "cancel") throw { code: 40031 }; return bind.promise }
+    } })
+    await h.load()
+    assert.match(await h.render(), /返回当前园所/)
+    const work = action === "bind" && h.api.handleGetPhoneNumber({ detail: { code: "fake" } })
+    entry = { ...entry, captured_at: 42 }
+    if (work) {
+      bind.resolve({ data: {} })
+      await work
+      assert.equal(submits, 1)
+    } else {
+      await h.api.handleGetPhoneNumber({ detail: { code: "stale" } })
+      assert.equal(submits, 0)
+      await h.clickButton(0)
+    }
+    assert.equal(entry?.captured_at, 42)
+  }
+})
+
+test("扫码绑定已成功但名单网络失败，只重试取孩子，不重复发起手机号授权", async t => {
+  let entry = { public_code: "ab234567", captured_at: 41 }
+  let submits = 0
+  const h = createHomeHarness(t, { fetchers: {
+    readPendingEntry: () => entry, clearPendingEntry: () => { entry = null },
+    resolveEntryAction: () => ({ action: "bind" }),
+    bindParentPhone: async () => { submits++; return { data: {} } },
+    fetchStudents: async () => { throw new Error("network") }
+  } })
+  await h.load()
+  await h.api.handleGetPhoneNumber({ detail: { code: "fake" } })
+  assert.doesNotMatch(await h.render(), /返回当前园所|微信手机号一键授权/)
+  await h.api.handleGetPhoneNumber({ detail: { code: "fake2" } })
+  assert.equal(submits, 1)
+  assert.match(await h.render(), /乐乐主动帮小朋友分餐具/)
+})
+
+test("两个不同的成员园连续扫码，第二次不复用第一次的切园结果", async t => {
+  let entry = { public_code: "ab234567", captured_at: 41 }
+  const first = deferred()
+  const targets = []
+  const h = createHomeHarness(t, { fetchers: {
+    readPendingEntry: () => entry, clearPendingEntry: () => { entry = null },
+    resolveEntryAction: ({ publicCode }) => ({ action: "switch", kindergartenID: publicCode === "ab234567" ? 7 : 8 }),
+    switchKindergarten: async (id) => { targets.push(id); if (id === 7) await first.promise }
+  } })
+  const older = h.show()
+  await flush()
+  entry = { public_code: "cd234567", captured_at: 42 }
+  const newer = h.show()
+  await flush()
+  assert.deepEqual(targets, [7])
+  first.resolve()
+  await Promise.all([older, newer])
+  assert.deepEqual(targets, [7, 8])
+  assert.equal(entry, null)
+  assert.equal(h.toasts.filter(toast => toast.title.includes("已切换到")).length, 1)
+})
