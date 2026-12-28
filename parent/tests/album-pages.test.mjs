@@ -8,6 +8,7 @@ import { compileScript, compileTemplate, parse } from "@vue/compiler-sfc"
 import * as vue from "vue"
 import { renderToString } from "@vue/server-renderer"
 import { parseRequestedStudentId, resolveMediaStudentId } from "../src/utils/mediaStudent.mjs"
+import { parentPageSession } from "./dedicated-fixture.mjs"
 
 const vueBindings = Object.fromEntries(
   Object.entries(vue).filter(([key]) => /^[A-Za-z_$][\w$]*$/.test(key))
@@ -144,6 +145,8 @@ function createHarness(t, page, overrides = {}) {
     canWriteModule: () => moduleState !== "expired",
     watchModuleBoundary: () => ({ restart() {}, stop() {} }),
     createMediaErrorHandler: (reload) => reload,
+    parentSession: null,
+    logout: async () => { calls.push(["logout"]) },
     formatDateLabel: (value) => value || "",
     formatDateOnly: (value) => value || "",
     formatMonthLabel: (value) => value || "",
@@ -195,6 +198,110 @@ function createHarness(t, page, overrides = {}) {
 const growthAlbumPage = compilePage("growth/album.vue", "parent-growth-album-test")
 const albumIndexPage = compilePage("album/index.vue", "parent-album-index-test")
 const albumDetailPage = compilePage("album/detail.vue", "parent-album-detail-test")
+
+test("只读家庭直接打开班级相册，不读取模块、普通首页或班级资料，详情仅展示已选孩子", async t => {
+  const students = [{ id: 7, name: "小松", album_read_only: true }, { id: 8, name: "小树", album_read_only: true }]
+  const parentSession = parentPageSession(students, true)
+  parentSession.choose(7, students[0])
+  const options = { students, fetchers: { parentSession }, modules: [] }
+  const index = createHarness(t, albumIndexPage, options)
+  await index.load({ student_id: "7" })
+  await index.pull()
+  const html = await index.render()
+  assert.match(html, /班级相册.*只读/)
+  assert.match(html, /小松/)
+  assert.match(html, /切换孩子/)
+  assert.match(html, /退出登录/)
+  assert.doesNotMatch(html, /小树|未开通|回到首页|续费|联系园所管理员|含班内共享/)
+  assert.equal(index.calls.some(([name]) => name === "entitlements"), false)
+  assert.deepEqual(index.calls.filter(([name]) => name === "classAlbums").map(([, q]) => q.student_id), [7, 7])
+  index.api.openAlbum(index.api.featured.value)
+  assert.equal(index.navigations.at(-1)[1].url, "/pages/album/detail?id=20&student_id=7&scope=mine")
+  const detail = createHarness(t, albumDetailPage, options)
+  await detail.load({ id: "20", student_id: "7", scope: "all" })
+  assert.match(await detail.render(), /只读/)
+  assert.match(await detail.render(), /已保存的副本无法远程收回/)
+  assert.deepEqual(detail.calls.find(([name]) => name === "classAlbum"), ["classAlbum", 20, { student_id: 7, scope: "mine" }])
+  const other = createHarness(t, albumDetailPage, options)
+  await other.load({ id: "20", student_id: "8" })
+  assert.equal(other.calls.some(([name]) => name === "classAlbum"), false)
+  assert.doesNotMatch(await other.render(), /cdn\.test/)
+  other.api.chooseChild()
+  assert.deepEqual(other.navigations.at(-1), ["reLaunch", { url: "/pages/auth/login" }])
+  assert.equal(parentSession.studentId, null)
+  assert.equal(parentSession.consented, false)
+})
+
+test("只读空态可重试和退出，无普通业务入口，退出释放本地凭证", async t => {
+  const students = [{ id: 7, name: "小松", album_read_only: true }]
+  const parentSession = parentPageSession(students, true)
+  const h = createHarness(t, albumIndexPage, { students, fetchers: { parentSession }, albumList: { list: [], total: 0 } })
+  await h.load({ student_id: "7" })
+  const html = await h.render()
+  assert.match(html, /只读/)
+  assert.match(html, /重新加载/)
+  assert.match(html, /小松/)
+  assert.doesNotMatch(html, /回到首页|切换孩子|联系园所管理员/)
+  uni.showModal = options => options.success({ confirm: true })
+  await h.api.signOut()
+  assert.equal(h.calls.some(([name]) => name === "logout"), true)
+  assert.equal(parentSession.token, "")
+  assert.deepEqual(h.navigations.at(-1), ["reLaunch", { url: "/pages/auth/login" }])
+})
+
+test("只读相册保存前重查失败立即撤下旧照片及大图，不发下载", async t => {
+  const students = [{ id: 7, name: "小松", album_read_only: true }]
+  const parentSession = parentPageSession(students, true)
+  let reads = 0
+  const h = createHarness(t, albumDetailPage, { students, fetchers: {
+    parentSession,
+    fetchParentClassAlbum: async () => {
+      if (++reads > 1) throw { code: 40400, message: "相册不存在" }
+      return { data: { id: 20, photos: [{ id: 4, file_url: "https://cdn.test/old.jpg" }] } }
+    }
+  } })
+  await h.load({ id: "20", student_id: "7" })
+  h.api.openPreview(0)
+  assert.equal(h.api.preview.value.open, true)
+  let downloads = 0
+  uni.downloadFile = options => { downloads++; options.fail() }
+  await h.api.saveCurrent()
+  assert.equal(downloads, 0)
+  assert.equal(h.api.preview.value.open, false)
+  assert.equal(h.api.album.value, null)
+  assert.doesNotMatch(await h.render(), /old\.jpg|保存原图/)
+})
+
+test("专属断网同步清空页面栈内的成长相册、班级相册和大图，晚到的下载不能写入设备", async t => {
+  const parentSession = parentPageSession()
+  const options = { fetchers: { parentSession } }
+  const growth = createHarness(t, growthAlbumPage, options)
+  const index = createHarness(t, albumIndexPage, options)
+  const detail = createHarness(t, albumDetailPage, options)
+  await growth.load()
+  growth.api.openPreview(growth.api.monthGroups.value[0], 0)
+  await index.load()
+  await detail.load({ id: "20", student_id: "7" })
+  detail.api.openPreview(0)
+  let download
+  let saves = 0
+  uni.downloadFile = options => { download = options }
+  uni.saveImageToPhotosAlbum = options => { saves++; options.success() }
+  const save = detail.api.saveCurrent()
+  await flush()
+  assert.ok(download.url.includes("photo-1-"))
+  parentSession.clear()
+  download.success({ statusCode: 200, tempFilePath: "/tmp/old.jpg" })
+  await save
+  assert.equal(saves, 0)
+  assert.equal(detail.api.preview.value.open, false)
+  assert.deepEqual(growth.api.preview.value.items, [])
+  for (const h of [growth, index, detail]) {
+    assert.deepEqual(h.api.students.value, [])
+    assert.doesNotMatch(await h.render(), /cdn\.test|乐乐|秋日远足|小一班/)
+    h.unload()
+  }
+})
 
 for (const [name, page] of [["成长相册", growthAlbumPage], ["班级相册", albumIndexPage], ["照片详情", albumDetailPage]]) {
   test(name + " 路由指定其他合法孩子仅用于本页，离开后名单完成不覆盖全局", async t => {

@@ -225,6 +225,7 @@ function createHomeHarness({
       }
     },
     "@/utils/login": { ensureLogin: async () => {} },
+    "@/utils/dedicatedBrand.mjs": { school:null },
     "@/utils/entitlements": {
       canWriteModule: code => canWriteModuleAccess(data, code, now()),
       entitlementExpiresAt: () => data.expires_at,

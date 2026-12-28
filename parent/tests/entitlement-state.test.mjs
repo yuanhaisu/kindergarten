@@ -102,6 +102,7 @@ function loadEntitlementLoader(initialCache = null) {
     "entitlementCacheEpoch",
     "CACHE_KEY",
     "CACHE_AT_KEY",
+    "parentSession",
     `${source.slice(cacheStart, cacheEnd).replace("export { EXPIRY_WARNING_DAYS }", "")}\n${source.slice(loaderStart, loaderEnd).replace("export async function", "async function")}\nreturn { loadEntitlements, getEntitlements: readCache }`
   )
   const loader = factory(
@@ -121,7 +122,8 @@ function loadEntitlementLoader(initialCache = null) {
     },
     () => 1,
     "entitlement_cache",
-    "entitlement_cache_at"
+    "entitlement_cache_at",
+    null
   )
   return { ...loader, storage, requests }
 }

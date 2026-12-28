@@ -7,8 +7,15 @@ export function parseRequestedStudentId(raw) {
   return id
 }
 
-export function resolveMediaStudentId(requestedStudentId, students, localStudentId) {
+export function resolveMediaStudentId(requestedStudentId, students, localStudentId, session = null) {
   if (requestedStudentId === -1) return { error: "无效的孩子信息" }
+  // 专属版的 URL 只能核对当前选择，不能凭兄弟姐妹的有效编号换孩子。
+  if (session) {
+    if (session.matchesSelection(students) && (!requestedStudentId || requestedStudentId === session.studentId)) {
+      return { id: session.studentId }
+    }
+    return { error: "请重新选择孩子后查看相册" }
+  }
   if (requestedStudentId) {
     const requested = requestedStudentId
     if (!students.some((item) => Number(item.id) === requested)) {

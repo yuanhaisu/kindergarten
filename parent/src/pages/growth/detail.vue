@@ -18,6 +18,7 @@ import DnaCard from "@/dna/DnaCard.vue"
 import DnaButton from "@/dna/DnaButton.vue"
 import DnaStateBlock from "@/dna/DnaStateBlock.vue"
 import { createMediaErrorHandler } from "@/utils/mediaRefresh"
+import { parentSession } from "@/utils/dedicatedSession.mjs"
 const onMediaError = createMediaErrorHandler(() => (logId.value ? refreshDetailMedia() : undefined))
 
 const logId = ref(0)
@@ -185,6 +186,7 @@ async function loadData(id, { refreshEntitlements = true } = {}) {
     if (refreshEntitlements) {
       await loadEntitlements(true).finally(syncEntitlementView)
     }
+    if (seq !== loadSeq) return
     if (unavailable.value) {
       clearRestrictedContent()
       return
@@ -478,7 +480,15 @@ onShow(() => {
   })
 })
 
-onUnload(() => boundaryWatch.stop())
+const stopMedia = parentSession?.onMediaInvalidated(() => {
+  clearRestrictedContent()
+  logId.value = 0
+  myStudentId.value = null
+})
+onUnload(() => {
+  stopMedia?.()
+  boundaryWatch.stop()
+})
 </script>
 
 <template>

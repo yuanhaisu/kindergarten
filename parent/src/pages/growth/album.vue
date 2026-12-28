@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from "vue"
-import { onLoad, onPullDownRefresh } from "@dcloudio/uni-app"
+import { onLoad, onPullDownRefresh, onUnload } from "@dcloudio/uni-app"
 import { ensureLogin } from "@/utils/login"
 import { hasModule, loadEntitlements } from "@/utils/entitlements"
 import { fetchGrowthAlbum } from "@/api/parent-growth"
@@ -8,6 +8,7 @@ import { fetchStudents } from "@/api/parent-student"
 import { getCurrentStudentId } from "@/utils/currentStudent"
 import { parseRequestedStudentId, resolveMediaStudentId } from "@/utils/mediaStudent.mjs"
 import { createMediaErrorHandler } from "@/utils/mediaRefresh"
+import { parentSession } from "@/utils/dedicatedSession.mjs"
 import DnaPage from "@/dna/DnaPage.vue"
 import DnaButton from "@/dna/DnaButton.vue"
 import DnaStateBlock from "@/dna/DnaStateBlock.vue"
@@ -98,6 +99,7 @@ async function loadData(options = {}) {
   try {
     await ensureLogin()
     await loadEntitlements()
+    if (seq !== loadSeq) return false
     albumEnabled.value = hasModule("album")
     const studentsRes = await fetchStudents()
     if (seq !== loadSeq) return false
@@ -275,6 +277,16 @@ onLoad((query) => {
   loadData()
 })
 onPullDownRefresh(() => loadData())
+const stopMedia = parentSession?.onMediaInvalidated(() => {
+  loadSeq++
+  closePreview()
+  groups.value = []
+  students.value = []
+  summary.value = { photos: 0, videos: 0 }
+  studentName.value = "孩子"
+  currentStudentId.value = null
+})
+onUnload(() => stopMedia?.())
 </script>
 
 <template>

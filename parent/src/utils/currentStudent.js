@@ -1,15 +1,17 @@
+import { parentSession } from "./dedicatedSession.mjs"
+
 const CURRENT_STUDENT_KEY = "parent_current_student_id"
 const HOME_RESELECT_KEY = "parent_home_reselect"
 
 // 只记“待选择”，不保留被拒绝的孩子或名单。刷新、重进时不能把撤权误当作首次登录。
 export function homeReselectionRequired() {
-  return uni.getStorageSync(HOME_RESELECT_KEY) === true
+  return !parentSession && uni.getStorageSync(HOME_RESELECT_KEY) === true
 }
 
 // 重选期间复用原生底栏的抽屉状态。只操作当前首页，不能关掉其他页自己的抽屉。
 // 冷启动时组件可能比名单晚挂载，由首页 onReady 和每次 onShow 再同步。
 export function syncHomeSelectionBar() {
-  if (typeof getCurrentPages !== "function") return
+  if (parentSession || typeof getCurrentPages !== "function") return
   const pages = getCurrentPages()
   const page = pages[pages.length - 1]
   if (page?.route !== "pages/index/index") return
@@ -20,6 +22,7 @@ export function syncHomeSelectionBar() {
 }
 
 export function getSelectionRevision() {
+  if (parentSession) return parentSession.version
   return Number(uni.getStorageSync("parent_reselection_revision")) || 0
 }
 
@@ -28,6 +31,7 @@ function advanceSelection() {
 }
 
 export function setHomeReselectionRequired(required) {
+  if (parentSession) return
   if (required) uni.removeStorageSync(CURRENT_STUDENT_KEY)
   if (homeReselectionRequired() === required) return
   // 与请求层共享代次。重选结束后，撤权前发出的响应也不能再提交首孩。
@@ -49,6 +53,8 @@ export function setHomeReselectionRequired(required) {
  * 的 parentCtx）。
  */
 export function setCurrentStudentId(id) {
+  // 专属版只接受当前名单恢复或切换接口的明确确认，页面参数和概览不能代选。
+  if (parentSession) return
   const n = Number(id)
   const before = getCurrentStudentId()
   if (before && n !== before) advanceSelection()
@@ -68,12 +74,14 @@ export function setCurrentStudentId(id) {
  * 直接拒绝，不回退到第一个孩子），任务页面必须先通过 overview 落盘当前孩子。
  */
 export function getCurrentStudentId() {
+  if (parentSession) return parentSession.studentId
   if (homeReselectionRequired()) return null
   const n = Number(uni.getStorageSync(CURRENT_STUDENT_KEY))
   return n > 0 ? n : null
 }
 
 export function clearCurrentStudentId() {
+  if (parentSession) return parentSession.forgetStudent()
   uni.removeStorageSync(CURRENT_STUDENT_KEY)
   setHomeReselectionRequired(false)
   // 登出和切园已更新会话代次。

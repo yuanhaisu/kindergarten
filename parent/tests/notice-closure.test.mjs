@@ -69,6 +69,7 @@ function installUni(overrides = {}) {
 
 function dnaBindings() {
   return {
+    parentSession: null,
     DnaPage: { render() { return null } },
     DnaCard: { render() { return null } },
     DnaButton: { render() { return null } },

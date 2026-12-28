@@ -1,4 +1,5 @@
 import test from "node:test"
+import { parentPageSession } from "./dedicated-fixture.mjs"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
@@ -190,6 +191,8 @@ function createHomeHarness(t, overrides = {}) {
   })
 
   const fetchers = {
+    parentSession: null,
+    school: null,
     ensureLogin: async () => { calls.push(["ensureLogin"]) },
     fetchParentHomeOverview: async (requestedSid) => {
       calls.push(["overview", requestedSid])
@@ -293,6 +296,51 @@ function createHomeHarness(t, overrides = {}) {
     setUser: (value) => { cachedUser = value }
   }
 }
+
+test("混合家庭从普通首页找到名单内的只读同胞，未被授权的概览孩子不可选", async t => {
+  const list = [{ id: 7 }, { id: 9, name: "小松", album_read_only: true }]
+  const parentSession = parentPageSession(list)
+  parentSession.choose(7, list[0])
+  const h = createHomeHarness(t, { fetchers: {
+    parentSession,
+    school: { name: "松树幼儿园", logo: "/static/dedicated/logo.png", color: "#173220" },
+    fetchStudents: async () => ({ data: { list } })
+  } })
+  await h.load()
+  assert.deepEqual(h.api.students.value.map(row => row.id), [7, 9])
+  assert.match(await h.render(), /小松.*班级相册只读/)
+})
+
+test("专属首页不消费共享入口，切换只走已核验链路，禁用共享学校与手机号引导", async (t) => {
+  const changes = []
+  let current
+  const h = createHomeHarness(t, { fetchers: {
+    parentSession: { studentId: 7, consented: true, loginIdentity: () => ({ app_id: "demo" }), studentChoices: async rows => rows },
+    school: { name: "松树幼儿园", logo: "/static/dedicated/logo.png", color: "#173220" },
+    readPendingEntry() { assert.fail("不访问共享缓存") },
+    syncHomeSelectionBar() { assert.fail("不读取共享首页底栏状态") },
+    homeReselectionRequired() { assert.fail("专属会话不读取共享重选标记") },
+    setHomeReselectionRequired() { assert.fail("专属会话不覆盖共享重选标记") },
+    syncCurrentStudentFromOverview() { assert.fail("专属首页不得自动选中首孩") },
+    switchSchoolStudent: async (id, url, active) => { current = active; changes.push([id, url]) }
+  } })
+  const titles = []
+  globalThis.uni.setNavigationBarTitle = options => titles.push(options.title)
+  assert.doesNotMatch(await h.render(), /松树幼儿园/)
+  await h.load({ scene: "t=9" })
+  h.ready()
+  assert.deepEqual(titles, ["松树幼儿园"])
+  const html = await h.render()
+  assert.match(html, /松树幼儿园/)
+  assert.doesNotMatch(html, /学号|去绑定孩子|微信手机号一键授权/)
+  assert.deepEqual(h.navigations, [])
+  await h.api.handleSwitchStudent({ id: 8 })
+  assert.deepEqual(changes, [[8, "/pages/index/index"]])
+  assert.ok(current())
+  h.hide()
+  assert.equal(current(), false)
+  assert.equal(h.calls.some(([method]) => ["setCurrentStudentId", "switchKindergarten"].includes(method)), false)
+})
 
 test("首页迁移到 B 的页头、孩子卡、四快捷、pine 任务卡与发丝线动态，并保留 DNA 组件约束", async (t) => {
   const harness = createHomeHarness(t)
@@ -1334,6 +1382,26 @@ test("onShow 与下拉刷新重新请求 overview/feeds，并结束下拉刷新�
   assert.equal(harness.calls.filter(([name]) => name === "overview").length, 3)
   assert.equal(harness.calls.filter(([name]) => name === "feeds").length, 3)
   assert.equal(harness.calls.filter(([name]) => name === "stopPullDownRefresh").length, 3)
+})
+
+test("错包冷启动先经过首页时不在正文或微信标题提前显示园所", async t => {
+  const titleChanges = []
+  const h = createHomeHarness(t, { fetchers: {
+    parentSession: {
+      consented: false, studentId: null,
+      loginIdentity() { throw Object.assign(new Error("错包"), { code: "INVALID_APP" }) }
+    },
+    school: { name: "松树幼儿园", logo: "/static/dedicated/logo.png", color: "#173220" },
+    readPendingEntry() { assert.fail("错包不回退到共享入口") }
+  } })
+  globalThis.uni.setNavigationBarTitle = options => titleChanges.push(options.title)
+  const noBrand = async () => assert.doesNotMatch(await h.render(), /松树幼儿园|dedicated\/logo|school-brand/)
+  await noBrand()
+  await h.load({ scene: "t=9" })
+  await noBrand()
+  assert.deepEqual(titleChanges, [])
+  assert.deepEqual(h.navigations, [])
+  assert.equal(h.calls.some(([method]) => ["overview", "feeds", "ensureLogin"].includes(method)), false)
 })
 
 test("重选期间扫码进入未预录园，可在拒绝授权或未录入后主动返回原园名单", async t => {

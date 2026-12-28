@@ -43,6 +43,8 @@ function createNoticeHarness() {
       onReachBottom: fn => { hooks.onReachBottom = fn }
     },
     "@/components/StateBlock.vue": { default: {} },
+    "@/utils/dedicatedSession.mjs": { teacherSession:null },
+    "@/utils/dedicatedPreview.mjs": {},
     "@/api/teacher-notices": {
       fetchTeacherNotices: async params => {
         calls.notices.push(params)

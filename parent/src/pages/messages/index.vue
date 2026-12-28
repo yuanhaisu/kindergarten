@@ -13,6 +13,9 @@ import { rememberPendingRoute } from "@/utils/pendingRoute"
 import { getCurrentStudentId, getSelectionRevision, setCurrentStudentId } from "@/utils/currentStudent"
 import { fetchStudents } from "@/api/parent-student"
 import { switchStudent } from "@/api/parent-home"
+import { parentSession } from "@/utils/dedicatedSession.mjs"
+import { switchSchoolStudent } from "@/utils/schoolStudent"
+import { schoolMessagePath } from "@/utils/dedicatedEntry.mjs"
 import {
   fetchMessage,
   fetchMessages,
@@ -96,14 +99,31 @@ let inboxSession = getSessionVersion()
 // 只记明确入口或已提交的选择。切换中断时不能把仍在验证的目标当作已确认。
 let inboxChoice = null
 
-function selectionKey() {
-  return [getSessionVersion(), getSelectionRevision(), getCurrentStudentId()].join("/")
+function selectionKey(session = getSessionVersion()) {
+  return [session, getSelectionRevision(), getCurrentStudentId()].join("/")
 }
 
 function rememberInboxChoice(id = requestedStudentId.value) {
   inboxChoice = id
     ? { id, key: selectionKey(), fromQuery: explicitStudentQuery.value }
     : null
+}
+
+async function loginForInbox(key) {
+  // 共享端首次静默登录仅增加一次会话代次，不能同时接受切园或改选。
+  const nextKey = selectionKey(getSessionVersion() + 1)
+  const entry = inboxChoice?.fromQuery && inboxChoice.key === key ? inboxChoice : null
+  const pending = ensureLogin()
+  if (entry) entry.login = { nextKey, pending }
+  try {
+    const login = await pending
+    if (!login?.token || login.token !== getToken() || nextKey !== selectionKey()) return null
+    // 登录可在后台完成。只保留原始链接，取名单和提交选择仍须页面可见。
+    if (entry && entry === inboxChoice) entry.key = nextKey
+    return nextKey
+  } finally {
+    if (entry?.login?.pending === pending) delete entry.login
+  }
 }
 
 function obsoleteSelection(err) {
@@ -219,6 +239,11 @@ function messageInScope(item, studentID, kindergartenID) {
 }
 
 function resolveActiveStudent(entryID) {
+  if (parentSession) {
+    if (students.value.some(child => child.id === parentSession.studentId)) return parentSession.studentId
+    loadError.value = "请选择孩子后查看消息"
+    return null
+  }
   if (requestedStudentId.value === -1) {
     loadError.value = "无效的孩子信息"
     return null
@@ -324,7 +349,6 @@ async function loadFirstPage(options = {}) {
   if (hidden) return null
   const keepView = Boolean(options.keepView)
   let key = selectionKey()
-  const loggedIn = Boolean(getToken())
   const ignoreMutation = Boolean(options.ignoreMutation)
   const seq = ++loadSeq
   const mutation = mutationSeq
@@ -337,8 +361,8 @@ async function loadFirstPage(options = {}) {
     consentRequired.value = false
   }
   try {
-    await ensureLogin()
-    if (!loggedIn && !options.switching) key = selectionKey()
+    if (!getToken() && !options.switching) key = await loginForInbox(key)
+    else await ensureLogin()
     if (!active()) return null
     if (inboxSession !== getSessionVersion()) {
       inboxSession = getSessionVersion()
@@ -565,6 +589,18 @@ async function handleSwitchStudent(student) {
   const key = selectionKey()
   const ticket = ++switchSeq
   const active = () => !hidden && ticket === switchSeq && key === selectionKey()
+  if (parentSession) {
+    switching.value = true
+    try {
+      await switchSchoolStudent(targetID, "/pages/messages/index", active)
+    } catch (err) {
+      if (!active() || obsoleteSelection(err)) return
+      uni.showToast({ title: "切换孩子失败，请重新核对", icon: "none" })
+    } finally {
+      if (ticket === switchSeq) switching.value = false
+    }
+    return
+  }
   const previousID = currentStudentId.value
   const previousStudent = childInfo.value
   switching.value = true
@@ -726,7 +762,12 @@ async function openMessage(item) {
 }
 
 function handleDetailAction() {
-  const path = detailItem.value?.action_path
+  const action = detailItem.value?.action_path
+  const path = parentSession ? schoolMessagePath(action, parentSession.studentId) : action
+  if (parentSession && !path) {
+    uni.showToast({ title: "该内容暂不可用", icon: "none" })
+    return
+  }
   if (!isInternalPath(path)) return
   const match = path.match(/[?&]student_id=(\d+)/)
   if (match && Number(match[1]) !== Number(currentStudentId.value)) {
@@ -820,7 +861,7 @@ function goConsent() {
 }
 
 onLoad(query => {
-  const raw = query?.student_id
+  const raw = parentSession ? undefined : query?.student_id
   explicitStudentQuery.value = raw !== undefined && raw !== null && raw !== ""
   if (explicitStudentQuery.value) {
     const text = String(raw)
@@ -863,7 +904,14 @@ function leaveInbox() {
 onHide(leaveInbox)
 onUnload(leaveInbox)
 
-onShow(() => {
+onShow(async () => {
+  // 凭据已落盘但登录回调尚未核验时，先等该次登录再判断入口是否失效。
+  const login = inboxChoice?.login
+  if (login && login.nextKey === selectionKey()) {
+    const leave = leaveSeq
+    await login.pending.catch(() => {}) // 错误由 loadFirstPage 处理。
+    if (leave !== leaveSeq) return
+  }
   hidden = false
   const choiceChanged = inboxChoice && inboxChoice.key !== selectionKey()
   if (resumeInbox || choiceChanged) {
@@ -1056,7 +1104,7 @@ onReachBottom(loadMore)
         >
           <view class="child-option-copy">
             <text class="child-option-name">{{ student.name || "孩子" }}</text>
-            <text class="child-option-meta">{{ student.class_name || "未分班" }}</text>
+            <text class="child-option-meta">{{ student.album_read_only ? "班级相册只读" : student.class_name || "未分班" }}</text>
           </view>
           <text v-if="Number(student.id) === Number(currentStudentId)" class="option-check">✓</text>
         </button>

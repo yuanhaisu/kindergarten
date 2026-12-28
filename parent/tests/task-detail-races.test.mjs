@@ -73,6 +73,7 @@ const flush = () => new Promise((resolve) => setImmediate(resolve))
 
 function createDetailHarness(t, {
   initialSid = 1,
+  getToken = () => "test-session",
   switchStudent = async id => ({ data: { current_student: { id } } }),
   fetchTaskDetail,
   uploadFile = async () => ({ data: {} }),
@@ -122,7 +123,7 @@ function createDetailHarness(t, {
     onHide(handler) { hideHandler = handler },
     onUnload(handler) { unloadHandler = handler },
     getSessionVersion: () => version,
-    getToken: () => "test-session",
+    getToken,
     taskSelectionKey,
     getSelectionRevision: () => revision,
     getCurrentStudentId,
@@ -169,6 +170,33 @@ function createDetailHarness(t, {
     show: () => showHandler?.(), hide: () => hideHandler?.(), unload: () => unloadHandler?.(),
     changeSession: () => { version++ }, changeSelection: () => { revision++ } }
 }
+
+test("任务详情读取登录态失败会结束加载并允许原孩子重试", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  let failed = true
+  const calls = []
+  const { api } = createDetailHarness(t, {
+    getToken() {
+      if (failed) throw new TypeError("读取登录态失败")
+      return "test-session"
+    },
+    fetchTaskDetail: async (id, { student_id }) => {
+      calls.push([id, student_id])
+      return { data: taskA }
+    }
+  })
+
+  await api.loadData(7)
+  assert.equal(api.loading.value, false)
+  assert.equal(api.loadError.value, "任务加载失败")
+  assert.deepEqual(calls, [])
+  failed = false
+  await api.handleRetry()
+  assert.equal(api.retrying.value, false)
+  assert.equal(api.loadError.value, "")
+  assert.equal(api.detail.value.id, 7)
+  assert.deepEqual(calls, [[7, 1]])
+})
 
 test("同孩子详情读失败不丢弃在途上传成功", async (t) => {
   t.mock.method(console, "warn", () => {})

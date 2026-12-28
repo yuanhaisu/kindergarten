@@ -262,13 +262,14 @@ async function loadData(id, options = {}) {
   const preserveForm = Boolean(options.preserveForm)
   const seq = ++loadSeq
   const active = () => !hidden && seq === loadSeq
-  const key = getToken() && taskSelectionKey()
   const previousSid = currentSid.value
-  taskId.value = Number(id) || 0
   if (!keepView) loading.value = true
   loadError.value = ""
   missing.value = false
   try {
+    // 微信二次转译前让登录态快照与详情数据处于同一作用域。读取失败也要走 finally。
+    taskId.value = Number(id) || 0
+    const key = getToken() && taskSelectionKey()
     await ensureLogin()
     if (!active()) return
     if (key && key !== taskSelectionKey()) throw new Error("任务查看范围已变化")

@@ -20,6 +20,7 @@ import DnaCard from "@/dna/DnaCard.vue"
 import DnaButton from "@/dna/DnaButton.vue"
 import DnaStateBlock from "@/dna/DnaStateBlock.vue"
 import { createMediaErrorHandler } from "@/utils/mediaRefresh"
+import { parentSession } from "@/utils/dedicatedSession.mjs"
 
 const PAGE_SIZE = 20
 const FILTERS = [
@@ -148,6 +149,20 @@ const filteredFeeds = computed(() => {
   return list
 })
 
+// 小程序的 v-if 分支退出时，未提交的顶层绑定会留在 Page.data。
+// 每个区域最多一份，关闭时由 v-for 明确提交空数组，连同旧记录和媒体一起移除。
+const growthViews = computed(() => locked.value ? [] : [{
+  label: isFirstLoading.value ? "" : childLabel.value,
+  timelines: pageLocked.value || showEmpty.value ? [] : [filteredFeeds.value]
+}])
+const photoGrids = computed(() => photoGrid.value.open && photoGridItems.value.length
+  ? [{ id: photoGrid.value.recordId, items: photoGridItems.value }] : [])
+const previews = computed(() => preview.value.open && previewCurrent.value ? [{
+  id: preview.value.recordId,
+  src: previewCurrent.value.file_url || previewCurrent.value.thumb_url,
+  caption: previewCaption.value
+}] : [])
+
 function setFilter(filter) {
   if (pageLocked.value || !FILTERS.some(item => item.key === filter)) return
   activeFilter.value = filter
@@ -187,11 +202,12 @@ function goDetail(id) {
 }
 
 function goGrowthAlbum() {
-  if (pageLocked.value) return
+  if (pageLocked.value || !stillDisplayed()) return
   uni.navigateTo({ url: "/pages/growth/album" })
 }
 
 function goClassAlbum() {
+  if (pageLocked.value || !stillDisplayed()) return
   uni.navigateTo({ url: "/pages/album/index" })
 }
 
@@ -288,7 +304,7 @@ function growthScope() {
 }
 
 function clearGrowth() {
-  if (displayedScope) uni.setNavigationBarTitle({ title: "成长时光" })
+  if (displayedScope && !hidden) uni.setNavigationBarTitle({ title: "成长时光" })
   displayedScope = ""
   resetLikes()
   currentStudentId.value = null
@@ -481,12 +497,25 @@ async function handleRetry() {
 
 // tabBar 页必须用 onShow：switchTab 切回来不会重跑 onLoad，切完孩子要能看到新数据。
 onShow(() => {
+  // 隐藏期间撤权时不能修改其他页标题，回来后先撤掉旧姓名再等待登录。
+  if (hidden && !displayedScope) uni.setNavigationBarTitle({ title: "成长时光" })
   hidden = false
   syncTabBar(1)
   loadData()
 })
 onPullDownRefresh(loadData)
 onReachBottom(loadMore)
+const stopMedia = parentSession?.onMediaInvalidated(() => {
+  if (loading.value && !hidden) uni.stopPullDownRefresh()
+  invalidateLoads()
+  clearGrowth()
+  // 登录跳转可能被延迟。撤销后保留可恢复的空白状态，不再允许进入旧会话的相册。
+  activeFilter.value = "all"
+  locked.value = false
+  loadMoreError.value = ""
+  refreshError.value = ""
+  loadError.value = "请重新确认查看权限"
+})
 function leaveGrowth() {
   hidden = true
   invalidateLoads()
@@ -494,7 +523,10 @@ function leaveGrowth() {
   boundaryWatch.stop()
 }
 onHide(leaveGrowth)
-onUnload(leaveGrowth)
+onUnload(() => {
+  stopMedia?.()
+  leaveGrowth()
+})
 </script>
 
 <template>
@@ -507,11 +539,11 @@ onUnload(leaveGrowth)
       />
     </view>
 
-    <template v-else>
+    <template v-for="(growth, viewIndex) in growthViews" :key="viewIndex">
       <header class="page-head">
         <view class="head-text">
-          <text v-if="isFirstLoading" class="sk sk-overline" />
-          <text v-else class="head-over">{{ childLabel }}</text>
+          <text v-if="!growth.label" class="sk sk-overline" />
+          <text v-else class="head-over">{{ growth.label }}</text>
           <text class="page-title">成长时光</text>
         </view>
         <view class="head-actions">
@@ -565,7 +597,7 @@ onUnload(leaveGrowth)
         @action="goClassAlbum"
       />
 
-      <template v-else>
+      <template v-for="(records, timelineIndex) in growth.timelines" :key="timelineIndex">
         <view v-if="refreshError" class="refresh-error">
           <text class="refresh-error-text">{{ refreshError }}</text>
           <DnaButton type="ghost" size="sm" :block="false" :disabled="retrying" @click="handleRetry">
@@ -589,7 +621,7 @@ onUnload(leaveGrowth)
         </scroll-view>
 
         <view class="feed">
-          <DnaCard v-for="item in filteredFeeds" :key="item.id" custom-class="record-card">
+          <DnaCard v-for="item in records" :key="item.id" custom-class="record-card">
             <view class="record-inner" @click="goDetail(item.id)">
               <view class="record-top">
                 <text class="record-date">{{ recordDateLabel(item) }}</text>
@@ -665,9 +697,9 @@ onUnload(leaveGrowth)
             </view>
           </DnaCard>
 
-          <view v-if="filteredFeeds.length === 0" class="filter-empty">
+          <view v-if="records.length === 0" class="filter-empty">
             <text class="filter-empty-title">这个筛选下还没有记录</text>
-            <text class="filter-empty-text">换个筛选，或上拉加载更多</text>
+            <text class="filter-empty-text">{{ hasMore ? "换个筛选，或上拉加载更多" : "换个筛选试试" }}</text>
           </view>
         </view>
 
@@ -680,24 +712,24 @@ onUnload(leaveGrowth)
         >
           {{ loadingMore ? "加载中…" : loadMoreError || "上拉加载更多" }}
         </button>
-        <text v-else class="feed-end">已经到底了</text>
+        <text v-else-if="records.length" class="feed-end">已经到底了</text>
       </template>
     </template>
 
-    <view v-if="photoGrid.open" class="sheet-layer">
+    <view v-for="grid in photoGrids" :key="grid.id" class="sheet-layer">
       <view class="sheet-scrim" @click="closePhotoGrid" />
       <view class="sheet photo-grid-sheet" role="dialog" aria-modal="true" aria-label="全部照片">
         <view class="sheet-handle" />
         <view class="sheet-heading">
-          <text class="sheet-title">全部照片 · {{ photoGridItems.length }} 张</text>
+          <text class="sheet-title">全部照片 · {{ grid.items.length }} 张</text>
           <button class="sheet-close" aria-label="关闭" @click="closePhotoGrid">×</button>
         </view>
         <view class="photo-grid sheet-photo-grid">
           <button
-            v-for="(media, index) in photoGridItems"
+            v-for="(media, index) in grid.items"
             :key="media.id"
             class="photo-tile"
-            :aria-label="`查看第 ${index + 1} 张照片，共 ${photoGridItems.length} 张`"
+            :aria-label="`查看第 ${index + 1} 张照片，共 ${grid.items.length} 张`"
             @click="openPreviewFromGrid(index)"
           >
             <image
@@ -711,7 +743,7 @@ onUnload(leaveGrowth)
       </view>
     </view>
 
-    <view v-if="preview.open" class="sheet-layer">
+    <view v-for="photo in previews" :key="photo.id" class="sheet-layer">
       <view class="sheet-scrim" @click="closePreview" />
       <view class="sheet photo-sheet" role="dialog" aria-modal="true" aria-label="照片查看">
         <view class="sheet-handle" />
@@ -721,9 +753,8 @@ onUnload(leaveGrowth)
         </view>
         <view class="viewer-frame">
           <image
-            v-if="previewCurrent"
             class="viewer-image"
-            :src="previewCurrent.file_url || previewCurrent.thumb_url"
+            :src="photo.src"
             mode="aspectFit"
             @error="onMediaError"
           />
@@ -733,7 +764,7 @@ onUnload(leaveGrowth)
           <text class="viewer-count">照片 {{ preview.index + 1 }} / {{ previewItems.length }}</text>
           <button class="viewer-arrow" aria-label="下一张" @click="stepPreview(1)">›</button>
         </view>
-        <text class="viewer-caption">{{ previewCaption }}</text>
+        <text class="viewer-caption">{{ photo.caption }}</text>
       </view>
     </view>
   </DnaPage>

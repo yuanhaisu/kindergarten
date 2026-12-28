@@ -8,6 +8,7 @@
 import { computed, ref } from "vue"
 import { onLoad } from "@dcloudio/uni-app"
 import { fetchLeaveDetail, cancelLeave } from "@/api/parent-leave"
+import { parentSession } from "@/utils/dedicatedSession.mjs"
 import {
   formatCommentTime,
   formatMonthDayWeekday,
@@ -244,6 +245,7 @@ async function refreshAttachmentSignature() {
     )
     detail.value = { ...detail.value, attachments: nextAttachments }
     previewError.value = false
+    return fresh
   } catch (err) {
     console.warn("[leave-detail] attachment refresh failed:", err?.message || err)
     previewError.value = true
@@ -307,6 +309,7 @@ function saveToAlbum(filePath) {
 }
 
 async function saveCurrentAttachment() {
+  const version = parentSession?.version
   const attachment = currentAttachment.value
   if (!attachment || savingAttachment.value || previewError.value) return
   const url = String(attachment.file_url || "").trim()
@@ -322,12 +325,18 @@ async function saveCurrentAttachment() {
       promptOpenSetting()
       return
     }
-    const filePath = await downloadImage(url)
+    parentSession?.checkMedia(version)
+    const fresh = parentSession ? await refreshAttachmentSignature() : attachment
+    if (!fresh?.file_url || fresh.id !== attachment.id) throw { code: "download" }
+    parentSession?.checkMedia(version)
+    const filePath = await downloadImage(fresh.file_url)
+    parentSession?.checkMedia(version)
     await saveToAlbum(filePath)
     uni.hideLoading()
     uni.showToast({ title: "已保存到相册", icon: "success" })
   } catch (err) {
     uni.hideLoading()
+    if (err?.code === "SESSION_CHANGED") return
     if (err?.code === "auth") promptOpenSetting()
     else if (err?.code === "cancel") uni.showToast({ title: "已取消保存", icon: "none" })
     else if (err?.code === "download") uni.showToast({ title: "下载失败，请检查网络", icon: "none" })

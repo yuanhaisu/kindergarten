@@ -49,7 +49,7 @@ function mount(t, page, { sid, target, render = nextTick } = {}) {
   auth.setToken("test-session")
   if (sid) student.setCurrentStudentId(sid)
   const bindings = {
-    ...auth, ...student, ...taskRecord, ...time, uni, computed, ref, nextTick: render,
+    ...auth, ...student, ...taskRecord, ...time, uni, computed, ref, nextTick: render, parentSession: null,
     parseSceneTaskId, frequencyLabel, config: { baseURL: "https://example.invalid" },
     getCurrentPages: () => [{ route: "pages/tasks/" + page }],
     DnaPage: {}, DnaCard: {}, DnaButton: {}, DnaStateBlock: {},

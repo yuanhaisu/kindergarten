@@ -1,12 +1,22 @@
 import { bindInvite, wxCodeLogin } from "@/api/auth"
 import { getConsentStatus } from "@/api/consent"
-import { getToken, setRefreshToken, setToken, setUser } from "@/utils/auth"
+import { clearAuth, getSessionVersion, getToken, setRefreshToken, setToken, setUser } from "@/utils/auth"
+import { teacherSession } from "./dedicatedSession.mjs"
 import { clearEntitlementCache } from "./entitlement-cache.mjs"
 // #168：邀请码由启动参数写入（含小程序码 scene），绑定成功后立即消费，
 // 避免下次启动拿旧码重试。键名与写入方共用同一常量。
 import { INVITE_CODE_KEY } from "./inviteScene.mjs"
 
 let loginPromise = null
+// 40900 在微信登录和共享邀请绑定中语义不同。只在本地标记发起阶段，
+// 不从响应文案猜测原因，也不保存原始错误、账号或邀请。
+const INVITE_OCCUPIED = Object.freeze({ code:40900, source:"bind-invite" })
+const WECHAT_CONFLICT = Object.freeze({ code:40900, source:"wechat" })
+let identityConflict = null
+
+export function getLoginConflict() {
+  return identityConflict
+}
 
 function uniLogin() {
   return new Promise((resolve, reject) => {
@@ -33,7 +43,28 @@ function applySession(data) {
 }
 
 export async function silentLogin(extra = {}) {
+  if (teacherSession) {
+    if (teacherSession.entry.invalid || teacherSession.entry.taskId) throw { code:"INVALID_SCOPE" }
+    teacherSession.check()
+  }
+  if (!teacherSession && identityConflict) throw identityConflict
+  try {
+    return await loginWithWechat(extra)
+  } catch (err) {
+    if (!teacherSession && err?.code === 40900) {
+      identityConflict = err === INVITE_OCCUPIED ? INVITE_OCCUPIED : WECHAT_CONFLICT
+      clearAuth()
+      uni.removeStorageSync(INVITE_CODE_KEY)
+      throw identityConflict
+    }
+    throw err
+  }
+}
+
+async function loginWithWechat(extra) {
+  const expected = getSessionVersion()
   const loginRes = await uniLogin()
+  if (getSessionVersion() !== expected) throw { code:"SESSION_CHANGED" }
   const res = await wxCodeLogin({
     code: loginRes.code,
     encryptedData: extra.encryptedData,
@@ -41,6 +72,11 @@ export async function silentLogin(extra = {}) {
   })
 
   let data = res.data || {}
+  if (getSessionVersion() !== expected) throw { code:"SESSION_CHANGED" }
+  if (teacherSession) {
+    teacherSession.accept(data)
+    return data
+  }
   // 先落待绑定会话：邀请码绑定接口要求持有这枚 token。
   applySession(data)
 
@@ -51,7 +87,12 @@ export async function silentLogin(extra = {}) {
   } else {
     const inviteCode = uni.getStorageSync(INVITE_CODE_KEY) || ""
     if (inviteCode) {
-      const bound = await bindInvite(inviteCode)
+      const version = getSessionVersion()
+      const bound = await bindInvite(inviteCode).catch(err => {
+        if (err?.code === 40900) throw INVITE_OCCUPIED
+        throw err
+      })
+      if (version !== getSessionVersion()) throw { code:"SESSION_CHANGED" }
       data = bound.data || {}
       uni.removeStorageSync(INVITE_CODE_KEY)
       applySession(data)
@@ -65,10 +106,18 @@ export async function bindPhoneLogin(extra = {}) {
 }
 
 export async function ensureLogin() {
+  if (teacherSession) {
+    teacherSession.requireReady()
+    return true
+  }
+  if (identityConflict) throw identityConflict
   if (getToken()) return true
 
   if (!loginPromise) {
-    loginPromise = silentLogin().finally(() => {
+    loginPromise = silentLogin().catch(err => {
+      if (identityConflict) uni.reLaunch({ url:"/pages/auth/login" })
+      throw err
+    }).finally(() => {
       loginPromise = null
     })
   }
@@ -79,6 +128,7 @@ export async function ensureLogin() {
 // 已登录用户启动时检查隐私政策同意状态；缺同意时进入阻断页。
 // 网络/服务异常不在这里阻断，交给后续业务请求的 403 兜底。
 export async function ensureConsent() {
+  if (teacherSession) return teacherSession.consented
   if (!getToken()) return true
   try {
     const res = await getConsentStatus()
@@ -104,8 +154,13 @@ export function toLoginError(err) {
     return { title: "邀请码已被使用", detail: "请联系园方管理员重新获取邀请" }
   }
   if (err?.code === 40900) {
-    return { title: "该教师账号已绑定其他微信", detail: "请联系园方管理员处理" }
+    if (err === INVITE_OCCUPIED) {
+      return { title:"该教师账号已绑定其他微信", detail:"请联系园方管理员处理" }
+    }
+    return { title: "微信身份需要核实", detail: "请联系园方管理员核实后再从本园入口打开" }
   }
+  if (err?.code === 40100) return { title:"登录状态已失效", detail:"请重新登录" }
+  if (err?.code === "INVALID_APP") return { title:"当前小程序或版本与本园不符", detail:"请从本园入口重新打开" }
   if (err?.code === 40302) {
     return { title: "账号尚未绑定", detail: "请通过园方发放的邀请链接完成绑定" }
   }

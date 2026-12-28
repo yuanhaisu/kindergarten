@@ -1,11 +1,12 @@
 <script setup>
 import { computed, ref } from "vue"
-import { onLoad, onShow } from "@dcloudio/uni-app"
+import { onLoad, onShow, onUnload } from "@dcloudio/uni-app"
 import { fetchTeacherTasks } from "@/api/teacher-tasks"
 import { fetchTeacherClassInfo, fetchTeacherClassList } from "@/api/teacher-class"
 import { formatDateLabel, shanghaiTodayKey } from "@/utils/time"
 import { freqLabel } from "@/utils/tasks"
-import { isRecordTask, isTaskActive, reportTaskRequestFailure } from "@/utils/task-record.mjs"
+import { isRecordTask, isTaskAccessDenied, isTaskActive, reportTaskRequestFailure } from "@/utils/task-record.mjs"
+import { teacherSession } from "@/utils/dedicatedSession.mjs"
 import PageShell from "@/components/PageShell.vue"
 
 const FILTERS = [
@@ -27,6 +28,17 @@ const today = ref(shanghaiTodayKey())
 const classInfo = ref({})
 const classList = ref([])
 let loadSeq = 0
+
+// 栈内详情或编辑页已获知撤权，返回列表时须重新读取统计和任务，不能闪回上次结果。
+function clearList() {
+  loadSeq++
+  taskList.value = []
+  stats.value = {}
+  hasLoaded.value = false
+  loading.value = false
+  loadError.value = ""
+}
+if (teacherSession) onUnload(teacherSession.onTaskInvalidated(clearList))
 
 const counts = computed(() => ({
   all: validCount(stats.value?.all),
@@ -99,7 +111,8 @@ async function loadTasks() {
     return true
   } catch (e) {
     if (seq !== loadSeq) return
-    reportTaskRequestFailure("list", e)
+    if (teacherSession && isTaskAccessDenied(e)) clearList()
+    else reportTaskRequestFailure("list", e)
     loadError.value = "任务加载失败"
   } finally {
     if (seq === loadSeq) loading.value = false

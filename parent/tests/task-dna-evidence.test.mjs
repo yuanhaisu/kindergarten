@@ -26,6 +26,30 @@ const resume = JSON.parse(readFileSync(join(ROOT, "docs/design/history/parent-in
 const detailResume = "8dbdcba75d228a7371e6e7c68a0119e1cf29067a6df630bd2ba35145ff557dd7"
 const readPage = path => readFileSync(join(ROOT, path), "utf8").replace(/\r\n/g, "\n")
 
+// 仅还原任务快照移动的那一段。当前候选、移动前、续期守卫和原始验收分别验全文。
+const runtime = JSON.parse(readFileSync(join(ROOT, "docs/design/history/parent-dmp-runtime-1228.json"), "utf8"))
+const runtimeDetail = "5f572464a06e7816fde3318f7d410d77fbf60ab331ad9de8fa5f8d4e43dae259"
+function restoreAsyncDetail(source, snapshot = runtime.pages[detailPath]) {
+  assert.equal(snapshot, runtimeDetail)
+  assert.equal(createHash("sha256").update(source).digest("hex"), runtimeDetail)
+  const shared = `  if (!keepView) loading.value = true
+  loadError.value = ""
+  missing.value = false
+  try {`
+  const next = `  const previousSid = currentSid.value
+${shared}
+    // 微信二次转译前让登录态快照与详情数据处于同一作用域。读取失败也要走 finally。
+    taskId.value = Number(id) || 0
+    const key = getToken() && taskSelectionKey()`
+  const before = `  const key = getToken() && taskSelectionKey()
+  const previousSid = currentSid.value
+  taskId.value = Number(id) || 0
+${shared}`
+  assert.equal(source.split(next).length, 2)
+  assert.ok(source.indexOf(next) < source.indexOf("</script>"))
+  return source.replace(next, before)
+}
+
 function recoverTask(path, source, record = recovery[path]) {
   const digest = text => createHash("sha256").update(text).digest("hex")
   const [current, previous] = expectedSources[path]
@@ -35,6 +59,7 @@ function recoverTask(path, source, record = recovery[path]) {
   if (path === detailPath) {
     // 只允许这次回调参数变化。还原后仍须逐字节通过前两次候选与原验收校验。
     assert.equal(resume.pages[path], detailResume)
+    source = restoreAsyncDetail(source)
     assert.equal(digest(source), detailResume)
     const changed = "markTaskRead(id, scoped.sid, active).catch("
     assert.equal(source.split(changed).length, 2)
@@ -167,6 +192,17 @@ test("任务详情双重核对拒绝脚本、模板、旧证据和候选摘要�
   assert.throws(() => checkDetailRevision({ ...entry, codeSha256: detailCandidate }, source, detailCandidate))
   assert.throws(() => checkDetailRevision({ ...entry, evidence: { ...entry.evidence, sha256: detailCandidate } }, source, detailCandidate))
   assert.throws(() => checkDetailRevision(entry, source, detailOriginal))
+})
+
+test("微信异步加载候选只接受指定的快照位置，不接受旧版冒充现行输入", () => {
+  const source = readPage(detailPath)
+  const before = restoreAsyncDetail(source)
+  assert.equal(createHash("sha256").update(before).digest("hex"), detailResume)
+  assert.equal(before.slice(before.indexOf("</script>")), source.slice(source.indexOf("</script>")))
+  assert.throws(() => restoreAsyncDetail(source, detailResume))
+  assert.throws(() => recoverTask(detailPath, before))
+  assert.throws(() => recoverTask(detailPath, source.replace("getToken() && taskSelectionKey()", "null")))
+  assert.throws(() => recoverTask(detailPath, source + "\n"))
 })
 
 test("任务详情续期守卫和候选不能被旧版或额外修改替代", () => {

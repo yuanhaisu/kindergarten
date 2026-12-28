@@ -83,7 +83,7 @@ async function openInbox(t) {
     DnaPage: {}, DnaButton: {}, DnaCard: {}, DnaStateBlock: {},
     onLoad(fn) { load = fn }, onShow() {}, onHide(fn) { leave = fn }, onUnload() {},
     onPullDownRefresh() {}, onReachBottom() {}, ensureLogin: async () => {},
-    rememberPendingRoute() {}
+    rememberPendingRoute() {}, parentSession: null, switchSchoolStudent() {}, schoolMessagePath() {}
   }
   const component = new Function(...Object.keys(bindings), compiled)(...Object.values(bindings))
   const api = component.setup({}, { expose() {} })

@@ -7,6 +7,83 @@
 //
 // storage 由调用方注入（小程序里是 uni），纯逻辑便于 node --test 覆盖。
 import { isPublicCode, parseScenePublicCode } from "./scene.mjs"
+import { parentSession } from "./dedicatedSession.mjs"
+
+let schoolEntry = null
+
+// App 的一次冷启动按 onLaunch、onShow 顺序交给同一入口，之后每次 onShow 都是恢复。
+// 由 createApp 传入名单接口，场景模块自身不依赖请求层，也不触发共享的二维码暂存。
+export function registerSchoolEntry(fetchStudents) {
+  let launched = false
+  let initialShow = true
+  let offline = false
+  let resumeVersion
+  let checkingVersion
+  schoolEntry = async (options = {}, platform) => {
+    function redirect() {
+      const version = parentSession.version
+      setTimeout(() => {
+        if (version === parentSession.version) platform.reLaunch({ url: "/pages/auth/login" })
+      }, 0)
+    }
+    function openSchool(cold = false) {
+      parentSession.beginEntry(options)
+      if (cold && options.path === "pages/auth/login") return
+      // 等待首屏挂载后再替换整个页面栈。beginEntry 已同步阻断旧页请求。
+      redirect()
+    }
+    if (!launched) {
+      launched = true
+      openSchool(true)
+      platform.onNetworkStatusChange?.(({ isConnected }) => {
+        if (isConnected === false && !offline) {
+          offline = true
+          const signedIn = !!parentSession.token
+          // 立即使在途登录、请求和下载失效。离线登录页不自行换码。
+          parentSession.clear({ interrupted: true })
+          if (signedIn) {
+            resumeVersion = parentSession.version
+            try { platform.closePreviewImage?.({ fail() {} }) } catch { /* 旧基础库可能不支持 */ }
+            redirect()
+          }
+        } else if (isConnected === true && offline) {
+          offline = false
+          const resume = resumeVersion === parentSession.version
+          resumeVersion = undefined
+          if (!resume) return
+          // 不回放旧入口或旧写操作。登录页重新核实微信身份、同意、孩子名单。
+          parentSession.beginEntry({})
+          redirect()
+        }
+      })
+      return
+    }
+    if (initialShow) {
+      initialShow = false
+      return
+    }
+    if (offline) return
+    if (Object.keys(options.query || {}).length || options.referrerInfo?.appId || options.path === "pages/messages/index") {
+      openSchool()
+      return
+    }
+    if (!parentSession.studentId || !parentSession.consented) return
+    const version = parentSession.version
+    if (checkingVersion === version) return
+    checkingVersion = version
+    try {
+      const res = await fetchStudents()
+      if (parentSession.matchesSelection(res.data?.list)) return
+    } catch {
+      // 401、同意失效或新入口已处理清理和导航，不要再次跳转。
+    } finally {
+      if (checkingVersion === version) checkingVersion = undefined
+    }
+    if (version !== parentSession.version) return
+    parentSession.forgetStudent()
+    openSchool()
+  }
+}
 
 export const PENDING_ENTRY_KEY = "parent_pending_entry"
 
@@ -35,6 +112,11 @@ function writePending(storage, code, now) {
 // （如 1047 = 扫小程序码），不是业务 payload，绝不能当园所码解析。
 // 返回识别到的公开码（没有则返回空串），便于调用方打日志。
 export function captureEntryScene(options, storage, now = Date.now()) {
+  if (parentSession) {
+    if (!schoolEntry) throw new Error("未初始化本园入口")
+    schoolEntry(options || {}, storage)
+    return ""
+  }
   const query = options && options.query ? options.query : {}
   const code = parseScenePublicCode(query.scene) || normalizePublicCode(query.public_code)
   if (!code) return ""

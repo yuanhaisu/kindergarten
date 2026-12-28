@@ -10,6 +10,7 @@ import DnaButton from "@/dna/DnaButton.vue"
 import { getConsentStatus, recordConsent } from "@/api/consent"
 import { logout } from "@/api/parent-user"
 import { clearAuth, getUser } from "@/utils/auth"
+import { parentSession } from "@/utils/dedicatedSession.mjs"
 import { hasParentRole } from "@/utils/onboarding.mjs"
 import { takePendingRoute, resumePendingRoute } from "@/utils/pendingRoute"
 import { toConsentError } from "@/utils/authErrors.mjs"
@@ -85,13 +86,31 @@ async function loadStatus() {
   } catch (e) {
     if (unloaded || requestId !== statusRequestId) return
     loadFailed.value = true
-    error.value = e?.message || "读取政策状态失败，请稍后重试"
+    error.value = (!parentSession && e?.message) || "读取政策状态失败，请稍后重试"
   } finally {
     if (requestId === statusRequestId) loading.value = false
   }
 }
 
 function leave() {
+  if (parentSession) {
+    const version = parentSession.version
+    const requestId = statusRequestId
+    succeeded.value = true
+    function failed() {
+      if (unloaded || version !== parentSession.version || requestId !== statusRequestId) return
+      succeeded.value = false
+      loadFailed.value = true
+      resetChecks()
+      error.value = "暂时无法返回，请重新读取同意状态。"
+    }
+    try {
+      uni.reLaunch({ url: "/pages/auth/login", fail: failed })
+    } catch {
+      failed()
+    }
+    return
+  }
   // 待绑定账号先丢弃深链：首页手机号门禁优先，绑定后再去业务页。
   if (!hasParentRole(getUser())) {
     takePendingRoute()
@@ -144,7 +163,7 @@ async function submit() {
       terminal.value = true
       error.value = mapped.message
     } else {
-      error.value = mapped.message
+      error.value = parentSession ? "提交失败，请稍后重试" : mapped.message
     }
   } finally {
     submitting.value = false
@@ -163,23 +182,24 @@ function closeDecline() {
 
 async function confirmDecline() {
   if (declining.value) return
+  const version = parentSession?.version
   declining.value = true
   try {
     await logout()
   } catch (e) {
     console.warn("[consent] logout failed:", e?.message || e)
+  }
+  declining.value = false
+  declineOpen.value = false
+  if (version !== parentSession?.version) return
+  // 登出失败仍须清除本地会话与深链，仅限发起退出时的身份。
+  try {
+    clearAuth()
+  } catch (e) {
+    console.warn("[consent] clear auth failed:", e?.message || e)
   } finally {
-    // 退出 intent 已确认：即使服务端登出失败，也必须清掉本地会话与深链。
-    try {
-      clearAuth()
-    } catch (e) {
-      console.warn("[consent] clear auth failed:", e?.message || e)
-    } finally {
-      takePendingRoute()
-      declineOpen.value = false
-      declining.value = false
-      uni.reLaunch({ url: "/pages/auth/login" })
-    }
+    takePendingRoute()
+    uni.reLaunch({ url: "/pages/auth/login" })
   }
 }
 

@@ -9,6 +9,7 @@ import { renderToString } from "@vue/server-renderer"
 
 import * as time from "../src/utils/time.js"
 import { relationLabel } from "../src/utils/relation.js"
+import { parentPageSession } from "./dedicated-fixture.mjs"
 
 const vueBindings = Object.fromEntries(
   Object.entries(vue).filter(([key]) => /^[A-Za-z_$][\w$]*$/.test(key))
@@ -175,6 +176,7 @@ function createGrowthDetailHarness(t, overrides = {}) {
 
   const detailFor = overrides.detail || baseDetail
   const fetchers = {
+    parentSession: null,
     fetchGrowthDetail: async (id, studentId) => {
       calls.push(["detail", id, studentId])
       detailVersion += 1
@@ -244,6 +246,30 @@ function createGrowthDetailHarness(t, overrides = {}) {
     setStudentId(value) { sid = value }
   }
 }
+
+test("专属断网清会话时立即撤下成长预览和评论，不等导航完成，迟到的换签不能恢复旧图", async t => {
+  const parentSession = parentPageSession()
+  const late = deferred()
+  let first = true
+  const h = createGrowthDetailHarness(t, { fetchers: {
+    parentSession, fetchGrowthDetail() {
+      if (!first) return late.promise
+      first = false
+      return { data: baseDetail }
+    }
+  } })
+  await h.load()
+  h.api.openPreview(0)
+  assert.equal(h.api.previewOpen.value, true)
+  const refresh = h.api.onMediaError()
+  parentSession.clear()
+  assert.equal(h.api.previewOpen.value, false)
+  assert.deepEqual(h.api.comments.value, [])
+  late.resolve({ data: baseDetail })
+  await refresh
+  assert.deepEqual(h.api.detail.value, {})
+  assert.doesNotMatch(await h.render(), /mine-1|乐乐|jpg|mp4/)
+})
 
 test("DnaPage 命名底部插槽位于全部默认内容之后，避免 mp-weixin 编译空页", () => {
   const page = descriptor.template.ast.children.find(

@@ -2,6 +2,8 @@
 import { computed, ref } from "vue"
 import { onLoad, onShow, onPullDownRefresh, onReachBottom } from "@dcloudio/uni-app"
 import StateBlock from "@/components/StateBlock.vue"
+import { teacherSession } from "@/utils/dedicatedSession.mjs"
+import { resolveTeacherPreview } from "@/utils/dedicatedPreview.mjs"
 import {
   fetchTeacherNotices,
   fetchTeacherNotice,
@@ -693,9 +695,20 @@ function formatFileSize(value) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
-function previewAttachment(file) {
-  const url = file?.file_url
+async function previewAttachment(file) {
+  let url = file?.file_url
   if (!url) return
+  if (teacherSession) {
+    const objectId = detail.value?.id
+    const version = teacherSession.version
+    try {
+      url = await resolveTeacherPreview(teacherSession, { kind:"notice", objectId, row:file }, () => fetchTeacherNotice(objectId))
+      if (teacherSession.version !== version || !detailVisible.value || detail.value?.id !== objectId) return
+    } catch {
+      if (version === teacherSession.version) uni.showToast({title:"图片暂不可用，请重新打开",icon:"none"})
+      return
+    }
+  }
   uni.previewImage({ urls: [url], current: url })
 }
 

@@ -1,11 +1,12 @@
 import config from "@/config/env"
+import { teacherSession } from "../utils/dedicatedSession.mjs"
 import { rawRequest, requestWithAuth, switchKindergartenSession } from "@/api/http"
 
 export function wxCodeLogin({ code, encryptedData, iv }) {
   return rawRequest({
     url: "/auth/login/wechat",
     method: "POST",
-    data: {
+    data: config.dedicated ? { ...teacherSession.identity(), role: "teacher", code } : {
       // 客户端身份（#163/#175）：后端按 app_id 查客户端注册表决定角色与作用域。
       app_id: config.appId,
       code,
@@ -44,6 +45,11 @@ export function fetchCurrentUser() {
     url: "/common/user/profile",
     method: "GET"
   })
+}
+
+export function fetchParentTarget(identity) {
+  if (!config.dedicated) return Promise.reject({ code:40300 })
+  return rawRequest({ url:"/public/miniapps/parent-target", method:"GET", data:identity, silent:true })
 }
 
 // 我的园所（#169）：后端已按当前客户端角色族与园所通道过滤，前端不再做二次筛选。

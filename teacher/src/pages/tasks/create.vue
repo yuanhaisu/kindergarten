@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from "vue"
-import { onLoad, onShow, onShareAppMessage } from "@dcloudio/uni-app"
+import { onLoad, onShow, onUnload, onShareAppMessage } from "@dcloudio/uni-app"
 import {
   createTeacherTask,
   updateTeacherTask,
@@ -12,6 +12,7 @@ import { addDays, formatDateLabel, shanghaiTodayKey } from "@/utils/time"
 import { FREQ_OPTIONS, freqLabel } from "@/utils/tasks"
 import {
   canSubmitTaskForm,
+  watchTaskAccess,
   isRecordTask,
   lockedFieldsForTask,
   taskCreatePayload,
@@ -26,6 +27,7 @@ import {
 } from "@/utils/task-share.mjs"
 import designTokens from "../../../../shared-design-tokens/tokens.json"
 import PageShell from "@/components/PageShell.vue"
+import { teacherSession } from "@/utils/dedicatedSession.mjs"
 
 const SHARE_PALETTE = taskSharePalette(designTokens)
 
@@ -63,6 +65,32 @@ function defaultForm() {
   }
 }
 const form = ref(defaultForm())
+const denied = ref(false)
+const access = watchTaskAccess(teacherSession, () => createdId.value || editingId.value, clearDeniedTask)
+const canUseTask = access.current
+onUnload(access.dispose)
+
+function clearDeniedTask() {
+  denied.value = true
+  loading.value = false
+  loadError.value = "任务已删除或无权查看"
+  form.value = defaultForm()
+  task.value = {}
+  stats.value = {}
+  classInfo.value = {}
+  classParentCount.value = null
+  students.value = []
+  studentsLoaded.value = false
+  studentsLoading.value = false
+  studentsError.value = ""
+  studentQuery.value = ""
+  pickerOpen.value = false
+  submitError.value = ""
+  submitting.value = false
+  succeeded.value = false
+  createdId.value = 0
+  resetShareState()
+}
 
 const isEditing = computed(() => editingId.value > 0)
 const className = computed(() => classInfo.value?.name || "本班")
@@ -121,7 +149,7 @@ const filteredStudents = computed(() => {
   return students.value.filter((student) => String(student.name || "").includes(query))
 })
 const canSubmit = computed(
-  () => !loading.value && !submitting.value && !succeeded.value && !submitError.value && canSubmitTaskForm(
+  () => canUseTask() && !loadError.value && !loading.value && !submitting.value && !succeeded.value && !submitError.value && canSubmitTaskForm(
     form.value,
     isFieldLocked("target_student_id") ? true : Boolean(selectedStudent.value),
     { existingTargetID: isEditing.value ? task.value?.target_student_id || 0 : 0 }
@@ -191,6 +219,7 @@ async function loadClassInfo() {
       fetchTeacherClassInfo({ silent: true }),
       fetchTeacherClassList({ silent: true })
     ])
+    if (!canUseTask()) return
     const info = infoRes.data || {}
     const data = listRes.data || listRes
     const list = Array.isArray(data) ? data : (Array.isArray(data?.list) ? data.list : [])
@@ -215,17 +244,19 @@ async function loadClassInfo() {
 }
 
 async function loadStudents() {
-  if (studentsLoading.value) return
+  if (!canUseTask() || studentsLoading.value) return
   studentsLoading.value = true
   studentsLoaded.value = false
   studentsError.value = ""
   try {
     const res = await fetchTeacherClassStudents({}, { silent: true })
+    if (!canUseTask()) return
     const list = Array.isArray(res.data?.list) ? res.data.list : []
     students.value = list
     studentsError.value = ""
     studentsLoaded.value = true
   } catch (e) {
+    if (!canUseTask()) return
     reportTaskRequestFailure("roster", e)
     students.value = []
     studentsError.value = "班级学生加载失败"
@@ -235,10 +266,12 @@ async function loadStudents() {
 }
 
 async function loadEdit() {
+  if (!canUseTask() || loading.value) return
   loading.value = true
   loadError.value = ""
   try {
     const res = await fetchTeacherTaskDetail(editingId.value, {}, { silent: true })
+    if (!canUseTask()) return
     const nextTask = res.data?.task || {}
     if (!isRecordTask(nextTask)) {
       loadError.value = "历史任务暂不在此编辑"
@@ -259,7 +292,9 @@ async function loadEdit() {
       allow_late_submission: nextTask.allow_late_submission === true
     }
   } catch (e) {
-    console.error("[tasks-create] load edit failed:", e?.message || e)
+    if (!canUseTask()) return
+    if (access.denied(e)) return
+    reportTaskRequestFailure("edit", e)
     loadError.value = e?.message || "任务加载失败"
   } finally {
     loading.value = false
@@ -273,7 +308,7 @@ function selectScope(target) {
 }
 
 function openPicker() {
-  if (isFieldLocked("target_student_id")) return
+  if (!canUseTask() || isFieldLocked("target_student_id")) return
   if (studentsLoading.value) {
     uni.showToast({ title: "学生名单加载中，请稍候", icon: "none" })
     return
@@ -325,7 +360,7 @@ function dismissSubmitError() {
 }
 
 async function submitTask() {
-  if (!canSubmit.value) return
+  if (!canUseTask() || !canSubmit.value) return
   if (form.value.end_date < form.value.start_date) {
     submitError.value = "结束日期不能早于开始日期"
     return
@@ -340,6 +375,7 @@ async function submitTask() {
     const res = isEditing.value
       ? await updateTeacherTask(editingId.value, payload, { silent: true })
       : await createTeacherTask(payload, { silent: true })
+    if (!canUseTask()) return
     createdId.value = Number(res.data?.id || editingId.value || 0)
     succeeded.value = true
     void ensureSharePoster().catch((e) => {
@@ -348,6 +384,8 @@ async function submitTask() {
     const failed = Number(res.data?.notify_failed_count || 0)
     uni.showToast({ title: failed ? `已保存，${failed} 位家长未收到通知` : isEditing.value ? "已保存" : "已创建", icon: failed ? "none" : "success" })
   } catch (e) {
+    if (!canUseTask()) return
+    if (isEditing.value && access.denied(e)) return
     reportTaskRequestFailure("save", e)
     submitError.value = /^request:fail\b/.test(e?.errMsg || "")
       ? "网络中断，请先检查任务列表，避免重复提交"
@@ -421,13 +459,14 @@ function resetShareState() {
 
 async function ensureSharePoster() {
   const id = createdId.value || editingId.value
-  if (!id) throw new Error("请先保存任务")
+  if (!canUseTask() || !id) throw new Error("请先保存任务")
   const signature = shareSignature.value
   if (sharePoster.value && sharePosterSignature.value === signature) return sharePoster.value
   resetShareState()
   const generation = shareGeneration
   sharePosterPendingSignature = signature
   const promise = prepareTaskSharePoster({
+    current: () => canUseTask() && generation === shareGeneration,
     taskId: id,
     task: shareTask.value,
     className: className.value,
@@ -437,7 +476,7 @@ async function ensureSharePoster() {
     palette: SHARE_PALETTE,
     fetchShareCard: fetchTaskShareCard
   }).then((poster) => {
-    if (generation !== shareGeneration) throw new Error("分享状态已重置")
+    if (!canUseTask() || generation !== shareGeneration) throw new Error("分享状态已重置")
     sharePoster.value = poster
     sharePosterSignature.value = signature
     uni.showShareMenu?.({ menus: ["shareAppMessage"] })
@@ -454,6 +493,10 @@ async function ensureSharePoster() {
 
 onShareAppMessage(() => {
   const id = createdId.value || editingId.value
+  if (teacherSession) return buildTaskSharePayload({
+    taskId:id,
+    poster:sharePosterSignature.value === shareSignature.value ? sharePoster.value : null
+  })
   const payload = id > 0
     ? buildTaskSharePayload({
         taskId: id,
@@ -469,11 +512,13 @@ onShareAppMessage(() => {
 })
 async function shareCreated() {
   const id = createdId.value || editingId.value
-  if (!id || shareBusy.value) return
+  if (!canUseTask() || !id || shareBusy.value) return
+  const current = () => canUseTask() && succeeded.value && id === createdId.value
   shareBusy.value = true
   uni.showLoading({ title: "生成海报", mask: true })
   try {
     await saveTaskSharePoster({
+      current,
       taskId: id,
       task: shareTask.value,
       className: className.value,
@@ -483,9 +528,10 @@ async function shareCreated() {
       palette: SHARE_PALETTE,
       fetchShareCard: fetchTaskShareCard
     })
-    uni.hideLoading()
+    if (!current()) return
     uni.showToast({ title: "海报已保存，家长扫码打开家长端", icon: "none" })
   } catch (e) {
+    if (!current()) return
     console.error("[tasks-create] share failed:", e?.message || e)
     uni.showToast({
       title: e?.stage === "generate" ? e?.message || "生成小程序码失败" : /auth|deny/i.test(e?.message || "") ? "请允许保存到相册后重试" : "保存海报失败，请重试",
@@ -506,7 +552,21 @@ onLoad((opts) => {
   if (editingId.value) loadEdit()
 })
 
-onShow(() => {
+onShow(async () => {
+  if (!canUseTask()) return
+  const id = createdId.value || editingId.value
+  if (teacherSession && id && (succeeded.value || task.value.id)) {
+    resetShareState()
+    // 回到前台只核对可见性，避免用服务端的旧值覆盖未保存的修改。
+    try {
+      await fetchTeacherTaskDetail(id, {}, { silent: true })
+    } catch (e) {
+      if (id === (createdId.value || editingId.value)) access.denied(e)
+      return
+    }
+    if (canUseTask() && succeeded.value && id === createdId.value) void ensureSharePoster().catch(() => {})
+    return
+  }
   const pendingChanged = sharePosterPromise && sharePosterPendingSignature !== shareSignature.value
   if (!succeeded.value || pendingChanged || (sharePoster.value && sharePosterSignature.value !== shareSignature.value)) {
     resetShareState()
@@ -533,7 +593,8 @@ onShow(() => {
       <view v-else-if="loadError && !succeeded" class="state-panel">
         <text class="state-title">暂时无法编辑</text>
         <text class="state-desc">{{ loadError }}</text>
-        <view class="state-action" @click="loadEdit">重试</view>
+        <view v-if="denied" class="state-action" @click="goList">返回任务列表</view>
+        <view v-else class="state-action" @click="loadEdit">重试</view>
       </view>
 
       <template v-else>

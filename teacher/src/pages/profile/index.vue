@@ -3,6 +3,8 @@ import { computed, ref } from "vue"
 import { onLoad } from "@dcloudio/uni-app"
 import { clearAuth, getRefreshToken, getToken, getUser } from "@/utils/auth"
 import { ensureLogin } from "@/utils/login"
+import { teacherSession } from "@/utils/dedicatedSession.mjs"
+import { school } from "@/utils/dedicatedBrand.mjs"
 import { rawRequest } from "@/api/http"
 import { fetchTeacherHomeOverview } from "@/api/teacher-home"
 import PageShell from "@/components/PageShell.vue"
@@ -55,6 +57,7 @@ const userInitial = computed(() => firstChar(userName.value) || "师")
 // 教师角色没带园所名时退到任一角色的园所名（同账号跨端）；无 teacher 角色按未绑定处理
 const kindergartenName = computed(() => {
   if (!hasTeacherRole.value) return "未绑定园所"
+  if (school) return school.name
   const own = String(teacherRole.value?.kindergarten_name || "").trim()
   if (own) return own
   const fallback = roles.value.find(
@@ -147,6 +150,7 @@ function refreshProfile() {
 }
 
 function openPage(url) {
+  if (school && url.startsWith("/pages/kindergartens/")) return
   uni.navigateTo({ url })
 }
 
@@ -162,6 +166,7 @@ function closeLogoutDialog() {
 
 async function confirmLogout() {
   if (loggingOut.value) return
+  const version = teacherSession?.version
   loggingOut.value = true
   const token = getToken()
   try {
@@ -180,10 +185,12 @@ async function confirmLogout() {
     // 退出接口失败也清本地：用户明确要退出，不能因为网络把登录态留在本机
     console.warn("[profile] logout request failed:", err?.message || err)
   } finally {
-    clearAuth()
     loggingOut.value = false
     dialogOpen.value = false
-    uni.reLaunch({ url: "/pages/index/index" })
+    if (!teacherSession || version === teacherSession.version) {
+      clearAuth()
+      uni.reLaunch({ url: teacherSession ? "/pages/auth/login" : "/pages/index/index" })
+    }
   }
 }
 
@@ -201,7 +208,11 @@ onLoad(loadProfile)
           <view class="id-avatar"><text>{{ userInitial }}</text></view>
           <view class="id-body">
             <text class="id-name">{{ userName }}</text>
-            <view class="id-org" role="button" aria-label="查看我的园所" @click="openPage('/pages/kindergartens/index')">
+            <view v-if="school" class="id-org">
+              <text class="icon id-org-icon">{{ ICONS.building }}</text>
+              <text class="id-org-name">{{ kindergartenName }}</text>
+            </view>
+            <view v-else class="id-org" role="button" aria-label="查看我的园所" @click="openPage('/pages/kindergartens/index')">
               <text class="icon id-org-icon">{{ ICONS.building }}</text>
               <text class="id-org-name">{{ kindergartenName }}</text>
               <text class="org-link">我的园所 ›</text>

@@ -1,4 +1,6 @@
 import config from "@/config/env"
+import { teacherSession } from "../utils/dedicatedSession.mjs"
+import { checkTeacherRequest, checkTeacherResponse } from "../utils/dedicatedRequest.mjs"
 import {
   clearAuth,
   clearScopedCaches,
@@ -177,6 +179,7 @@ function recoverSession(tokenUsed, version) {
 // 切换园所（#169）：用目标园重新签发 access + refresh，旧 refresh 由服务端原子消费。
 // 成功后清掉跟随园所的本地缓存并落盘新会话；返回的错误码 401 才代表会话失效。
 export function switchKindergartenSession(kindergartenID) {
+  if (config.dedicated) return Promise.reject({ code: 40300, message: "请使用本园入口" })
   const version = getSessionVersion()
   if (switchPromise && switchVersion === version) return switchPromise
   switchVersion = version
@@ -233,7 +236,7 @@ function sendSwitch(kindergartenID, version) {
           return
         }
         // 只有仍带着同一枚 access 时才算真失效：切换期间别处已换过会话则返回普通鉴权错误。
-        if (res.statusCode === 401) {
+        if (res.statusCode === 401 || body.code === 40100) {
           reject(failToLogin(body, access))
           return
         }
@@ -254,6 +257,7 @@ function request({ url, method = "GET", data, header = {}, auth = false, silent 
   return new Promise((resolve, reject) => {
     const version = getSessionVersion()
     const token = auth ? getToken() : ""
+    if (config.dedicated) checkTeacherRequest(teacherSession, { url, method, data, header, auth })
 
     uni.request({
       url: `${config.baseURL}${url}`,
@@ -270,7 +274,20 @@ function request({ url, method = "GET", data, header = {}, auth = false, silent 
         if (getSessionVersion() !== version) return reject(sessionChanged())
         const body = normalizeResponse(res.data, res.statusCode)
 
-        if (res.statusCode === 401) {
+        if (config.dedicated) {
+          try { teacherSession.check(version) } catch (error) { return reject(error) }
+          if (url === "/public/miniapps/parent-target" && (res.statusCode !== 200 || res.data?.code !== 0)) {
+            return reject({ code:40300, message:"本园家长端暂不可用", data:null })
+          }
+          if (url.endsWith("/share-card") && body.code === SUCCESS_CODE && (res.statusCode !== 200 || res.data?.code !== 0)) {
+            return reject({ code:40300, message:"本园家长端暂不可用", data:null })
+          }
+          if (auth && [40301, 40302].includes(body.code)) return reject(failToLogin(body, token))
+          if (res.statusCode === 403 && url === "/common/user/profile") return reject(failToLogin(body, token))
+        }
+        if (res.statusCode === 401 || body.code === 40100) {
+          if (auth && (config.dedicated || url === "/common/user/bind-invite")) return reject(failToLogin(body, token))
+          if (!auth && (config.dedicated || url === "/auth/login/wechat")) return reject(authError(body))
           // 只有带 token 的请求才续期；rawRequest（登录/刷新）保持原行为：立即回登录页。
           if (auth) {
             if (replay) {
@@ -292,6 +309,9 @@ function request({ url, method = "GET", data, header = {}, auth = false, silent 
         }
 
         if (res.statusCode >= 200 && res.statusCode < 300 && body.code === SUCCESS_CODE) {
+          if (config.dedicated && auth) {
+            try { checkTeacherResponse(teacherSession, url, method, body.data) } catch (error) { return reject(error) }
+          }
           resolve(body)
           return
         }
@@ -351,6 +371,7 @@ function sendUpload({
   return new Promise((resolve, reject) => {
     const version = getSessionVersion()
     const token = getToken()
+    if (config.dedicated) checkTeacherRequest(teacherSession, { url, method: "POST", header, auth: true, upload: true })
     const task = uni.uploadFile({
       url: `${config.baseURL}${url}`,
       filePath,
@@ -370,7 +391,11 @@ function sendUpload({
         }
         body = normalizeResponse(body, res.statusCode)
 
-        if (res.statusCode === 401) {
+        if (config.dedicated) {
+          try { teacherSession.requireReady(version) } catch (error) { return reject(error) }
+          if (res.statusCode === 401 || [40100, 40301, 40302].includes(body.code)) return reject(failToLogin(body, token))
+        }
+        if (res.statusCode === 401 || body.code === 40100) {
           if (replay) {
             reject(failToLogin(body, token))
             return
@@ -404,7 +429,13 @@ function sendUpload({
     })
     // 老基础库 / 非上传环境可能不返回 UploadTask，此时静默跳过进度，不影响上传本身
     if (typeof onProgressUpdate === "function" && task && typeof task.onProgressUpdate === "function") {
-      task.onProgressUpdate(({ progress }) => onProgressUpdate(progress))
+      task.onProgressUpdate(({ progress }) => {
+        if (getSessionVersion() !== version) return
+        if (config.dedicated) {
+          try { teacherSession.requireReady(version) } catch { return }
+        }
+        onProgressUpdate(progress)
+      })
     }
   })
 }

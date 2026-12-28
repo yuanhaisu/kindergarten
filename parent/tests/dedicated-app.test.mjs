@@ -1,0 +1,183 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { createParentSession } from "../src/utils/dedicatedSession.mjs"
+import { parentBrand } from "../src/utils/dedicatedBrand.mjs"
+
+const app = { name: "小松幼儿园", app_id: "demo", role: "parent", environment: "staging", release_version: "2.0", kindergarten_id: 17 }
+test("专属品牌只用本地包内 Logo 和七色点缀，文字与主要按钮保持 DNA 配色", () => {
+  const safe = { ...app, color: "#173220", logo: "/static/dedicated/logo.png" }
+  for (const color of ["#F97316", "#FF8A3D", "#E8A23A", "#C36540", "#5C7359", "#173220", "#3B82F6"]) {
+    const brand = parentBrand({ ...safe, color })
+    assert.equal(brand.color, color)
+    assert.equal(brand.name, app.name)
+    assert.equal(brand.logo, safe.logo)
+  }
+  assert.equal(parentBrand(null), null)
+  assert.throws(() => parentBrand({ ...safe, color: "red" }))
+  assert.throws(() => parentBrand({ ...safe, logo: "https://invalid.example/remote.png" }))
+})
+
+function runtime({ fetchStudents = async () => ({ data: { list: [] } }), defer = fn => fn() } = {}) {
+  const info = { appId: "demo", envVersion: "trial" }
+  const session = createParentSession(app, {}, () => info)
+  const routes = []
+  const callbacks = {}
+  const bindings = {
+    parentSession: session,
+    onLaunch(fn) { callbacks.launch = fn },
+    onShow(fn) { callbacks.show = fn },
+    uni: {
+      onNetworkStatusChange(fn) {
+        assert.equal(callbacks.network, undefined, "整个进程只注册一次")
+        callbacks.network = fn
+      },
+      closePreviewImage() { callbacks.closed = (callbacks.closed || 0) + 1 },
+      reLaunch({ url }) { routes.push(url) }
+    },
+    wx: { loadFontFace() {} }, serifFontBase64: "", latinSerifFontBase64: "",
+    setTimeout: defer, fetchStudents,
+    ensureLogin: async () => { throw { code: "LOGIN_REQUIRED" } },
+    isPublicCode() { assert.fail("不走共享园所入口") },
+    parseScenePublicCode() { assert.fail("不走共享园所入口") }
+  }
+  const body = readFileSync(new URL("../src/App.vue", import.meta.url), "utf8")
+    .split("<script setup>")[1].split("</script>")[0]
+    .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+  const scenes = readFileSync(new URL("../src/utils/entryScene.mjs", import.meta.url), "utf8")
+    .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+    .replace(/^export /gm, "")
+  const main = readFileSync(new URL("../src/main.js", import.meta.url), "utf8")
+  assert.ok(main.includes("registerSchoolEntry(fetchStudents)"))
+  new Function(...Object.keys(bindings), scenes + "\nregisterSchoolEntry(fetchStudents)\n" + body)(...Object.values(bindings))
+  return { session, routes, callbacks, info }
+}
+
+function signIn(session, id = 7) {
+  session.acceptLogin({
+    token: "demo", refresh_token: "next",
+    user: { id: 1, roles: [{ role: "parent", kindergarten_id: 17 }] }
+  })
+  session.setConsent(true)
+  session.restoreStudents([{ id }])
+}
+
+test("原页断网立即撤下内容和会话，复网不依赖 onShow，只拉起一次完整登录重验", () => {
+  const { session, routes, callbacks } = runtime()
+  callbacks.launch({ path: "pages/auth/login" })
+  callbacks.show({})
+  session.takeAutomaticLogin()
+  signIn(session)
+  session.cache.setStorageSync("entitlement_cache", { modules: ["growth"] })
+  const version = session.version
+  callbacks.network({ isConnected: true })
+  assert.equal(session.version, version)
+  callbacks.network({ isConnected: false })
+  assert.equal(session.user, null)
+  assert.equal(session.token, "")
+  assert.equal(session.refreshToken, "")
+  assert.equal(session.studentId, null)
+  assert.equal(session.canChoose(7), false)
+  assert.equal(session.consented, false)
+  assert.equal(session.cache.getStorageSync("entitlement_cache"), undefined)
+  assert.throws(() => session.checkMedia(version), { code: "SESSION_CHANGED" })
+  assert.equal(session.takeAutomaticLogin(), false)
+  callbacks.network({ isConnected: false })
+  callbacks.show({ path: "pages/growth/detail", query: { id: "11" } })
+  assert.equal(callbacks.closed, 1)
+  assert.deepEqual(routes, ["/pages/auth/login"])
+  callbacks.network({ isConnected: true })
+  callbacks.network({ isConnected: true })
+  assert.deepEqual(routes, ["/pages/auth/login", "/pages/auth/login"])
+  assert.equal(session.takeAutomaticLogin(), true)
+  assert.equal(session.takeAutomaticLogin(), false)
+  assert.equal(session.entry.take(), "")
+  assert.equal(session.studentId, null)
+})
+
+for (const id of [7, 8]) {
+  test("复网同一账号需核对中断前选择，不能采用另一位唯一孩子 " + id, () => {
+    const { session, callbacks } = runtime()
+    callbacks.launch({ path: "pages/auth/login" })
+    callbacks.show({})
+    signIn(session, 7)
+    callbacks.network({ isConnected: false })
+    assert.equal(session.studentId, null)
+    callbacks.network({ isConnected: true })
+    signIn(session, id)
+    assert.equal(session.studentId, id === 7 ? 7 : null)
+  })
+}
+
+test("未登录断网取消在途换码，连续网络信号和回前台不会自动重登", () => {
+  const { session, routes, callbacks } = runtime()
+  callbacks.launch({ path: "pages/auth/login" })
+  callbacks.show({})
+  session.takeAutomaticLogin()
+  const version = session.version
+  callbacks.network({ isConnected: false })
+  assert.notEqual(session.version, version)
+  callbacks.show({})
+  callbacks.network({ isConnected: true })
+  callbacks.network({ isConnected: true })
+  assert.deepEqual(routes, [])
+  assert.equal(session.takeAutomaticLogin(), false)
+})
+
+test("重复回前台共用在途复核，离线前的旧响应和延迟导航不干扰后来登录的孩子", async () => {
+  const deferred = []
+  const checks = []
+  const { session, routes, callbacks } = runtime({
+    fetchStudents: () => new Promise(resolve => checks.push(resolve)),
+    defer: fn => deferred.push(fn)
+  })
+  callbacks.launch({ path: "pages/auth/login" })
+  callbacks.show({})
+  signIn(session)
+  callbacks.show({})
+  callbacks.show({})
+  assert.equal(checks.length, 1)
+  callbacks.network({ isConnected: false })
+  signIn(session, 9)
+  assert.equal(session.studentId, null)
+  session.choose(9, { id: 9 })
+  callbacks.network({ isConnected: true })
+  checks[0]({ data: { list: [] } })
+  await new Promise(resolve => setImmediate(resolve))
+  deferred.forEach(fn => fn())
+  assert.deepEqual(routes, [])
+  assert.equal(session.studentId, 9)
+  assert.equal(session.consented, true)
+  callbacks.show({})
+  assert.equal(checks.length, 2)
+  checks[1]({ data: { list: [{ id: 9 }] } })
+})
+
+test("冷启动只处理一次入口，热启动重新核验，未核验前清空当前活动孩子", async () => {
+  const { session, routes, callbacks } = runtime()
+  const options = { path: "pages/tasks/detail", query: { id: "6" } }
+  callbacks.launch(options)
+  await callbacks.show(options)
+  assert.deepEqual(routes, ["/pages/auth/login"])
+  assert.equal(session.entry.take(), "/pages/tasks/detail?id=6")
+  session.acceptLogin({ token: "demo", refresh_token: "next", user: { id: 1, roles: [{ role: "parent", kindergarten_id: 17 }] } })
+  session.setConsent(true)
+  session.restoreStudents([{ id: 1 }])
+  await callbacks.show({ query: { scene: "kg_ace" } })
+  assert.equal(session.studentId, null)
+  assert.equal(session.consented, false)
+  assert.equal(session.entry.publicCode, "ace")
+  assert.equal(routes.length, 2)
+})
+
+test("回前台发现之前的选择已撤销，清空选择并返回登录页重验名单", async () => {
+  const { session, routes, callbacks } = runtime()
+  callbacks.launch({})
+  await callbacks.show({})
+  session.acceptLogin({ token: "demo", refresh_token: "next", user: { id: 1, roles: [{ role: "parent", kindergarten_id: 17 }] } })
+  session.setConsent(true)
+  session.restoreStudents([{ id: 1 }])
+  await callbacks.show({})
+  assert.equal(session.studentId, null)
+  assert.equal(routes.length, 2)
+})

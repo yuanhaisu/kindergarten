@@ -125,7 +125,10 @@ function createConsentHarness(t, overrides = {}) {
     setNavigationBarTitle(options) { titles.push(options) },
     navigateTo(options) { navigations.push(["navigateTo", options]) },
     switchTab(options) { navigations.push(["switchTab", options]) },
-    reLaunch(options) { navigations.push(["reLaunch", options]) },
+    reLaunch(options) {
+      navigations.push(["reLaunch", options])
+      overrides.reLaunch?.(options)
+    },
     navigateBack(options) { navigations.push(["navigateBack", options]) },
     request(options) {
       requests.push(options)
@@ -202,6 +205,7 @@ function createConsentHarness(t, overrides = {}) {
 
   const bindings = {
     ...vueBindings,
+    parentSession: overrides.parentSession || null,
     onLoad(handler) { loadHandler = handler },
     onUnload(handler) { unloadHandler = handler },
     site,
@@ -244,6 +248,31 @@ function createConsentHarness(t, overrides = {}) {
 function checkAll(harness) {
   for (let index = 0; index < 3; index += 1) harness.api.toggleCheck(index)
 }
+
+test("拒绝同意后退出结果迟到不能清掉新登录身份或新入口", async (t) => {
+  const parentSession = { version: 1 }
+  const harness = createConsentHarness(t, {
+    parentSession, logout: async () => { parentSession.version++ }
+  })
+  await harness.load()
+  await harness.api.confirmDecline()
+  assert.equal(harness.calls.some(([method]) => method === "clearAuth" || method === "takePendingRoute"), false)
+  assert.deepEqual(harness.navigations, [])
+})
+
+test("专属用户同意后先回本园身份及名单门禁，不直接回跳深链", async (t) => {
+  const harness = createConsentHarness(t, {
+    parentSession: {},
+    getConsentStatus: async () => ({ data: { policy_version: site.policyVersion, consented: true } })
+  })
+  await harness.load()
+  assert.equal(harness.navigations.length, 1)
+  const [[method, target]] = harness.navigations
+  assert.equal(method, "reLaunch")
+  assert.equal(target.url, "/pages/auth/login")
+  assert.equal(typeof target.fail, "function")
+  assert.equal(harness.calls.some(([method]) => method === "takePendingRoute"), false)
+})
 
 test("默认帧迁移到 B：骨色画布、衬线标题、三份独立约定与禁用 CTA", async (t) => {
   const harness = createConsentHarness(t)
@@ -603,5 +632,43 @@ test("同意时必须与家长端内嵌的正式正文版本相同", async (t) =
     checkAll(h)
     await h.api.submit()
     assert.equal(h.calls.some(([name]) => name === "recordConsent"), false)
+  }
+})
+
+test("专属同意已记录但跳转失败时重新读取状态，不能重复提交", async t => {
+  let tries = 0
+  const h = createConsentHarness(t, {
+    parentSession: { version: 4 },
+    getConsentStatus: async () => ({ data: { policy_version: site.policyVersion, consented: true } }),
+    reLaunch(options) {
+      if (!tries++) options.fail?.({ errMsg: "sensitive" })
+    }
+  })
+  await h.load()
+  const html = await h.render()
+  assert.match(html, /重新读取/)
+  assert.doesNotMatch(html, /sensitive/)
+  assert.equal(h.api.canSubmit.value, false)
+  await h.api.loadStatus()
+  assert.equal(h.navigations.length, 2)
+  assert.equal(h.calls.filter(([method]) => method === "recordConsent").length, 0)
+})
+
+test("专属同意页读取或提交异常只给固定重试提示", async t => {
+  const fail = async () => { throw { code: 50300, message: "private-response" } }
+  for (const read of [false, true]) {
+    const h = createConsentHarness(t, {
+      parentSession: { version: 4 },
+      getConsentStatus: read ? fail : async () => STATUS,
+      recordConsent: fail
+    })
+    await h.load()
+    if (!read) {
+      checkAll(h)
+      await h.api.submit()
+    }
+    const html = await h.render()
+    assert.doesNotMatch(html, /private-response/)
+    assert.match(h.api.error.value, /重试/)
   }
 })

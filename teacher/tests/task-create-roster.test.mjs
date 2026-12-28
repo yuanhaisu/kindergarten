@@ -9,6 +9,7 @@ import { renderToString } from "@vue/server-renderer"
 
 import {
   canSubmitTaskForm,
+  watchTaskAccess,
   isRecordTask,
   lockedFieldsForTask,
   taskCreatePayload,
@@ -18,6 +19,8 @@ import {
 import { FREQ_OPTIONS, freqLabel } from "../src/utils/tasks.js"
 import { buildTaskSharePayload, taskSharePalette } from "../src/utils/task-share.mjs"
 import { addDays, formatDateLabel, shanghaiTodayKey } from "../src/utils/time.js"
+import { createTeacherSession } from "../src/utils/dedicatedSession.mjs"
+import { app as schoolApp } from "./helpers/dedicated.mjs"
 
 const vueBindings = Object.fromEntries(
   Object.entries(vue).filter(([key]) => /^[A-Za-z_$][\w$]*$/.test(key))
@@ -78,7 +81,7 @@ function deferred() {
 
 const flush = () => new Promise((resolve) => setImmediate(resolve))
 
-function createCreateHarness(t, { fetchTeacherClassStudents, createTeacherTask, updateTeacherTask, fetchTeacherTaskDetail, pages = [], prepareTaskSharePoster }) {
+function createCreateHarness(t, { fetchTeacherClassStudents, createTeacherTask, updateTeacherTask, fetchTeacherTaskDetail, pages = [], prepareTaskSharePoster, schoolShare, session }) {
   let loadHandler
   let showHandler
   let shareHandler
@@ -118,8 +121,10 @@ function createCreateHarness(t, { fetchTeacherClassStudents, createTeacherTask, 
     ...vueBindings,
     designTokens,
     taskSharePalette,
-    buildTaskSharePayload,
+    teacherSession: session || (schoolShare ? createTeacherSession(schoolApp) : null),
+    buildTaskSharePayload: schoolShare || buildTaskSharePayload,
     onLoad(handler) { loadHandler = handler },
+    onUnload(handler) { t.after(handler) },
     onShow(handler) { showHandler = handler },
     onShareAppMessage(handler) { shareHandler = handler },
     createTeacherTask: createTeacherTask || (async () => ({ data: { id: 123 } })),
@@ -137,6 +142,7 @@ function createCreateHarness(t, { fetchTeacherClassStudents, createTeacherTask, 
     FREQ_OPTIONS,
     freqLabel,
     canSubmitTaskForm,
+    watchTaskAccess,
     isRecordTask,
     lockedFieldsForTask,
     taskCreatePayload,
@@ -382,6 +388,84 @@ test("10a 返回按 from 与页面历史正确兜底", async (t) => {
   listDeepLink.api.goBack()
   assert.equal(listDeepLink.navigation.at(-1).method, "reLaunch")
   assert.equal(listDeepLink.navigation.at(-1).url, "/pages/tasks/index")
+})
+
+test("专属编辑回前台仅复核权限，保留草稿，撤权后撤下目标幼儿、选择器与迟到保存结果", async t => {
+  let denied = false
+  const saving = deferred()
+  const { api, load, show, render, share } = createCreateHarness(t, {
+    schoolShare: input => input,
+    fetchTeacherClassStudents: async () => ({ data:{ list:[{student_id:9, name:"测试幼儿"}] } }),
+    fetchTeacherTaskDetail: async () => {
+      if (denied) throw {code:40400, message:"PRIVATE"}
+      return {data:{task:structuredClone(recordTask)}}
+    },
+    updateTeacherTask: () => saving.promise
+  })
+  load({id:"123",from:"10"})
+  await flush()
+  api.form.value.description = "未保存草稿"
+  show()
+  await flush()
+  assert.equal(api.form.value.description, "未保存草稿")
+  api.openPicker()
+  assert.match(await render(), /测试幼儿/)
+  const pending = api.submitTask()
+  assert.equal(api.submitting.value, true)
+  denied = true
+  show()
+  await flush()
+  assert.match(await render(), /任务已删除或无权查看/)
+  saving.resolve({data:{id:123}})
+  await pending
+  assert.doesNotMatch(await render(), /未保存草稿|测试幼儿|个别任务|PRIVATE|任务已更新|保存修改|返回检查/)
+  assert.equal(api.form.value.description, "")
+  assert.deepEqual(api.students.value, [])
+  assert.deepEqual(api.task.value, {})
+  assert.equal(api.canSubmit.value, false)
+  assert.equal(api.succeeded.value, false)
+  assert.equal(share().poster, null)
+})
+
+test("专属编辑提交被拒时只撤下同一任务，迟到的名单不能回填", async t => {
+  const session = createTeacherSession(schoolApp)
+  const revoked = []
+  session.onTaskInvalidated(id => revoked.push(id))
+  const roster = deferred()
+  const { api, load, render } = createCreateHarness(t, {
+    session,
+    fetchTeacherClassStudents: () => roster.promise,
+    updateTeacherTask: async () => { throw {code:40300,message:"PRIVATE"} }
+  })
+  load({id:"123",from:"10"})
+  await flush()
+  await api.submitTask()
+  roster.resolve({data:{list:[{student_id:9,name:"迟到名单"}]}})
+  await flush()
+  assert.deepEqual(revoked, [123])
+  assert.deepEqual(api.students.value, [])
+  assert.match(await render(), /任务已删除或无权查看/)
+  assert.doesNotMatch(await render(), /迟到名单|PRIVATE|个别任务/)
+})
+
+test("10a 专属原生分享只把已核验海报引用和任务编号传给通用预览", async t => {
+  const inputs = []
+  const preview = { title:"亲子任务", path:"/pages/auth/login?id=123", imageUrl:"/static/images/task-share-cover.png" }
+  const { api, share, load } = createCreateHarness(t, {
+    fetchTeacherClassStudents: async () => ({ data:[] }),
+    schoolShare: input => { inputs.push(input); return preview }
+  })
+  load({ from:"09" })
+  await flush()
+  api.form.value.title = "PRIVATE"
+  api.form.value.learning_link = "PRIVATE"
+  await api.submitTask()
+  const poster = await api.ensureSharePoster()
+  assert.deepEqual(share(),preview)
+  assert.deepEqual(inputs,[{taskId:123,poster}])
+  api.form.value.title = "new"
+  share()
+  assert.equal(inputs.at(-1).poster,null)
 })
 
 test("10a 原生分享 payload 使用合成海报并打开老师端分享落地页", async (t) => {

@@ -1,3 +1,5 @@
+import { parentSession } from "./dedicatedSession.mjs"
+
 /**
  * 19 → 20 的编辑快照。
  *
@@ -11,6 +13,7 @@ function keyOf(studentId, id) {
 }
 
 export function cacheAuthorizedPersonSnapshot(studentId, person) {
+  if (parentSession) return
   if (!person?.id) return
   try {
     uni.setStorageSync(keyOf(studentId, person.id), person)
@@ -21,6 +24,7 @@ export function cacheAuthorizedPersonSnapshot(studentId, person) {
 }
 
 export function readAuthorizedPersonSnapshot(studentId, id) {
+  if (parentSession) return null
   if (!id) return null
   try {
     const value = uni.getStorageSync(keyOf(studentId, id))
@@ -32,6 +36,7 @@ export function readAuthorizedPersonSnapshot(studentId, id) {
 }
 
 export function clearAuthorizedPersonSnapshot(studentId, id) {
+  if (parentSession) return
   if (!id) return
   try {
     uni.removeStorageSync(keyOf(studentId, id))

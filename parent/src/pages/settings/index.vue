@@ -12,6 +12,7 @@ import { computed, ref } from "vue"
 import { onLoad } from "@dcloudio/uni-app"
 import { ensureLogin } from "@/utils/login"
 import { clearAuth } from "@/utils/auth"
+import { parentSession } from "@/utils/dedicatedSession.mjs"
 import { fetchSettings, normalizeSettings, updateSettings } from "@/api/parent-settings"
 import { logout } from "@/api/parent-user"
 import DnaPage from "@/dna/DnaPage.vue"
@@ -60,7 +61,8 @@ async function loadData() {
     await ensureLogin()
     const res = await fetchSettings()
     settings.value = normalizeSettings(res?.data)
-    shareChildren.value = Array.isArray(res?.data?.class_share) ? res.data.class_share : []
+    const children = Array.isArray(res?.data?.class_share) ? res.data.class_share : []
+    shareChildren.value = parentSession ? children.filter(child => child.student_id === parentSession.studentId) : children
     loadError.value = ""
     hasLoaded.value = true
   } catch (err) {
@@ -166,7 +168,8 @@ function confirmLogout() {
 
 async function handleLogout() {
   if (loggingOut.value) return
-  if (!(await confirmLogout())) return
+  const version = parentSession?.version
+  if (!(await confirmLogout()) || version !== parentSession?.version) return
 
   loggingOut.value = true
   let synced = true
@@ -176,6 +179,10 @@ async function handleLogout() {
     // token 可能已过期：服务端确认失败不阻止本地退出。
     synced = false
     console.warn("[settings] logout failed:", err?.message || err)
+  }
+  if (version !== parentSession?.version) {
+    loggingOut.value = false
+    return
   }
   clearAuth()
   uni.reLaunch({

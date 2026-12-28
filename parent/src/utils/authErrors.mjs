@@ -18,6 +18,10 @@ export function nextAfterLogin(data) {
 
 export function toPhoneBindError(err) {
   const code = Number(err?.code)
+  if (code === 40900) {
+    return { kind: "identity-conflict", message: "请联系园所管理员核实微信身份" }
+  }
+  if (code === 40100) return { kind: "login", message: "请重新登录" }
   if (code === 40030) {
     return { kind: "reauth", message: "手机号授权已失效，请重新授权" }
   }

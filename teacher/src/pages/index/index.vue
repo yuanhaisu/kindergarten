@@ -5,6 +5,7 @@ import { fetchTeacherHomeOverview, fetchTeacherTodos, updateTeacherTodoAction } 
 import { fetchTeacherClassStudents } from "@/api/teacher-class"
 import { fetchTeacherGrowthLogs } from "@/api/teacher-growth"
 import { ensureLogin } from "@/utils/login"
+import { school } from "@/utils/dedicatedBrand.mjs"
 import { canWriteModule, entitlementExpiresAt, entitlementModuleCodes, expiryHintText, hasModule, loadEntitlements, watchModuleBoundary } from "@/utils/entitlements"
 import { goTab } from "@/utils/nav"
 import { formatClock, formatDateLabel, formatWeekdayShort, shanghaiTodayKey } from "@/utils/time"
@@ -79,7 +80,11 @@ const todoSheetSub = computed(() => homeTodoSub({
   error: homeError.value,
   pendingCount: openTodos.value.length
 }))
-const rosterRows = computed(() => roster.value.map(homeInviteRow))
+const rosterTitle = school ? "家长绑定情况" : "邀请家长绑定"
+const rosterRows = computed(() => roster.value.map(student => {
+  const row = homeInviteRow(student)
+  return school ? { id:row.id, name:row.name, boundText:row.boundText } : row
+}))
 
 const quickActions = [
   { title: "发通知", icon: "\uef94", path: "/pages/notice/create" },
@@ -114,6 +119,7 @@ function todoLabel(todo) {
 }
 
 function todoActionLabel(action) {
+  if (school && action === "share") return "查看回执"
   const labels = { approve: "通过", reject: "驳回", share: "转发提醒", remind: "去提醒", go_record: "去记录" }
   return labels[action] || "处理"
 }
@@ -244,8 +250,8 @@ async function goRecord() {
 
 function goNoticeReceipts(todo) {
   const id = Number(todo.reference_id)
-  if (!Number.isInteger(id) || id <= 0) {
-    uni.showToast({ title: "该提醒暂无具体通知，可转发到班级群", icon: "none" })
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    uni.showToast({ title: school ? "请从本园通知列表查看回执" : "该提醒暂无具体通知，可转发到班级群", icon: "none" })
     return
   }
   closeSheet()
@@ -273,7 +279,7 @@ async function handleTodoAction(todo, action) {
     goRecord()
     return
   }
-  if (action === "remind") {
+  if (action === "remind" || school && action === "share") {
     goNoticeReceipts(todo)
     return
   }
@@ -304,7 +310,7 @@ async function handleTodoAction(todo, action) {
 }
 
 function copyStudentNo(row) {
-  if (!row.canCopy) return
+  if (school || !row.canCopy) return
   uni.setClipboardData({
     data: row.studentNo,
     success() {
@@ -340,6 +346,7 @@ onPullDownRefresh(loadHome)
 onUnload(() => boundaryWatch.stop())
 
 onShareAppMessage(res => {
+  if (school) return { title:"本园老师端", path:"/pages/auth/login", imageUrl:school.logo }
   if (res.from === "button") {
     return {
       title: `班级通知 - ${className.value || "本班"}`,
@@ -366,6 +373,7 @@ onShareAppMessage(res => {
           <image v-if="overview.teacher_avatar" class="avatar" :src="overview.teacher_avatar" mode="aspectFill" />
           <view v-else class="avatar avatar--fallback"><text>{{ teacherInitial }}</text></view>
           <view class="teacher-copy">
+            <text v-if="school" class="school-name">{{ school.name }}</text>
             <text class="page-title">你好，{{ teacherName }}</text>
             <button class="class-line" @click="navigateTo('/pages/class/index')">
               <text>{{ classLine }}</text>
@@ -435,8 +443,8 @@ onShareAppMessage(res => {
       <button class="invite-card" aria-haspopup="dialog" @click="openSheet('roster')">
         <view class="invite-icon"><text class="icon">&#xee0f;</text></view>
         <view class="invite-copy">
-          <text class="invite-title">邀请家长绑定</text>
-          <text class="invite-desc">查看本班孩子的学号，邀请家长绑定</text>
+          <text class="invite-title">{{ rosterTitle }}</text>
+          <text class="invite-desc">{{ school ? "查看本班孩子的家长绑定人数" : "查看本班孩子的学号，邀请家长绑定" }}</text>
         </view>
         <text class="invite-cta">查看名单</text>
       </button>
@@ -531,15 +539,15 @@ onShareAppMessage(res => {
         class="sheet-panel"
         role="dialog"
         aria-modal="true"
-        :aria-label="activeSheet === 'todos' ? '今日待处理' : '邀请家长绑定'"
+        :aria-label="activeSheet === 'todos' ? '今日待处理' : rosterTitle"
         @click.stop
       >
         <view class="sheet-grip" />
         <view class="sheet-head">
           <view class="sheet-copy">
-            <text class="sheet-title">{{ activeSheet === "todos" ? "今日待处理" : "邀请家长绑定" }}</text>
+            <text class="sheet-title">{{ activeSheet === "todos" ? "今日待处理" : rosterTitle }}</text>
             <text class="sheet-sub">
-              {{ activeSheet === "todos" ? todoSheetSub : "复制孩子的学号发给家长，家长在绑定页输入学号即可。" }}
+              {{ activeSheet === "todos" ? todoSheetSub : school ? "家长请从本园家长端登录，使用园方核实过的手机号绑定。" : "复制孩子的学号发给家长，家长在绑定页输入学号即可。" }}
             </text>
           </view>
           <button class="icon-btn sheet-close" aria-label="关闭" @click="closeSheet"><text class="icon">&#xeb99;</text></button>
@@ -573,7 +581,7 @@ onShareAppMessage(res => {
                 <view v-else class="todo-actions">
                   <template v-for="action in todo.actions || []" :key="action">
                     <button
-                      v-if="action === 'share'"
+                      v-if="action === 'share' && !school"
                       class="todo-btn"
                       open-type="share"
                       :disabled="isTodoPending(todo)"
@@ -605,18 +613,19 @@ onShareAppMessage(res => {
             <view v-else-if="rosterLoaded && rosterRows.length === 0" class="sheet-state">
               <view class="state-icon"><text class="icon">&#xee0f;</text></view>
               <text class="state-title">本班暂无在读学生</text>
-              <text class="state-copy">学生名单更新后，可在这里复制学号邀请家长绑定。</text>
+              <text class="state-copy">{{ school ? "学生名单更新后，可在这里查看绑定情况。" : "学生名单更新后，可在这里复制学号邀请家长绑定。" }}</text>
             </view>
             <view v-else class="roster-list">
               <view v-for="row in rosterRows" :key="row.id" class="roster-item">
                 <view class="roster-main">
                   <view class="roster-name-row">
                     <text class="roster-name">{{ row.name }}</text>
-                    <text class="roster-no">{{ row.studentNo || "学号暂不可用" }}</text>
+                    <text v-if="!school" class="roster-no">{{ row.studentNo || "学号暂不可用" }}</text>
                   </view>
-                  <text class="roster-bound">{{ row.boundText }} · {{ row.primaryText }}</text>
+                  <text class="roster-bound">{{ school ? row.boundText : row.boundText + " · " + row.primaryText }}</text>
                 </view>
                 <button
+                  v-if="!school"
                   class="copy-btn"
                   :disabled="!row.canCopy"
                   @click="copyStudentNo(row)"
@@ -682,6 +691,15 @@ onShareAppMessage(res => {
 
 .teacher-copy {
   min-width: 0;
+}
+
+.school-name {
+  display: block;
+  margin-bottom: $spacing-xs;
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-caption;
+  line-height: 1.45;
+  word-break: break-all;
 }
 
 .page-title {

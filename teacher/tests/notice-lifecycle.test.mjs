@@ -69,6 +69,7 @@ async function createHarness(t, overrides = {}) {
   installUni(t)
   const calls = { preview: [], create: [], update: [] }
   const bindings = {
+    teacherSession:null,
     ...vueBindings,
     onLoad(handler) { loaded = handler },
     onMounted(handler) { mounted = handler },
@@ -248,6 +249,8 @@ async function receiptHarness(t, overrides = {}) {
     onShow() {},
     onPullDownRefresh() {},
     onReachBottom() {},
+    teacherSession:null,
+    resolveTeacherPreview:null,
     onShareAppMessage(handler) { shareHandler = handler },
     StateBlock: { render() { return null } },
     fetchTeacherNotices: async (params) => {
@@ -1028,6 +1031,7 @@ async function homeHarness(t, overrides = {}) {
       return { data: {} }
     },
     ensureLogin: async () => {},
+    school: null,
     loadEntitlements: async () => {},
     hasModule: () => true,
     canWriteModule: () => true,

@@ -20,6 +20,8 @@ test("我的页面区分班级总人数和今日实际出勤，未知总数不�
   const api = loadSfcSetup(file, { imports: {
     vue, "@dcloudio/uni-app": { onLoad() {} },
     "@/utils/auth": { getUser: () => ({}) },
+    "@/utils/dedicatedSession.mjs": { teacherSession:null },
+    "@/utils/dedicatedBrand.mjs": { school:null },
     "@/utils/login": {}, "@/api/http": {}, "@/api/teacher-home": {},
     "@/components/PageShell.vue": {}, "@/components/BottomNav.vue": {}
   } }).setup()

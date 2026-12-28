@@ -10,6 +10,9 @@ import { renderToString } from "@vue/server-renderer"
 import { nextAfterLogin } from "../src/utils/authErrors.mjs"
 import { hasParentRole } from "../src/utils/onboarding.mjs"
 import { takePendingRoute, resumePendingRoute } from "../src/utils/pendingRoute.js"
+import { createParentSession } from "../src/utils/dedicatedSession.mjs"
+import { createParentGate } from "../src/utils/dedicatedGate.mjs"
+import { toPhoneBindError } from "../src/utils/authErrors.mjs"
 
 const vueBindings = Object.fromEntries(
   Object.entries(vue).filter(([key]) => /^[A-Za-z_$][\w$]*$/.test(key))
@@ -90,7 +93,11 @@ function createLoginHarness(t, overrides = {}) {
   globalThis.uni = {
     showToast(options) { toasts.push(options) },
     navigateTo(options) { navigations.push(["navigate", options]) },
-    reLaunch(options) { navigations.push(["reLaunch", options]) },
+    reLaunch(options) {
+      navigations.push(["reLaunch", options])
+      if (overrides.navigate) overrides.navigate(options)
+      else options.success?.()
+    },
     switchTab(options) { navigations.push(["switchTab", options]) },
     getStorageSync(key) { return storage.get(key) || "" },
     setStorageSync(key, value) { storage.set(key, value) },
@@ -126,6 +133,14 @@ function createLoginHarness(t, overrides = {}) {
   const bindings = {
     ...vueBindings,
     onLoad(handler) { loadHandler = handler },
+    onUnload() {},
+    parentSession: null,
+    school: null,
+    getIdentityConflict: () => null,
+    createParentGate,
+    fetchTaskDetail: async id => ({ data: { id } }),
+    toPhoneBindError,
+    ...overrides.dedicated,
     DnaPage,
     DnaButton,
     BrandBlock,
@@ -160,6 +175,74 @@ function createLoginHarness(t, overrides = {}) {
     setConsent(value) { consentResult = value }
   }
 }
+
+test("专属入口在本园同意后授权手机号、选择孩子，再继续分享的任务", async (t) => {
+  const app = { role: "parent", app_id: "demo", environment: "staging", kindergarten_id: 17, release_version: "2.0" }
+  const session = createParentSession(app, {}, () => ({ appId: "demo", envVersion: "trial" }))
+  session.beginEntry({ query: { scene: "kg_abc123&t=8" } })
+  const bound = []
+  const harness = createLoginHarness(t, {
+    silentLogin() { session.acceptLogin({ token: "pre", refresh_token: "next", user: { id: 2, roles: [] }, current_policy_version: "v1" }) },
+    dedicated: {
+      parentSession: session,
+      school: { name: "小松幼儿园", logo: "/static/dedicated/logo.png", color: "#173220" },
+      getConsentStatus: async () => ({ data: { consented: true, policy_version: "v1" } }),
+      bindParentPhone: async (code, opts) => {
+        bound.push([code, opts.publicCode])
+        return { data: { token: "ready", refresh_token: "next2", current_policy_version: "v1", kindergartens: [{ kindergarten_id: 17 }],
+          user: { id: 3, roles: [{ role: "parent", kindergarten_id: 17 }] } } }
+      },
+      fetchMyKindergartens: async () => ({ data: [{ kindergarten_id: 17, public_code: "abc123" }] }),
+      fetchStudents: async () => ({ data: { list: [{ id: 12, name: "小松" }, { id: 15, name: "小树" }] } }),
+      switchStudent: async id => ({ data: { current_student: { id } } })
+    }
+  })
+  await harness.load()
+  const phone = await harness.render()
+  assert.match(phone, /小松幼儿园/)
+  assert.match(phone, /\/static\/dedicated\/logo\.png/)
+  assert.match(phone, /getPhoneNumber/)
+  assert.doesNotMatch(phone, /学号|切换园所|NURTURE PLANET/)
+  await harness.api.authorizePhone({ detail: { code: "fixture" } })
+  assert.deepEqual(bound, [["fixture", "abc123"]])
+  const children = await harness.render()
+  assert.match(children, /选择孩子/)
+  assert.match(children, /小松/)
+  assert.match(children, /小树/)
+  assert.equal(session.studentId, null)
+  assert.deepEqual(harness.navigations, [])
+  await harness.api.pickStudent(15)
+  assert.equal(session.studentId, 15)
+  assert.equal(harness.navigations.at(-1)[1].url, "/pages/tasks/detail?id=8")
+})
+
+test("只读家长选择孩子前可见范围提示，选择后只打开班级相册", async t => {
+  const app = { role: "parent", app_id: "demo", environment: "staging", kindergarten_id: 17, release_version: "2.0" }
+  const parentSession = createParentSession(app, {}, () => ({ appId: "demo", envVersion: "trial" }))
+  parentSession.beginEntry({ path: "pages/messages/index" })
+  const h = createLoginHarness(t, {
+    silentLogin() {
+      parentSession.acceptLogin({
+        token: "demo", refresh_token: "next", current_policy_version: "v1", album_read_only: true,
+        user: { id: 3, roles: [{ role: "parent", kindergarten_id: 17 }] }
+      })
+    },
+    dedicated: {
+      parentSession,
+      getConsentStatus: async () => ({ data: { consented: true, policy_version: "v1" } }),
+      bindParentPhone: () => assert.fail(), fetchMyKindergartens: () => assert.fail(), switchStudent: () => assert.fail(),
+      fetchStudents: async () => ({ data: { list: [
+        { id: 12, name: "小松", album_read_only: true }, { id: 15, name: "小树", album_read_only: true }
+      ] } })
+    }
+  })
+  await h.load()
+  const html = await h.render()
+  assert.match(html, /小树.*班级相册只读/)
+  assert.doesNotMatch(html, /首页|「我的」|接送|成长记录/)
+  await h.api.pickStudent(15)
+  assert.equal(h.navigations.at(-1)[1].url, "/pages/album/index?student_id=15")
+})
 
 test("登录默认帧迁移到 B 品牌、标题、lead、pine 按钮与帮助文案，并保留未勾选默认值", async (t) => {
   const harness = createLoginHarness(t)
@@ -368,4 +451,138 @@ test("onLoad 已登录时保持同意优先、非家长回首页与待回跳恢�
   const parentHome = createLoginHarness(t, { token: "token", user: PARENT_USER })
   await parentHome.load()
   assert.deepEqual(parentHome.navigations.at(-1), ["reLaunch", { url: "/pages/index/index" }])
+})
+
+function dedicatedLogin(t, { bound = true, consent = true, valid = true, navigate, bind } = {}) {
+  const app = { role: "parent", app_id: "demo", environment: "staging", kindergarten_id: 17, release_version: "2.0" }
+  const session = createParentSession(app, {}, () => ({ appId: valid ? "demo" : "wrong", envVersion: "trial" }))
+  session.beginEntry({ path: "pages/tasks/detail", query: { id: "8" } })
+  let signed = 0
+  const h = createLoginHarness(t, {
+    navigate,
+    silentLogin() {
+      signed++
+      const roles = bound || signed > 1 ? [{ role: "parent", kindergarten_id: 17 }] : []
+      session.acceptLogin({ token: "demo", refresh_token: "next", current_policy_version: "v1", user: { id: 8, roles } })
+    },
+    dedicated: {
+      parentSession: session, school: { name: "示例甲园", logo: "/static/dedicated/logo.png", color: "#173220" },
+      getConsentStatus: async () => ({ data: { consented: consent, policy_version: "v1" } }),
+      bindParentPhone: bind || (() => assert.fail()), fetchMyKindergartens: () => assert.fail(), switchStudent: () => assert.fail(),
+      fetchStudents: async () => ({ data: { list: [{ id: 7 }] } })
+    }
+  })
+  return { ...h, session, signed: () => signed }
+}
+
+test("错包首帧不显示其他园名、园标或微信入口，核验前不取微信码", async t => {
+  const h = dedicatedLogin(t, { valid: false })
+  for (let i = 0; i < 2; i++) {
+    const html = await h.render()
+    assert.doesNotMatch(html, /示例甲园|dedicated\/logo|微信一键登录|agree-row/)
+    assert.match(html, /版本不符|小程序或版本与本园不符/)
+    if (!i) await h.load()
+  }
+  assert.equal(h.signed(), 0)
+})
+
+for (const consent of [true, false]) {
+  test(`专属${consent ? "任务" : "协议"}页跳转失败可重试，重新核验后只恢复原入口`, async t => {
+    let attempt = 0
+    const h = dedicatedLogin(t, { consent, navigate(options) {
+      if (!attempt++) options.fail?.({ errMsg: "reLaunch:fail private message" })
+      else options.success?.()
+    } })
+    await h.load()
+    const html = await h.render()
+    assert.match(html, /重新核对/)
+    assert.doesNotMatch(html, /private message/)
+    assert.equal(h.signed(), 1)
+    await h.api.runGate(h.api.gate.open)
+    assert.deepEqual(h.navigations.map(row => row[1].url), Array(2).fill(consent ? "/pages/tasks/detail?id=8" : "/pages/auth/consent"))
+    assert.equal(h.signed(), 1)
+    assert.equal(h.api.loginError.value, null)
+  })
+}
+
+test("登录页跳转的失败回调迟到时不能覆盖新入口", async t => {
+  let close
+  const h = dedicatedLogin(t, { navigate(options) { close = options.fail } })
+  const request = h.load()
+  await flush()
+  h.session.beginEntry({ path: "pages/notice/detail", query: { id: "5" } })
+  close?.()
+  await request
+  assert.equal(h.session.entry.take(), "/pages/notice/detail?id=5")
+  assert.equal(h.api.loginError.value, null)
+})
+
+for (const failure of [{ code: 50300 }, { code: 50000 }, { errMsg: "request:fail interrupted" }]) {
+  test(`绑定结果不明时先重新核对微信身份，原分享入口有效且不重复索取凭据 ${failure.code || "断连"}`, async t => {
+    let requests = 0
+    const h = dedicatedLogin(t, { bound: false, bind() { requests++; throw { ...failure, message: "private message" } } })
+    await h.load()
+    assert.match(await h.render(), /getPhoneNumber/)
+    await h.api.authorizePhone({ detail: { code: "once" } })
+    const html = await h.render()
+    assert.doesNotMatch(html, /getPhoneNumber|private message/)
+    assert.match(html, /重新核对/)
+    assert.equal(h.session.token, "")
+    assert.equal(h.signed(), 1)
+    await h.api.runGate(h.api.gate.open)
+    assert.equal(h.signed(), 2)
+    assert.equal(requests, 1)
+    assert.equal(h.navigations.at(-1)[1].url, "/pages/tasks/detail?id=8")
+  })
+}
+
+for (const code of [40300, 40400]) {
+  test(`专属分享落地 ${code} 只给本园合法孩子主动重选，不显示目标信息或自动试探`, async t => {
+    const app = { role: "parent", app_id: "demo", environment: "staging", kindergarten_id: 17, release_version: "2" }
+    const session = createParentSession(app, {}, () => ({ appId: "demo", envVersion: "develop" }))
+    session.beginEntry({ query: { scene: "t=23" } })
+    const attempts = []
+    const list = [{ id: 7, name: "甲" }, { id: 8, name: "乙", class_name: "小二班" },
+      { id: 9, name: "仅相册", album_read_only: true }]
+    const h = createLoginHarness(t, {
+      silentLogin() { session.acceptLogin({ token: "t", refresh_token: "r", current_policy_version: "v1",
+        user: { id: 19, roles: [{ role: "parent", kindergarten_id: 17 }] } }) },
+      dedicated: {
+        parentSession: session, bindParentPhone: () => assert.fail(), fetchMyKindergartens: () => assert.fail(),
+        getConsentStatus: async () => ({ data: { consented: true, policy_version: "v1" } }),
+        fetchStudents: async () => ({ data: { list } }),
+        switchStudent: async id => ({ data: { current_student: list.find(child => child.id === id) } }),
+        fetchTaskDetail: async (id, params) => {
+          attempts.push([id, params.student_id])
+          if (params.student_id !== 8) throw { code, message: "private", data: { title: "不能显示的任务" } }
+          return { data: { id } }
+        }
+      }
+    })
+    await h.load()
+    assert.deepEqual(attempts, [])
+    await h.api.pickStudent(7)
+    const html = await h.render()
+    assert.match(html, /重新选择孩子/)
+    assert.match(html, /乙.*小二班/)
+    assert.match(html, /返回任务列表/)
+    assert.doesNotMatch(html, /仅相册|不能显示的任务|private|绑定孩子/)
+    assert.deepEqual(attempts, [[23, 7]])
+    assert.equal(session.studentId, 7)
+    assert.deepEqual(h.navigations, [])
+    await h.api.pickStudent(8)
+    assert.equal(session.studentId, 8)
+    assert.deepEqual(attempts, [[23, 7], [23, 8]])
+    assert.equal(h.navigations.length, 1)
+    assert.equal(h.navigations[0][1].url, "/pages/tasks/detail?id=23")
+  })
+}
+
+test("专属未识别的绑定错误不回显服务端原文，保留有效的操作说明", async t => {
+  const h = dedicatedLogin(t, { bound: false, bind() { throw { code: 42200, message: "private-response" } } })
+  await h.load()
+  await h.api.authorizePhone({ detail: { code: "once" } })
+  const html = await h.render()
+  assert.doesNotMatch(html, /private-response/)
+  assert.match(html, /暂时无法绑定/)
 })

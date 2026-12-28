@@ -1,0 +1,224 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import { createParentSession } from "../src/utils/dedicatedSession.mjs"
+import { createParentGate } from "../src/utils/dedicatedGate.mjs"
+
+const app = { app_id: "demo", role: "parent", environment: "staging", release_version: "2.0", kindergarten_id: 17 }
+const pending = { token: "pre", refresh_token: "pre2", user: { id: 24, roles: [] }, current_policy_version: "v1" }
+const active = {
+  current_policy_version: "v1",
+  token: "demo", refresh_token: "next", user: { id: 30, roles: [{ role: "parent", kindergarten_id: 17 }] },
+  kindergartens: [{ kindergarten_id: 17 }]
+}
+function fixture({ bound = true, list = [{ id: 1 }], code = "abc123", consented = true, ...extra } = {}) {
+  const session = createParentSession(app, {}, () => ({ appId: "demo", envVersion: "develop" }))
+  const calls = []
+  const api = {
+    async silentLogin() { calls.push("login"); session.acceptLogin(bound ? active : pending) },
+    async getConsentStatus() { calls.push("consent"); return { data: { consented, policy_version: "v1" } } },
+    async fetchMyKindergartens() { calls.push("garden"); return { data: [{ kindergarten_id: 17, public_code: code }] } },
+    async bindParentPhone(phone, { publicCode }) {
+      calls.push(["bind", phone, publicCode])
+      return { data: active }
+    },
+    async fetchStudents() { calls.push("students"); return { data: { list } } },
+    async switchStudent(id) { calls.push(["switch", id]); return { data: { current_student: { id } } } },
+    ...extra
+  }
+  return { session, calls, gate: createParentGate(session, api), api }
+}
+
+test("已绑定的只读家长先过隐私同意，忽略任务落地，只能进入本园孩子班级相册", async () => {
+  const child = { id: 7, name: "小松", album_read_only: true }
+  const { session, api, gate, calls } = fixture({ list: [child], consented: false })
+  api.silentLogin = async () => session.acceptLogin({ ...active, album_read_only: true })
+  session.beginEntry({ path: "pages/tasks/detail", query: { id: "3" } })
+  assert.deepEqual(await gate.open(), { stage: "consent" })
+  assert.deepEqual(calls, ["consent"])
+  api.getConsentStatus = async () => ({ data: { consented: true, policy_version: "v1" } })
+  assert.deepEqual(await gate.open(), { stage: "ready", url: "/pages/album/index?student_id=7" })
+  assert.equal(session.studentId, 7)
+  assert.equal(session.albumReadOnly, true)
+  assert.equal(session.entry.take(), "")
+  assert.deepEqual(calls, ["consent", "students"])
+})
+
+test("混合家庭和只读多孩选相册时复查名单，不调用首页切换，不把过期目标替换为同胞", async () => {
+  const retained = { id: 7, name: "小松", album_read_only: true }
+  for (const limited of [true, false]) {
+    const sibling = limited ? { id: 5, album_read_only: true } : { id: 5 }
+    const { session, api, gate, calls } = fixture({ list: [retained, sibling] })
+    session.acceptLogin({ ...active, album_read_only: limited })
+    session.beginEntry({ path: "pages/messages/index" })
+    const result = await gate.open()
+    assert.equal(result.stage, "choose")
+    assert.equal(result.students[0].album_read_only, true)
+    assert.deepEqual(await gate.choose(7), { stage: "ready", url: "/pages/album/index?student_id=7" })
+    assert.deepEqual(calls, ["consent", "students", "students"])
+    assert.equal(session.albumReadOnly, true)
+    session.forgetStudent()
+    assert.equal((await gate.open()).stage, "choose")
+    api.fetchStudents = async () => ({ data: { list: [sibling] } })
+    await assert.rejects(gate.choose(7))
+    assert.equal(session.studentId, null)
+    if (!limited) {
+      assert.deepEqual(await gate.choose(5), { stage: "ready", url: "/pages/index/index" })
+      assert.equal(session.albumReadOnly, false)
+      assert.deepEqual(calls.at(-1), ["switch", 5])
+    }
+  }
+})
+
+test("仅相册账号不能调用园所列表核验扫码，明确返回本园后才读取名单", async () => {
+  const { session, calls, gate } = fixture({ list: [{ id: 7, album_read_only: true }] })
+  session.acceptLogin({ ...active, album_read_only: true })
+  session.beginEntry({ query: { scene: "kg_abc123&t=3" } })
+  assert.deepEqual(await gate.open(), { stage: "entry" })
+  assert.deepEqual(calls, ["consent"])
+  session.entry.clear()
+  assert.equal((await gate.open()).url, "/pages/album/index?student_id=7")
+})
+
+test("待绑定先同意，收到正式身份后再核实本园和名单，只有一个孩子直接进入分享任务", async () => {
+  const { session, gate, api, calls } = fixture({ bound: false, consented: false })
+  session.beginEntry({ query: { scene: "kg_abc123&t=9" } })
+  assert.equal((await gate.open()).stage, "consent")
+  assert.deepEqual(calls, ["login", "consent"])
+  api.getConsentStatus = async () => ({ data: { consented: true, policy_version: "v1" } })
+  assert.equal((await gate.open()).stage, "phone")
+  assert.deepEqual(calls, ["login", "consent"])
+  const result = await gate.bind("phone-once")
+  assert.deepEqual(calls, ["login", "consent", ["bind", "phone-once", "abc123"], "garden", "students"])
+  assert.equal(session.token, "demo")
+  assert.equal(session.refreshToken, "next")
+  assert.equal(session.studentId, 1)
+  assert.deepEqual(result, { stage: "ready", url: "/pages/tasks/detail?id=9" })
+})
+
+test("错误园所、坏场景、同意状态不可用或版本不一致均不能进入业务，主动恢复进入本园", async () => {
+  const { session, calls, gate, api } = fixture({ code: "def" })
+  session.beginEntry({ query: { scene: "%!" } })
+  assert.equal((await gate.open()).stage, "entry")
+  assert.deepEqual(calls, [])
+  session.beginEntry({ query: { scene: "kg_abc123&t=9" } })
+  assert.equal((await gate.open()).stage, "entry")
+  assert.equal(calls.includes("students"), false)
+  assert.equal(session.consented, false)
+  session.entry.clear()
+  api.getConsentStatus = async () => ({ data: { consented: true, policy_version: "v2" } })
+  assert.equal((await gate.open()).stage, "policy")
+  api.getConsentStatus = async () => { throw new Error("offline") }
+  await assert.rejects(gate.open())
+  assert.equal(session.consented, false)
+  api.getConsentStatus = async () => ({ data: { consented: true, policy_version: "v1" } })
+  assert.deepEqual(await gate.open(), { stage: "ready", url: "/pages/index/index" })
+})
+
+test("没有孩子时仅提示联系园所，多孩无合法选择必须主动确认，不受列表 is_current 影响", async () => {
+  const none = fixture({ list: [] })
+  assert.equal((await none.gate.open()).stage, "empty")
+  const { session, calls, gate } = fixture({ list: [{ id: 1, is_current: true }, { id: 2 }] })
+  session.beginEntry({ path: "pages/messages/index" })
+  assert.equal((await gate.open()).stage, "choose")
+  assert.equal(session.studentId, null)
+  await assert.rejects(gate.choose(4))
+  assert.deepEqual(calls, ["login", "consent", "students"])
+  assert.deepEqual(await gate.choose(2), { stage: "ready", url: "/pages/messages/index" })
+  assert.equal(session.studentId, 2)
+})
+
+test("绑定超时仅可用原待绑定会话重试原操作，失效后绝不提交旧授权码", async () => {
+  for (const expire of [false, true]) {
+    const { gate, session, calls, api } = fixture({ bound: false })
+    await gate.open()
+    const bind = api.bindParentPhone
+    api.bindParentPhone = async (...args) => {
+      await bind(...args)
+      throw { errMsg: "request:fail timeout" }
+    }
+    await assert.rejects(gate.bind("one"))
+    assert.equal(gate.canRetryBinding(), true)
+    api.bindParentPhone = bind
+    if (expire) {
+      session.clear()
+      assert.equal(gate.canRetryBinding(), false)
+      await assert.rejects(gate.retryBinding())
+      assert.equal(calls.length, 3)
+    } else {
+      await assert.rejects(gate.bind("different"))
+      await gate.retryBinding()
+      assert.deepEqual(calls[2], calls[3])
+      assert.equal(session.bound, true)
+    }
+    assert.equal(gate.canRetryBinding(), false)
+  }
+})
+
+test("绑定或选孩在途期间切换入口、退出或页面销毁，旧响应不再落盘或导航", async () => {
+  const { gate, api, session } = fixture({ bound: false })
+  await gate.open()
+  api.bindParentPhone = async () => {
+    session.beginEntry({ query: { public_code: "abc" } })
+    return { data: active }
+  }
+  await assert.rejects(gate.bind("code"), { code: "SESSION_CHANGED" })
+  assert.equal(session.bound, false)
+  const second = fixture({ list: [{ id: 1 }, { id: 2 }] })
+  await second.gate.open()
+  second.api.switchStudent = async () => {
+    second.gate.dispose()
+    return { data: { current_student: { id: 2 } } }
+  }
+  await assert.rejects(second.gate.choose(2), { code: "SESSION_CHANGED" })
+  assert.equal(second.session.studentId, null)
+})
+
+function taskFamily() {
+  const h = fixture({ list: [{ id: 7, name: "甲" }, { id: 8, name: "乙" }, { id: 9, album_read_only: true }] })
+  h.session.beginEntry({ path: "pages/tasks/detail", query: { id: "34" } })
+  return h
+}
+
+test("多孩分享任务主动返回任务列表后清除旧入口，不能选择相册身份或重放旧目标", async () => {
+  const { session, gate, api } = taskFamily()
+  api.fetchTaskDetail = async () => { throw { code: 40400 } }
+  await gate.open()
+  const state = await gate.choose(7)
+  assert.equal(state.stage, "task-choice")
+  await assert.rejects(gate.choose(9))
+  await assert.rejects(gate.choose(7))
+  await assert.rejects(gate.choose(13))
+  assert.deepEqual(await gate.returnToTasks(), { stage: "ready", url: "/pages/tasks/index" })
+  assert.equal(session.studentId, 7)
+  assert.equal(session.entry.take(), "")
+  await assert.rejects(gate.returnToTasks())
+})
+
+test("已选孩子任务核验临时失败可按同一孩子重试，不吞掉原目标，不回退到其他孩子", async () => {
+  const { session, gate, api } = taskFamily()
+  let visits = 0
+  api.fetchTaskDetail = async (id, { student_id }) => {
+    assert.equal(student_id, 7)
+    if (!visits++) throw { code: 50300 }
+    return { data: { id } }
+  }
+  await gate.open()
+  await assert.rejects(gate.choose(7), { code: 50300 })
+  assert.equal(session.studentId, 7)
+  assert.deepEqual(await gate.open(), { stage: "ready", url: "/pages/tasks/detail?id=34" })
+  assert.equal(visits, 2)
+})
+
+test("迟到的任务核验不能覆盖新入口或返回过时的同胞姓名", async () => {
+  for (const denied of [true, false]) {
+    const { session, gate, api } = taskFamily()
+    api.fetchTaskDetail = async id => {
+      session.beginEntry({ path: "pages/messages/index" })
+      if (denied) throw { code: 40400 }
+      return { data: { id } }
+    }
+    await gate.open()
+    await assert.rejects(gate.choose(7), { code: "SESSION_CHANGED" })
+    assert.equal(session.entry.take(), "/pages/messages/index")
+  }
+})

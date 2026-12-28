@@ -71,6 +71,7 @@ function createSettingsHarness(t, overrides = {}) {
   }
   const bindings = {
     ...vueBindings,
+    parentSession: null,
     onLoad(handler) { loadHandler = handler },
     ensureLogin: async () => {},
     clearAuth: () => {},
@@ -96,6 +97,25 @@ function createSettingsHarness(t, overrides = {}) {
     load: async () => { loadHandler?.(); await flush() }
   }
 }
+
+test("专属退出结果迟到时保留新登录身份", async t => {
+  const parentSession = { version: 1 }
+  const h = createSettingsHarness(t, { bindings: {
+    parentSession, logout: async () => { parentSession.version++ },
+    clearAuth() { assert.fail("不能清除新会话") }
+  } })
+  globalThis.uni.showModal = opts => opts.success({ confirm: true })
+  await h.api.handleLogout()
+})
+
+test("专属班内共享仅展示当前已选择孩子的授权", async (t) => {
+  const h = createSettingsHarness(t, {
+    settings: { ...SETTINGS, class_share: [{ student_id: 7 }, { student_id: 8 }] },
+    bindings: { parentSession: { studentId: 8 } }
+  })
+  await h.load()
+  assert.deepEqual(h.api.shareChildren.value.map(item => item.student_id), [8])
+})
 
 test("园所通知是独立分类，关闭时只提交 notice_push", async (t) => {
   const h = createSettingsHarness(t)

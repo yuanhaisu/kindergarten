@@ -5,6 +5,7 @@ import { createTeacherNotice, fetchTeacherNotice, fetchTeacherNoticeTemplates, p
 import { requestWithAuth } from "@/api/http"
 import { NOTICE_CATEGORIES, noticeCategoryLabel } from "@/utils/notice"
 import { createMediaErrorHandler } from "@/utils/mediaRefresh"
+import { teacherSession } from "@/utils/dedicatedSession.mjs"
 const onMediaError = createMediaErrorHandler(() => ((editingId.value ? loadNotice(editingId.value) : undefined)))
 
 const MAX_ATTACHMENTS = 9
@@ -275,6 +276,7 @@ function startUpload(item: NoticeAttachment) {
 }
 
 function addAttachment() {
+  const version = teacherSession?.version
   const remain = MAX_ATTACHMENTS - form.value.attachments.length
   if (remain <= 0) {
     uni.showToast({ title: `最多上传 ${MAX_ATTACHMENTS} 张图片`, icon: "none" })
@@ -283,6 +285,7 @@ function addAttachment() {
   uni.chooseImage({
     count: remain,
     success(res) {
+      if (teacherSession && version !== teacherSession.version) return
       const picked = (res.tempFiles || []).map((f) => ({ path: f.path, size: Number(f.size || 0) }))
       const files = picked.length
         ? picked

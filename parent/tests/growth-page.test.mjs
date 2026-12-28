@@ -1,9 +1,11 @@
 import test from "node:test"
+import { parentPageSession } from "./dedicated-fixture.mjs"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { compileScript, compileTemplate, parse } from "@vue/compiler-sfc"
+import { compile as compileMiniProgram } from "@dcloudio/uni-mp-compiler"
 import * as vue from "vue"
 import { renderToString } from "@vue/server-renderer"
 
@@ -39,6 +41,28 @@ for (const specifier of templateImport?.[1].split(",") || []) {
 const compiledTemplate = templateSource
   .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
   .replace("export function render", "return function render")
+
+// uni-app 只对本次渲染返回的顶层键做差异更新。用真实模板编译器生成数据，
+// 保留未提交的旧键，避免仅检查重新生成的 HTML 而漏掉隐藏分支中的旧数据。
+const { code: pageRenderCode } = compileMiniProgram(descriptor.template.content, {
+  filename: PAGE_FILE,
+  prefixIdentifiers: true,
+  bindingMetadata: compiledScript.bindings,
+  isCustomElement: tag => tag === "scroll-view"
+})
+const renderPageData = new Function("Vue", pageRenderCode)({
+  e: Object.assign, f: vue.renderList, t: vue.toDisplayString, n: vue.normalizeClass,
+  o: () => "", p: () => "" // 事件和子组件属性句柄不参与页面数据检查。
+})
+function miniProgramUpdates(api) {
+  const data = {}
+  const setup = vue.proxyRefs(api)
+  return () => {
+    const next = renderPageData({}, [], {}, setup)
+    Object.assign(data, JSON.parse(JSON.stringify(next)))
+    return JSON.stringify(data)
+  }
+}
 
 const flush = () => new Promise((resolve) => setImmediate(resolve))
 function deferred() {
@@ -192,6 +216,7 @@ function createGrowthHarness(t, overrides = {}) {
   ]
 
   const fetchers = {
+    parentSession: null,
     ensureLogin: async () => { calls.push(["ensureLogin"]) },
     loadEntitlements: async () => { calls.push(["entitlements"]); return { modules } },
     hasModule: (code) => modules.includes(code),
@@ -265,6 +290,114 @@ function createGrowthHarness(t, overrides = {}) {
     switchSession: () => { session++ }
   }
 }
+
+for (const change of ["专属撤权", "模块关闭", "切孩等待登录"]) {
+  test("小程序页面数据在" + change + "时清除标题、成长记录、照片网格和预览", async t => {
+    const parentSession = parentPageSession()
+    const h = createGrowthHarness(t, { fetchers: { parentSession } })
+    const update = miniProgramUpdates(h.api)
+    await h.load()
+    const before = update()
+    assert.match(before, /乐乐 · 小一班/)
+    assert.match(before, /系好鞋带/)
+    assert.match(before, /current-child\.mp4/)
+    h.api.openPhotoGrid(h.records[0])
+    assert.match(update(), /record-101-4-thumb\.jpg/)
+    h.api.openPreviewFromGrid(3)
+    assert.match(update(), /record-101-4\.jpg/)
+    if (change === "专属撤权") {
+      parentSession.clear()
+    } else if (change === "模块关闭") {
+      h.setModules([])
+      await h.load()
+    } else {
+      h.setStudentId(8)
+      h.show()
+      assert.equal(h.api.isFirstLoading.value, true)
+    }
+    const snapshot = update()
+    const title = h.titles.at(-1)
+    await flush() // 保留切孩首帧，再等本轮 onShow 完成。
+    assert.doesNotMatch(snapshot, /乐乐|小一班|王老师|系好鞋带|example\.com/)
+    assert.equal(title, "成长时光")
+  })
+}
+
+test("关闭照片层后仅保留时间线中仍使用的照片数据", async t => {
+  const h = createGrowthHarness(t)
+  const update = miniProgramUpdates(h.api)
+  await h.load()
+  h.api.openPhotoGrid(h.records[0])
+  assert.match(update(), /record-101-4-thumb\.jpg/)
+  h.api.closePhotoGrid()
+  assert.doesNotMatch(update(), /record-101-4/)
+  h.api.openPreview(h.records[0], 3)
+  assert.match(update(), /record-101-4\.jpg/)
+  h.api.closePreview()
+  const closed = update()
+  assert.doesNotMatch(closed, /record-101-4/)
+  assert.match(closed, /record-101-1-thumb\.jpg/)
+})
+
+test("成长页隐藏时撤权不改其他页标题，返回首帧立即恢复通用标题", async t => {
+  const parentSession = parentPageSession()
+  const h = createGrowthHarness(t, { fetchers: { parentSession } })
+  await h.load()
+  assert.equal(h.titles.at(-1), "乐乐的成长时光")
+  h.hide()
+  const count = h.titles.length
+  parentSession.clear()
+  assert.equal(h.titles.length, count)
+  h.show()
+  const title = h.titles.at(-1)
+  h.unload()
+  await flush()
+  assert.equal(title, "成长时光")
+})
+
+test("专属断网撤下成长列表及预览，不保留孩子姓名和缩略图", async t => {
+  const parentSession = parentPageSession()
+  const h = createGrowthHarness(t, { fetchers: { parentSession } })
+  await h.load()
+  h.api.openPreview(h.records[0], 0)
+  assert.equal(h.api.preview.value.open, true)
+  parentSession.clear()
+  assert.equal(h.api.preview.value.open, false)
+  assert.deepEqual(h.api.feeds.value, [])
+  assert.doesNotMatch(await h.render(), /乐乐|小一班|example\.com/)
+})
+
+test("专属成长访问撤销时不再误报列表到底，延迟跳转期间不允许打开任一相册", async t => {
+  const parentSession = parentPageSession()
+  const h = createGrowthHarness(t, { fetchers: { parentSession } })
+  await h.load()
+  h.api.setFilter("photo")
+  parentSession.clear()
+  h.api.goGrowthAlbum()
+  h.api.goClassAlbum()
+  assert.deepEqual(h.navigations, [])
+  const html = await h.render()
+  assert.doesNotMatch(html, /换个筛选|上拉加载更多|已经到底了|乐乐|小一班|example\.com/)
+  assert.match(html, /请重新确认查看权限/)
+  assert.equal(h.titles.at(-1), "成长时光")
+})
+
+test("成长筛选无匹配时只在还有页可翻时提示加载，末页不显示矛盾的到底提示", async t => {
+  const h = createGrowthHarness(t, { fetchers: {
+    fetchGrowthFeed: async ({ page }) => ({
+      data: { list: [{ id: 100 + page, scope: "individual", content: "文字" }], total: 2 }
+    })
+  } })
+  await h.load()
+  h.api.setFilter("photo")
+  assert.match(await h.render(), /换个筛选，或上拉加载更多/)
+  await h.api.loadMore()
+  const html = await h.render()
+  assert.match(html, /换个筛选试试/)
+  assert.doesNotMatch(html, /上拉加载更多|已经到底了/)
+  h.api.setFilter("all")
+  assert.match(await h.render(), /已经到底了/)
+})
 
 test("多孩首次进入成长页先等概览，仅按当前孩子读取首屏、翻页和进入详情", async t => {
   const overview = deferred()

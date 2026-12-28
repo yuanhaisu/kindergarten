@@ -355,6 +355,68 @@
       "targets": {
         "parent/30-messages": "从个人页进入也需复核原孩子。离开再返回后收到已读确认，只在原会话和原选择有效时重新查询。"
       }
+    },
+    {
+      "version": "parent-dmp-runtime-1228",
+      "snapshot": "parent-dmp-runtime-1228",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "parent/01-home": "专属入口核对本园与当前家庭。首次多孩先选择，恢复时先复核权限。",
+        "parent/02-login": "登录页识别园名和端别，错误入口不回落到共享园。",
+        "parent/04-consent": "同意与会话和本园绑定，失效后不接收前一次请求的结果。",
+        "parent/07-notice-detail": "专属通知按所选孩子进入，附件下载需再次核对身份。",
+        "parent/10-leave-detail": "保存附件时校验当前孩子，离开后不能继续沿用旧结果。",
+        "parent/11-growth": "断网与撤权场景在离开前清除可见成长内容。",
+        "parent/12-growth-detail": "详情限定当前孩子，过期请求不能替换新内容。",
+        "parent/13-growth-album": "按当前孩子重查可见图片，保留毕业家庭的班级相册独立入口。",
+        "parent/15-album-index": "区分在读与只读范围，不从链接改写选中的孩子。",
+        "parent/16-album-detail": "按当前孩子获取相册，旧选择的图片与保存请求失效。",
+        "parent/22-tasks-detail": "保护登录态读取和重试。两园开发者工具已验证首页打开详情、加载概览、正确已读及清空未提交的编辑。",
+        "parent/29-settings": "共享同意以当前孩子为单位，专属页不显示跨园操作。",
+        "parent/30-messages": "冷登录拒绝无权目标后不切至唯一同胞。专属入口继续按现行会话选择。"
+      }
+    },
+    {
+      "version": "teacher-dmp-runtime-1228",
+      "snapshot": "teacher-dmp-runtime-1228",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "teacher/pages/auth/login": "核实本园名称与入口，错误应用及停用状态不能进入工作台。",
+        "teacher/pages/auth/consent": "使用本园同意流程，过期响应不得切换账号。",
+        "teacher/02-home-feed": "工作台只接收当前园的会话和请求结果。",
+        "teacher/03-notice-create": "复核发布所依赖的本园身份和班级，权限变化后不得沿用旧操作。",
+        "teacher/04-checkin": "仅允许当前园有效老师处理出入园场景。",
+        "teacher/08-notice-index": "通知读取按本园会话，旧响应不得恢复已失效的操作。",
+        "teacher/09-tasks-index": "恢复页面时重新确认授权，拒绝后不显示旧列表。",
+        "teacher/10-tasks-detail": "分享前校验同园目标。错园、停用或撤权时阻止业务分享。",
+        "teacher/10a-tasks-create": "核对当前名单和编辑权限，已失权时不恢复旧草稿。",
+        "teacher/pages/messages/index": "在本园会话中读取消息，撤权后清空失效上下文。",
+        "teacher/pages/album/index": "原生预览在授权变化时尝试关闭，设备留存仍待真机复核。",
+        "teacher/pages/more/index": "专属模式限制共享入口，保留可用的本园工具。",
+        "teacher/pages/profile/index": "个人页保留本园身份和退出入口，限制共享切换。"
+      }
+    },
+    {
+      "version": "parent-growth-access-1228",
+      "snapshot": "parent-growth-access-1228",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "parent/11-growth": "撤销查看权限时同时清空成长内容、重置筛选和停用相册入口。重新确认权限后才能恢复。",
+        "parent/11-growth:empty": "无记录且有权时保留班级相册入口。已到末页且无筛选结果时不再提示上拉。"
+      }
+    },
+    {
+      "version": "parent-growth-clear-1228",
+      "snapshot": "parent-growth-clear-1228",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "parent/11-growth": "当前孩子或权限失效后清空渲染层记录、标题、网格和预览。重新核对后才展示所选孩子。",
+        "parent/11-growth:empty": "无访问权限时清空渲染数据并停用相册入口。已授权的筛选空态保留正确导航与末页提示。"
+      }
     }
   ]
 }

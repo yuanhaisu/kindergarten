@@ -1,8 +1,13 @@
 import { resolveClientScope } from "../utils/client-scope.mjs"
+import { dedicated } from "../dedicated.js"
 
 // 客户端注册表（#163）：app_id 由 VITE_APP_ID 注入，缺省回落到构建内置值。
 // 与 src/manifest.json 的 mp-weixin.appid 保持一致（测试会校验）。
-const CLIENT_SCOPE = resolveClientScope(import.meta.env, {
+// 专属构建同时注入应用和版本，编译器可据此移除共享默认值。
+const CLIENT_SCOPE = resolveClientScope(import.meta.env, import.meta.env.VITE_APP_ID && import.meta.env.VITE_CLIENT_VERSION ? {
+  fallbackAppId: import.meta.env.VITE_APP_ID,
+  fallbackVersion: import.meta.env.VITE_CLIENT_VERSION
+} : {
   fallbackAppId: "wxdeb4de82650bc2a9",
   fallbackVersion: "0.1.0"
 })
@@ -42,7 +47,13 @@ function getCurrentEnv() {
 }
 
 const currentEnv = getCurrentEnv()
-const config = ENV_CONFIG[currentEnv] || ENV_CONFIG.development
+if (dedicated && (dedicated.role !== "teacher" || dedicated.app_id !== CLIENT_SCOPE.appId ||
+    dedicated.release_version !== CLIENT_SCOPE.clientVersion ||
+    !((dedicated.environment === "staging" && currentEnv === "test") ||
+      (dedicated.environment === "production" && currentEnv === "production")))) {
+  throw new Error("专属应用构建配置不匹配")
+}
+const config = { ...(ENV_CONFIG[currentEnv] || ENV_CONFIG.development), dedicated: !!dedicated }
 
 export default config
 export { ENV_CONFIG, currentEnv }

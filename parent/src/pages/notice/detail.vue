@@ -9,6 +9,7 @@ import { computed, ref } from "vue"
 import { onLoad } from "@dcloudio/uni-app"
 import { redirectUnavailable } from "@/utils/unavailable.mjs"
 import { fetchNoticeDetail, confirmNotice, markNoticeRead } from "@/api/parent-notice"
+import { parentSession } from "@/utils/dedicatedSession.mjs"
 import { formatCommentTime } from "@/utils/time"
 import DnaPage from "@/dna/DnaPage.vue"
 import DnaCard from "@/dna/DnaCard.vue"
@@ -337,6 +338,7 @@ function canSaveAttachment(att) {
 
 async function fetchFreshAttachment(att) {
   const res = await fetchNoticeDetail(noticeId.value)
+  if (parentSession && Number(res.data?.status) === 3) throw new Error("ATTACHMENT_NO_LONGER_VISIBLE")
   const fresh = (Array.isArray(res.data?.attachments) ? res.data.attachments : []).find(
     (item) => Number(item.id) === Number(att.id)
   )
@@ -425,7 +427,12 @@ function saveToAlbum(filePath) {
   })
 }
 
-async function downloadForSave(att) {
+async function downloadForSave(att, version) {
+  if (parentSession) {
+    const fresh = await fetchFreshAttachment(att)
+    parentSession.checkMedia(version)
+    return downloadImage(fresh.file_url)
+  }
   try {
     return await downloadImage(att.file_url)
   } catch (err) {
@@ -442,6 +449,7 @@ async function downloadForSave(att) {
 }
 
 async function saveAttachment(att) {
+  const version = parentSession?.version
   if (!att || savingAttachment.value) return
   if (!canSaveAttachment(att)) {
     uni.showToast({ title: "暂不支持保存该文件", icon: "none" })
@@ -460,12 +468,15 @@ async function saveAttachment(att) {
       promptOpenSetting()
       return
     }
-    const filePath = await downloadForSave(att)
+    parentSession?.checkMedia(version)
+    const filePath = await downloadForSave(att, version)
+    parentSession?.checkMedia(version)
     await saveToAlbum(filePath)
     uni.hideLoading()
     uni.showToast({ title: "已保存到相册", icon: "success" })
   } catch (err) {
     uni.hideLoading()
+    if (err?.code === "SESSION_CHANGED") return
     if (err?.code === "auth") promptOpenSetting()
     else if (err?.code === "cancel") uni.showToast({ title: "已取消保存", icon: "none" })
     else if (err?.code === "download" || err?.code === "refresh") {

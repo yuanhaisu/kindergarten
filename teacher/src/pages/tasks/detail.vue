@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from "vue"
-import { onLoad, onShow, onPullDownRefresh, onShareAppMessage } from "@dcloudio/uni-app"
+import { onLoad, onShow, onUnload, onPullDownRefresh, onShareAppMessage } from "@dcloudio/uni-app"
 import {
   fetchTeacherTaskDetail,
   fetchTeacherTaskCheckinHistory,
@@ -24,6 +24,7 @@ import {
   historyEventLabel,
   isRecordImageMedia,
   isRecordTask,
+  watchTaskAccess,
   isTaskActive,
   recordResponsePayload,
   reportTaskRequestFailure,
@@ -38,6 +39,8 @@ import {
 } from "@/utils/task-share.mjs"
 import designTokens from "../../../../shared-design-tokens/tokens.json"
 import PageShell from "@/components/PageShell.vue"
+import { teacherSession } from "@/utils/dedicatedSession.mjs"
+import { closeTeacherPreview, resolveTeacherPreview } from "@/utils/dedicatedPreview.mjs"
 
 const SHARE_PALETTE = taskSharePalette(designTokens)
 
@@ -92,6 +95,10 @@ const pendingGroups = computed(() => {
 })
 
 const hardError = computed(() => Boolean(loadError.value) && !hasLoaded.value)
+const denied = ref(false)
+const access = watchTaskAccess(teacherSession, () => taskId.value, clearDeniedTask)
+const canUseTask = access.current
+onUnload(access.dispose)
 const isInitialLoading = computed(() => !hasLoaded.value && !hardError.value)
 const isEmpty = computed(() => hasLoaded.value && !loadError.value && allRows.value.length === 0)
 const taskActive = computed(() => isTaskActive(task.value, today.value))
@@ -147,11 +154,12 @@ const unsubmittedCount = computed(() => statCount("unsubmitted_count"))
 const unsubmittedDisplay = computed(() => unsubmittedCount.value === null ? "暂不可用" : `${unsubmittedCount.value} 人`)
 
 async function loadTask() {
+  if (!canUseTask()) return false
   const seq = ++taskSeq
   loading.value = true
   try {
     const res = await fetchTeacherTaskDetail(taskId.value, {}, { silent: true })
-    if (seq !== taskSeq) return
+    if (seq !== taskSeq || !canUseTask()) return false
     const nextTask = res.data?.task || {}
     if (!isRecordTask(nextTask)) {
       legacyBlocked.value = true
@@ -179,7 +187,8 @@ async function loadTask() {
     if (posterChanged || pendingChanged) resetShareState()
     return true
   } catch (e) {
-    if (seq !== taskSeq) return false
+    // 同一页面并发的读取只取最新数据，但同一会话的明确拒绝须立即撤下内容。
+    if (access.denied(e) || seq !== taskSeq || !canUseTask()) return false
     reportTaskRequestFailure("detail", e)
     taskError.value = "任务详情加载失败"
     loadError.value = "任务详情加载失败"
@@ -198,6 +207,7 @@ async function loadClassInfo() {
       fetchTeacherClassInfo({ silent: true }),
       fetchTeacherClassList({ silent: true })
     ])
+    if (!canUseTask()) return
     const info = infoRes.data || {}
     const data = listRes.data || listRes
     const list = Array.isArray(data) ? data : (Array.isArray(data?.list) ? data.list : [])
@@ -217,9 +227,12 @@ async function loadClassInfo() {
 }
 
 async function refreshAll() {
+  if (!canUseTask()) return false
+  if (teacherSession) resetShareState()
   const loaded = await loadTask()
+  if (teacherSession && !loaded) return false
   void loadClassInfo().then(() => {
-    if (!shareLanding.value && task.value.id) return ensureSharePoster()
+    if (canUseTask() && !shareLanding.value && task.value.id) return ensureSharePoster()
     return null
   }).catch((e) => {
     console.warn("[tasks-detail] prepare share poster failed:", e?.message || e)
@@ -283,9 +296,27 @@ function currentSupplementsOf(row) {
   return list.map(visibleRecordResponse).filter(Boolean)
 }
 
-function previewMedia(row) {
-  if (!row.media_url) return
-  uni.previewImage({ urls: [row.media_url] })
+async function previewMedia(row) {
+  if (!canUseTask() || !row.media_url) return
+  if (!teacherSession) return uni.previewImage({ urls: [row.media_url] })
+  const objectId = taskId.value
+  const history = historyOpen.value && historyItems.value.includes(row)
+  const checkinId = historyRow.value?.id
+  const seq = history ? historySeq : taskSeq
+  try {
+    const url = await resolveTeacherPreview(teacherSession, {
+      kind:history ? "history" : "task", objectId, row, checkinId
+    }, () => history
+      ? fetchTeacherTaskCheckinHistory(objectId, checkinId, { page:historyPage.value, page_size:HISTORY_PAGE_SIZE }, { silent:true })
+      : fetchTeacherTaskDetail(objectId, {}, { silent:true }))
+    if (!canUseTask() || seq !== (history ? historySeq : taskSeq) ||
+        history && !historyOpen.value || taskId.value !== objectId) return
+    uni.previewImage({ urls:[url] })
+  } catch (e) {
+    if (!canUseTask()) return
+    if (access.denied(e)) return
+    if (seq === (history ? historySeq : taskSeq)) uni.showToast({ title:"图片暂不可用，请重新打开", icon:"none" })
+  }
 }
 
 function switchTab(next) {
@@ -310,7 +341,7 @@ const closedSuccess = ref("")
 const canGoNextPending = computed(() => closedMode.value === "respond" && !loadError.value && pendingRows.value.length > 0)
 
 function openComposer(row, mode = "respond") {
-  if (responding.value) return
+  if (!canUseTask() || responding.value) return
   composerRow.value = row
   composerMode.value = mode
   selectedSticker.value = ""
@@ -351,7 +382,7 @@ function onResponseInput(e) {
 }
 
 async function submitResponse() {
-  if (responding.value || !composerRow.value) return
+  if (!canUseTask() || responding.value || !composerRow.value) return
   let payload
   try {
     payload = recordResponsePayload(selectedSticker.value, responseContent.value)
@@ -366,6 +397,7 @@ async function submitResponse() {
     const res = mode === "supplement"
       ? await supplementTeacherResponse(taskId.value, row.id, payload, { silent: true })
       : await respondTeacherTask(taskId.value, row.id, payload, { silent: true })
+    if (!canUseTask()) return
     const responseSnapshot = {
       id: Number(res.data?.id || 0),
       ritual: payload.ritual,
@@ -393,10 +425,13 @@ async function submitResponse() {
       row.response = responseSnapshot
     }
     await refreshAll()
+    if (!canUseTask()) return
     const updated = allRows.value.find((item) => Number(item.id) === Number(row.id))
     if (updated) closedRow.value = updated
   } catch (e) {
-    console.error("[tasks-detail] submit response failed:", e?.message || e)
+    if (!canUseTask()) return
+    if (access.denied(e)) return
+    reportTaskRequestFailure("response", e)
     responseError.value = e?.message || "回应失败，请重试"
   } finally {
     responding.value = false
@@ -412,6 +447,36 @@ const historyLoading = ref(false)
 const historyError = ref("")
 let historySeq = 0
 
+function clearDeniedTask(id) {
+  denied.value = true
+  hasLoaded.value = false
+  loadError.value = "任务已删除或无权查看"
+  taskError.value = ""
+  legacyBlocked.value = false
+  className.value = ""
+  classParentCount.value = null
+  task.value = {}
+  stats.value = {}
+  rowsAvailable.value = false
+  allRows.value = []
+  historySeq++
+  historyOpen.value = false
+  historyLoading.value = false
+  historyError.value = ""
+  historyRow.value = null
+  historyItems.value = []
+  historyTotal.value = 0
+  historyPage.value = 1
+  responding.value = false
+  closeComposer()
+  responseContent.value = ""
+  responseError.value = ""
+  selectedSticker.value = ""
+  backToPending()
+  resetShareState()
+  if (id) closeTeacherPreview()
+}
+
 async function loadHistory(page) {
   if (!historyRow.value || page < 1 || page > historyPageCount.value) return
   const seq = ++historySeq
@@ -425,12 +490,12 @@ async function loadHistory(page) {
       { page, page_size: HISTORY_PAGE_SIZE },
       { silent: true }
     )
-    if (seq !== historySeq) return
+    if (seq !== historySeq || !canUseTask()) return
     historyItems.value = Array.isArray(res.data?.items) ? res.data.items : []
     historyTotal.value = Number(res.data?.total || 0)
   } catch (e) {
-    if (seq !== historySeq) return
-    console.error("[tasks-detail] load history failed:", e?.message || e)
+    if (access.denied(e) || seq !== historySeq || !canUseTask()) return
+    reportTaskRequestFailure("history", e)
     historyError.value = e?.message || "历史加载失败"
   } finally {
     if (seq === historySeq) historyLoading.value = false
@@ -438,6 +503,7 @@ async function loadHistory(page) {
 }
 
 function openHistory(row) {
+  if (!canUseTask()) return
   historyRow.value = row
   historyItems.value = []
   historyTotal.value = Number(row.history_total || 0)
@@ -455,7 +521,7 @@ function closeHistory() {
 const historyPageCount = computed(() => Math.max(1, Math.ceil(historyTotal.value / HISTORY_PAGE_SIZE)))
 
 function goEdit() {
-  if (!taskId.value) return
+  if (!canUseTask() || !taskId.value) return
   uni.navigateTo({ url: `/pages/tasks/create?id=${taskId.value}&from=10` })
 }
 
@@ -466,6 +532,7 @@ function goBack() {
 }
 
 function openParentTask() {
+  if (teacherSession) return
   if (shareBusy.value || !taskId.value) return
   let navigation
   try {
@@ -506,13 +573,14 @@ function resetShareState() {
 }
 
 async function ensureSharePoster() {
-  if (!taskId.value || shareLanding.value) throw new Error("当前页面没有可分享的任务")
+  if (!canUseTask() || !taskId.value || shareLanding.value) throw new Error("当前页面没有可分享的任务")
   const signature = shareSignature.value
   if (sharePoster.value && sharePosterSignature.value === signature) return sharePoster.value
   resetShareState()
   const generation = shareGeneration
   sharePosterPendingSignature = signature
   const promise = prepareTaskSharePoster({
+    current: () => canUseTask() && generation === shareGeneration,
     taskId: taskId.value,
     task: task.value,
     className: className.value,
@@ -522,7 +590,7 @@ async function ensureSharePoster() {
     palette: SHARE_PALETTE,
     fetchShareCard: fetchTaskShareCard
   }).then((poster) => {
-    if (generation !== shareGeneration) throw new Error("分享状态已重置")
+    if (!canUseTask() || generation !== shareGeneration) throw new Error("分享状态已重置")
     sharePoster.value = poster
     sharePosterSignature.value = signature
     uni.showShareMenu?.({ menus: ["shareAppMessage"] })
@@ -538,6 +606,10 @@ async function ensureSharePoster() {
 }
 
 onShareAppMessage(() => {
+  if (teacherSession) return buildTaskSharePayload({
+    taskId:taskId.value,
+    poster:sharePosterSignature.value === shareSignature.value ? sharePoster.value : null
+  })
   const payload = taskId.value > 0
     ? buildTaskSharePayload({
         taskId: taskId.value,
@@ -552,11 +624,12 @@ onShareAppMessage(() => {
   }
 })
 async function shareTaskCard() {
-  if (!taskId.value || shareBusy.value) return
+  if (!canUseTask() || !taskId.value || shareBusy.value) return
   shareBusy.value = true
   uni.showLoading({ title: "生成海报", mask: true })
   try {
     await saveTaskSharePoster({
+      current: canUseTask,
       taskId: taskId.value,
       task: task.value,
       className: className.value,
@@ -566,9 +639,10 @@ async function shareTaskCard() {
       palette: SHARE_PALETTE,
       fetchShareCard: fetchTaskShareCard
     })
-    uni.hideLoading()
+    if (!canUseTask()) return
     uni.showToast({ title: "海报已保存，家长扫码打开家长端", icon: "none" })
   } catch (e) {
+    if (!canUseTask()) return
     console.error("[tasks-detail] share failed:", e?.message || e)
     const message = e?.message || ""
     uni.showToast({
@@ -582,6 +656,10 @@ async function shareTaskCard() {
 }
 
 onLoad((opts) => {
+  if (teacherSession && (opts?.from === "share" || opts?.target_student_id != null || opts?.student_id != null)) {
+    loadError.value = "请重新打开本园的任务分享"
+    return
+  }
   taskId.value = Number(opts?.id || 0)
   fromPage.value = opts?.from || "09"
   shareLandingTargetId.value = Number(opts?.target_student_id || 0)
@@ -599,7 +677,7 @@ onLoad((opts) => {
   refreshAll()
 })
 onShow(() => {
-  if (shareLanding.value) return
+  if (!canUseTask() || shareLanding.value) return
   if (!taskId.value || (!hasLoaded.value && !loadError.value && !legacyBlocked.value)) return
   today.value = shanghaiTodayKey()
   closedRow.value = null
@@ -642,6 +720,11 @@ onPullDownRefresh(refreshAll)
           <view class="sk sk-line" />
           <view class="sk sk-short" />
         </view>
+      </view>
+
+      <view v-else-if="denied" class="state-panel">
+        <text class="state-title">{{ loadError }}</text>
+        <view class="state-action" @click="goBack">返回任务列表</view>
       </view>
 
       <view v-else-if="hardError" class="state-panel">

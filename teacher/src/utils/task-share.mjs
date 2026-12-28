@@ -1,4 +1,6 @@
 import { freqLabel } from "./tasks.js"
+import { teacherSession } from "./dedicatedSession.mjs"
+import { checkCard, drawSchoolPoster, registerPoster, taskPreview } from "./dedicatedShare.mjs"
 
 // 海报使用 750px 设计稿宽度；尺寸是局部排版值，颜色全部来自 design token。
 export const TASK_SHARE_LAYOUT = Object.freeze({
@@ -20,7 +22,8 @@ function positiveId(value) {
   return Number.isSafeInteger(id) && id > 0 ? id : 0
 }
 
-export function buildTaskSharePayload({ taskId, title, requirements, targetStudentId = 0 } = {}) {
+export function buildTaskSharePayload({ taskId, title, requirements, targetStudentId = 0, poster } = {}) {
+  if (teacherSession) return taskPreview(teacherSession, taskId, poster, TASK_SHARE_ILLUSTRATION)
   const id = positiveId(taskId)
   if (!id) throw new Error("分享任务参数不完整")
   const targetId = positiveId(targetStudentId)
@@ -37,6 +40,7 @@ export function buildTaskSharePayload({ taskId, title, requirements, targetStude
 }
 
 export function buildParentTaskNavigation({ taskId, targetStudentId = 0 } = {}) {
+  if (teacherSession) throw new Error("请重新打开本园任务分享")
   const id = positiveId(taskId)
   if (!id) throw new Error("家长端任务参数不完整")
   const targetId = positiveId(targetStudentId)
@@ -252,6 +256,48 @@ function drawPoster(ctx, { task, className, parentCount, targetStudentName, qrPa
   ctx.fillText("完整任务内容以家长端为准", margin, height - 70)
 }
 
+function checkPosterAccess(version, current) {
+  teacherSession.requireReady(version)
+  if (current && !current()) throw shareError("generate","任务已失效")
+}
+
+async function schoolPoster({ taskId, canvasId, palette, fetchShareCard, current }, version) {
+  checkPosterAccess(version, current)
+  if (!Number.isSafeInteger(taskId) || taskId < 1 || !canvasId || !palette) throw shareError("generate","任务不可用")
+  let response
+  try {
+    response = await fetchShareCard(taskId,{ silent:true })
+    checkPosterAccess(version, current)
+    checkCard(teacherSession, version, taskId, response)
+  } catch (e) {
+    // 分享卡的 404 明确指向本任务。配对或家长端不可用只关闭分享，保留老师独立业务。
+    if (e?.code === 40400 && version === teacherSession.version && (!current || current())) {
+      teacherSession.invalidateTask(taskId)
+    }
+    throw shareError("generate","本园家长端暂不可用")
+  }
+
+  const file = [teacherSession.app.app_id, version, taskId, Date.now()].join("-") + ".png"
+  const qrPath = wx.env.USER_DATA_PATH + "/" + file
+  try {
+    await withTimeout(writeBase64File(qrPath,response.data.image_base64),8000,"写入小程序码失败")
+    checkPosterAccess(version, current)
+    const ctx = wx.createCanvasContext(canvasId)
+    drawSchoolPoster(ctx,{ layout:TASK_SHARE_LAYOUT, illustration:TASK_SHARE_ILLUSTRATION, qrPath, palette })
+    await withTimeout(new Promise(resolve => ctx.draw(false,resolve)),8000,"绘制海报失败")
+    checkPosterAccess(version, current)
+    const filePath = await withTimeout(exportCanvas(canvasId),10000,"导出海报失败")
+    checkPosterAccess(version, current)
+    const { width, height } = TASK_SHARE_LAYOUT
+    return registerPoster({ filePath, width, height },taskId,version)
+  } catch {
+    throw shareError("draw","海报生成失败，请重新打开任务")
+  } finally {
+    // 只保留微信管理的临时合成图，原始码不进入持久缓存。
+    wx.getFileSystemManager().unlink({ filePath:qrPath, success(){}, fail(){} })
+  }
+}
+
 async function prepareTaskSharePosterUnlocked({
   taskId,
   task,
@@ -291,14 +337,21 @@ async function prepareTaskSharePosterUnlocked({
 }
 
 export function prepareTaskSharePoster(options) {
+  if (teacherSession) {
+    const version = teacherSession.version
+    return enqueuePoster(() => schoolPoster(options,version))
+  }
   return enqueuePoster(() => prepareTaskSharePosterUnlocked(options))
 }
 
 export async function saveTaskSharePoster(options) {
+  const version = teacherSession?.version
   return enqueuePoster(async () => {
-    const poster = await prepareTaskSharePosterUnlocked(options)
+    const poster = teacherSession ? await schoolPoster(options,version) : await prepareTaskSharePosterUnlocked(options)
+    if (teacherSession) checkPosterAccess(version, options.current)
     try {
       await withTimeout(saveImageToAlbum(poster.filePath), 15000, "保存到相册超时")
+      if (teacherSession) checkPosterAccess(version, options.current)
     } catch (error) {
       throw shareError("save", error?.message || "保存到相册失败")
     }
