@@ -9,6 +9,7 @@ import (
 
 	"kindergarten-server/internal/auth"
 	"kindergarten-server/internal/domain"
+	"kindergarten-server/internal/issuance"
 	"kindergarten-server/internal/repository"
 )
 
@@ -231,7 +232,11 @@ func (s *PairService) loginGrant(tx *gorm.DB, app LiveMiniapp, uid uint64, openI
 }
 
 func (s *AuthService) loginDedicated(ctx context.Context, client *domain.Client, req WeChatLoginRequest) (*LoginResult, error) {
-	if req.KindergartenID == 0 || req.KindergartenID != client.ScopeID || req.Role != client.Role || req.ReleaseVersion == "" || s.pairs == nil {
+	if req.InvalidDedicatedFields || req.KindergartenID == 0 || !issuance.ValidVersion(req.ReleaseVersion) ||
+		(req.Role != domain.ClientRoleParent && req.Role != domain.ClientRoleTeacher) {
+		return nil, ErrInvalidWeChatLogin
+	}
+	if req.KindergartenID != client.ScopeID || req.Role != client.Role || s.pairs == nil {
 		return nil, ErrClientUnavailable
 	}
 	live, err := s.pairs.Resolve(ctx, client.ScopeID, client.AppID, client.Role, req.ReleaseVersion)
