@@ -240,6 +240,8 @@ function isCurrentHome(seq, scope) {
   if (seq !== loadSeq) return false
   if (scope === homeScope()) return true
   clearHomeContent()
+  // 此调用仍属于可见页面却已失去原作用域。不得留下没有请求在跑的骨架。
+  loadError.value = "孩子信息已更新，请重新加载"
   return false
 }
 
@@ -298,6 +300,13 @@ async function loadHome(options) {
   const seq = ++loadSeq
   let requestedId
   let scope = homeScope()
+  let initialOwner = ""
+  const owner = () => [getSessionVersion(), getCurrentKindergartenID(), getUser()?.id, getSelectionRevision()].join("/")
+  function recoverInitialSelection() {
+    // 同一会话首次加载途中出现已核实的选择，丢弃无参响应并按明确编号重读一次。
+    if (seq === loadSeq && !unloaded && !hidden && initialOwner && initialOwner === owner() &&
+        !homeReselectionRequired() && getCurrentStudentId()) return loadHome({ recovered: true })
+  }
   if (displayedScope && displayedScope !== scope) clearHomeContent()
   loading.value = true
   readingStudents.value = false
@@ -312,6 +321,7 @@ async function loadHome(options) {
     if (displayedScope && displayedScope !== scope) clearHomeContent()
     requestedId = targetId || getCurrentStudentId()
     const reselect = homeReselectionRequired()
+    if (!requestedId && !reselect && !options?.recovered) initialOwner = owner()
     if (!targetId && reselect) {
       await loadStudentChoices(seq, true)
       return
@@ -329,7 +339,7 @@ async function loadHome(options) {
       fetchParentHomeOverview(requestedId, optionsForHome).catch(deferHomeFailure),
       requestedId ? readFeeds(requestedId).catch(deferHomeFailure) : null
     ])
-    if (!isCurrentHome(seq, scope)) return
+    if (!isCurrentHome(seq, scope)) return recoverInitialSelection()
     if (overviewRes.failure || earlyFeeds?.failure) throw overviewRes.failure || earlyFeeds.failure
     const sid = overviewRes.data?.current_student?.id
     if (!Number.isSafeInteger(sid) || sid <= 0) throw new Error("首页没有有效选择")
@@ -341,7 +351,7 @@ async function loadHome(options) {
     }
     requestedId = sid
     const feedsRes = earlyFeeds || await readFeeds(sid)
-    if (!isCurrentHome(seq, scope)) return
+    if (!isCurrentHome(seq, scope)) return recoverInitialSelection()
     overview.value = overviewRes.data || {}
     recoveryStudents.value = []
     todayTask.value = overviewRes.data?.today_summary?.today_task || null
@@ -356,7 +366,7 @@ async function loadHome(options) {
     hasLoaded.value = true
     if (targetId) uni.showToast({ title: `已切换到 ${currentStudent.value.name || "该孩子"}`, icon: "none" })
   } catch (err) {
-    if (!isCurrentHome(seq, scope)) return
+    if (!isCurrentHome(seq, scope)) return recoverInitialSelection()
     const msg = err?.message || ""
     const code = Number(err?.code ?? err?.statusCode)
     // 不把原始错误直接丢给家长；同时保留 console 线索，失败不是静默的。

@@ -321,6 +321,20 @@
         "parent/27-student": "档案核实完成后方可写入，离开后旧请求无效，保存健康备注复查当前档案。",
         "parent/30-messages": "切换成功后再写入，离开后不再回滚，同一会话内只对账全园单条已读确认。"
       }
+    },
+    {
+      "version": "parent-page-lifetime-1228",
+      "snapshot": "parent-page-lifetime-1228",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-parent-home-reselect.md",
+      "targets": {
+        "parent/01-home": "首次填充期间出现已确认选择时重读一次。失去原上下文且不宜重读时提供重试，避免空骨架。",
+        "parent/06-notice-index": "通知标题只显示本页信息，不代替家长写回选择。",
+        "parent/11-growth": "成长页隐藏时停止消费旧概览与动态，恢复后重新加载。",
+        "parent/21-tasks": "列表离开即停止首次补写及分页，保留空态历史证据。",
+        "parent/22-tasks-detail": "详情中止未展示回应的已读请求，恢复时重新核对孩子。保持同一孩子的草稿和媒体选择。",
+        "parent/30-messages": "全园已读确认先于切换提交时，提交后在当前孩子下重新查询未读数。"
+      }
     }
   ]
 }

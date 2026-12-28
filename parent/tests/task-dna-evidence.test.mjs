@@ -13,7 +13,42 @@ function sha256(path) {
   return createHash("sha256").update(readFileSync(path).toString("utf8").replace(/\r\n/g, "\n")).digest("hex")
 }
 
-// #368 只改了任务详情的切换脚本。用原文的三小段和当前未动部分重建
+// 两次复核都保留旧版脚本，模板和样式必须与各自原文一致。只允许候选中的这一组变化。
+// 按降序恢复原行，各个摘要再用 LF 全文核对，避免候选更新给旧证据重新指定输入。
+const indexPath = "parent/src/pages/tasks/index.vue"
+const expectedSources = {
+  [indexPath]: ["fcd06b0bde5ff8efc5ef73c4530e6fe3fc140061243d9da295238e7b11d647c5", "a2bc2c98a4b36d869e97a1fb8d3a27a3762c2892861b06276f9380a904f274e0"],
+  "parent/src/pages/tasks/detail.vue": ["9d48550fb7278d43390e55aec2eeecdfff3bece68e9340dd7be3f1532f5e7085", "d7aee5ed3ee4c46e87615b057e1baa040cb989a4fff1de54518706924e8a7d86"]
+}
+const recovery = JSON.parse(readFileSync(join(ROOT, "docs/design/history/parent-task-recovery-1228.json"), "utf8"))
+const lifetime = JSON.parse(readFileSync(join(ROOT, "docs/design/history/parent-page-lifetime-1228.json"), "utf8"))
+const readPage = path => readFileSync(join(ROOT, path), "utf8").replace(/\r\n/g, "\n")
+
+function recoverTask(path, source, record = recovery[path]) {
+  const digest = text => createHash("sha256").update(text).digest("hex")
+  const [current, previous] = expectedSources[path]
+  assert.equal(record.current, current)
+  assert.equal(record.previous, previous)
+  assert.equal(lifetime.pages[path], current)
+  assert.equal(digest(source), current)
+  const lines = source.split("\n")
+  const end = lines.indexOf("</script>")
+  assert.ok(end > 0)
+  let limit = end
+  for (const { line, remove, restore } of [...record.changes].reverse()) {
+    assert.ok(Number.isSafeInteger(line) && Number.isSafeInteger(remove))
+    assert.ok(line > 1 && remove >= 0 && line - 1 + remove <= limit)
+    assert.ok(!restore || restore.endsWith("\n"))
+    lines.splice(line - 1, remove, ...restore.split("\n").slice(0, -1))
+    limit = line - 1
+  }
+  const restored = lines.join("\n")
+  assert.equal(digest(restored), previous)
+  assert.equal(restored.slice(restored.indexOf("</script>")), source.slice(source.indexOf("</script>")))
+  return restored
+}
+
+// 第一次修复只改了详情切换脚本。用原文的三小段和当时未动部分重建
 // 12 月 22 日的精确输入。旧清单只证明原包，当前候选另行核对，正式门禁不读取这里。
 const detailPath = "parent/src/pages/tasks/detail.vue"
 const detailCandidate = "d7aee5ed3ee4c46e87615b057e1baa040cb989a4fff1de54518706924e8a7d86"
@@ -62,8 +97,15 @@ function checkAcceptance(entry, id, type) {
   }
   if (type === "page" && id === "22-tasks-detail" && entry.codeSha256 === detailOriginal) {
     const candidate = JSON.parse(readFileSync(join(ROOT, "docs/design/history/parent-selection-leave-1228.json"), "utf8"))
-    const source = readFileSync(join(ROOT, detailPath), "utf8").replace(/\r\n/g, "\n")
+    const source = recoverTask(detailPath, readPage(detailPath))
     checkDetailRevision(entry, source, candidate.pages[detailPath])
+  } else if ((id === "21-tasks" || id === "21-tasks:empty") && entry.codeSha256 === expectedSources[indexPath][1]) {
+    assert.equal(entry.source, indexPath)
+    assert.equal(entry.status, "accepted")
+    assert.equal(entry.evidence.manifest, "docs/design-evidence/parent/review-1222.json")
+    assert.equal(entry.evidence.sha256, "7a0cf28f3ee7cd43dfade831257afdbd98e700f3764aa9d89e00f50140cc9bdb")
+    const prior = recoverTask(indexPath, readPage(indexPath))
+    assert.equal(entry.codeSha256, createHash("sha256").update(prior).digest("hex"), id)
   } else {
     assert.equal(entry.codeSha256, sha256(join(ROOT, entry.source)), id)
   }
@@ -105,7 +147,7 @@ test("任务详情双重核对拒绝脚本、模板、旧证据和候选摘要�
     source: detailPath, status: "accepted", codeSha256: detailOriginal,
     evidence: { manifest: "docs/design-evidence/parent/review-1222.json", sha256: "7a0cf28f3ee7cd43dfade831257afdbd98e700f3764aa9d89e00f50140cc9bdb" }
   }
-  const source = readFileSync(join(ROOT, detailPath), "utf8").replace(/\r\n/g, "\n")
+  const source = recoverTask(detailPath, readPage(detailPath))
   checkDetailRevision(entry, source, detailCandidate)
   for (const part of ["onHide(cancelChildSwitch)", "<template>", "</style>"]) {
     assert.ok(source.includes(part))
@@ -114,6 +156,20 @@ test("任务详情双重核对拒绝脚本、模板、旧证据和候选摘要�
   assert.throws(() => checkDetailRevision({ ...entry, codeSha256: detailCandidate }, source, detailCandidate))
   assert.throws(() => checkDetailRevision({ ...entry, evidence: { ...entry.evidence, sha256: detailCandidate } }, source, detailCandidate))
   assert.throws(() => checkDetailRevision(entry, source, detailOriginal))
+})
+
+test("任务列表与详情拒绝源码、历史恢复片段、候选和旧版摘要篡改", () => {
+  assert.deepEqual(Object.keys(recovery).sort(), Object.keys(expectedSources).sort())
+  for (const [path, original] of Object.entries(recovery)) {
+    const source = readPage(path)
+    const copy = structuredClone(original)
+    copy.changes[0].restore += "// extra\n"
+    assert.throws(() => recoverTask(path, source, copy))
+    assert.throws(() => recoverTask(path, source + "\n"))
+    assert.throws(() => recoverTask(path, source, { ...original, previous: original.current }))
+    assert.throws(() => recoverTask(path, source, { ...original, current: original.previous }))
+    assert.throws(() => recoverTask(path, source, { ...original, changes: [] }))
+  }
 })
 
 test("#312 任务页在 #325 验收前无评审记录，验收后必须绑定完整证据", () => {

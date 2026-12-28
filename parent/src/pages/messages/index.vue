@@ -90,6 +90,7 @@ let loadedKindergartenId = 0
 let switchSeq = 0
 let hidden = false
 let resumeInbox = false
+let reconcileAfterSwitch = false
 let inboxSession = getSessionVersion()
 
 function selectionKey() {
@@ -589,7 +590,15 @@ async function handleSwitchStudent(student) {
     setCurrentStudentId(targetID)
     uni.showToast({ title: `已切换到 ${student.name || "该孩子"}`, icon: "none" })
   } finally {
-    if (ticket === switchSeq) switching.value = false
+    if (ticket === switchSeq) {
+      switching.value = false
+      // 乙的列表请求发出后、提交前若收到甲的全园已读，不能在甲的代次下提前查乙。
+      if (reconcileAfterSwitch && !hidden && !consentRequired.value && inboxSession === getSessionVersion() &&
+          loadedStudentId.value && Number(loadedStudentId.value) === Number(getCurrentStudentId())) {
+        void refreshUnreadCount(Number(loadedStudentId.value), scopeSeq, loadSeq)
+      }
+      reconcileAfterSwitch = false
+    }
   }
 }
 
@@ -614,7 +623,8 @@ async function markRead(item) {
         const changed = applyGlobalReadState(messages.value)
         if (markGlobalReadScope(messageID, Number(currentStudentId.value))) {
           if (unreadKnown.value && changed > 0) unread.value = Math.max(0, unread.value - changed)
-          await refreshUnreadCount(Number(currentStudentId.value), scopeSeq, loadSeq)
+          if (switching.value) reconcileAfterSwitch = true
+          else await refreshUnreadCount(Number(currentStudentId.value), scopeSeq, loadSeq)
         }
       }
       return
@@ -798,6 +808,7 @@ function leaveInbox() {
   scopeSeq += 1
   unreadSeq += 1
   resumeInbox = true
+  reconcileAfterSwitch = false
   if (switching.value || loadedStudentId.value) {
     requestedStudentId.value = null
     explicitStudentQuery.value = false
