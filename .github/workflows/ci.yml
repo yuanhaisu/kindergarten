@@ -181,6 +181,7 @@ jobs:
           fi
           for name in TestMigrationMetadataCoverage TestMigrationMetadataScope TestMigrationMetadataUnavailable \
             TestMigrationGrantScopeAndReadErrors TestMigration27ContactTriggerPreflight TestMigration27AmbiguousHistory \
+            TestMigrationOverlappingSchemaGrants TestMigrationGrantHostScope \
             TestMigrationMetadataCoverage/bindings TestMigrationMetadataCoverage/binding_scope \
             TestMigrationMetadataCoverage/binding_only TestMigrationMetadataCoverage/consent_only \
             TestMigrationMetadataCoverage/no_future_tables; do
