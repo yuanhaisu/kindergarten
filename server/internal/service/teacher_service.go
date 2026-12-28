@@ -185,14 +185,14 @@ func (s rosterReader) listTeachers(
 				Title: string(ct.Title), TitleLabel: titleLabel(ct.Title),
 			})
 		}
-		phone, contact := roster.forUser(u)
+		display, phone, contact := roster.forUser(u)
 		if !canManage {
 			contact = nil
 		}
 		out = append(out, teacherListItem{
 			Contact: contact,
-			ID:      uid, Nickname: u.Nickname, Avatar: u.Avatar, Phone: maskPhone(phone),
-			Gender: u.Gender, Classes: clsBriefs, Status: st, StatusLabel: teacherStatusLabel(st),
+			ID:      uid, Nickname: display.Nickname, Avatar: display.Avatar, Phone: maskPhone(phone),
+			Gender: display.Gender, Classes: clsBriefs, Status: st, StatusLabel: teacherStatusLabel(st),
 			JoinDate: jds, CreatedAt: u.CreatedAt.UTC().Format(time.RFC3339),
 		})
 	}
@@ -280,11 +280,11 @@ func (s rosterReader) getTeacher(ctx context.Context, kindergartenID, teacherUse
 	if err != nil {
 		return nil, err
 	}
-	phone, contact := roster.forUser(u)
+	display, phone, contact := roster.forUser(u)
 	return &teacherDetailResp{
 		Contact: contact,
-		ID:      teacherUserID, Nickname: u.Nickname, RealName: p.RealName, Avatar: u.Avatar,
-		Phone: phone, Gender: u.Gender, IDCardNumber: u.IDCardNumber,
+		ID:      teacherUserID, Nickname: display.Nickname, RealName: p.RealName, Avatar: display.Avatar,
+		Phone: phone, Gender: display.Gender, IDCardNumber: display.IDCardNumber,
 		Education: p.Education, Major: p.Major, CertificateNo: p.CertificateNo,
 		Classes: clsBriefs, Status: p.Status, StatusLabel: teacherStatusLabel(p.Status),
 		JoinDate:  jds,
@@ -709,23 +709,32 @@ func updateDedicatedTeacher(ctx context.Context, tx *gorm.DB, actor SupportActor
 			return "", err
 		}
 	}
-	fields := map[string]any{}
-	if nn := strings.TrimSpace(req.Nickname); nn != "" && nn != u.Nickname {
-		u.Nickname = nn
-		fields["nickname"] = nn
+	display, err := rosterEditDisplay(ctx, tx, actor, u.ID)
+	if err != nil {
+		return "", err
 	}
-	if req.Gender > 0 && req.Gender != u.Gender {
-		fields["gender"] = req.Gender
-	}
-	if len(fields) > 0 {
+	nn := strings.TrimSpace(req.Nickname)
+	changeName := nn != "" && nn != display.Nickname
+	changeGender := req.Gender > 0 && req.Gender != display.Gender
+	if changeName || changeGender {
 		if err := exclusiveRosterUser(tx, kg, domain.ClientRoleTeacher, u.ID); err != nil {
 			return "", err
 		}
-		if err := tx.Model(u).Updates(fields).Error; err != nil {
-			return "", err
+		fields := map[string]any{}
+		if changeName && nn != u.Nickname {
+			fields["nickname"] = nn
+			display.Nickname = nn
+		}
+		if changeGender && req.Gender != u.Gender {
+			fields["gender"] = req.Gender
+		}
+		if len(fields) > 0 {
+			if err := tx.Model(u).Updates(fields).Error; err != nil {
+				return "", err
+			}
 		}
 	}
-	return fmt.Sprintf(`{"nickname":%q}`, redact.Name(u.Nickname)), nil
+	return fmt.Sprintf(`{"nickname":%q}`, redact.Name(display.Nickname)), nil
 }
 
 func updateTeacherAccount(tx *gorm.DB, kgID uint64, u *domain.User, req UpdateTeacherReq) (string, error) {

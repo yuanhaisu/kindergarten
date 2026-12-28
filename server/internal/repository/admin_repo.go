@@ -38,12 +38,13 @@ func (r *AdminRepo) ListAdmins(
 	keyword string,
 	offset, limit int,
 ) ([]AdminListRow, int64, error) {
+	name := RosterNicknameSQL("u", "ur.kindergarten_id", "admin")
 	qCount := r.db.WithContext(ctx).Table("user_roles AS ur").
 		Joins("INNER JOIN users AS u ON u.id = ur.user_id AND u.deleted_at IS NULL").
 		Where("ur.role = ? AND ur.kindergarten_id = ? AND ur.deleted_at IS NULL", "admin", kindergartenID)
 	if keyword != "" {
 		kw := "%" + keyword + "%"
-		qCount = qCount.Where("u.nickname LIKE ? OR u.phone LIKE ?", kw, kw)
+		qCount = qCount.Where(name+" LIKE ? OR u.phone LIKE ?", kw, kw)
 	}
 	var total int64
 	if err := qCount.Count(&total).Error; err != nil {
@@ -51,17 +52,20 @@ func (r *AdminRepo) ListAdmins(
 	}
 	var rows []AdminListRow
 	q := r.db.WithContext(ctx).Table("user_roles AS ur").
-		Select(`u.id AS user_id, u.nickname, u.avatar, u.phone, u.created_at AS created_at,
+		Select(`u.id AS user_id, `+name+` AS nickname,
+			CASE WHEN BINARY k.app_channel='shared' THEN u.avatar ELSE '' END AS avatar,
+			u.phone, u.created_at AS created_at,
 			ur.admin_role AS admin_role_tag,
 			ar.id AS arole_id, ar.name AS arole_name,
 			(SELECT COUNT(*) FROM admin_role_permissions arp WHERE arp.role_id = ar.id AND arp.deleted_at IS NULL) AS perm_count`).
 		Joins("INNER JOIN users AS u ON u.id = ur.user_id AND u.deleted_at IS NULL").
+		Joins("LEFT JOIN kindergartens k ON k.id=ur.kindergarten_id AND k.deleted_at IS NULL").
 		Joins("LEFT JOIN user_admin_roles AS uar ON uar.user_id = u.id AND uar.kindergarten_id = ? AND uar.deleted_at IS NULL", kindergartenID).
 		Joins("LEFT JOIN admin_roles AS ar ON ar.id = uar.admin_role_id AND ar.deleted_at IS NULL AND ar.kindergarten_id = ?", kindergartenID).
 		Where("ur.role = ? AND ur.kindergarten_id = ? AND ur.deleted_at IS NULL", "admin", kindergartenID)
 	if keyword != "" {
 		kw := "%" + keyword + "%"
-		q = q.Where("u.nickname LIKE ? OR u.phone LIKE ?", kw, kw)
+		q = q.Where(name+" LIKE ? OR u.phone LIKE ?", kw, kw)
 	}
 	err := q.Order("u.id ASC").Offset(offset).Limit(limit).Scan(&rows).Error
 	return rows, total, err

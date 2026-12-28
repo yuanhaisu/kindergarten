@@ -62,7 +62,36 @@ func (r contactRoster) forUser(u *domain.User) (string, *ContactState) {
 	return c.Phone, &ContactState{Confirmed: c.Active && c.Confirmed, AuthVersion: c.AuthVersion}
 }
 
-func loadRoster(ctx context.Context, db *gorm.DB, kgID uint64, role string, ids []uint64) (contactRoster, error) {
+// Admin reads must scope display fields as well as the roster phone.
+// The portal uses its own authorization and contact rules below.
+type adminRoster struct {
+	contacts contactRoster
+	displays map[uint64]repository.RosterDisplay
+}
+
+func (r adminRoster) forUser(u *domain.User) (repository.RosterDisplay, string, *ContactState) {
+	phone, state := r.contacts.forUser(u)
+	return r.displays[u.ID], phone, state
+}
+
+// Older editors echo the complete form. Compare that echo with the garden
+// label, not a potentially unrelated global nickname. A real account edit
+// still requires the existing locked exclusivity check.
+func rosterEditDisplay(ctx context.Context, tx *gorm.DB, actor SupportActor, uid uint64) (repository.RosterDisplay, error) {
+	displays, err := repository.LoadRosterDisplays(ctx, tx, actor.KindergartenID, actor.memberRole(), []uint64{uid})
+	return displays[uid], err
+}
+
+func loadRoster(ctx context.Context, db *gorm.DB, kgID uint64, role string, ids []uint64) (adminRoster, error) {
+	contacts, err := loadRosterContacts(ctx, db, kgID, role, ids)
+	if err != nil {
+		return adminRoster{}, err
+	}
+	displays, err := repository.LoadRosterDisplays(ctx, db, kgID, role, ids)
+	return adminRoster{contacts: contacts, displays: displays}, err
+}
+
+func loadRosterContacts(ctx context.Context, db *gorm.DB, kgID uint64, role string, ids []uint64) (contactRoster, error) {
 	kg, err := contactGarden(db.WithContext(ctx), kgID, false)
 	if err != nil || kg.AppChannel == domain.AppChannelShared {
 		return nil, err
