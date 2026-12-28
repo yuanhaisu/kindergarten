@@ -747,6 +747,7 @@ jobs:
             TestDedicatedHealthSubmitReturnsCurrentPhoto TestDedicatedHealthSubmitRequiresClassBeforeWrite \
             TestDedicatedHealthLateEnrollment TestDedicatedHealthConcurrentDecision \
             TestDedicatedHealthMediaPhoto TestDedicatedHealthMediaQueue \
+            TestDedicatedTeacherHomeDisplayProfile TestDedicatedTeacherHomeProfileUnavailable \
             TestDedicatedHealthBatchLateEnrollment \
             TestDedicatedMediaSigningBoundaryEvidence TestDedicatedMediaSigningBoundaryRetention \
             TestDedicatedMediaSigningBoundaryBatch TestDedicatedMediaSigningBoundaryRepeatedSources \
