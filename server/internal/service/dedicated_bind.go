@@ -188,7 +188,15 @@ func resolveBindMember(tx *gorm.DB, m miniSession, input bindInput) (uint64, *do
 		if err != nil {
 			return 0, nil, ErrAuthStorageUnavailable
 		}
-		if inv.Token != input.invite || inv.Status != domain.TeacherInvitationPending || !inv.ExpiresAt.After(time.Now()) {
+		// Never disclose another garden's invitation state or a collation-only
+		// token match. Only an exact, local code can report prior consumption.
+		if inv.Token != input.invite || !inv.ExpiresAt.After(time.Now()) {
+			return 0, nil, ErrBindInviteInvalid
+		}
+		if inv.Status == domain.TeacherInvitationUsed {
+			return 0, nil, ErrBindInviteUsed
+		}
+		if inv.Status != domain.TeacherInvitationPending {
 			return 0, nil, ErrBindInviteInvalid
 		}
 		return inv.UserID, &inv, nil
@@ -269,7 +277,9 @@ func commitBinding(db *gorm.DB, m miniSession, input bindInput) (miniSession, er
 	})
 	if err != nil {
 		switch {
-		case errors.Is(err, ErrTokenRevoked), errors.Is(err, ErrClientIdentityConflict), errors.Is(err, ErrBindInviteInvalid), errors.Is(err, ErrBindPhoneChannelMismatch), errors.Is(err, ErrBindPhoneNotEnrolled):
+		case errors.Is(err, ErrTokenRevoked), errors.Is(err, ErrClientIdentityConflict),
+			errors.Is(err, ErrBindInviteInvalid), errors.Is(err, ErrBindInviteUsed),
+			errors.Is(err, ErrBindPhoneChannelMismatch), errors.Is(err, ErrBindPhoneNotEnrolled):
 			return miniSession{}, err
 		default:
 			return miniSession{}, ErrAuthStorageUnavailable
