@@ -177,8 +177,8 @@ func TestDedicatedBindTeacherInviteConcurrentAndRevokedRetry(t *testing.T) {
 	bind := func(p *service.LoginResult, code string) *authharness.Response {
 		return h.PostJSONWithToken(t, inviteBindPath, p.Token, map[string]string{"invite_code": code})
 	}
-	require.NotEqual(t, 200, bind(foreign, inv.Token).Status)
-	require.NotEqual(t, 200, bind(p1, strings.ToLower(inv.Token)).Status)
+	require.Equal(t, 40020, bind(foreign, inv.Token).EnvelopeCode(t))
+	require.Equal(t, 40020, bind(p1, strings.ToLower(inv.Token)).EnvelopeCode(t))
 	type attempt struct {
 		pending *service.LoginResult
 		res     *authharness.Response
@@ -194,7 +194,11 @@ func TestDedicatedBindTeacherInviteConcurrentAndRevokedRetry(t *testing.T) {
 		left, right = right, left
 	}
 	require.Equal(t, 200, left.res.Status, string(left.res.Body))
-	require.NotEqual(t, 200, right.res.Status)
+	require.Equal(t, 400, right.res.Status)
+	require.Equal(t, 40021, right.res.EnvelopeCode(t))
+	require.NotContains(t, string(right.res.Body), inv.Token)
+	require.Equal(t, 40020, bind(foreign, inv.Token).EnvelopeCode(t))
+	require.Equal(t, 40020, bind(right.pending, strings.ToLower(inv.Token)).EnvelopeCode(t))
 	require.Equal(t, 200, bind(left.pending, inv.Token).Status)
 	require.Equal(t, 403, h.Get(t, "/api/v1/parent/home/ping", right.pending.Token).Status)
 	require.NoError(t, h.DB.First(inv, inv.ID).Error)
@@ -209,6 +213,24 @@ func TestDedicatedBindTeacherInviteConcurrentAndRevokedRetry(t *testing.T) {
 	require.NoError(t, h.DB.Model(&domain.UserIdentity{}).Where("user_id=?", u.ID).Count(&count).Error)
 	require.Zero(t, count)
 }
+
+func TestDedicatedBindInviteUnavailable(t *testing.T) {
+	h := authharness.New(t)
+	g := newDMPLab(t, h).open()
+	u := g.roster("teacher", uniquePhone())
+	p := g.pending("teacher", uniqueOpenID("unavailable"))
+	expired, revoked := g.invite(u.ID), g.invite(u.ID)
+	require.NoError(t, h.DB.Model(expired).Update("expires_at", time.Now().Add(-time.Hour)).Error)
+	require.NoError(t, h.DB.Delete(revoked).Error)
+	for _, code := range []string{expired.Token, revoked.Token, uniqueCode("unknown")} {
+		resp := h.PostJSONWithToken(t, inviteBindPath, p.Token, map[string]string{"invite_code": code})
+		require.Equal(t, 400, resp.Status)
+		require.Equal(t, 40020, resp.EnvelopeCode(t))
+		require.NotContains(t, string(resp.Body), code)
+	}
+	g.assertAudit(u.ID, "bind_invite", 0)
+}
+
 func TestDedicatedBindTeacherAuditFailureRollsBack(t *testing.T) {
 	h := authharness.New(t)
 	g := newDMPLab(t, h).open()

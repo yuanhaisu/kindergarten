@@ -1185,3 +1185,134 @@ test("跨会话恢复清空旧名单，取名单失败时不显示原身份或�
   assert.equal(h.api.canChooseChild.value, false)
   assert.doesNotMatch(await h.render(), /朵朵|孩子 8 的消息/)
 })
+
+for (const step of ["before-roster", "after-list", "during-switch", "direct-unbound"]) {
+  test("我的已选孩子，无参数进入消息后不能代选另一人 " + step, async t => {
+    let students = step === "direct-unbound" ? [STUDENTS[0]] : STUDENTS
+    const pending = deferred()
+    let first = step === "before-roster"
+    const h = createHarness(t, { initialSid: 8, fetchers: {
+      fetchStudents: async () => {
+        if (first) { first = false; return pending.promise }
+        return { data: { list: students } }
+      },
+      switchStudent: async id => id === 7 ? pending.promise : { data: { current_student: STUDENTS[1] } }
+    } })
+    await h.load()
+    if (step !== "direct-unbound") {
+      if (step !== "before-roster") assert.match(await h.render(), /孩子 8 的消息 2/)
+      const switching = step === "during-switch" && h.api.handleSwitchStudent(STUDENTS[0])
+      h.hide()
+      students = [STUDENTS[0]]
+      h.calls.length = 0
+      await h.show()
+      pending.resolve({ data: { list: STUDENTS, current_student: STUDENTS[0] } })
+      if (switching) await switching
+      await flush()
+    }
+    for (let i = 0; i < 2; i++) {
+      assert.equal(h.currentSid(), 8)
+      assert.equal(h.api.needsChildSelection.value, true)
+      assert.match(await h.render(), /无权查看该孩子的消息/)
+      assert.deepEqual(h.api.messages.value, [])
+      assert.equal(h.calls.some(([n]) => ["fetchMessages", "fetchUnreadCount", "setCurrentStudentId"].includes(n)), false)
+      h.hide()
+      await h.show()
+    }
+  })
+}
+
+for (const kind of ["one", "all"]) {
+  for (const mode of ["after-resume", "during-list", "new-session", "new-child", "new-revision", "still-hidden"]) {
+    test("消息已读迟到只在同一可见选择重新取数 " + kind + " " + mode, async t => {
+      const commit = deferred()
+      const delayedList = deferred()
+      let committed = false
+      let queries = 0
+      let writes = 0
+      const write = async () => { writes++; await commit.promise; committed = true; return { data: { marked_count: 1, is_read: true } } }
+      const h = createHarness(t, {
+        initialSid: 8,
+        fetchMessages: async ({ student_id: sid }) => {
+          const data = {
+            context: { kindergarten_id: 3, current_student_id: sid },
+            list: [scopedMessage(9, sid, { is_read: committed }), ...(committed ? [scopedMessage(10, sid)] : [])],
+            total: committed ? 2 : 1
+          }
+          if (++queries === 2 && mode === "during-list") await delayedList.promise
+          return { data }
+        },
+        fetchers: {
+          markMessageRead: write, markAllMessagesRead: write,
+          fetchUnreadCount: async () => ({ data: { total: 1 } })
+        }
+      })
+      await h.load()
+      const marking = kind === "one"
+        ? h.api.openMessage(h.api.messages.value[0]) : h.api.handleMarkAllRead()
+      await flush()
+      assert.equal(writes, 1)
+      h.hide()
+      if (mode === "new-session") h.changeSession()
+      if (mode === "new-child") h.setSid(7)
+      if (mode === "new-revision") { h.setSid(7); h.setSid(8) }
+      if (mode !== "still-hidden") await h.show()
+      const before = queries
+      commit.resolve()
+      await flush()
+      delayedList.resolve()
+      await marking
+      await flush()
+      const same = mode === "after-resume" || mode === "during-list"
+      assert.equal(queries, before + Number(same))
+      assert.equal(writes, 1)
+      assert.equal(h.api.loading.value, false)
+      assert.equal(h.api.messages.value[0].is_read, same)
+      assert.equal(h.api.messages.value.at(-1).is_read, false)
+      assert.equal(h.api.unread.value, 1)
+      assert.equal(h.currentSid(), mode === "new-child" ? 7 : 8)
+    })
+  }
+}
+
+for (const reason of ["network", "missing", "changed"]) {
+  test("入口名单异常后重试仍须核对该次目标 " + reason, async t => {
+    let attempt = 0
+    const h = createHarness(t, {
+      initialSid: reason === "changed" ? 7 : 8,
+      fetchers: {
+        fetchStudents: async () => {
+          if (reason === "network" && !attempt++) throw new Error("offline")
+          return { data: { list: [STUDENTS[0]] } }
+        }
+      }
+    })
+    await h.load()
+    if (reason === "changed") {
+      h.hide()
+      h.setSid(8)
+      await h.show()
+    }
+    h.calls.length = 0
+    await h.api.loadFirstPage({ keepView: true })
+    assert.equal(h.api.needsChildSelection.value, true)
+    assert.equal(h.currentSid(), 8)
+    assert.equal(h.calls.some(([name]) => ["fetchMessages", "fetchUnreadCount", "setCurrentStudentId"].includes(name)), false)
+  })
+}
+
+test("旧会话的迟到同意错误不能遮住新会话的消息", async t => {
+  const save = deferred()
+  const h = createHarness(t, { initialSid: 8, fetchers: { markMessageRead: () => save.promise } })
+  await h.load()
+  const reading = h.api.openMessage(h.api.messages.value[0])
+  await flush()
+  h.hide()
+  h.changeSession()
+  h.setSid(7)
+  await h.show()
+  save.reject({ code: 40301, statusCode: 403 })
+  await reading
+  assert.equal(h.api.consentRequired.value, false)
+  assert.match(await h.render(), /孩子 7 的消息 1/)
+})
