@@ -22,6 +22,7 @@
 - [x] 4.4 Exercise the workbench, locked and stale actions, diagnostics, repeatable provisioning and sales runbook
 
 - [x] 4.5 Rehearse a second fictional school offline with scoped IDs, audience validation and versioned scripts
+- [x] 4.6 Rehearse a private family follow-up offline using verified local service snapshots and an aggregate-only director view
 
 ## 5. External acceptance
 - [ ] 5.1 Confirm two real dedicated pairs, release and brand manifests, devices and actual family visibility with the delivery workstream
