@@ -55,6 +55,8 @@ func (h *Handler) WeChatLogin(c *gin.Context) {
 		switch {
 		case errors.Is(err, service.ErrAuthStorageUnavailable):
 			response.ErrUnavailable(c, "认证服务暂不可用，请稍后再试")
+		case errors.Is(err, service.ErrTokenRevoked):
+			response.ErrUnauthorized(c, "登录状态已失效，请重新登录")
 		case errors.Is(err, service.ErrClientUnavailable):
 			log.L(c.Request.Context()).Warn("wechat login rejected: client unavailable")
 			response.ErrForbidden(c, "小程序客户端未注册或已停用，请更新小程序后重试")
@@ -132,7 +134,7 @@ func (h *Handler) Refresh(c *gin.Context) {
 		case errors.Is(err, service.ErrTokenRevoked):
 			response.ErrUnauthorized(c, "登录状态已失效，请重新登录")
 		case errors.Is(err, service.ErrAuthStorageUnavailable):
-			log.L(c.Request.Context()).Error("refresh token blacklist check failed", "err", err)
+			log.L(c.Request.Context()).Error("refresh authorization source unavailable")
 			response.ErrUnavailable(c, "认证服务暂不可用，请稍后再试")
 		default:
 			response.ErrUnauthorized(c, "刷新令牌无效或已过期")

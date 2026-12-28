@@ -338,7 +338,7 @@ async function loadData(id, options = {}) {
       await nextTick()
       if (!active() || !viewState.value.showContent) return
       if (scoped.key !== taskSelectionKey()) throw new Error("任务查看范围已变化")
-      markTaskRead(id, scoped.sid).catch((err) => {
+      markTaskRead(id, scoped.sid, active).catch((err) => {
         console.warn("[tasks/detail] 清除未读标记失败", err?.message || err)
       })
     }

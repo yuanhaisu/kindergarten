@@ -92,9 +92,17 @@ let hidden = false
 let resumeInbox = false
 let reconcileAfterSwitch = false
 let inboxSession = getSessionVersion()
+// 只记明确入口或已提交的选择。切换中断时不能把仍在验证的目标当作已确认。
+let inboxChoice = null
 
 function selectionKey() {
   return [getSessionVersion(), getSelectionRevision(), getCurrentStudentId()].join("/")
+}
+
+function rememberInboxChoice() {
+  inboxChoice = requestedStudentId.value
+    ? { id: requestedStudentId.value, key: selectionKey(), fromQuery: explicitStudentQuery.value }
+    : null
 }
 
 function obsoleteSelection(err) {
@@ -397,7 +405,10 @@ async function loadFirstPage(options = {}) {
       }
     }
     // 名单、目标消息及会话均已核实。主动切换由发起者在最后一次复核后提交。
-    if (!options.switching) setCurrentStudentId(activeID)
+    if (!options.switching) {
+      setCurrentStudentId(activeID)
+      rememberInboxChoice()
+    }
     loadedStudentId.value = activeID
     hasLoaded.value = true
     loadError.value = ""
@@ -588,6 +599,8 @@ async function handleSwitchStudent(student) {
       return
     }
     setCurrentStudentId(targetID)
+    explicitStudentQuery.value = false
+    rememberInboxChoice()
     uni.showToast({ title: `已切换到 ${student.name || "该孩子"}`, icon: "none" })
   } finally {
     if (ticket === switchSeq) {
@@ -797,6 +810,7 @@ onLoad(query => {
       return
     }
     requestedStudentId.value = id
+    rememberInboxChoice()
   }
   loadFirstPage()
 })
@@ -809,9 +823,9 @@ function leaveInbox() {
   unreadSeq += 1
   resumeInbox = true
   reconcileAfterSwitch = false
-  if (switching.value || loadedStudentId.value) {
-    requestedStudentId.value = null
-    explicitStudentQuery.value = false
+  if (switching.value) {
+    requestedStudentId.value = inboxChoice?.id ?? null
+    explicitStudentQuery.value = inboxChoice?.fromQuery ?? false
   }
   switching.value = false
   loading.value = false
@@ -826,15 +840,27 @@ onUnload(leaveInbox)
 
 onShow(() => {
   hidden = false
-  if (resumeInbox) {
+  const choiceChanged = inboxChoice && inboxChoice.key !== selectionKey()
+  if (resumeInbox || choiceChanged) {
     resumeInbox = false
+    if (choiceChanged) {
+      inboxChoice = null
+      requestedStudentId.value = null
+      explicitStudentQuery.value = false
+    }
+    // 名单重取前不展示上次的姓名或选择器，失败时也不能操作旧名单。
+    students.value = []
+    childInfo.value = { name: "", class_name: "" }
+    currentStudentId.value = null
+    loadedStudentId.value = null
     clearInbox()
     loadFirstPage()
     return
   }
-  if (!explicitStudentQuery.value && hasLoaded.value && !loading.value && !retrying.value &&
+  if (!inboxChoice && !explicitStudentQuery.value && hasLoaded.value && !loading.value && !retrying.value &&
       Number(getCurrentStudentId()) !== Number(loadedStudentId.value)) {
     requestedStudentId.value = null
+    inboxChoice = null
     clearInbox()
     loadFirstPage({ keepView: true })
   }
