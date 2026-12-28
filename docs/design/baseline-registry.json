@@ -286,6 +286,15 @@
       "targets": {
         "parent/01-home": "共享家长重选期间阻止其他标签页、深链和迟到响应代选。保留首次登录行为，待集成复核。"
       }
+    },
+    {
+      "version": "parent-home-reselect-bar-1228",
+      "snapshot": "parent-home-reselect-bar-1228",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-parent-home-reselect.md",
+      "targets": {
+        "parent/01-home": "重选时首页收起底栏，选定后恢复。校验晚挂载、冷启动、重试及跨页请求，待微信复查。"
+      }
     }
   ]
 }
