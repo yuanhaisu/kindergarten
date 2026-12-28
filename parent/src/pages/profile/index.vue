@@ -6,8 +6,8 @@
  * overview 的当前孩子与绑定列表。累计统计没有契约字段，整块不渲染。
  */
 import { computed, ref } from "vue"
-import { onShow } from "@dcloudio/uni-app"
-import { clearAuth, getUser, setUser } from "@/utils/auth"
+import { onHide, onShow, onUnload } from "@dcloudio/uni-app"
+import { clearAuth, getSessionVersion, getToken, getUser, setUser } from "@/utils/auth"
 import { entitlementExpiresAt, expiryHintText, hasModule, loadEntitlements } from "@/utils/entitlements"
 import { ensureLogin } from "@/utils/login"
 import { fetchCurrentUser } from "@/api/auth"
@@ -15,7 +15,10 @@ import { logout } from "@/api/parent-user"
 import { fetchParentHomeOverview, switchStudent } from "@/api/parent-home"
 import {
   getCurrentStudentId,
+  getSelectionRevision,
+  homeReselectionRequired,
   setCurrentStudentId,
+  setHomeReselectionRequired,
   syncCurrentStudentFromOverview
 } from "@/utils/currentStudent"
 import { relationLabel } from "@/utils/relation"
@@ -112,6 +115,7 @@ const switching = ref(false)
 const loggingOut = ref(false)
 
 let loadSeq = 0
+let displayedScope = ""
 
 const isFirstLoading = computed(
   () => loading.value && !hasLoaded.value && !user.value && !retrying.value
@@ -148,70 +152,154 @@ const childMeta = computed(() =>
   [currentStudent.value?.class_name, displaySchool.value].filter(Boolean).join(" · ")
 )
 
-async function loadProfile() {
-  const seq = ++loadSeq
-  loading.value = true
-  try {
-    await ensureLogin()
-    await loadEntitlements().finally(() => {
-      entVersion.value += 1
-    })
-    const settle = promise => promise.then(
-      value => ({ status: "fulfilled", value }),
-      reason => ({ status: "rejected", reason })
-    )
-    const [profileResult, overviewResult] = await Promise.all([
-      settle(fetchCurrentUser()),
-      settle(fetchParentHomeOverview(getCurrentStudentId() || undefined))
-    ])
-    if (seq !== loadSeq) return
+function profileScope() {
+  return [getSessionVersion(), getSelectionRevision(), getCurrentStudentId(), homeReselectionRequired()].join("/")
+}
 
-    if (profileResult.status === "fulfilled") {
-      const profile = profileResult.value?.data?.id ? profileResult.value.data : null
+function clearProfile() {
+  displayedScope = ""
+  user.value = null
+  overview.value = { current_student: null, students: [] }
+  childSheetOpen.value = false
+  childError.value = ""
+  loadError.value = ""
+  hasLoaded.value = false
+}
+
+function isCurrentProfile(seq, scope) {
+  if (seq !== loadSeq) return false
+  if (scope === profileScope()) return true
+  clearProfile()
+  user.value = getUser()
+  childError.value = "孩子信息加载失败"
+  if (!user.value) loadError.value = "账号已变化，请重试"
+  return false
+}
+
+function requestReselection() {
+  leaveProfile()
+  if (!homeReselectionRequired()) setHomeReselectionRequired(true)
+  uni.reLaunch({ url: "/pages/index/index" })
+}
+
+function redirectedByHttp(error) {
+  return error?.code === "STUDENT_SELECTION_REQUIRED" || error?.code === 40301 ||
+    error?.code === 40100 || error?.statusCode === 401
+}
+
+function deferProfileFailure(failure) {
+  if (redirectedByHttp(failure) || failure?.code === "SESSION_CHANGED") throw failure
+  return { failure }
+}
+
+class StudentMismatch extends Error {}
+
+async function readProfileOverview(requestedId, targetId) {
+  const result = await fetchParentHomeOverview(requestedId, { silent: true }).catch(deferProfileFailure)
+  if (result.failure) {
+    if (result.failure.code === 40300 && !requestedId) return { data: { current_student: null, students: [] } }
+    if (targetId || result.failure.code === 40300) throw result.failure
+  } else if (requestedId && result.data?.current_student?.id !== requestedId) {
+    throw new StudentMismatch("概览与选择不一致")
+  }
+  return result
+}
+
+async function loadProfile({ targetId, retry = false } = {}) {
+  if (homeReselectionRequired()) return requestReselection()
+  const seq = ++loadSeq
+  let requestedId
+  let scope = profileScope()
+  if (displayedScope && displayedScope !== scope) clearProfile()
+  user.value = getUser()
+  loading.value = true
+  switching.value = Boolean(targetId)
+  retrying.value = retry
+  try {
+    const login = await ensureLogin()
+    if (seq !== loadSeq) return
+    // 只有此次静默登录建立的当前会话可以继续，旧抽屉的选择不能跨会话。
+    if (!targetId && login?.token && login.token === getToken()) {
+      clearProfile()
+      scope = profileScope()
+      user.value = getUser()
+      if (homeReselectionRequired()) return requestReselection()
+    } else if (!isCurrentProfile(seq, scope)) return
+    await loadEntitlements()
+    if (!isCurrentProfile(seq, scope)) return
+    entVersion.value += 1
+    requestedId = targetId || getCurrentStudentId() || undefined
+    if (targetId) {
+      // 切换接口只核验归属，等指定孩子的概览也确认后再一起提交。
+      const confirmed = await switchStudent(targetId, { silent: true })
+      if (!isCurrentProfile(seq, scope)) return
+      if (confirmed?.data?.current_student?.id !== targetId) throw new Error("未能确认选择")
+    }
+    // 普通网络故障允许账号与孩子各自兜底。明确拒绝要立即撤下资料。
+    const [profileResult, overviewResult] = await Promise.all([
+      fetchCurrentUser().catch(deferProfileFailure),
+      readProfileOverview(requestedId, targetId)
+    ])
+    if (!isCurrentProfile(seq, scope)) return
+
+    if (!profileResult.failure) {
+      const profile = profileResult.data?.id ? profileResult.data : null
       user.value = profile
       setUser(profile)
       loadError.value = ""
     } else {
-      console.warn("[profile] load failed:", profileResult.reason?.message || profileResult.reason)
+      console.warn("[profile] load failed:", profileResult.failure?.message || profileResult.failure)
       if (!user.value) loadError.value = "网络开小差了，请稍后重试"
     }
 
-    if (overviewResult.status === "fulfilled") {
-      overview.value = overviewResult.value?.data || { current_student: null, students: [] }
-      syncCurrentStudentFromOverview(overview.value)
+    if (!overviewResult.failure) {
+      if (targetId) setCurrentStudentId(targetId)
+      else syncCurrentStudentFromOverview(overviewResult.data)
+      overview.value = overviewResult.data || { current_student: null, students: [] }
+      displayedScope = profileScope()
       childError.value = ""
+      if (targetId) uni.showToast({ title: `已切换到 ${currentStudent.value.name || "该孩子"}`, icon: "none" })
     } else {
-      const err = overviewResult.reason
-      if (err?.code === 40300) {
-        overview.value = { current_student: null, students: [] }
-        setCurrentStudentId(null)
-        childError.value = ""
-      } else {
-        console.warn("[profile] child load failed:", err?.message || err)
-        childError.value = "孩子信息加载失败"
-      }
+      console.warn("[profile] child load failed:", overviewResult.failure?.message || overviewResult.failure)
+      childError.value = "孩子信息加载失败"
     }
     hasLoaded.value = true
+    if (retry) {
+      const failed = showError.value || childError.value
+      uni.showToast({ title: failed ? "仍无法加载，请稍后再试" : "已重新加载", icon: "none" })
+    }
   } catch (err) {
     if (seq !== loadSeq) return
+    if (redirectedByHttp(err)) {
+      // 请求层已负责重选、隐私门禁和登录跳转，页面只撤下旧内容。
+      leaveProfile()
+      return
+    }
+    if (!isCurrentProfile(seq, scope)) return
+    if (err?.code === "SESSION_CHANGED") return
+    if (requestedId && (err?.code === 40300 || (!targetId && err instanceof StudentMismatch))) {
+      return requestReselection()
+    }
+    if (targetId) {
+      uni.showToast({ title: "切换孩子失败，请重试", icon: "none" })
+      return
+    }
     console.warn("[profile] load failed:", err?.message || err)
     hasLoaded.value = true
     if (!user.value) loadError.value = "网络开小差了，请稍后重试"
+    if (retry) uni.showToast({ title: "仍无法加载，请稍后再试", icon: "none" })
   } finally {
-    if (seq === loadSeq) loading.value = false
+    if (seq === loadSeq) {
+      loading.value = false
+      switching.value = false
+      retrying.value = false
+    }
   }
 }
 
 async function handleRetry() {
   if (retrying.value || loading.value) return
-  retrying.value = true
-  await loadProfile()
-  retrying.value = false
-  if (showError.value) {
-    uni.showToast({ title: "仍无法加载，请稍后再试", icon: "none" })
-  } else {
-    uni.showToast({ title: "已重新加载", icon: "none" })
-  }
+  await loadProfile({ retry: true })
 }
 
 function handleRelogin() {
@@ -231,7 +319,10 @@ function confirmLogout() {
 }
 
 async function handleLogout() {
+  const seq = loadSeq
+  const session = getSessionVersion()
   if (loggingOut.value || !(await confirmLogout())) return
+  if (seq !== loadSeq || session !== getSessionVersion() || loggingOut.value) return
   loggingOut.value = true
   let synced = true
   try {
@@ -240,19 +331,23 @@ async function handleLogout() {
     // token 可能已过期：服务端确认失败不阻止本地退出。
     synced = false
     console.warn("[profile] logout failed:", err?.message || err)
+  } finally {
+    loggingOut.value = false
   }
+  if (session !== getSessionVersion()) return
   clearAuth()
+  const loggedOutSession = getSessionVersion()
   uni.reLaunch({
     url: "/pages/auth/login",
     complete() {
       if (!synced) {
         setTimeout(() => {
+          if (loggedOutSession !== getSessionVersion()) return
           uni.showToast({ title: "已清除本地登录，请重新登录", icon: "none" })
         }, 400)
       }
     }
   })
-  loggingOut.value = false
 }
 
 const tabBarPaths = ["/pages/index/index", "/pages/growth/index", "/pages/pickup/index", "/pages/profile/index"]
@@ -263,16 +358,17 @@ function goPage(path) {
 }
 
 function goStudent() {
+  if (switching.value || (displayedScope && !isCurrentProfile(loadSeq, displayedScope))) return
   const sid = currentStudent.value?.id
   if (!sid) {
-    uni.showToast({ title: "还没有绑定孩子", icon: "none" })
+    if (!loading.value) uni.showToast({ title: childError.value || "还没有绑定孩子", icon: "none" })
     return
   }
   goPage(`/pages/student/index?student_id=${sid}`)
 }
 
 function openChildSheet() {
-  if (switching.value) return
+  if (switching.value || !displayedScope || !isCurrentProfile(loadSeq, displayedScope)) return
   childSheetOpen.value = true
 }
 
@@ -311,48 +407,27 @@ function goPolicy(doc) {
 }
 
 async function handleSwitchStudent(student) {
-  if (switching.value || !student?.id) return
-  const targetId = Number(student.id)
-  if (targetId === Number(currentStudent.value?.id)) {
-    closeChildSheet()
-    return
-  }
-
-  const previousId = currentStudent.value?.id
-  const previousStudent = currentStudent.value
-  switching.value = true
+  if (switching.value || !Number.isSafeInteger(student?.id) || student.id <= 0) return
+  if (!displayedScope || !isCurrentProfile(loadSeq, displayedScope)) return
+  if (!students.value.some(item => item.id === student.id)) return
   childSheetOpen.value = false
-  // 当前孩子由本地 id 决定；先落盘，服务端失败也不阻断本机切换。
-  setCurrentStudentId(targetId)
-  overview.value = { ...overview.value, current_student: student }
-  try {
-    const res = await switchStudent(targetId)
-    const returned = res?.data?.current_student
-    if (returned?.id) {
-      overview.value = { ...overview.value, current_student: returned }
-      syncCurrentStudentFromOverview(res.data)
-    }
-  } catch (err) {
-    console.warn("[profile] switch student failed:", err?.message || err)
-  }
-
-  await loadProfile()
-  // 后端可能把不属于该家长的孩子静默回退；不能留下「选中 A、显示 B」。
-  if (childError.value || Number(currentStudent.value?.id) !== targetId) {
-    setCurrentStudentId(previousId)
-    overview.value = { ...overview.value, current_student: previousStudent }
-    uni.showToast({ title: "切换孩子失败，请重试", icon: "none" })
-    await loadProfile()
-  } else {
-    uni.showToast({ title: `已切换到 ${student.name || "该孩子"}`, icon: "none" })
-  }
-  switching.value = false
+  if (student.id !== currentStudent.value?.id) await loadProfile({ targetId: student.id })
 }
 
 onShow(() => {
   syncTabBar(3)
   loadProfile()
 })
+
+function leaveProfile() {
+  loadSeq++
+  clearProfile()
+  loading.value = true
+  retrying.value = false
+  switching.value = false
+}
+onHide(leaveProfile)
+onUnload(leaveProfile)
 </script>
 
 <template>
