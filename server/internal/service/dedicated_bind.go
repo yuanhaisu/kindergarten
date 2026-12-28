@@ -240,22 +240,18 @@ func resolveBindMember(tx *gorm.DB, m miniSession, input bindInput) (uint64, *do
 func commitBinding(db *gorm.DB, m miniSession, input bindInput) (miniSession, error) {
 	var bound miniSession
 	err := db.Transaction(func(tx *gorm.DB) error {
-		live, e := m.pairs.currentApp(tx, m.app.KindergartenID, m.proof.Role, true)
-		if e != nil {
-			return authSourceError(e)
-		}
-		if live != m.app {
-			return ErrTokenRevoked
+		if e := m.lockApp(tx); e != nil {
+			return e
 		}
 		receipt, e := readBinding(tx, m.proof.IdentityID)
 		if e != nil {
 			return e
 		}
 		if receipt != nil {
-			if !receipt.matches(m.uid, live.KindergartenID, m.proof) || receipt.RequestDigest != input.digest {
+			if !receipt.matches(m.uid, m.app.KindergartenID, m.proof) || receipt.RequestDigest != input.digest {
 				return ErrTokenRevoked
 			}
-			bound, e = m.pairs.grant(tx, live, receipt.TargetUserID, m.openID, false)
+			bound, e = m.pairs.grant(tx, m.app, receipt.TargetUserID, m.openID, false)
 			if e != nil {
 				if errors.Is(authSourceError(e), ErrAuthStorageUnavailable) {
 					return ErrAuthStorageUnavailable
@@ -273,7 +269,10 @@ func commitBinding(db *gorm.DB, m miniSession, input bindInput) (miniSession, er
 			return ErrTokenRevoked
 		}
 		bound, e = transferPending(tx, m, input)
-		return e
+		if e != nil {
+			return e
+		}
+		return m.lockApp(tx)
 	})
 	if err != nil {
 		switch {

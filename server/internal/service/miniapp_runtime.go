@@ -83,11 +83,17 @@ func (s *PairService) verified(a *pairedApp) bool {
 	return a != nil && a.VerifiedAt != nil && a.CredentialVersion != 0 && len(a.Fingerprint) == 64 && s.keys != nil && s.keys.DedicatedReady(a.credential())
 }
 func (s *PairService) receipt(p pairState, a *pairedApp) (issuance.Receipt, error) {
-	if a == nil || a.ReleaseVersion == "" || a.ReceiptDigest == "" {
+	if a == nil {
 		return issuance.Receipt{}, ErrPairConflict
 	}
-	r, err := s.catalog.Resolve(p.target(a), a.ReleaseVersion)
-	if err != nil || r.Digest() == "" || r.Digest() != a.ReceiptDigest || a.BuildSHA256 != r.BuildSHA256 || a.BrandVersion != r.BrandVersion || a.ReviewRef != r.ReviewRef {
+	return s.resolveReceipt(p.target(a), a)
+}
+func (s *PairService) resolveReceipt(target issuance.Target, a *pairedApp) (issuance.Receipt, error) {
+	if a.ReleaseVersion == "" || a.ReceiptDigest == "" {
+		return issuance.Receipt{}, ErrPairConflict
+	}
+	r, err := s.catalog.Resolve(target, a.ReleaseVersion)
+	if err != nil || r.Digest() != a.ReceiptDigest || a.BuildSHA256 != r.BuildSHA256 || a.BrandVersion != r.BrandVersion || a.ReviewRef != r.ReviewRef {
 		return issuance.Receipt{}, ErrPairUnavailable
 	}
 	return r, nil
