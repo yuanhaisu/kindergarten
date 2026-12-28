@@ -21,6 +21,7 @@ type scheduledClass struct {
 	tc                *service.TeacherPortalContext
 	ctx               context.Context
 	parentID, childID uint64
+	claims            *auth.AccessClaims
 }
 
 func newScheduledClass(t *testing.T) *scheduledClass {
@@ -60,7 +61,7 @@ func (g *dmpGarden) scheduledClass(login *service.LoginResult, st domain.Student
 	tc, err := portal.ResolveContext(ctx, login.User.ID, g.kg.ID)
 	require.NoError(t, err)
 	require.Equal(t, st.ClassID, tc.ClassID)
-	return &scheduledClass{g, repo, portal, tc, ctx, parentID, st.ID}
+	return &scheduledClass{g, repo, portal, tc, ctx, parentID, st.ID, claims}
 }
 
 func (f *scheduledClass) submitNotice() (map[string]any, error) {
