@@ -10,6 +10,7 @@ import { renderToString } from "@vue/server-renderer"
 import { expiryHintText as baseExpiryHintText } from "../src/utils/expiry-hint.mjs"
 import { relationLabel } from "../src/utils/relation.js"
 
+const SIGNED_IN_FIXTURE = "test-session"
 const vueBindings = Object.fromEntries(
   Object.entries(vue).filter(([key]) => /^[A-Za-z_$][\w$]*$/.test(key))
 )
@@ -123,7 +124,7 @@ function createProfileHarness(t, overrides = {}) {
   const fetchers = {
     clearAuth: () => { session++; cachedUser = null; select(null); calls.push(["clearAuth"]) },
     getSessionVersion: () => session,
-    getToken: () => "test-session",
+    getToken: () => SIGNED_IN_FIXTURE,
     getSelectionRevision: () => revision,
     homeReselectionRequired: () => reselect,
     setHomeReselectionRequired: (required) => {
@@ -487,7 +488,7 @@ test("本次静默登录建立有效会话后，首次无选择仍可从概览�
   })
   await harness.load()
   harness.changeSession(USER)
-  login.resolve({ token: "test-session" })
+  login.resolve({ token: SIGNED_IN_FIXTURE })
   await flush()
   assert.equal(harness.currentId(), 7)
   assert.match(await harness.render(), /乐乐/)

@@ -1341,6 +1341,8 @@ test("重选期间扫码进入未预录园，可在拒绝授权或未录入后�
 })
 
 test("扫码绑定成功后不带原园的选择或待选状态读取新园", async t => {
+  const sessionFixture = "synthetic"
+  const accepted = []
   const storage = new Map([["parent_home_reselect", true]])
   let entry = { public_code: "ab234567", captured_at: 42 }
   let school = 4
@@ -1348,7 +1350,8 @@ test("扫码绑定成功后不带原园的选择或待选状态读取新园", as
     readPendingEntry: () => entry, clearPendingEntry: () => { entry = null },
     resolveEntryAction: () => ({ action: "bind" }),
     getCurrentKindergartenID: () => school,
-    bindParentPhone: async () => ({ data: { token: "synthetic", user: { id: 9 } } }),
+    bindParentPhone: async () => ({ data: { token: sessionFixture, user: { id: 9 } } }),
+    setToken: value => accepted.push(value),
     setUser: () => { school = 5 },
     clearScopedCaches: () => { setHomeReselectionRequired(false); h.setStudentId(null) },
     fetchStudents: async options => {
@@ -1358,6 +1361,7 @@ test("扫码绑定成功后不带原园的选择或待选状态读取新园", as
   } })
   await h.load()
   await h.api.handleGetPhoneNumber({ detail: { code: "mock-grant" } })
+  assert.deepEqual(accepted, [sessionFixture])
   assert.equal(homeReselectionRequired(), false)
   assert.equal(h.selected(), 7)
   assert.equal(entry, null)
