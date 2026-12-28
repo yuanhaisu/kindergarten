@@ -215,6 +215,8 @@ go run ./cmd/schemadump > migrations/00001_baseline.sql
 - 迁移账号（DDL）：只给发布流水线的迁移 job 使用。
 - 应用账号（DML）：`SELECT / INSERT / UPDATE / DELETE`，应用进程使用。
 
+从空库初始化时，00017 会创建保护提交历史的两个触发器。启用二进制日志的实例可能在此步返回 MySQL 1419。先由数据库管理员核对迁移身份与实例策略，检查已提交的 DDL，再决定如何继续。不要放宽全局设置或手工标记版本。
+
 MySQL 8 会向缺少 `TRIGGER` 权限的账号隐藏触发器。即使能看到主键、外键和检查约束，触发器列表为空也不能证明表上没有触发器。
 
 `cmd/migrate` 在 `up`、`up-to` 或 `up-by-one` 将执行 26 至 32 中的迁移时，先用 `SHOW GRANTS FOR CURRENT_USER` 核实本次涉及的表均具备 `TRIGGER` 权限。状态和版本查询、已到目标版本的重跑以及区间外的迁移不增加此要求。预检不替代各版本的结构检查，直接调用 goose 不经过此命令入口。

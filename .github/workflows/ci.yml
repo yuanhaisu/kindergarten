@@ -170,6 +170,28 @@ jobs:
           # 模板的 redis 密码是占位符；CI 的 redis service 无鉴权，
           # 不置空会因 AUTH CHANGE_ME 被拒。REDIS_PASSWORD 空值不会覆盖文件，所以改文件。
           sed -i '/^\[redis\]/,/^\[/ s/^password = CHANGE_ME$/password = /' server/configs/app.ini
+      - name: Migration preflight command tests (fail closed, no skips)
+        working-directory: server
+        run: |
+          set -euo pipefail
+          go test -race -count=1 -json ./cmd/migrate | tee /tmp/dmp-migrate.json
+          if grep -q '"Action":"skip"' /tmp/dmp-migrate.json; then
+            echo "::error::迁移预检用例不允许跳过"
+            exit 1
+          fi
+          for name in TestMigrationMetadataCoverage TestMigrationMetadataScope TestMigrationMetadataUnavailable \
+            TestMigrationGrantScopeAndReadErrors TestMigration27ContactTriggerPreflight TestMigration27AmbiguousHistory \
+            TestMigrationMetadataCoverage/bindings TestMigrationMetadataCoverage/binding_scope \
+            TestMigrationMetadataCoverage/binding_only TestMigrationMetadataCoverage/consent_only \
+            TestMigrationMetadataCoverage/dispatch TestMigrationMetadataCoverage/dispatch_only \
+            TestMigrationMetadataCoverage/file_only TestMigrationMetadataCoverage/profile_uncovered \
+            TestMigrationMetadataCoverage/profile TestMigrationMetadataCoverage/media_coverage \
+            TestMigrationMetadataCoverage/no_future_tables; do
+            if ! grep -q "\"Action\":\"pass\".*\"Test\":\"$name\"" /tmp/dmp-migrate.json; then
+              echo "::error::迁移预检用例未执行或未通过：$name"
+              exit 1
+            fi
+          done
       - name: goose up (clean DB)
         working-directory: server
         run: go run ./cmd/migrate up
@@ -495,7 +517,49 @@ jobs:
           fi
           test "$(go run ./cmd/dbcheck --query 'SELECT version_id FROM goose_db_version WHERE is_applied=1 ORDER BY id DESC LIMIT 1' | tail -n 1)" = 26
           docker exec "$MYSQL_CONTAINER" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot kindergarten_rollback_test -e "RENAME TABLE dedicated_contacts TO preserved_contact_fixture"'
+          # 仅在回滚测试库中让 27 建表成功而写版本失败，使用真实的三张表验证中断恢复。
+          dmp_sql "CREATE TRIGGER fixture_interrupt_27 BEFORE INSERT ON goose_db_version
+            FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='fixture interrupted before recording 27';"
+          dmp_expect_error up-to 27 'fixture interrupted before recording 27'
+          test "$(dmp_version)" = 26
+          dmp_sql "DROP TRIGGER fixture_interrupt_27;
+            INSERT INTO kindergartens(name) VALUES('fixture-27');
+            SET @kg=LAST_INSERT_ID();
+            INSERT INTO users(nickname) VALUES('fixture-27');
+            SET @member=LAST_INSERT_ID();
+            SET @phone=CONCAT('139', REPEAT('0',8));
+            INSERT INTO dedicated_contacts(kindergarten_id,role,user_id,phone) VALUES(@kg,'parent',@member,@phone);
+            INSERT INTO dedicated_contact_history VALUES(@kg,'parent',@phone);
+            INSERT INTO dedicated_member_revisions VALUES(@kg,'teacher',@member,7);"
+          dmp_contact_snapshot() {
+            dmp_sql "SHOW CREATE TABLE dedicated_contacts; SELECT * FROM dedicated_contacts;
+              SHOW CREATE TABLE dedicated_contact_history; SELECT * FROM dedicated_contact_history;
+              SHOW CREATE TABLE dedicated_member_revisions; SELECT * FROM dedicated_member_revisions;"
+          }
+          dmp_contact_reject() {
+            local before after
+            before=$(dmp_sql 'SELECT * FROM goose_db_version ORDER BY id; SHOW TRIGGERS;')
+            dmp_expect_error up-to 27 "$1"
+            after=$(dmp_sql 'SELECT * FROM goose_db_version ORDER BY id; SHOW TRIGGERS;')
+            test "$before" = "$after"
+            test "$(dmp_contact_snapshot)" = "$contact_snapshot"
+            test "$(dmp_version)" = 26
+          }
+          contact_snapshot=$(dmp_contact_snapshot)
+          for target in dedicated_contacts dedicated_contact_history dedicated_member_revisions; do
+            echo "00027 recovery: trigger on $target"
+            dmp_sql "CREATE TRIGGER fixture_contact BEFORE INSERT ON $target FOR EACH ROW SET @fixture_contact=1;"
+            dmp_contact_reject 'unexpected trigger before migration 27'
+            dmp_sql 'DROP TRIGGER fixture_contact;'
+          done
+          # 仅撤销标记也会抬高 goose 的升级起点。验证入口拒绝后只移除本次插入的标记。
+          test "$(dmp_sql 'SELECT COUNT(*) FROM goose_db_version WHERE version_id=27;')" = 0
+          marker=$(dmp_sql 'INSERT INTO goose_db_version(version_id,is_applied) VALUES(27,0); SELECT LAST_INSERT_ID();')
+          dmp_contact_reject 'inconsistent migration history'
+          dmp_sql "DELETE FROM goose_db_version WHERE id=$marker AND version_id=27 AND is_applied=0;"
+          test "$(dmp_sql 'SELECT COUNT(*) FROM goose_db_version WHERE version_id=27;')" = 0
           go run ./cmd/migrate up-to 27
+          test "$(dmp_contact_snapshot)" = "$contact_snapshot"
           if result=$(go run ./cmd/migrate down-to 26 2>&1) || ! grep -Fq 'Contact history and authorization versions require' <<< "$result"; then
             echo "::error::00027 回滚保护未生效或失败原因不符"
             exit 1
