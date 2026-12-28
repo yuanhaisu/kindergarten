@@ -9,6 +9,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"io"
+	"kindergarten-server/internal/demo/portraitcast"
 	"os"
 	"sync"
 )
@@ -19,7 +20,7 @@ import (
 //go:embed portrait_hashes.json
 var portraitHashes []byte
 
-func portraitURL(base, key string) string { return base + "/demo-art/portrait/" + key + ".jpg" }
+func portraitURL(base, key string) string { return base + portraitcast.Path + key + ".jpg" }
 
 var PortraitAssets = sync.OnceValues(func() (map[string][]byte, error) {
 	root := os.Getenv("DEMO_PORTRAIT_DIR")

@@ -24,12 +24,19 @@ function docker {
   default { throw 'Unexpected Docker call' }
  }
 }
+function Start-Process {throw 'sentinel before starting any process'}
 function go {
  $global:LASTEXITCODE=0
  if ($env:CLIENTS_ENVIRONMENT -or $env:KINDERGARTEN_MINIAPP_PROFILE) { throw 'Unexpected caller profile' }
  switch ($args[-1]) {
    'guard' { if ($fixtureState.mode -eq 'fresh') { 'empty' } else { 'enrolled' } }
    'up' {}
+   'check' { if ($args -notcontains 'demo') {throw 'Missing rehearsal build tag'} }
+   './cmd/api' {
+     if ($args[0] -ne 'build' -or $args -notcontains 'demo' -or $args[-3] -ne '-o') {throw 'Wrong API build'}
+     'current' | Set-Content -LiteralPath $args[-2] -NoNewline
+     if ($fixtureState.mode -eq 'compile-failure') {throw 'Simulated compile failure'}
+   }
    'init' { throw 'Simulated enrollment failure' }
    default {throw 'Unexpected Go call'}
  }
@@ -54,6 +61,15 @@ try {
  Assert-Refusal Install 'Simulated enrollment failure'
  Assert-Refusal CopyOperator '首次开园未成功'
  Assert-Refusal CopyPrincipal '首次开园未成功'
+ 'previous' | Set-Content -LiteralPath "$fixture/api.exe" -NoNewline
+ $fixtureState.mode='compile-failure'
+ Assert-Refusal Start 'Simulated compile failure'
+ if ([IO.File]::ReadAllText("$fixture/api.exe") -cne 'previous' -or (Get-ChildItem $fixture -Filter 'api-*.exe')) {
+   throw 'Failed build did not preserve the previous API'
+ }
+ $fixtureState.mode='refresh'
+ Assert-Refusal Start 'sentinel before starting any process'
+ if ([IO.File]::ReadAllText("$fixture/api.exe") -cne 'current') {throw 'Would start outdated API'}
  if ($fixtureState.copied) { throw 'Incomplete password copied' }
  $fixtureState.mode='registered'
  Remove-Item -LiteralPath "$fixture/principal.xml"
@@ -93,7 +109,7 @@ try {
  [void](New-Item -ItemType Directory -Path $web)
  @{id=$PID;started=(Get-Process -Id $PID).StartTime.Ticks} | ConvertTo-Json | Set-Content -LiteralPath "$web/web.json"
  Assert-Refusal Install '仍有演示使用管理端'
- Write-Output 'PASS enrollment, missing login, environment, ownership, artwork preservation, fresh copy and shared builds'
+ Write-Output 'PASS enrollment, missing login, environment, ownership, artwork preservation, fresh copy, shared builds and portrait API refresh'
 } finally {
  $temp=[IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\')
  $resolved=(Resolve-Path -LiteralPath $root).Path

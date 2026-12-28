@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"kindergarten-server/internal/demo/portraitcast"
 	"os"
 	"time"
 
@@ -19,7 +20,7 @@ const (
 	portraitSchool = "长沙市雨花区桃园幼儿园（虚构演示）"
 	portraitColor  = "#E8A23A" // existing amber preset for the internal preview
 	localLogoSHA   = "7e07f8038554f382a9eba06b1860e46fb135aa033d1a79d0658daa451504d227"
-	portraitOrigin = "http://127.0.0.1:18342"
+	portraitOrigin = portraitcast.Origin
 	localLogoURL   = portraitOrigin + "/demo-art/portrait/brand.webp"
 )
 
@@ -47,7 +48,7 @@ func previewMark() ([]byte, error) {
 // An unbranded preview is valid. It cannot acquire a logo by changing only
 // the runtime path, and a branded preview cannot silently lose its source.
 func matchesPortraitBrand(kg d.Kindergarten, r Roster) bool {
-	if !r.Portrait || kg.Name != portraitSchool || kg.Status != "active" || (r.Base != "http://127.0.0.1:18322" && r.Base != portraitOrigin) {
+	if !r.Portrait || kg.Name != portraitSchool || kg.Status != "active" || (r.Base != portraitcast.LegacyOrigin && r.Base != portraitOrigin) {
 		return false
 	}
 	if expected := os.Getenv("DEMO_API_ORIGIN"); expected != "" && expected != r.Base {
