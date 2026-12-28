@@ -332,41 +332,7 @@ async function loadData() {
     if (scope !== growthScope()) throw new Error("成长记录查看范围已变化")
   }
   if (displayedScope && displayedScope !== scope) clearGrowth()
-  const likeVersionSnapshot = new Map(likeVersions)
-  loading.value = true
-  loadingMore.value = false
-  loadError.value = ""
-  refreshError.value = ""
-  loadMoreError.value = ""
-  try {
-    await ensureLogin()
-    if (seq !== loadSeq) return
-    if (!scope) scope = growthScope()
-    checkScope()
-    await loadEntitlements(true).finally(() => {
-      if (seq !== loadSeq) return
-      entVersion.value += 1
-      boundaryWatch.restart()
-    })
-    if (seq !== loadSeq) return
-    checkScope()
-    if (!hasModule("growth")) {
-      clearGrowth()
-      locked.value = true
-      hasLoaded.value = true
-      return
-    }
-    locked.value = false
-    const sid = getCurrentStudentId()
-    if (sid !== null && (!Number.isSafeInteger(sid) || sid <= 0)) throw new Error("无效的孩子编号")
-    // 无参成长流会混排全家记录。首次先从概览取得孩子，两路都完成后再提交选择。
-    const firstPage = id => fetchGrowthFeed({ page: 1, page_size: PAGE_SIZE, student_id: id })
-    const [overviewRes, earlyFeed] = await Promise.all([
-      fetchParentHomeOverview(sid),
-      sid ? firstPage(sid) : null
-    ])
-    if (seq !== loadSeq) return
-    checkScope()
+  function checkedStudent(overviewRes, sid) {
     const resolvedId = overviewRes.data?.current_student?.id
     const students = overviewRes.data?.students
     if (!Number.isSafeInteger(resolvedId) || resolvedId <= 0 || (sid && sid !== resolvedId) ||
@@ -374,10 +340,11 @@ async function loadData() {
       clearGrowth()
       throw new Error("成长记录没有有效的孩子选择")
     }
-    const feedRes = earlyFeed || await firstPage(resolvedId)
+    return resolvedId
+  }
+  function applyFirstPage(overviewRes, feedRes, resolvedId) {
     if (seq !== loadSeq) return
     checkScope()
-
     syncCurrentStudentFromOverview(overviewRes.data)
     if (getCurrentStudentId() !== resolvedId) throw new Error("未能确认当前孩子")
     currentStudentId.value = resolvedId
@@ -404,6 +371,51 @@ async function loadData() {
     uni.setNavigationBarTitle({
       title: childInfo.value.name ? `${childInfo.value.name}的成长时光` : "成长时光"
     })
+  }
+  const likeVersionSnapshot = new Map(likeVersions)
+  loading.value = true
+  loadingMore.value = false
+  loadError.value = ""
+  refreshError.value = ""
+  loadMoreError.value = ""
+  try {
+    await ensureLogin()
+    if (seq !== loadSeq) return
+    if (!scope) scope = growthScope()
+    checkScope()
+    await loadEntitlements(true).finally(() => {
+      if (seq !== loadSeq) return
+      entVersion.value += 1
+      boundaryWatch.restart()
+    })
+    if (seq !== loadSeq) return
+    checkScope()
+    if (!hasModule("growth")) {
+      clearGrowth()
+      locked.value = true
+      hasLoaded.value = true
+      return
+    }
+    locked.value = false
+    const sid = getCurrentStudentId()
+    // 首次不能把家庭列表当作某个孩子的成长记录。先核实编号，两路响应都有效才落盘。
+    if (sid === null) {
+      const overview = await fetchParentHomeOverview(sid)
+      if (seq !== loadSeq) return
+      checkScope()
+      const resolvedId = checkedStudent(overview, sid)
+      const feed = await fetchGrowthFeed({ page: 1, page_size: PAGE_SIZE, student_id: resolvedId })
+      return applyFirstPage(overview, feed, resolvedId)
+    }
+    // 已有合法编号时保留原来的并行取数。概览与请求目标不一致时整组丢弃。
+    if (!Number.isSafeInteger(sid) || sid <= 0) throw new Error("无效的孩子编号")
+    const [overviewRes, feedRes] = await Promise.all([
+      fetchParentHomeOverview(sid),
+      fetchGrowthFeed({ page: 1, page_size: PAGE_SIZE, student_id: sid || undefined })
+    ])
+    if (seq !== loadSeq) return
+    checkScope()
+    applyFirstPage(overviewRes, feedRes, checkedStudent(overviewRes, sid))
   } catch (err) {
     if (seq !== loadSeq) return
     if (scope !== growthScope() || accessDenied(err)) clearGrowth()
