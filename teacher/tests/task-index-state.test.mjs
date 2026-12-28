@@ -108,6 +108,88 @@ test("专属详情撤权后清掉栈内旧列表，迟到的数据和拒绝后�
   assert.equal(api.viewState.value,"error")
 })
 
+test("09 会话失效立即撤下班名、家长数和所有任务，旧页面不能重新加载或新建", async t => {
+  const session = createTeacherSession(schoolApp)
+  let reads = 0
+  const { api, load, navigation } = createIndexHarness(t, {
+    teacherSession: session,
+    classInfo: { id: 7, name: "合成一班" },
+    classList: [{ class_id: 7, parent_count: 28 }],
+    fetchTasks: async () => {
+      reads++
+      return { data: {
+        list: [{ ...activeTask, ...taskRecord.RECORD_TASK_FIXED, title: "家庭阅读", description: "阅读安排" }],
+        stats: { all: 1, pending_responses: 3 }
+      } }
+    }
+  })
+  await load()
+  await api.loadTasks()
+  assert.equal(api.classSubtitle.value, "合成一班 · 28 位家长")
+  assert.equal(api.listViews.value[0][0].description, "阅读安排")
+  assert.equal(api.summaryViews.value[0].pending, 3)
+  session.clear()
+  assert.equal(api.classSubtitle.value, "本班")
+  assert.deepEqual(api.classList.value, [])
+  assert.deepEqual(api.classInfo.value, {})
+  await api.loadTasks()
+  api.goCreate()
+  api.goDetail(1)
+  assert.equal(reads, 1)
+  assert.deepEqual(navigation, [])
+  assert.deepEqual(api.taskList.value, [])
+  assert.deepEqual(api.stats.value, {})
+  for (const name of ["listViews", "summaryViews"]) {
+    assert.deepEqual(api[name].value, [])
+    assert.ok(descriptor.template.content.includes(' in ' + name + '"'))
+  }
+})
+
+test("09 班级请求晚于会话失效返回时不能恢复原班级", async t => {
+  const session = createTeacherSession(schoolApp)
+  const { api, load } = createIndexHarness(t, {
+    teacherSession: session,
+    classInfo: { id: 1, name: "旧班级" },
+    classList: [{ class_id: 1, parent_count: 19 }]
+  })
+  const pending = load()
+  session.clear()
+  await pending
+  assert.equal(api.classSubtitle.value, "本班")
+  assert.deepEqual(api.classList.value, [])
+})
+
+test("09 仅单个任务被拒时，重新读取列表成功后再恢复当前班级", async t => {
+  const session = createTeacherSession(schoolApp)
+  const info = { id: 7, name: "原班级" }
+  const list = [{ class_id: 7, parent_count: 12 }]
+  let reads = 0
+  const { api, load, classListCalls } = createIndexHarness(t, {
+    teacherSession: session, classInfo: info, classList: list,
+    fetchTasks: async () => {
+      if (++reads === 2) throw { code: 50300 }
+      const task = { ...activeTask, ...taskRecord.RECORD_TASK_FIXED, id: reads }
+      return { data: { list: [task], stats: { all: 1 } } }
+    }
+  })
+  await load()
+  await api.loadTasks()
+  session.invalidateTask(1)
+  assert.equal(api.classSubtitle.value, "本班")
+  assert.deepEqual(api.listViews.value, [])
+  assert.deepEqual(api.summaryViews.value, [])
+  await api.loadTasks()
+  assert.equal(api.viewState.value, "error")
+  assert.equal(classListCalls.length, 1)
+  info.name = "复核班级"
+  list[0].parent_count = 17
+  await api.handleRetry()
+  await flush()
+  assert.equal(classListCalls.length, 2)
+  assert.equal(api.classSubtitle.value, "复核班级 · 17 位家长")
+  assert.equal(api.listViews.value[0][0].id, 3)
+})
+
 test("09 切换筛选失败不展示其他筛选的记录，重试保留当前筛选", async t => {
   const calls = []
   const task = { ...activeTask, ...taskRecord.RECORD_TASK_FIXED }

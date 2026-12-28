@@ -377,6 +377,7 @@ function selectSticker(key) {
 }
 
 function onResponseInput(e) {
+  if (!canUseTask() || !composerOpen.value || !composerRow.value) return
   responseContent.value = e.detail.value
   responseError.value = ""
 }
@@ -446,6 +447,33 @@ const historyPage = ref(1)
 const historyLoading = ref(false)
 const historyError = ref("")
 let historySeq = 0
+
+// 微信侧条件分支消失时会保留上一次提交的字段。三个区域都让渲染器
+// 收到空列表，连同旧任务、提交媒体和输入内容一起移除。
+const detailViews = computed(() => {
+  if (shareLanding.value || isInitialLoading.value || denied.value || hardError.value || legacyBlocked.value) return []
+  return [{
+    task: task.value,
+    className: className.value,
+    range: taskRange.value,
+    requirements: requirementsText.value,
+    closedRow: closedRow.value,
+    supplement: closedSupplement.value,
+    pendingGroups: tab.value === "pending" ? pendingGroups.value : [],
+    rows: rows.value
+  }]
+})
+const composerSheets = computed(() => !denied.value && composerOpen.value && composerRow.value ? [{
+  name: composerRow.value.student?.name || "幼儿",
+  content: responseContent.value,
+  error: responseError.value
+}] : [])
+const historySheets = computed(() => !denied.value && historyOpen.value && historyRow.value ? [{
+  name: historyRow.value.student?.name || "幼儿",
+  total: historyTotal.value,
+  items: historyLoading.value || historyError.value ? [] : historyItems.value,
+  error: historyError.value
+}] : [])
 
 function clearDeniedTask(id) {
   denied.value = true
@@ -739,27 +767,27 @@ onPullDownRefresh(refreshAll)
         <view class="state-action" @click="goBack">返回任务列表</view>
       </view>
 
-      <template v-else>
-        <view v-if="task.id" class="hero">
+      <template v-for="(detail, detailIndex) in detailViews" :key="detailIndex">
+        <view v-if="detail.task.id" class="hero">
           <view class="hero-chips">
             <text class="chip" :class="taskActive ? 'chip-live' : 'chip-ended'">{{ taskActive ? "进行中" : "已结束" }}</text>
-            <text class="chip chip-frequency">{{ freqLabel(task.frequency) }}</text>
+            <text class="chip chip-frequency">{{ freqLabel(detail.task.frequency) }}</text>
             <text class="chip">{{ scopeLabel }}</text>
           </view>
-          <text class="hero-title">{{ task.title }}</text>
+          <text class="hero-title">{{ detail.task.title }}</text>
           <view class="hero-meta">
-            <text>{{ className || "本班" }}</text>
+            <text>{{ detail.className || "本班" }}</text>
             <text class="meta-dot">·</text>
-            <text>{{ taskRange }}</text>
+            <text>{{ detail.range }}</text>
           </view>
-          <text v-if="task.description" class="hero-desc">{{ task.description }}</text>
-          <view v-if="task.learning_link" class="hero-learning">
+          <text v-if="detail.task.description" class="hero-desc">{{ detail.task.description }}</text>
+          <view v-if="detail.task.learning_link" class="hero-learning">
             <text class="hero-learning-label">学习关联</text>
-            <text class="hero-learning-text">{{ task.learning_link }}</text>
+            <text class="hero-learning-text">{{ detail.task.learning_link }}</text>
           </view>
-          <view v-if="requirementsText" class="hero-requirements">
+          <view v-if="detail.requirements" class="hero-requirements">
             <text class="hero-learning-label">提交要求</text>
-            <text class="hero-learning-text">{{ requirementsText }}</text>
+            <text class="hero-learning-text">{{ detail.requirements }}</text>
           </view>
         </view>
         <view v-else-if="taskError" class="error-strip" @click="loadTask">任务详情加载失败，点击重试</view>
@@ -783,24 +811,24 @@ onPullDownRefresh(refreshAll)
           </view>
         </view>
 
-        <view v-if="closedRow" class="closed-card" id="closed-card">
+        <view v-if="detail.closedRow" class="closed-card" id="closed-card">
           <text class="closed-success">{{ closedSuccess }}</text>
           <template v-if="closedMode === 'supplement'">
             <text class="closed-copy">家长会在同一条回应下看到这条补充，不会单独收到消息。</text>
             <text class="supplement-badge">补充 +1</text>
             <view class="response-main">
-              <text class="response-sticker">{{ stickerGlyph(closedSupplement?.sticker_key) }}</text>
-              <text class="response-text">{{ stickerLabel(closedSupplement?.sticker_key) }}</text>
+              <text class="response-sticker">{{ stickerGlyph(detail.supplement?.sticker_key) }}</text>
+              <text class="response-text">{{ stickerLabel(detail.supplement?.sticker_key) }}</text>
             </view>
-            <text v-if="closedSupplement?.content" class="response-content">{{ closedSupplement.content }}</text>
+            <text v-if="detail.supplement?.content" class="response-content">{{ detail.supplement.content }}</text>
           </template>
           <template v-else>
             <text class="closed-copy">本条提交已关闭，家长会在家长端看到你的回应。</text>
             <view class="response-main">
-              <text class="response-sticker">{{ stickerGlyph(currentResponseOf(closedRow)?.sticker_key) }}</text>
-              <text class="response-text">{{ stickerLabel(currentResponseOf(closedRow)?.sticker_key) }}</text>
+              <text class="response-sticker">{{ stickerGlyph(currentResponseOf(detail.closedRow)?.sticker_key) }}</text>
+              <text class="response-text">{{ stickerLabel(currentResponseOf(detail.closedRow)?.sticker_key) }}</text>
             </view>
-            <text v-if="currentResponseOf(closedRow)?.content" class="response-content">{{ currentResponseOf(closedRow).content }}</text>
+            <text v-if="currentResponseOf(detail.closedRow)?.content" class="response-content">{{ currentResponseOf(detail.closedRow).content }}</text>
           </template>
           <view v-if="loadError" class="error-strip" @click="retryAll">{{ loadError }} · 回应已保存，点击重试刷新</view>
           <view class="closed-actions">
@@ -845,13 +873,13 @@ onPullDownRefresh(refreshAll)
             <view v-if="withdrawnRows.length" class="text-link" @click="showWithdrawn">查看撤回痕迹</view>
           </view>
 
-          <view v-else-if="rows.length === 0" class="state-panel">
+          <view v-else-if="detail.rows.length === 0" class="state-panel">
             <text class="state-title">当前分组暂无记录</text>
           </view>
 
           <template v-else>
             <view v-if="tab === 'pending'" class="queue-groups">
-              <view v-for="group in pendingGroups" :key="group.key" class="queue-group">
+              <view v-for="group in detail.pendingGroups" :key="group.key" class="queue-group">
                 <view class="group-head">
                   <text class="group-title">{{ group.label }}</text>
                   <text class="group-count">{{ group.rows.length }} 条</text>
@@ -890,7 +918,7 @@ onPullDownRefresh(refreshAll)
             </view>
 
             <view v-else class="checkin-list">
-              <view v-for="row in rows" :key="row.id" class="checkin">
+              <view v-for="row in detail.rows" :key="row.id" class="checkin">
                 <view class="checkin-head">
                   <view class="avatar"><text>{{ initialOf(row.student?.name) }}</text></view>
                   <view class="who">
@@ -951,7 +979,7 @@ onPullDownRefresh(refreshAll)
         </template>
         </template>
 
-        <view v-if="task.id" class="settings">
+        <view v-if="detail.task.id" class="settings">
           <view class="settings-cell" @click="goEdit">
             <text class="settings-label">编辑任务</text>
             <text class="settings-value">{{ structureLocked ? "有提交，结构已锁定" : "查看任务设置" }}</text>
@@ -971,13 +999,13 @@ onPullDownRefresh(refreshAll)
       </template>
     </view>
 
-    <view v-if="composerOpen" class="sheet-layer">
+    <view v-for="(composer, composerIndex) in composerSheets" :key="composerIndex" class="sheet-layer">
       <view class="sheet-mask" @click="closeComposer" @touchmove.stop.prevent />
       <view class="sheet">
         <view class="sheet-grab" />
         <view class="sheet-head">
           <view>
-            <text class="sheet-title">{{ composerMode === "supplement" ? "补充回应" : `回应${composerRow?.student?.name || "幼儿"}` }}</text>
+            <text class="sheet-title">{{ composerMode === "supplement" ? "补充回应" : `回应${composer.name}` }}</text>
             <text class="sheet-sub">贴纸 + 文字 · 文字最多 100 字</text>
           </view>
           <view class="sheet-close" @click="closeComposer">×</view>
@@ -997,15 +1025,15 @@ onPullDownRefresh(refreshAll)
           </view>
           <textarea
             class="response-input"
-            :value="responseContent"
+            :value="composer.content"
             maxlength="100"
             placeholder="写一句具体的话（选填）"
             @input="onResponseInput"
           />
           <view class="input-meta">
-            <text v-if="responseError" class="form-error">{{ responseError }}</text>
+            <text v-if="composer.error" class="form-error">{{ composer.error }}</text>
             <text v-else class="form-hint">{{ composerMode === "supplement" ? "补充回应不发通知" : "回应后会通知家长" }}</text>
-            <text class="counter">{{ responseContent.length }}/100</text>
+            <text class="counter">{{ composer.content.length }}/100</text>
           </view>
         </view>
         <view class="sheet-footer">
@@ -1022,23 +1050,23 @@ onPullDownRefresh(refreshAll)
       </view>
     </view>
 
-    <view v-if="historyOpen" class="sheet-layer">
+    <view v-for="(sheet, sheetIndex) in historySheets" :key="sheetIndex" class="sheet-layer">
       <view class="sheet-mask" @click="closeHistory" @touchmove.stop.prevent />
       <view class="sheet is-history">
         <view class="sheet-grab" />
         <view class="sheet-head">
           <view>
             <text class="sheet-title">版本历史</text>
-            <text class="sheet-sub">{{ historyRow?.student?.name || "幼儿" }} · 共 {{ historyTotal }} 条</text>
+            <text class="sheet-sub">{{ sheet.name }} · 共 {{ sheet.total }} 条</text>
           </view>
           <view class="sheet-close" @click="closeHistory">×</view>
         </view>
         <scroll-view scroll-y class="history-body">
           <view v-if="historyLoading" class="history-state">历史加载中…</view>
-          <view v-else-if="historyError" class="history-state is-error" @click="loadHistory(historyPage)">{{ historyError }}，点击重试</view>
+          <view v-else-if="sheet.error" class="history-state is-error" @click="loadHistory(historyPage)">{{ sheet.error }}，点击重试</view>
           <view v-else-if="historyItems.length === 0" class="history-state">暂无历史</view>
           <template v-else>
-            <view v-for="item in historyItems" :key="item.id" class="history-item">
+            <view v-for="item in sheet.items" :key="item.id" class="history-item">
             <view class="history-head">
               <text class="history-version">版本 {{ item.version }}</text>
               <text class="history-event">{{ historyEventLabel(item.event_type) }}</text>

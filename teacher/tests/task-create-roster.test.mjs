@@ -112,9 +112,12 @@ function createCreateHarness(t, { fetchTeacherClassStudents, createTeacherTask, 
     else globalThis.getCurrentPages = previousGetCurrentPages
   })
 
+  let inspectBody
   const PageShell = {
     render() {
-      return vue.h("main", [this.$slots.default?.(), this.$slots.bottom?.()])
+      const body = this.$slots.default?.()
+      inspectBody?.(body)
+      return vue.h("main", [body, this.$slots.bottom?.()])
     }
   }
   const bindings = {
@@ -155,7 +158,8 @@ function createCreateHarness(t, { fetchTeacherClassStudents, createTeacherTask, 
   const component = new Function(...Object.keys(bindings), compiledCreate)(...Object.values(bindings))
   const api = component.setup({}, { expose() {} })
   const renderTemplate = new Function(...Object.keys(templateBindings), compiledTemplate)(...Object.values(templateBindings))
-  const render = async () => {
+  const render = async (inspect) => {
+    inspectBody = inspect
     const app = vue.createSSRApp({ setup() { return api }, render: renderTemplate })
     app.config.warnHandler = () => {}
     return renderToString(app)
@@ -425,6 +429,71 @@ test("专属编辑回前台仅复核权限，保留草稿，撤权后撤下目�
   assert.equal(api.canSubmit.value, false)
   assert.equal(api.succeeded.value, false)
   assert.equal(share().poster, null)
+})
+
+test("10a 会话失效后，旧表单和选人搜索框的迟到输入不能写回", async t => {
+  const session = createTeacherSession(schoolApp)
+  const { api, load, render } = createCreateHarness(t, {
+    session,
+    fetchTeacherClassStudents: async () => ({ data: { list: [{ student_id: 9, name: "合成幼儿" }] } })
+  })
+  load({ id: "123", from: "10" })
+  await flush()
+  api.openPicker()
+  const inputs = []
+  function collect(nodes) {
+    for (const node of nodes) {
+      if (node.type === "input" || node.type === "textarea") {
+        const props = node.props
+        inputs.push(value => props.onInput ? props.onInput({ detail: { value } }) : props["onUpdate:modelValue"](value))
+      }
+      if (Array.isArray(node.children)) collect(node.children)
+    }
+  }
+  assert.match(await render(collect), /合成幼儿/)
+  assert.equal(inputs.length, 5)
+  const values = ["阅读练习", "家庭说明", "提交文字", "学习联系", "合成"]
+  inputs.forEach((send, i) => send(values[i]))
+  const fields = ["title", "description", "requirements", "learning_link"]
+  assert.deepEqual(fields.map(field => api.editorViews.value[0].form[field]), values.slice(0, 4))
+  assert.equal(api.pickerSheets.value[0].query, values[4])
+  const student = api.pickerSheets.value[0].students[0]
+  assert.match(api.dockViews.value[0].scope, /合成幼儿/)
+  session.clear()
+  inputs.forEach(send => send("迟到的输入"))
+  api.selectStudent(student)
+  assert.equal(api.form.value.target_student_id, 0)
+  assert.equal(api.form.value.title, "")
+  assert.equal(api.form.value.description, "")
+  assert.doesNotMatch(api.form.value.requirements, /提交文字|迟到的输入/)
+  assert.equal(api.form.value.learning_link, "")
+  assert.equal(api.studentQuery.value, "")
+  assert.deepEqual(api.students.value, [])
+  for (const name of ["editorViews", "dockViews", "pickerSheets"]) {
+    assert.deepEqual(api[name].value, [])
+    assert.ok(descriptor.template.content.includes(' in ' + name + '"'))
+  }
+  assert.doesNotMatch(await render(), /阅读练习|家庭说明|合成幼儿|迟到的输入|测试班/)
+})
+
+test("10a 已保存的个别任务被拒后，成功摘要和底栏同时撤下", async t => {
+  const session = createTeacherSession(schoolApp)
+  const { api, load, render } = createCreateHarness(t, {
+    session,
+    fetchTeacherClassStudents: async () => ({ data: { list: [{ student_id: 9, name: "合成幼儿" }] } })
+  })
+  load({ id: "123", from: "10" })
+  await flush()
+  api.form.value.description = "旧提交说明"
+  await api.submitTask()
+  await flush()
+  assert.match(await render(), /任务已更新[\s\S]*合成幼儿[\s\S]*旧提交说明/)
+  session.invalidateTask(123)
+  assert.deepEqual(api.editorViews.value, [])
+  assert.deepEqual(api.dockViews.value, [])
+  const html = await render()
+  assert.match(html, /任务已删除或无权查看/)
+  assert.doesNotMatch(html, /合成幼儿|旧提交说明|个别任务|任务已更新|继续编辑/)
 })
 
 test("专属编辑提交被拒时只撤下同一任务，迟到的名单不能回填", async t => {

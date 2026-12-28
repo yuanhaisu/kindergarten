@@ -777,3 +777,62 @@ test("生产详情渲染结果不暴露 G9 名单、邀请提醒、批量、语�
     assert.equal(harness.find((node) => node.props?.id === selector).length, 0)
   }
 })
+
+test("专属任务撤权会提交空的详情、历史和回应渲染列表，迟到输入不能留下草稿", async t => {
+  const session = createTeacherSession(schoolApp)
+  const h = createDetailHarness(t, {
+    session, schoolShare: input => input, fetchTeacherTaskDetail: familyTask,
+    fetchTeacherTaskCheckinHistory: async () => ({data:{
+      items:[{id:71, version:1, content:"仅本人历史", media_type:"image", media_url:"history.jpg"}], total:1
+    }})
+  })
+  h.load({id:"7"})
+  await flush()
+  const page = h.api
+  assert.equal(page.detailViews.value.length, 1)
+  const [detail] = page.detailViews.value
+  assert.equal(detail.task.title, recordTask.title)
+  assert.equal(detail.className, "小一班")
+  assert.equal(detail.pendingGroups[0].rows[0].content, "家庭提交")
+  assert.match(h.text(), /家庭提交/)
+  const row = page.allRows.value[0]
+  page.openHistory(row)
+  await flush()
+  assert.equal(page.historySheets.value[0].items[0].content, "仅本人历史")
+  page.closeHistory()
+  assert.deepEqual(page.historySheets.value, [])
+  page.openComposer(row)
+  page.onResponseInput({detail:{value:"仅本人回应"}})
+  await flush()
+  assert.equal(page.composerSheets.value[0].content, "仅本人回应")
+  assert.equal(page.composerSheets.value[0].name, "测试幼儿")
+  session.invalidateTask(7)
+  page.onResponseInput({detail:{value:"迟到文字"}})
+  await flush()
+  for (const group of [page.detailViews, page.composerSheets, page.historySheets]) assert.deepEqual(group.value, [])
+  assert.equal(page.responseContent.value, "")
+  assert.doesNotMatch(h.text(), /仅本人|迟到文字|小一班|家庭提交|测试幼儿/)
+  assert.match(h.text(), /任务已删除或无权查看/)
+})
+
+test("专属任务历史打开时撤权，模板直接消费可清空的列表", async t => {
+  const session = createTeacherSession(schoolApp)
+  const h = createDetailHarness(t,{
+    session, schoolShare:input => input, fetchTeacherTaskDetail:familyTask,
+    fetchTeacherTaskCheckinHistory: async () => ({data:{items:[{id:42,content:"旧记录"}],total:1}})
+  })
+  h.load({id:"7"})
+  await flush()
+  h.api.openHistory(h.api.allRows.value[0])
+  await flush()
+  assert.match(h.text(), /旧记录/)
+  session.clear()
+  await flush()
+  assert.deepEqual(h.api.historySheets.value, [])
+  assert.equal(h.api.historyItems.value.length, 0)
+  assert.doesNotMatch(h.text(), /旧记录|测试幼儿/)
+  // Web 渲染器会移除旧 DOM，小程序还需向页面明确传递空数组。
+  for (const key of ["detailViews", "composerSheets", "historySheets"]) {
+    assert.ok(descriptor.template.content.includes(' in ' + key + '"'))
+  }
+})

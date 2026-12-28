@@ -187,6 +187,25 @@ const successCopy = computed(() => {
   }
   return target ? `已发布到家长端，转发给${target}家长后家长会看到` : "已发布到家长端，转发到班级群后家长会看到"
 })
+// 表单、底栏与名单分别向微信提交空数组，避免隐藏后仍保留上次的输入和幼儿信息。
+const editorViews = computed(() => {
+  if (denied.value || loading.value || (loadError.value && !succeeded.value)) return []
+  return [{
+    form: form.value,
+    targetName: targetStudentName.value,
+    scope: scopeSummary.value,
+    success: successCopy.value
+  }]
+})
+const dockViews = computed(() => denied.value || loading.value || loadError.value ? [] : [{
+  error: submitError.value,
+  scope: scopeSummary.value
+}])
+const pickerSheets = computed(() => !denied.value && pickerOpen.value ? [{
+  query: studentQuery.value,
+  students: filteredStudents.value
+}] : [])
+
 const shareSignature = computed(() => JSON.stringify([
   createdId.value || editingId.value,
   form.value.title,
@@ -301,8 +320,18 @@ async function loadEdit() {
   }
 }
 
+function onFormInput(field, event) {
+  if (!canUseTask() || isFieldLocked(field)) return
+  form.value[field] = event.detail.value
+}
+
+function onStudentQuery(event) {
+  if (!canUseTask() || !pickerOpen.value) return
+  studentQuery.value = event.detail.value
+}
+
 function selectScope(target) {
-  if (isFieldLocked("target_student_id")) return
+  if (!canUseTask() || isFieldLocked("target_student_id")) return
   form.value.target_student_id = Number(target || 0)
   pickerOpen.value = false
 }
@@ -597,7 +626,7 @@ onShow(async () => {
         <view v-else class="state-action" @click="loadEdit">重试</view>
       </view>
 
-      <template v-else>
+      <template v-for="(editor, editorIndex) in editorViews" :key="editorIndex">
         <view v-if="lockMessage" class="lock-banner">
           <text class="lock-title">结构已锁定</text>
           <text class="lock-copy">{{ lockMessage }}</text>
@@ -610,10 +639,11 @@ onShow(async () => {
             <view class="field-head">
               <text class="field-label">任务标题 <text class="required">必填</text></text>
               <text v-if="isFieldLocked('title')" class="lock-tag">已锁定</text>
-              <text v-else class="counter">{{ form.title.length }}/40</text>
+              <text v-else class="counter">{{ editor.form.title.length }}/40</text>
             </view>
             <input
-              v-model="form.title"
+              :value="editor.form.title"
+              @input="onFormInput('title', $event)"
               class="text-input"
               :disabled="isFieldLocked('title')"
               maxlength="40"
@@ -624,10 +654,11 @@ onShow(async () => {
           <view class="field">
             <view class="field-head">
               <text class="field-label">任务说明</text>
-              <text class="counter">{{ form.description.length }}/200</text>
+              <text class="counter">{{ editor.form.description.length }}/200</text>
             </view>
             <textarea
-              v-model="form.description"
+              :value="editor.form.description"
+              @input="onFormInput('description', $event)"
               class="text-area"
               maxlength="200"
               placeholder="如：每天陪孩子读 10 分钟绘本"
@@ -637,10 +668,11 @@ onShow(async () => {
           <view class="field">
             <view class="field-head">
               <text class="field-label">提交要求</text>
-              <text class="counter">{{ form.requirements.length }}/60</text>
+              <text class="counter">{{ editor.form.requirements.length }}/60</text>
             </view>
             <textarea
-              v-model="form.requirements"
+              :value="editor.form.requirements"
+              @input="onFormInput('requirements', $event)"
               class="text-area is-compact"
               maxlength="60"
               placeholder="每行一条，如：记录一句话或传一张照片"
@@ -651,10 +683,11 @@ onShow(async () => {
             <view class="field-head">
               <text class="field-label">和幼儿园学习的关系 <text class="required">必填</text></text>
               <text v-if="isFieldLocked('learning_link')" class="lock-tag">已锁定</text>
-              <text v-else class="counter">{{ form.learning_link.length }}/80</text>
+              <text v-else class="counter">{{ editor.form.learning_link.length }}/80</text>
             </view>
             <input
-              v-model="form.learning_link"
+              :value="editor.form.learning_link"
+              @input="onFormInput('learning_link', $event)"
               class="text-input"
               :disabled="isFieldLocked('learning_link')"
               maxlength="80"
@@ -674,18 +707,18 @@ onShow(async () => {
             <view class="segment">
               <view
                 class="seg"
-                :class="{ 'is-on': Number(form.target_student_id) === 0 }"
+                :class="{ 'is-on': Number(editor.form.target_student_id) === 0 }"
                 @click="selectScope(0)"
               >全班</view>
               <view
                 class="seg"
-                :class="{ 'is-on': Number(form.target_student_id) > 0 }"
+                :class="{ 'is-on': Number(editor.form.target_student_id) > 0 }"
                 @click="openPicker"
               >个别幼儿</view>
             </view>
-            <view v-if="Number(form.target_student_id) > 0" class="student-trigger" @click="openPicker">
+            <view v-if="Number(editor.form.target_student_id) > 0" class="student-trigger" @click="openPicker">
               <view class="student-copy">
-                <text class="student-name">{{ targetStudentName || "请选择幼儿" }}</text>
+                <text class="student-name">{{ editor.targetName || "请选择幼儿" }}</text>
                 <text class="student-note">{{ studentNote }}</text>
               </view>
               <text class="chev">›</text>
@@ -703,7 +736,7 @@ onShow(async () => {
                 v-for="item in FREQ_OPTIONS"
                 :key="item.value"
                 class="seg"
-                :class="{ 'is-on': form.frequency === item.value }"
+                :class="{ 'is-on': editor.form.frequency === item.value }"
                 @click="selectFrequency(item.value)"
               >{{ item.label }}</view>
             </view>
@@ -715,16 +748,16 @@ onShow(async () => {
               <text v-if="isFieldLocked('start_date') || isFieldLocked('end_date')" class="lock-tag">已锁定</text>
             </view>
             <view class="date-row">
-              <picker mode="date" :value="form.start_date" :disabled="isFieldLocked('start_date')" @change="onStartDate">
+              <picker mode="date" :value="editor.form.start_date" :disabled="isFieldLocked('start_date')" @change="onStartDate">
                 <view class="date-cell">
                   <text class="date-cap">开始</text>
-                  <text class="date-value">{{ formatDateLabel(form.start_date) || "选择日期" }}</text>
+                  <text class="date-value">{{ formatDateLabel(editor.form.start_date) || "选择日期" }}</text>
                 </view>
               </picker>
-              <picker mode="date" :value="form.end_date" :disabled="isFieldLocked('end_date')" @change="onEndDate">
+              <picker mode="date" :value="editor.form.end_date" :disabled="isFieldLocked('end_date')" @change="onEndDate">
                 <view class="date-cell">
                   <text class="date-cap">结束</text>
-                  <text class="date-value">{{ formatDateLabel(form.end_date) || "选择日期" }}</text>
+                  <text class="date-value">{{ formatDateLabel(editor.form.end_date) || "选择日期" }}</text>
                 </view>
               </picker>
             </view>
@@ -733,17 +766,17 @@ onShow(async () => {
           <view class="late-row">
             <view class="late-copy">
               <text class="field-label">截止后允许补交</text>
-              <text class="fixed-note">{{ form.allow_late_submission ? "截止后家长仍可补交，直到管理端结束任务" : "截止后不可补交，任务到期自动结束" }}</text>
+              <text class="fixed-note">{{ editor.form.allow_late_submission ? "截止后家长仍可补交，直到管理端结束任务" : "截止后不可补交，任务到期自动结束" }}</text>
             </view>
             <view class="segment late-segment" :class="{ 'is-disabled': lateLocked }">
               <view
                 class="seg"
-                :class="{ 'is-on': !form.allow_late_submission }"
+                :class="{ 'is-on': !editor.form.allow_late_submission }"
                 @click="toggleLateSubmission(false)"
               >不允许</view>
               <view
                 class="seg"
-                :class="{ 'is-on': form.allow_late_submission }"
+                :class="{ 'is-on': editor.form.allow_late_submission }"
                 @click="toggleLateSubmission(true)"
               >允许</view>
             </view>
@@ -763,11 +796,11 @@ onShow(async () => {
 
         <view v-if="succeeded" class="success-card">
           <text class="success-title">{{ isEditing ? "任务已更新" : "任务已创建" }}</text>
-          <text class="success-copy">{{ successCopy }}</text>
+          <text class="success-copy">{{ editor.success }}</text>
           <view class="success-summary">
-            <text class="success-task-title">{{ form.title }}</text>
-            <text class="success-meta">{{ scopeSummary }} · {{ formatDateLabel(form.start_date) }}–{{ formatDateLabel(form.end_date) }}</text>
-            <text v-if="form.description" class="success-desc">{{ form.description }}</text>
+            <text class="success-task-title">{{ editor.form.title }}</text>
+            <text class="success-meta">{{ editor.scope }} · {{ formatDateLabel(editor.form.start_date) }}–{{ formatDateLabel(editor.form.end_date) }}</text>
+            <text v-if="editor.form.description" class="success-desc">{{ editor.form.description }}</text>
             <text class="success-type">记录型</text>
           </view>
           <view class="success-actions">
@@ -780,26 +813,28 @@ onShow(async () => {
     </view>
 
     <template #bottom>
-      <view v-if="submitError && !loading && !loadError" class="dock">
-        <view class="dock-copy" role="alert">
-          <text class="error-strip">{{ submitError }}</text>
-          <text class="dock-hint">填写内容已保留，检查后可重新提交</text>
-        </view>
-        <button class="dismiss-error" @click="dismissSubmitError">返回检查</button>
-      </view>
-      <view v-else-if="!loading && !loadError" class="dock">
-        <view class="dock-copy">
-          <text class="dock-summary">{{ succeeded ? (isEditing ? "修改已保存" : "任务已创建") : scopeSummary }}</text>
-          <text class="dock-hint">{{ succeeded ? "转发给家长，或保存海报" : dockHint }}</text>
-        </view>
-        <view v-if="!succeeded" class="dock-btn" :class="{ 'is-disabled': !canSubmit }" @click="submitTask">
-          {{ submitLabel }}
-        </view>
-        <view v-else class="dock-btn" @click="createAnother">{{ isEditing ? "继续编辑" : "再建一个" }}</view>
+      <view v-for="(dock, dockIndex) in dockViews" :key="dockIndex" class="dock">
+        <template v-if="dock.error">
+          <view class="dock-copy" role="alert">
+            <text class="error-strip">{{ dock.error }}</text>
+            <text class="dock-hint">填写内容已保留，检查后可重新提交</text>
+          </view>
+          <button class="dismiss-error" @click="dismissSubmitError">返回检查</button>
+        </template>
+        <template v-else>
+          <view class="dock-copy">
+            <text class="dock-summary">{{ succeeded ? (isEditing ? "修改已保存" : "任务已创建") : dock.scope }}</text>
+            <text class="dock-hint">{{ succeeded ? "转发给家长，或保存海报" : dockHint }}</text>
+          </view>
+          <view v-if="!succeeded" class="dock-btn" :class="{ 'is-disabled': !canSubmit }" @click="submitTask">
+            {{ submitLabel }}
+          </view>
+          <view v-else class="dock-btn" @click="createAnother">{{ isEditing ? "继续编辑" : "再建一个" }}</view>
+        </template>
       </view>
     </template>
 
-    <view v-if="pickerOpen" class="sheet-layer">
+    <view v-for="(sheet, sheetIndex) in pickerSheets" :key="sheetIndex" class="sheet-layer">
       <view class="sheet-mask" @click="pickerOpen = false" @touchmove.stop.prevent />
       <view class="sheet">
         <view class="sheet-grab" />
@@ -811,11 +846,11 @@ onShow(async () => {
           <view class="sheet-close" @click="pickerOpen = false">×</view>
         </view>
         <view class="picker-search">
-          <input v-model="studentQuery" class="text-input" placeholder="搜索幼儿姓名" />
+          <input :value="sheet.query" class="text-input" placeholder="搜索幼儿姓名" @input="onStudentQuery" />
         </view>
         <scroll-view scroll-y class="picker-list">
           <view
-            v-for="student in filteredStudents"
+            v-for="student in sheet.students"
             :key="student.student_id"
             class="picker-option"
             :class="{ 'is-selected': Number(form.target_student_id) === Number(student.student_id) }"
@@ -825,7 +860,7 @@ onShow(async () => {
             <text class="picker-name">{{ student.name }}</text>
             <text v-if="Number(form.target_student_id) === Number(student.student_id)" class="picker-check">✓</text>
           </view>
-          <view v-if="filteredStudents.length === 0" class="picker-empty">没有匹配的幼儿</view>
+          <view v-if="sheet.students.length === 0" class="picker-empty">没有匹配的幼儿</view>
         </scroll-view>
       </view>
     </view>
