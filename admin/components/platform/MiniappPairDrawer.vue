@@ -14,13 +14,14 @@
           <h2 class="break-all text-lg font-semibold text-platform-textPrimary">{{ garden.name }}</h2>
           <p class="text-platform-textMuted">园所 ID {{ garden.id }}<span v-if="pair"> · 修订号 {{ pair.revision }}</span></p>
         </div>
-        <el-button :disabled="saving" :loading="loading" @click="reload">刷新状态</el-button>
+        <el-button :disabled="saving || checkingGarden" :loading="loading" @click="refresh">刷新状态</el-button>
       </header>
       <p v-if="feedback" role="alert" class="text-platform-dangerStrong">{{ feedback }}</p>
       <p v-if="success" role="status" class="text-platform-successStrong">{{ success }}</p>
       <el-skeleton v-if="loading" :rows="4" animated />
       <template v-else-if="pair">
-        <p v-if="garden.status !== 'active'" class="text-platform-warningStrong">园所已停用，仅可查看登记信息。</p>
+        <p v-if="checkingGarden" role="status" class="text-platform-textMuted">正在核对园所状态…</p>
+        <p v-else-if="garden.status !== 'active'" class="text-platform-warningStrong">园所已停用，仅可查看登记信息。</p>
         <div class="flex flex-wrap items-center gap-3">
           <h3 class="font-semibold">本园双端业务</h3>
           <el-tag :type="pair.business_open ? 'success' : 'info'">{{ pair.business_open ? '已开放' : '未开放' }}</el-tag>
@@ -113,7 +114,7 @@ import type { PlatformKindergartenRow } from '~/api/platform/kindergartens'
 import { applyPairAction, getPair, registerPair, type PairDetails, type PairOperation } from '~/api/platform/miniapps'
 import { actionLabel as auditLabel } from '~/utils/platformLogs'
 
-const props = defineProps<{ garden: PlatformKindergartenRow }>()
+const props = defineProps<{ garden: PlatformKindergartenRow; checkingGarden?: boolean }>()
 const emit = defineEmits<{ changed: []; close: [] }>()
 const roles = ['teacher', 'parent'] as const
 const labels = { teacher: '老师端', parent: '家长端' }
@@ -128,7 +129,7 @@ const problem = ref('')
 const reason = ref('')
 const operation = ref<PairOperation | null>(null)
 const version = ref('')
-const canManage = computed(() => props.garden.status === 'active' && props.garden.app_channel === 'dedicated')
+const canManage = computed(() => !props.checkingGarden && props.garden.status === 'active' && props.garden.app_channel === 'dedicated')
 const endpoints = computed(() => roles.flatMap(role => {
   const app = pair.value?.[role]
   return app ? [{ role, app }] : []
@@ -164,6 +165,11 @@ function choose(next: PairOperation | null) {
   problem.value = ''
   reason.value = ''
   version.value = ''
+}
+
+function refresh() {
+  emit('changed')
+  void reload()
 }
 
 async function reload() {
@@ -257,6 +263,7 @@ async function submit() {
     return
   }
   if (Boolean(op) !== (state.revision > 0)) return
+  let refreshGarden = false
   saving.value = true
   try {
     const result = op
@@ -272,6 +279,7 @@ async function submit() {
       throw new Error('需核对修订号、双端应用和操作结果')
     }
     pair.value = result
+    refreshGarden = true
     const message = op ? actionLabel.value + '成功' : '双端已登记'
     choose(null)
     success.value = message
@@ -286,6 +294,7 @@ async function submit() {
       problem.value = '请检查名称、版本和操作原因，不要填写敏感信息。'
       return
     }
+    refreshGarden = true
     await reload()
     if (op && (op.action === 'verify' || op.action === 'resume')) {
       const app = pair.value?.[op.role]
@@ -300,7 +309,7 @@ async function submit() {
       : '未能确认操作结果，已刷新。请先核对当前状态及审计记录。'
   } finally {
     saving.value = false
-    if (pair.value !== state) emit('changed')
+    if (refreshGarden) emit('changed')
   }
 }
 

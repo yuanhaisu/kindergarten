@@ -405,6 +405,55 @@ describe('按园管理双端', () => {
     expect(wrapper.find('input[aria-label="操作原因"]').exists()).toBe(false)
   })
 
+  it('手动刷新双端时同时刷新园所状态', async () => {
+    const wrapper = await openPair(ready)
+    listKindergartens.mockResolvedValueOnce({ list: [{ ...listRow, app_channel: 'dedicated', status: 'suspended' }], total: 1 })
+    clickButton(wrapper, '刷新状态')
+    await flushPromises()
+    expect(listKindergartens).toHaveBeenCalledTimes(2)
+    expect(wrapper.text()).not.toMatch(/开放业务|停用老师端/)
+    expect(wrapper.text()).toContain('园所已停用，仅可查看登记信息')
+  })
+
+  it('写入被拒后等待园所状态期间不得继续提交', async () => {
+    const wrapper = await openPair(ready)
+    platform.post.mockRejectedValue({ status: 403 })
+    let finish!: () => void
+    listKindergartens.mockReturnValueOnce(new Promise(resolve => {
+      finish = () => resolve({ list: [{ ...listRow, app_channel: 'dedicated' }], total: 1 })
+    }))
+    clickButton(wrapper, '开放业务')
+    await flushPromises()
+    await writeReason(wrapper)
+    clickButton(wrapper, '确认开放业务')
+    await flushPromises()
+    expect(listKindergartens).toHaveBeenCalledTimes(2)
+    expect(wrapper.text()).not.toMatch(/开放业务|停用老师端/)
+    finish()
+    await flushPromises()
+    expect(wrapper.text()).toContain('开放业务')
+  })
+
+  it.each(['suspended', 'shared', 'missing', 'error'])('写入被拒后必须用最新园所范围约束后续管理 %s', async mode => {
+    const wrapper = await openPair(ready)
+    platform.post.mockRejectedValue({ status: 403 })
+    if (mode === 'error') listKindergartens.mockRejectedValueOnce(new Error('dummy-raw'))
+    else listKindergartens.mockResolvedValueOnce({
+      list: mode === 'missing' ? [] : [{ ...listRow, status: mode === 'suspended' ? 'suspended' : 'active',
+        app_channel: mode === 'shared' ? 'shared' : 'dedicated' }], total: 1,
+    })
+    clickButton(wrapper, '开放业务')
+    await flushPromises()
+    await writeReason(wrapper)
+    clickButton(wrapper, '确认开放业务')
+    await flushPromises()
+    expect(listKindergartens).toHaveBeenCalledTimes(2)
+    expect(platform.post).toHaveBeenCalledTimes(1)
+    expect(wrapper.text()).not.toMatch(/开放业务|停用老师端|dummy-raw/)
+    if (mode === 'suspended') expect(wrapper.text()).toContain('园所已停用，仅可查看登记信息')
+    else expect(wrapper.text()).not.toContain('修订号')
+  })
+
   it.each(['forbidden', 'unchanged'] as const)('服务拒绝开放或回包未开放时不得提示成功 %s', async mode => {
     const wrapper = await openPair(ready)
     if (mode === 'forbidden') platform.post.mockRejectedValue({ status: 403 })

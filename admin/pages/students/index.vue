@@ -453,7 +453,9 @@ async function onImportFile(uploadFile: { raw?: File }) {
     }
     load()
   } catch (err: unknown) {
-    importError.value = rosterError(err, '未能确认导入结果。请先核对名册和文件格式，避免重复导入。')
+    importError.value = (err as { status?: number })?.status === 422
+      ? '请核对 Excel 文件格式和模板列，修正后再导入。'
+      : rosterError(err, '未能确认导入结果。请先核对名册和文件格式，避免重复导入。')
   } finally {
     importing.value = false
   }

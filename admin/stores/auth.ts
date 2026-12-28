@@ -19,7 +19,15 @@ export const useAuthStore = defineStore('auth', () => {
   const currentPolicyVersion = ref('')
   const consentChecked = ref(false)
 
+  // 同页换账号或退出后，上一轮登录发出的请求可能仍在途中。正常续期不改变登录代次。
+  const sessionVersion = ref(0)
+  function resetProfile() {
+    sessionVersion.value++
+    usePermissionStore().reset()
+  }
+
   function setSession(data: LoginResult) {
+    resetProfile()
     const token = useCookie<string | null>(
       ADMIN_TOKEN_COOKIE,
       buildAuthCookieOptions({ maxAge: ADMIN_TOKEN_MAX_AGE }),
@@ -33,6 +41,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   function clearSession() {
+    resetProfile()
     const token = useCookie<string | null>(ADMIN_TOKEN_COOKIE, buildAuthCookieOptions())
     token.value = null
     refreshTokenValue.value = null
@@ -40,14 +49,17 @@ export const useAuthStore = defineStore('auth', () => {
     consentRequired.value = false
     currentPolicyVersion.value = ''
     consentChecked.value = false
-    usePermissionStore().reset()
   }
 
   async function fetchProfile() {
+    const version = sessionVersion.value
     const { getUserProfile } = await import('~/api/common')
-    user.value = await getUserProfile()
+    if (version !== sessionVersion.value) return
+    const profile = await getUserProfile()
+    if (version !== sessionVersion.value) return
+    user.value = profile
     // 服务端下发的权限码同步进权限 store（菜单过滤与路由守卫唯一数据源）
-    const codes = (user.value.roles || [])
+    const codes = (profile.roles || [])
       .filter((r) => r.role === 'admin')
       .flatMap((r) => r.permissions || [])
     usePermissionStore().setCodes(codes)
@@ -56,8 +68,11 @@ export const useAuthStore = defineStore('auth', () => {
   /** 返回 true 表示已同意当前政策。force 用于政策更新后重新校准。 */
   async function ensureConsent(force = false): Promise<boolean> {
     if (!force && consentChecked.value) return !consentRequired.value
+    const version = sessionVersion.value
     const { getConsentStatus } = await import('~/api/consent')
+    if (version !== sessionVersion.value) return false
     const status = await getConsentStatus()
+    if (version !== sessionVersion.value) return false
     consentChecked.value = true
     currentPolicyVersion.value = status.policy_version || currentPolicyVersion.value
     consentRequired.value = !status.consented
@@ -72,6 +87,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   return {
     user,
+    sessionVersion,
     // 续期拦截器与登出需要直接读取/清理 refresh Cookie
     refreshTokenValue,
     consentRequired,

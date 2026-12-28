@@ -476,6 +476,53 @@ describe('园内预录复核', () => {
     expect(http.put).toHaveBeenCalledWith(parentPath + '/phone', { phone: '13800000001' }, { noAdminAuthReplay: true })
   })
 
+  it.each(['+86 138-0000-1234', 'legacy-incomplete'])('共享园只改昵称不改写历史号码 %s', async oldPhone => {
+    delete data['/admin/teachers'].list[0].contact
+    delete data[teacherPath].contact
+    data[teacherPath].phone = oldPhone
+    const wrapper = await openPage(Teachers)
+    await click(wrapper, '编辑')
+    await wrapper.get('input[aria-label="老师昵称"]').setValue('新昵称')
+    await click(wrapper, '保存')
+    expect(http.put).toHaveBeenCalledTimes(1)
+    expect(http.put.mock.calls[0][1]).toMatchObject({ nickname: '新昵称' })
+    expect(http.put.mock.calls[0][1]).not.toHaveProperty('phone')
+    expect(http.put.mock.calls[0][1]).not.toHaveProperty('original_phone')
+  })
+
+  it.each(['success', 'failure'])('换号请求晚到不干扰另一位老师的编辑 %s', async outcome => {
+    const other = { ...teacher, id: 6, nickname: '老师乙', contact: pending }
+    data['/admin/teachers'].list.push({ ...other, phone: masked })
+    data['/admin/teachers'].total = 2
+    data['/admin/teachers/6'] = { ...other, phone: '13800007890' }
+    let finish!: () => void
+    http.put.mockReturnValueOnce(new Promise<void>((resolve, reject) => {
+      finish = () => outcome === 'success' ? resolve() : reject({ status: 409 })
+    }))
+    const wrapper = await openPage(Teachers)
+    await click(wrapper, '编辑')
+    await wrapper.get('input[aria-label="老师手机号"]').setValue('13800004321')
+    await click(wrapper, '保存')
+    expect(http.put.mock.calls[0][0]).toBe(teacherPath)
+    await click(wrapper, '取消')
+    const edit = wrapper.findAll('button').filter(b => !b.element.closest('.hidden-columns') && b.text().trim() === '编辑')
+    await edit[1].trigger('click')
+    await flushPromises()
+    const field = wrapper.get<HTMLInputElement>('input[aria-label="老师昵称"]')
+    expect(field.element.value).toBe('老师乙')
+    await field.setValue('编辑中的昵称')
+    finish()
+    await flushPromises()
+    expect(http.get.mock.calls.filter(([path]) => path === '/admin/teachers/6')).toHaveLength(1)
+    expect(wrapper.findComponent({ name: 'ElDialog' }).props('modelValue')).toBe(true)
+    expect(field.element.value).toBe('编辑中的昵称')
+    expect(message.error).not.toHaveBeenCalled()
+    expect(message.success).not.toHaveBeenCalled()
+    await click(wrapper, '保存')
+    expect(http.put.mock.calls[1][0]).toBe('/admin/teachers/6')
+    expect(http.put.mock.calls[1][1]).toEqual({ nickname: '编辑中的昵称' })
+  })
+
   it('老师普通编辑不重写未修改的号码，明确换号后重新打开详情', async () => {
     const wrapper = await openPage(Teachers)
     await click(wrapper, '编辑')
@@ -686,6 +733,33 @@ describe('老师邀请', () => {
     expect(http.getBlob).not.toHaveBeenCalled()
   })
 
+  it('读取有效邀请后取码冲突，隐藏路径并提示核对老师端而非暗示历史身份冲突', async () => {
+    data['/admin/teachers'].list[0].contact = { confirmed: true, auth_version: 4 }
+    data[invitationPath] = validInvite
+    http.getBlob.mockRejectedValueOnce({ status: 409, message: 'dummy-raw' })
+    const wrapper = await openPage(Teachers)
+    await click(wrapper, '邀请')
+    expect(wrapper.text()).toContain('老师端')
+    expect(wrapper.html()).not.toMatch(/历史身份冲突|dummy-invite|dummy-raw|重新生成|生成邀请码/)
+    expect(wrapper.text()).toContain('重新读取')
+  })
+
+  it('二维码服务持续不可用时允许换发已核实的有效邀请', async () => {
+    data['/admin/teachers'].list[0].contact = { confirmed: true, auth_version: 4 }
+    data[invitationPath] = validInvite
+    http.getBlob.mockRejectedValue({ status: 503 })
+    http.post.mockResolvedValueOnce({ ...validInvite, token: 'dummy-replaced' })
+    const wrapper = await openPage(Teachers)
+    await click(wrapper, '邀请')
+    expect(wrapper.text()).toContain('dummy-invite')
+    await click(wrapper, '重新生成')
+    expect(http.post).toHaveBeenCalledTimes(1)
+    expect(http.getBlob).toHaveBeenCalledTimes(2)
+    expect(wrapper.text()).not.toContain('dummy-invite')
+    expect(wrapper.text()).toContain('dummy-replaced')
+    expect(wrapper.text()).toContain('重新读取')
+  })
+
   it('仅管理权限可展示有效邀请，二维码错误给出操作指引，权限失效后立即移除邀请', async () => {
     data['/admin/teachers'].list[0].contact = { confirmed: true, auth_version: 4 }
     data[invitationPath] = validInvite
@@ -746,6 +820,16 @@ describe('学生名册关联家长', () => {
     }])
   })
 
+  it('导入文件校验失败时提示核对模板，不能当作成员复核错误', async () => {
+    const wrapper = await openPage(Students)
+    http.raw.post.mockRejectedValueOnce({ status: 422, message: 'dummy-raw' })
+    const upload = wrapper.findComponent({ name: 'ElUpload' })
+    await upload.props('onChange')({ raw: new File(['dummy'], 'class.xlsx') })
+    await flushPromises()
+    expect(wrapper.text()).toContain('核对 Excel')
+    expect(wrapper.text()).not.toMatch(/复核方式|dummy-raw/)
+  })
+
   it('导入部分失败按行反馈，只提示操作方式，避免直接回显名单', async () => {
     const wrapper = await openPage(Students)
     const file = new File(['dummy'], 'class.xlsx')
@@ -759,6 +843,10 @@ describe('学生名册关联家长', () => {
     const upload = wrapper.findComponent({ name: 'ElUpload' })
     await upload.props('onChange')({ raw: file })
     await flushPromises()
+    expect(http.raw.post).toHaveBeenCalledWith('/admin/students/import', expect.any(FormData), {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
+    expect(http.raw.post.mock.calls[0][1].get('file').name).toBe(file.name)
     expect(wrapper.text()).toContain('第 2 行')
     expect(wrapper.text()).toContain('第 4 行')
     expect(wrapper.text()).toContain('第 6 列')

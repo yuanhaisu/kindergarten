@@ -4,9 +4,17 @@ import {
   type AxiosResponse,
   type InternalAxiosRequestConfig,
 } from 'axios'
-import { describe, expect, it } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { ref } from 'vue'
+import type { RouteLocationNormalized } from 'vue-router'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { importStudents } from '../../api/students'
+import { useAuthStore } from '../../stores/auth'
+import { usePermissionStore } from '../../stores/permission'
+import type { LoginResult } from '../../types/api'
 import {
   createAdminHttpClient,
+  createNuxtAdminSession,
   type AdminAuthTokens,
   type AdminSessionAdapter,
 } from '../../composables/useHttp'
@@ -101,6 +109,248 @@ function createSession(
 
 const REFRESH_URL = '/auth/refresh'
 const LOGIN_URL = '/auth/login/password'
+
+it('学生导入经 Axios 转换后保留原文件和表单字段，普通请求仍发 JSON', async () => {
+  const file = new File(['test-workbook'], 'roster.xlsx', {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  })
+  const result = {
+    total: 2, success_count: 1, fail_count: 1,
+    fail_details: [{ row: 3, name: '测试学生', reason: '请核对园内家长 ID' }],
+  }
+  const raw = createAdminHttpClient({
+    baseURL: '/api/v1',
+    session: createSession().session,
+    adapter: adapterOf(config => {
+      expect(config.headers.Authorization).toBe('Bearer old-access')
+      if (config.url === '/admin/students/import') {
+        expect(config.data).toBeInstanceOf(FormData)
+        expect(config.data.get('file')).toBe(file)
+        expect(config.headers.getContentType()).toBe('multipart/form-data')
+        return { status: 200, data: { code: 0, data: result } }
+      }
+      expect(config.headers.getContentType()).toBe('application/json')
+      expect(JSON.parse(config.data)).toEqual({ name: '测试学生' })
+      return { status: 200, data: { code: 0, data: {} } }
+    }),
+  })
+  vi.stubGlobal('useHttp', () => ({ raw }))
+  try {
+    await expect(importStudents(file)).resolves.toEqual(result)
+    await raw.post('/admin/students', { name: '测试学生' })
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+describe('园所后台同页换登录', () => {
+  function login(id: number): LoginResult {
+    return {
+      token: 'test-access-' + id, refresh_token: 'test-refresh-' + id,
+      expires_at: '2099-01-01T00:00:00Z', consent_required: false, current_policy_version: 'v1',
+      user: { id, phone: '', nickname: '测试管理员' + id, gender: 0, roles: [] },
+    }
+  }
+
+  function startSession() {
+    setActivePinia(createPinia())
+    const cookies = new Map<string, { value: string | null }>()
+    vi.stubGlobal('ref', ref)
+    vi.stubGlobal('useCookie', (name: string) => {
+      if (!cookies.has(name)) cookies.set(name, ref<string | null>(null))
+      return cookies.get(name)
+    })
+    vi.stubGlobal('usePermissionStore', usePermissionStore)
+    vi.stubGlobal('useAuthStore', useAuthStore)
+    vi.stubGlobal('useRoute', () => ({ path: '/teachers' }))
+    vi.stubGlobal('defineNuxtRouteMiddleware', (guard: unknown) => guard)
+    const navigate = vi.fn()
+    vi.stubGlobal('navigateTo', navigate)
+    const get = vi.fn()
+    vi.stubGlobal('useHttp', () => ({ get }))
+    const auth = useAuthStore()
+    const perm = usePermissionStore()
+    auth.setSession(login(1))
+    perm.setCodes(['teacher:view', 'teacher:manage'])
+    return { auth, perm, navigate, get }
+  }
+
+  function holdNextRead<T>(get: ReturnType<typeof vi.fn>) {
+    let finish!: (value: T) => void
+    const waiting = new Promise<void>(started => {
+      get.mockImplementationOnce(() => new Promise<T>(resolve => {
+        finish = resolve
+        started()
+      }))
+    })
+    return { waiting, finish: (value: T) => finish(value) }
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    setActivePinia(undefined)
+  })
+
+  it('写操作 401 后清除原登录和权限，换账号后路由守卫加载新名册权限', async () => {
+    const { auth, perm, navigate, get } = startSession()
+    const session = createNuxtAdminSession()
+    const raw = createAdminHttpClient({
+      baseURL: '/api/v1', session,
+      adapter: adapterOf(() => ({ status: 401, data: { code: 40100 } })),
+    })
+    await expect(raw.put('/admin/teachers/5/status', { status: 2 }, {
+      noAdminAuthReplay: true,
+    })).rejects.toMatchObject({ status: 401 })
+    expect(navigate).toHaveBeenCalledWith('/login')
+    expect(session.getAccessToken()).toBeNull()
+    expect(session.getRefreshToken()).toBeNull()
+    expect(auth.user).toBeNull()
+    expect(perm.loaded).toBe(false)
+
+    auth.setSession(login(2))
+    get.mockResolvedValueOnce({
+      ...login(2).user, roles: [{ role: 'admin', kindergarten_id: 2, permissions: ['parent:view'] }],
+    })
+    const { default: guard } = await import('../../middleware/permission.global')
+    await guard({ path: '/parents' } as RouteLocationNormalized, { path: '/login' } as RouteLocationNormalized)
+    expect(get).toHaveBeenCalledWith('/common/user/profile')
+    expect(navigate).toHaveBeenCalledTimes(1)
+    expect(perm.loaded).toBe(true)
+    expect(perm.can('parent:view')).toBe(true)
+    expect(perm.can('teacher:manage')).toBe(false)
+  })
+
+  it.each(['退出', '换账号'])('%s后上一位管理员迟到的资料不会恢复原权限', async action => {
+    const { auth, perm, get } = startSession()
+    const { waiting, finish } = holdNextRead<LoginResult['user']>(get)
+    const pending = auth.fetchProfile()
+    await waiting
+    if (action === '退出') {
+      auth.clearSession()
+    } else {
+      auth.setSession(login(2))
+      expect.soft(perm.loaded).toBe(false)
+      get.mockResolvedValueOnce({
+        ...login(2).user, roles: [{ role: 'admin', kindergarten_id: 2, permissions: ['parent:view'] }],
+      })
+      await auth.fetchProfile()
+    }
+    finish({ ...login(1).user, roles: [{ role: 'admin', kindergarten_id: 1, permissions: ['teacher:manage'] }] })
+    await pending
+    if (action === '退出') {
+      expect(auth.user).toBeNull()
+      expect(perm.loaded).toBe(false)
+    } else {
+      expect(auth.user?.id).toBe(2)
+      expect(perm.codes).toEqual(['parent:view'])
+    }
+  })
+
+  it('换账号后忽略上一次登录迟到的协议同意结果，新账号独立查询', async () => {
+    const { auth, get } = startSession()
+    const { waiting, finish } = holdNextRead<{ policy_version: string; consented: boolean }>(get)
+    const pending = auth.ensureConsent()
+    await waiting
+    auth.setSession({ ...login(2), current_policy_version: 'v2', consent_required: true })
+    finish({ policy_version: 'v1', consented: true })
+    expect(await pending).toBe(false)
+    expect(auth.currentPolicyVersion).toBe('v2')
+    expect(auth.consentRequired).toBe(true)
+    get.mockResolvedValueOnce({ policy_version: 'v2', consented: false })
+    expect(await auth.ensureConsent()).toBe(false)
+    expect(get).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(['json', 'blob', 'business-error'] as const)('切换账号后丢弃原登录的 %s 数据，不向新页面返回', async kind => {
+    const { auth, perm, navigate } = startSession()
+    const session = createNuxtAdminSession()
+    const raw = createAdminHttpClient({
+      baseURL: '/api/v1', session,
+      adapter: adapterOf(config => {
+        expect(config.headers.Authorization).toBe('Bearer ' + login(1).token)
+        auth.setSession(login(2))
+        perm.setCodes(['student:view'])
+        const data = { privateNote: 'dummy-old-admin-only' }
+        if (kind === 'business-error') return { status: 403, data: { code: 40301, message: 'dummy-old-admin-only', data } }
+        return { status: 200, data: kind === 'blob' ? new Blob(['dummy-old-admin-only']) : { code: 0, data } }
+      }),
+    })
+    const result = raw.get('/admin/teachers', { responseType: kind === 'blob' ? 'blob' : 'json' })
+    await expect(result).rejects.toMatchObject({ status: 401 })
+    const error = await result.catch(e => e)
+    expect(error.data).toBeUndefined()
+    expect(error.message).not.toContain('dummy-old-admin-only')
+    expect(auth.user?.id).toBe(2)
+    expect(perm.codes).toEqual(['student:view'])
+    expect(navigate).not.toHaveBeenCalled()
+  })
+
+  it('同一轮事件切换账号，不用新账号代发上一位管理员提交的修改', async () => {
+    const { auth } = startSession()
+    const headers: unknown[] = []
+    const raw = createAdminHttpClient({
+      baseURL: '/api/v1', session: createNuxtAdminSession(),
+      adapter: adapterOf(config => {
+        headers.push(config.headers.Authorization)
+        return { status: 200, data: { code: 0, data: null } }
+      }),
+    })
+    const sent = raw.put('/admin/teachers/5/status', { status: 2 }, { noAdminAuthReplay: true })
+    auth.setSession(login(2))
+    await sent.catch(() => undefined)
+    expect(headers).toEqual(['Bearer ' + login(1).token])
+    expect(auth.user?.id).toBe(2)
+  })
+
+  it('上一位管理员的写请求晚到 401 时，不清空新登录或跳转登录页', async () => {
+    const { auth, perm, navigate } = startSession()
+    const session = createNuxtAdminSession()
+    const raw = createAdminHttpClient({
+      baseURL: '/api/v1', session,
+      adapter: adapterOf(config => {
+        expect(config.headers.Authorization).toBe('Bearer ' + login(1).token)
+        // 请求已经发出，收到响应之前在同一个标签页完成了下一次登录。
+        auth.clearSession()
+        auth.setSession(login(2))
+        perm.setCodes(['parent:view'])
+        return { status: 401, data: { code: 40100 } }
+      }),
+    })
+    await expect(raw.put('/admin/teachers/5/status', { status: 2 }, {
+      noAdminAuthReplay: true,
+    })).rejects.toMatchObject({ status: 401 })
+    expect(auth.user?.id).toBe(2)
+    expect(perm.codes).toEqual(['parent:view'])
+    expect(session.getAccessToken()).toBe(login(2).token)
+    expect(session.getRefreshToken()).toBe(login(2).refresh_token)
+    expect(navigate).not.toHaveBeenCalled()
+  })
+
+  it.each([200, 401])('上次登录的续期迟到 %i 时，不覆盖新登录或重放原请求', async status => {
+    const { auth, perm, navigate } = startSession()
+    const session = createNuxtAdminSession()
+    const calls: string[] = []
+    const raw = createAdminHttpClient({
+      baseURL: '/api/v1', session,
+      adapter: adapterOf(config => {
+        calls.push(config.url!)
+        if (config.url !== REFRESH_URL) return { status: 401, data: { code: 40100 } }
+        auth.setSession(login(2))
+        perm.setCodes(['parent:view'])
+        return status === 200
+          ? { status, data: { code: 0, data: { token: 'rotated-test-access', refresh_token: 'rotated-test-refresh' } } }
+          : { status, data: { code: 40100 } }
+      }),
+    })
+    await expect(raw.get('/admin/teachers')).rejects.toMatchObject({ status: 401 })
+    expect(calls).toEqual(['/admin/teachers', REFRESH_URL])
+    expect(auth.user?.id).toBe(2)
+    expect(perm.codes).toEqual(['parent:view'])
+    expect(session.getAccessToken()).toBe(login(2).token)
+    expect(session.getRefreshToken()).toBe(login(2).refresh_token)
+    expect(navigate).not.toHaveBeenCalled()
+  })
+})
 
 describe('useHttp 管理端单飞续期', () => {
   it('成员联系方式确认带登录态，失败时不续期或重放', async () => {

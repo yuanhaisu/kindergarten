@@ -187,6 +187,11 @@ const departed = computed(() => editingContact.value && original.value?.status !
 const originalClasses = computed(() => original.value?.classes || [])
 const currentPhone = computed(() => original.value?.phone || '')
 let formRequest = 0
+let disposed = false
+onUnmounted(() => {
+  disposed = true
+  formRequest++
+})
 let statusNotice: { close(): void } | undefined
 const visible = ref(false)
 const saving = ref(false)
@@ -290,14 +295,22 @@ async function submit() {
     ElMessage.warning('请核对老师姓名和昵称。')
     return
   }
-  const number = rosterPhone(form.phone)
-  if (!number && (!editingId.value || !!form.phone.trim() || currentPhone.value)) {
+  // 仅在新增或主动编辑时规范化。保留旧档案的原始号码和绑定。
+  const id = editingId.value
+  const phoneEdited = !id || (!initialContact.value && form.phone !== currentPhone.value)
+  const number = phoneEdited ? rosterPhone(form.phone) : currentPhone.value
+  if (phoneEdited && !number) {
     ElMessage.warning('请核对老师手机号。')
     return
   }
   if (!editingId.value && !form.class_assignments.some(a => a.class_id > 0)) {
     ElMessage.warning('请至少选择一个任教班级。')
     return
+  }
+  const request = formRequest
+  const current = () => !disposed && request === formRequest && visible.value && canManage.value && id === editingId.value
+  const reloadRoster = () => {
+    if (!disposed && canManage.value) void load()
   }
   saving.value = true
   try {
@@ -306,9 +319,10 @@ async function submit() {
       phone: number,
       class_assignments: form.class_assignments.filter((a) => a.class_id > 0),
     }
-    if (editingId.value) {
+    if (id) {
       const { nickname, phone, gender, education, class_assignments } = payload
-      const changed = !initialContact.value && phone !== currentPhone.value
+      const changed = phoneEdited && phone !== currentPhone.value
+      const reopenDetail = changed && !!editingContact.value
       // 换号等普通编辑不应撤回其他管理员刚刚完成的调班。
       const replaceClasses = !assignmentsLocked.value && (!editingContact.value ||
         class_assignments.length !== originalClasses.value.length ||
@@ -318,30 +332,32 @@ async function submit() {
         ...(nickname !== original.value?.nickname ? { nickname } : {}),
         ...(gender && gender !== original.value?.gender ? { gender } : {}),
       } : { nickname, gender, education }
-      await updateTeacher(editingId.value, {
+      await updateTeacher(id, {
         ...profile,
         ...(replaceClasses ? { class_assignments } : {}),
         ...(changed ? { phone, original_phone: currentPhone.value } : {}),
       })
-      if (canManage.value && editingContact.value && changed) detailId.value = editingId.value
+      if (!current()) return reloadRoster()
+      if (reopenDetail) detailId.value = id
       ElMessage.success('已更新')
     } else {
       const res = await createTeacher(payload)
-      if (canManage.value && res.invite_code && res.expires_at) {
+      if (!current()) return reloadRoster()
+      if (res.invite_code && res.expires_at) {
         invitation.value = {
           id: res.id, name: payload.nickname,
           initial: { token: res.invite_code, expires_at: res.expires_at, status: 1 },
         }
-      } else if (canManage.value) {
+      } else {
         detailId.value = res.id
       }
       ElMessage.success(res.invite_code ? '已添加' : '已添加，请在老师详情中复核联系方式。')
     }
     visible.value = false
     editingId.value = null
-    load()
+    reloadRoster()
   } catch (e: unknown) {
-    ElMessage.error(rosterError(e, '保存失败，请检查老师资料及带班信息。'))
+    if (current()) ElMessage.error(rosterError(e, '保存失败，请检查老师资料及带班信息。'))
   } finally {
     saving.value = false
   }

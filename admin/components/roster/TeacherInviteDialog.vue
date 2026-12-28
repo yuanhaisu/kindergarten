@@ -26,7 +26,7 @@
     </div>
     <template #footer>
       <el-button @click="visible = false">关闭</el-button>
-      <el-button v-if="!loading && !problem" type="primary" @click="load(true)">
+      <el-button v-if="!loading && (!problem || invite)" type="primary" @click="load(true)">
         {{ invite ? '重新生成' : '生成邀请码' }}
       </el-button>
       <el-button v-if="problem" @click="load(false)">重新读取</el-button>
@@ -92,7 +92,12 @@ async function load(rotate: boolean, initial?: Invite) {
       else qrUnavailable()
     } catch (error) {
       if (!active()) return
-      if ([401, 403, 404, 409, 422].includes((error as { status: number })?.status)) throw error
+      const status = (error as { status?: number })?.status
+      if (status === 409) {
+        problem.value = '暂时无法生成邀请二维码。请核对本园老师端是否已开放，并在老师详情核对任职与绑定状态。'
+        return
+      }
+      if (status === 401 || status === 403 || status === 404 || status === 422) throw error
       qrUnavailable()
     }
     if (active()) invite.value = info

@@ -210,6 +210,7 @@
       v-if="pairTarget"
       :key="pairTarget.id"
       :garden="pairTarget"
+      :checking-garden="loading"
       @changed="load"
       @close="pairTarget = null"
     />
@@ -308,9 +309,15 @@ async function load() {
     )
     if (request !== listRequest) return
     rows.value = data.list || []
+    const target = pairTarget.value
+    if (target) {
+      // 双端登记接口可读取已停用园所，操作权限还须以最新园所状态为准。
+      pairTarget.value = rows.value.find(row => row.id === target.id && row.app_channel === 'dedicated') ?? null
+    }
     total.value = data.total || 0
   } catch {
     if (request === listRequest) {
+      pairTarget.value = null
       rows.value = []
       total.value = 0
       ElMessage.error('暂时无法读取园所列表，请重新查询。')
