@@ -680,6 +680,14 @@ jobs:
         run: |
           set -o pipefail
           go test -json ./internal/testutil/authharness -count=1 -timeout 600s | tee /tmp/authharness.json
+          for suffix in ScheduledNoticeGrantContinuity ScheduledNoticeEvidence ScheduledNoticeUnavailableHTTP \
+            ScheduledNoticeRevokedBeforeLock ScheduledNoticeTwoGardens ScheduledNoticeQueueIsolation \
+            ScheduledNoticeRecipientRoles ScheduledNoticeRevoked ScheduledNoticeAtMostOnce \
+            ScheduledNoticeLateDecisionAndRejection ScheduledNoticeTransientAndUnsigned ScheduledNoticeReminder \
+            ScheduledNoticeAdminRevoked ScheduledNoticeCancelOnDelete NoticeDeleteAfterConcurrentSubmission \
+            NoticeRemindAfterConcurrentReceipt NoticeDeleteRollsBackCleanup NoticeDraftRequiresCurrentTeacher; do
+            grep -q "\"Action\":\"pass\".*\"Test\":\"TestDedicated$suffix\"" /tmp/authharness.json
+          done
           for suffix in RequiresSameSourceAndIdentity ParentSamePhoneSeparateGardensAndRole ParentRejectsConflictAndWrongScope \
             TeacherInviteConcurrentAndRevokedRetry TeacherAuditFailureRollsBack ConsentIsPinnedToIdentityAndGarden \
             ParentChangesDuringPhoneExchange ConflictIsLocalAndDoesNotResurrectHistory ParentRechecksLegacyPhone PhoneUnavailable \
@@ -767,6 +775,11 @@ jobs:
           go test -json ./internal/service -count=1 -timeout=300s -run '^TestDedicatedNoticeDispatchMigrationRetry$' | tee /tmp/dmp-dispatch-retry.json
           ! grep -q '"Action":"skip"' /tmp/dmp-dispatch-retry.json || exit 1
           grep -q '"Action":"pass".*"Test":"TestDedicatedNoticeDispatchMigrationRetry"' /tmp/dmp-dispatch-retry.json
+          go test -json ./internal/service -count=1 -timeout=300s -run '^TestNoticeSchedulerQueue' | tee /tmp/dmp-queue.json
+          ! grep -q '"Action":"skip"' /tmp/dmp-queue.json || exit 1
+          for suffix in RotationUnderArrivals ConcurrentInstances VanishedTailAndScanError InterruptedPage; do
+            grep -q "\"Action\":\"pass\".*\"Test\":\"TestNoticeSchedulerQueue$suffix\"" /tmp/dmp-queue.json
+          done
       - name: Notice review transaction and dispatch guard
         working-directory: server
         run: |
