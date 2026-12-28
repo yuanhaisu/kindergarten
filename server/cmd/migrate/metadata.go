@@ -1,0 +1,139 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	mysqldrv "github.com/go-sql-driver/mysql"
+)
+
+// MySQL silently hides triggers from INFORMATION_SCHEMA.TRIGGERS when
+// the current account lacks TRIGGER. Prove visibility before goose starts
+// applying these migrations, including on interrupted DDL retries.
+var triggerTargets = map[int64][]string{
+	26: {"miniapp_pairs", "miniapp_endpoints"},
+	27: {"dedicated_contacts", "dedicated_contact_history", "dedicated_member_revisions"},
+	28: {"miniapp_verifications", "miniapp_releases"},
+	29: {"miniapp_bindings", "miniapp_consents"},
+	30: {"miniapp_notice_dispatches"},
+	31: {"files"},
+	32: {"dedicated_user_profiles"},
+}
+
+func checkForwardMetadata(ctx context.Context, db *sql.DB, command string, args []string) error {
+	target := int64(32)
+	switch command {
+	case "up", "up-by-one":
+	case "up-to":
+		if len(args) == 0 {
+			return nil // goose reports invalid commands
+		}
+		v, err := strconv.ParseInt(args[0], 10, 64)
+		if err != nil || v < 26 {
+			return nil
+		}
+		target = min(target, v)
+	default:
+		return nil
+	}
+
+	// Match goose's max-version ordering without initializing a new ledger.
+	var current int64
+	err := db.QueryRowContext(ctx, "SELECT COALESCE(MAX(version_id),0) FROM goose_db_version").Scan(&current)
+	var mysqlErr *mysqldrv.MySQLError
+	if err != nil && (!errors.As(err, &mysqlErr) || mysqlErr.Number != 1146) {
+		return errors.New("migration metadata: cannot read migration history")
+	}
+	if current >= target {
+		return nil
+	}
+	if command == "up-by-one" {
+		target = current + 1
+	}
+	var tables []string
+	for v := max(current+1, 26); v <= target; v++ {
+		tables = append(tables, triggerTargets[v]...)
+	}
+	if len(tables) == 0 {
+		return nil
+	}
+	return requireTriggerVisibility(ctx, db, tables)
+}
+
+// SHOW GRANTS uses the session's identifier quoting. Match whole privileges,
+// ignoring column lists such as UPDATE (file_url) on a mixed table grant.
+const identifier = "(?:`(?:``|[^`])+`|\"(?:\"\"|[^\"])+\"|[a-zA-Z0-9_$]+)"
+const columnList = " \\(" + identifier + "(?:, " + identifier + ")*\\)"
+
+var grantLine = regexp.MustCompile("^(GRANT|REVOKE) ((?:[A-Z0-9_, ]|" + columnList + ")+) ON (" +
+	identifier + "|\\*)\\.(" + identifier + "|\\*) (?:TO|FROM) ")
+var columnNames = regexp.MustCompile(columnList)
+
+func unquoteName(s string) string {
+	if q := s[:1]; q == "`" || q == "\"" {
+		return strings.ReplaceAll(s[1:len(s)-1], q+q, q)
+	}
+	return s
+}
+
+func requireTriggerVisibility(ctx context.Context, db *sql.DB, tables []string) error {
+	denied := errors.New("migration metadata: cannot confirm TRIGGER privilege on all affected tables; verify the migration account before retrying")
+	var schema string
+	var partialRevokes bool
+	if err := db.QueryRowContext(ctx, "SELECT DATABASE(), @@GLOBAL.partial_revokes").Scan(&schema, &partialRevokes); err != nil || schema == "" {
+		return denied
+	}
+	// Unlike SCHEMA_PRIVILEGES, this includes grants from enabled roles.
+	rows, err := db.QueryContext(ctx, "SHOW GRANTS FOR CURRENT_USER")
+	if err != nil {
+		return denied
+	}
+	defer func() { _ = rows.Close() }()
+	granted := make(map[string]bool)
+	for rows.Next() {
+		var line string
+		if err := rows.Scan(&line); err != nil {
+			return denied
+		}
+		m := grantLine.FindStringSubmatch(line)
+		if m == nil {
+			if strings.HasPrefix(line, "REVOKE ") {
+				return denied // never ignore an unreadable restriction
+			}
+			continue
+		}
+		privileges := columnNames.ReplaceAllString(m[2], "")
+		if privileges != "ALL PRIVILEGES" && !slices.Contains(strings.Split(privileges, ", "), "TRIGGER") {
+			continue
+		}
+		dbName := unquoteName(m[3])
+		if !partialRevokes && m[4] == "*" {
+			dbName = strings.NewReplacer("\\_", "_", "\\%", "%").Replace(dbName)
+		}
+		if m[3] != "*" && dbName != schema {
+			continue
+		}
+		if m[1] == "REVOKE" {
+			return denied
+		}
+		if m[4] == "*" {
+			granted["*"] = true
+		} else if table := unquoteName(m[4]); table != "*" {
+			granted[table] = true
+		}
+	}
+	if rows.Err() != nil {
+		return denied
+	}
+	for _, table := range tables {
+		if !granted["*"] && !granted[table] {
+			return denied
+		}
+	}
+	return nil
+}

@@ -206,3 +206,9 @@ go run ./cmd/schemadump > migrations/00001_baseline.sql
 
 - 迁移账号（DDL）：只给发布流水线的迁移 job 使用。
 - 应用账号（DML）：`SELECT / INSERT / UPDATE / DELETE`，应用进程使用。
+
+MySQL 8 会向缺少 `TRIGGER` 权限的账号隐藏触发器。即使能看到主键、外键和检查约束，触发器列表为空也不能证明表上没有触发器。
+
+`cmd/migrate` 在 `up`、`up-to` 或 `up-by-one` 将执行 26 至 32 中的迁移时，先用 `SHOW GRANTS FOR CURRENT_USER` 核实本次涉及的表均具备 `TRIGGER` 权限。状态和版本查询、已到目标版本的重跑以及区间外的迁移不增加此要求。预检不替代各版本的结构检查，直接调用 goose 不经过此命令入口。
+
+遇到 `cannot confirm TRIGGER` 时，保留原表及迁移记录，核实实际连接的库和迁移账号的生效授权。优先限定到目标库或本次所有相关表，角色授权需在新连接中生效。不要给应用账号增加权限。确认后重新运行原命令，若仍报告结构冲突，按对应版本的恢复步骤核对后再重试。勿公开账号、完整授权清单或连接串。
