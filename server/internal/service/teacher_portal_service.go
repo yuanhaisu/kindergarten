@@ -2682,7 +2682,7 @@ func (s *TeacherPortalService) GrowthComments(ctx context.Context, tc *TeacherPo
 		return nil, err
 	}
 	var rows []domain.GrowthComment
-	if err := s.db.WithContext(ctx).Preload("User").Where("log_id = ?", id).
+	if err := preloadSharedUsers(ctx, s.db.WithContext(ctx), "User").Where("log_id = ?", id).
 		Order("created_at ASC, id ASC").Find(&rows).Error; err != nil {
 		return nil, err
 	}
@@ -2697,14 +2697,14 @@ func (s *TeacherPortalService) GrowthComments(ctx context.Context, tc *TeacherPo
 			userIDs = append(userIDs, r.UserID)
 		}
 	}
-	extras, err := commentAuthorExtras(ctx, s.db, tc.KindergartenID, log, userIDs)
+	var extras map[uint64]commentAuthor
+	if _, dedicated := sessionFrom(ctx); dedicated {
+		extras, err = s.teacherCommentAuthors(ctx, log, rows, userIDs)
+	} else {
+		extras, err = commentAuthorExtras(ctx, s.db, tc.KindergartenID, log, userIDs)
+	}
 	if err != nil {
 		return nil, err
-	}
-	if _, dedicated := sessionFrom(ctx); dedicated {
-		if err := s.scopeGrowthComments(ctx, tc, rows, userIDs); err != nil {
-			return nil, err
-		}
 	}
 	likeCounts, likedByMe, err := s.growthCommentLikeStats(ctx, commentIDs, tc.UserID)
 	if err != nil {
