@@ -257,7 +257,17 @@ function createHomeHarness(t, overrides = {}) {
   }
   const component = new Function(...Object.keys(bindings), compiledPage)(...Object.values(bindings))
   const api = component.setup({}, { expose() {} })
-  const renderTemplate = new Function(...Object.keys(templateBindings), compiledTemplate)(...Object.values(templateBindings))
+  const homeBindings = {
+    ...templateBindings,
+    // SSR 不派发原生点击，和上面的 DnaButton 一样保留模板绑定的处理器。
+    _createElementVNode(tag, props, ...args) {
+      if (tag === "button" && props?.onClick) {
+        buttonClicks.push(() => { if (!props.disabled) props.onClick() })
+      }
+      return vue.createElementVNode(tag, props, ...args)
+    }
+  }
+  const renderTemplate = new Function(...Object.keys(homeBindings), compiledTemplate)(...Object.values(homeBindings))
   const render = async () => {
     buttonClicks.length = 0
     const app = vue.createSSRApp({ setup() { return api }, render: renderTemplate })
@@ -585,6 +595,41 @@ test("已选孩子被撤权时立即清空内容和选择，只在家长主动�
   assert.deepEqual(harness.calls.filter(([key]) => key === "switchStudent"), [["switchStudent", 7]])
   assert.match(await harness.render(), /乐乐主动帮小朋友分餐具/)
   assert.doesNotMatch(await harness.render(), /朵朵|重新选择孩子/)
+})
+
+test("重选按钮随长姓名和班级换行增高，确认期间所有选项都禁用", async t => {
+  const child = {
+    ...STUDENTS[1],
+    name: "体验丙阿依古丽·麦麦提江·托合提·阿卜杜拉",
+    class_name: "合成园向日葵多语言探索混龄特色实验小一班"
+  }
+  const confirmation = deferred()
+  const attempts = []
+  const home = createHomeHarness(t, {
+    initialSid: null,
+    storage: new Map([["parent_home_reselect", true]]),
+    fetchers: {
+      fetchStudents: async () => ({ data: { list: [STUDENTS[0], child] } }),
+      switchStudent(id) { attempts.push(id); return confirmation.promise }
+    }
+  })
+  await home.load()
+  const html = await home.render()
+  assert.ok(html.includes(child.name + " · " + child.class_name))
+  assert.equal((html.match(/<button[^>]*class="reselect-child"/g) || []).length, 2)
+  const style = source.match(/\.reselect-child\s*\{([^}]+)/)?.[1] || ""
+  assert.match(style, /min-height:\s*88rpx/)
+  assert.doesNotMatch(style, /(?:^|\s)(?:max-)?height:\s*\d/)
+  assert.match(style, /overflow-wrap:\s*anywhere/)
+
+  await home.clickButton(1)
+  assert.equal((await home.render()).match(/<button[^>]*\bdisabled\b/g)?.length, 2)
+  await home.clickButton(0)
+  assert.deepEqual(attempts, [child.id])
+  assert.equal(home.selected(), null)
+  confirmation.resolve({ data: { current_student: child } })
+  await flush()
+  assert.equal(home.selected(), child.id)
 })
 
 test("撤权后名单加载失败，重试、刷新和重新进入只重读名单，禁止省略孩子查询首页", async (t) => {
