@@ -151,7 +151,11 @@ func (s *TeacherPortalService) ResolveContext(ctx context.Context, userID, kinde
 	var profile domain.TeacherProfile
 	if err := s.db.WithContext(ctx).
 		Where("user_id = ? AND kindergarten_id = ?", userID, out.KindergartenID).
-		First(&profile).Error; err == nil && strings.TrimSpace(profile.RealName) != "" {
+		First(&profile).Error; err != nil && dedicated {
+		// Only an actual empty name permits the current membership's nickname.
+		// A missing or unavailable roster row is not proof of that choice.
+		return nil, ErrAuthStorageUnavailable
+	} else if err == nil && strings.TrimSpace(profile.RealName) != "" {
 		out.TeacherName = profile.RealName
 	}
 

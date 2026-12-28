@@ -20,6 +20,10 @@ import (
 func (h *Handler) teacherPortalContext(c *gin.Context) (*service.TeacherPortalContext, bool) {
 	tc, err := h.teacherPortalSvc.ResolveContext(c.Request.Context(), middleware.GetUserID(c), middleware.GetKindergartenID(c))
 	if err != nil {
+		if errors.Is(err, service.ErrAuthStorageUnavailable) {
+			mediaFailure(c, err)
+			return nil, false
+		}
 		if errors.Is(err, service.ErrTeacherContext) {
 			response.ErrForbidden(c, "未绑定老师班级，请联系管理员")
 			return nil, false
