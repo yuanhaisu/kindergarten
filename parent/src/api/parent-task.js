@@ -125,10 +125,11 @@ export function fetchCheckinHistory(id, params = {}) {
 
 // 读标记：同时清除当前孩子在该任务下的主回应与补充回应未读。
 // 已结束任务也可清除；失败不阻塞详情渲染（错误由调用页只记日志），所以 silent。
-export function markTaskRead(id, studentId) {
+export function markTaskRead(id, studentId, canReplay) {
   return requestWithAuth({
     url: `/parent/tasks/${id}/read?student_id=${Number(studentId) || 0}`,
     method: "POST",
+    canReplay,
     silent: true
   })
 }
