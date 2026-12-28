@@ -5,7 +5,6 @@ import (
 	"sync"
 	"time"
 
-	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
 	"kindergarten-server/pkg/log"
 )
@@ -13,14 +12,14 @@ import (
 const (
 	// noticePublishScanLimit 每轮扫描上限：单条独立更新，限制批量避免长事务（设计 D1）。
 	noticePublishScanLimit = 100
-	// noticePublishInterval 默认扫描间隔：到点最多延迟一个间隔，可接受（设计 D1）。
+	// noticePublishInterval 每个间隔处理一批，积压超过一批时逐轮续扫。
 	noticePublishInterval = 60 * time.Second
 )
 
 // NoticeSchedulerRepo 定时发布所需的最小仓储操作。
 // 抽成接口是为了测试能注入单条失败（失败隔离），生产实现是 *repository.NoticeRepo。
 type NoticeSchedulerRepo interface {
-	ListDueScheduledNotices(ctx context.Context, now time.Time, limit int) ([]domain.Notice, error)
+	ScanDueScheduledNotices(ctx context.Context, now time.Time, limit int, after *repository.NoticeScanCursor) ([]repository.NoticeScanCursor, error)
 	PublishScheduledNotice(ctx context.Context, noticeID uint64, now time.Time) (bool, error)
 }
 
@@ -33,6 +32,8 @@ type NoticeScheduler struct {
 	repo     NoticeSchedulerRepo
 	interval time.Duration
 	limit    int
+	runMu    sync.Mutex
+	after    *repository.NoticeScanCursor
 
 	startOnce sync.Once
 	stopOnce  sync.Once
@@ -58,19 +59,32 @@ func NewNoticeSchedulerForApp(repo *repository.NoticeRepo) *NoticeScheduler {
 }
 
 // RunOnce 执行一轮扫描并逐条发布，返回本轮成功发布条数。
-// 单条发布失败只记结构化日志并继续（失败条目保持定时状态，下一轮自然重试）；
-// 只有扫描本身失败才返回错误，由调用方记录后等下一轮。
+// 单条失败保留定时状态，整批失败也按最后扫描位置推进，扫到队尾后从头重试。
 func (s *NoticeScheduler) RunOnce(ctx context.Context) (int, error) {
+	s.runMu.Lock()
+	defer s.runMu.Unlock()
+
 	now := time.Now()
-	due, err := s.repo.ListDueScheduledNotices(ctx, now, s.limit)
+	due, err := s.repo.ScanDueScheduledNotices(ctx, now, s.limit, s.after)
+	if err == nil && len(due) == 0 && s.after != nil {
+		// 上轮恰好满批，或其余通知已被其他实例处理。本轮仍可从头扫描。
+		due, err = s.repo.ScanDueScheduledNotices(ctx, now, s.limit, nil)
+	}
 	if err != nil {
 		return 0, err
 	}
 	published := 0
 	for i := range due {
+		// 取消时保留上一页游标，未处理的通知下轮仍可扫描。已提交的发布不会重发。
+		if err := ctx.Err(); err != nil {
+			return published, err
+		}
 		id := due[i].ID
 		ok, err := s.repo.PublishScheduledNotice(ctx, id, now)
 		if err != nil {
+			if ctx.Err() != nil {
+				return published, ctx.Err()
+			}
 			log.L(ctx).Error("notice scheduled publish failed", "notice_id", id, "err", err)
 			continue
 		}
@@ -80,6 +94,11 @@ func (s *NoticeScheduler) RunOnce(ctx context.Context) (int, error) {
 		}
 		published++
 		log.L(ctx).Info("notice scheduled published", "notice_id", id)
+	}
+	s.after = nil
+	if len(due) > 0 && len(due) == s.limit {
+		last := due[len(due)-1]
+		s.after = &last
 	}
 	return published, nil
 }
