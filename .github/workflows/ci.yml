@@ -697,6 +697,14 @@ jobs:
         run: |
           set -o pipefail
           go test -json ./internal/testutil/authharness -count=1 -timeout 600s | tee /tmp/authharness.json
+          for suffix in ScheduledNoticeGrantContinuity ScheduledNoticeEvidence ScheduledNoticeUnavailableHTTP \
+            ScheduledNoticeRevokedBeforeLock ScheduledNoticeTwoGardens ScheduledNoticeQueueIsolation \
+            ScheduledNoticeRecipientRoles ScheduledNoticeRevoked ScheduledNoticeAtMostOnce \
+            ScheduledNoticeLateDecisionAndRejection ScheduledNoticeTransientAndUnsigned ScheduledNoticeReminder \
+            ScheduledNoticeAdminRevoked ScheduledNoticeCancelOnDelete NoticeDeleteAfterConcurrentSubmission \
+            NoticeRemindAfterConcurrentReceipt NoticeDeleteRollsBackCleanup NoticeDraftRequiresCurrentTeacher; do
+            grep -q "\"Action\":\"pass\".*\"Test\":\"TestDedicated$suffix\"" /tmp/authharness.json
+          done
           for suffix in RequiresSameSourceAndIdentity ParentSamePhoneSeparateGardensAndRole ParentRejectsConflictAndWrongScope \
             TeacherInviteConcurrentAndRevokedRetry TeacherAuditFailureRollsBack ConsentIsPinnedToIdentityAndGarden \
             ParentChangesDuringPhoneExchange ConflictIsLocalAndDoesNotResurrectHistory ParentRechecksLegacyPhone PhoneUnavailable \
@@ -724,9 +732,7 @@ jobs:
           grep -q '"Action":"pass".*"Test":"TestDedicatedContactAdminHTTP"' /tmp/authharness.json
           grep -q '"Action":"pass".*"Test":"TestMiniappPublicNamesRejectedBeforeWrite"' /tmp/authharness.json
           grep -q '"Action":"pass".*"Test":"TestTeacherInvitationUnbindRejectsPreviousCode"' /tmp/authharness.json
-          for suffix in Evidence UnavailableHTTP RevokedBeforeLock TwoGardens StaleSibling \
-            ReceiptRevoked ReceiptAndReminder RecipientRoles LateDecisionAndRejection \
-            TransientAndUnsigned Reminder AdminRevoked CancelOnDelete; do
+          for suffix in StaleSibling ReceiptRevoked ReceiptAndReminder; do
             grep -q "\"Action\":\"pass\".*\"Test\":\"TestDedicatedScheduledNotice$suffix\"" /tmp/authharness.json
           done
           for test in TestDedicatedPlatformOnboardThroughOpeningAndClose \
@@ -738,7 +744,6 @@ jobs:
             TestDedicatedHistoryMixedRolesPreserveAudit \
             TestDedicatedAlbumRetentionNeverUpgradesExistingSession TestDedicatedAlbumRetentionConsentRechecksFinalInstant \
             TestDedicatedWriteLateDenialReturnsUnauthorized TestDedicatedWriteLosingCredentialsDuringProfileReturnsUnavailable \
-            TestDedicatedScheduledNoticeRevoked TestDedicatedScheduledNoticeAtMostOnce \
             TestDedicatedMediaSigningRechecksGrowthAndLiveChild TestDedicatedMediaRechecksConsentAndAdminPermissionBeforeSigning \
             TestDedicatedMediaAlbumRevocationSimulatedExpiry TestDedicatedWriteWithdrawnUnbindScope; do
             grep -q "\"Action\":\"pass\".*\"Test\":\"$test\"" /tmp/authharness.json || exit 1
@@ -807,6 +812,11 @@ jobs:
           ! grep -q '"Action":"skip"' /tmp/dmp-media-retry.json || exit 1
           for suffix in ProvenanceMigration ProvenanceMigrationRetry ProfileMigration ProfileMigrationRetry; do
             grep -q "\"Action\":\"pass\".*\"Test\":\"TestDedicatedMedia$suffix\"" /tmp/dmp-media-retry.json
+          done
+          go test -json ./internal/service -count=1 -timeout=300s -run '^TestNoticeSchedulerQueue' | tee /tmp/dmp-queue.json
+          ! grep -q '"Action":"skip"' /tmp/dmp-queue.json || exit 1
+          for suffix in RotationUnderArrivals ConcurrentInstances VanishedTailAndScanError InterruptedPage; do
+            grep -q "\"Action\":\"pass\".*\"Test\":\"TestNoticeSchedulerQueue$suffix\"" /tmp/dmp-queue.json
           done
       - name: Notice review transaction and dispatch guard
         working-directory: server
