@@ -187,8 +187,8 @@ func TestDedicatedScheduledNoticeReceiptAndReminder(t *testing.T) {
 			case err := <-receipt:
 				t.Fatalf("parent did not lock notice: %v", err)
 			case <-parentCtx.Done():
-				<-receipt
-				t.Fatal("parent did not reach notice lock")
+				receiptErr := <-receipt
+				t.Fatalf("parent did not reach notice lock: %v (receipt: %v)", parentCtx.Err(), receiptErr)
 			}
 			reminder, err := f.portal.RemindNotice(teacherCtx, f.tc, id)
 			resume()
