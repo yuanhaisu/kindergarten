@@ -1,7 +1,8 @@
 <script setup>
 import { computed, ref } from "vue"
-import { onLoad, onShow } from "@dcloudio/uni-app"
-import { getCurrentStudentId, setCurrentStudentId } from "@/utils/currentStudent"
+import { onLoad, onShow, onHide, onUnload } from "@dcloudio/uni-app"
+import { getCurrentStudentId, getSelectionRevision, setCurrentStudentId } from "@/utils/currentStudent"
+import { getSessionVersion } from "@/utils/auth"
 import { parseSceneTaskId } from "@/utils/taskScene"
 import { fetchParentHomeOverview, switchStudent } from "@/api/parent-home"
 import { ensureLogin } from "@/utils/login"
@@ -369,22 +370,43 @@ function goBind() {
   uni.navigateTo({ url: "/pages/auth/bind" })
 }
 
+let switchSeq = 0
+let hidden = false
+
+function cancelChildSwitch() {
+  hidden = true
+  switchSeq += 1
+  switchingChild.value = false
+}
+onHide(cancelChildSwitch)
+onUnload(cancelChildSwitch)
+
 async function switchToMessageChild() {
-  if (!linkedStudentId.value || switchingChild.value) return
+  const target = linkedStudentId.value
+  if (hidden || !Number.isSafeInteger(target) || target <= 0 || switchingChild.value) return
+  const ticket = ++switchSeq
+  const session = getSessionVersion()
+  const revision = getSelectionRevision()
+  const previous = getCurrentStudentId()
+  const active = () => !hidden && ticket === switchSeq && target === linkedStudentId.value &&
+    session === getSessionVersion() && revision === getSelectionRevision() && previous === getCurrentStudentId()
   switchingChild.value = true
   invalidateChildRequests()
   clearForm()
   childLabel.value = "当前孩子"
   businessDate.value = ""
   try {
-    await switchStudent(linkedStudentId.value)
-    setCurrentStudentId(linkedStudentId.value)
+    const result = await switchStudent(target)
+    if (!active()) return
+    if (Number(result?.data?.current_student?.id) !== target) throw new Error("切换结果不匹配，请重试")
+    setCurrentStudentId(target)
     await loadData(taskId.value)
   } catch (err) {
+    if (!active() || err?.code === "SESSION_CHANGED" || err?.code === "STUDENT_SELECTION_REQUIRED") return
     uni.showToast({ title: err?.message || "切换孩子失败", icon: "none" })
     if (currentSid.value) await loadData(taskId.value)
   } finally {
-    switchingChild.value = false
+    if (ticket === switchSeq) switchingChild.value = false
   }
 }
 
@@ -638,7 +660,9 @@ onLoad((options) => {
 })
 
 onShow(() => {
-  if (!bindReturnRefresh.consume(taskId.value)) return
+  const changed = hidden && taskId.value && Number(getCurrentStudentId()) !== Number(currentSid.value)
+  hidden = false
+  if (!bindReturnRefresh.consume(taskId.value) && !changed) return
   currentSid.value = getCurrentStudentId() || 0
   clearForm()
   loadData(taskId.value)

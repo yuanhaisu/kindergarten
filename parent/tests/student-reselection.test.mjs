@@ -1,6 +1,9 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
+import { compileScript, parse } from "@vue/compiler-sfc"
+import { ref, computed } from "vue"
+import * as messages from "../src/utils/messages.js"
 import * as student from "../src/utils/currentStudent.js"
 import * as auth from "../src/utils/auth.js"
 
@@ -22,6 +25,7 @@ function setup(t) {
     setStorageSync(key, value) { cache.set(key, value) },
     removeStorageSync(key) { cache.delete(key) },
     request(opts) { requests.push(opts) },
+    stopPullDownRefresh() {},
     reLaunch(opts) { routes.push(opts.url); opts.complete?.() },
     switchTab(opts) { routes.push(opts.url) },
     showToast(opts) { tips.push(opts.title) }
@@ -37,6 +41,7 @@ function setup(t) {
     getCurrentPages: () => [{ route }]
   }, "requestWithAuth")
   const home = apiModule("parent-home", http, "fetchParentHomeOverview, switchStudent, fetchHomeFeeds")
+  const messages = apiModule("parent-messages", http, "markMessageRead, fetchMessage, fetchMessages, fetchUnreadCount")
   const roster = apiModule("parent-student", http, "fetchStudents")
   const growth = apiModule("parent-growth", http, "fetchGrowthFeed")
   function respond(index, data) {
@@ -59,7 +64,118 @@ function setup(t) {
     if (bar.data.sheetOpen) return
     component.methods.onTabTap.call(bar, { currentTarget: { dataset: { index } } })
   }
-  return { ...home, ...roster, ...growth, ...http, requests, routes, tips, respond, tab, bar, open: path => { route = path } }
+  return { ...home, ...roster, ...growth, ...http, ...messages, requests, routes, tips, respond, tab, bar, open: path => { route = path } }
+}
+
+// 与真实存储和请求拦截器串联，只替换微信传输和生命周期。
+async function openInbox(t) {
+  const h = setup(t)
+  student.setCurrentStudentId(7)
+  const ticks = () => new Promise(resolve => setImmediate(resolve))
+  const raw = readFileSync(new URL("../src/pages/messages/index.vue", import.meta.url), "utf8")
+  const { descriptor } = parse(raw, { filename: "messages.vue" })
+  const compiled = compileScript(descriptor, { id: "inbox-selection-chain" }).content
+    .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+    .replace("export default", "return")
+  let load, leave
+  const bindings = {
+    ...student, ...auth, ...messages, ...h, ref, computed,
+    DnaPage: {}, DnaButton: {}, DnaCard: {}, DnaStateBlock: {},
+    onLoad(fn) { load = fn }, onShow() {}, onHide(fn) { leave = fn }, onUnload() {},
+    onPullDownRefresh() {}, onReachBottom() {}, ensureLogin: async () => {},
+    rememberPendingRoute() {}
+  }
+  const component = new Function(...Object.keys(bindings), compiled)(...Object.values(bindings))
+  const api = component.setup({}, { expose() {} })
+  async function inbox(start, id) {
+    h.respond(start, { list: [{ id: 7 }, { id: 8 }, { id: 9 }] })
+    await ticks()
+    const context = { kindergarten_id: 3, current_student_id: id }
+    assert.equal(h.requests[start + 1].data.student_id, id)
+    h.respond(start + 1, { context, list: [
+      { id: 5, context: "global", student_id: 0, kindergarten_id: 3, is_read: false }
+    ], total: 1 })
+    h.respond(start + 2, { context, total: 1 })
+    await ticks()
+  }
+  load({})
+  await ticks()
+  await inbox(0, 7)
+  return { ...h, leave, api, ticks, inbox }
+}
+
+for (const late of ["switch", "roster"]) {
+  test("真实拦截器拒绝离页后的旧消息请求，重选已确认的丙不会被回滚 " + late, async t => {
+    const h = await openInbox(t)
+    const changing = h.api.handleSwitchStudent({ id: 8 })
+    if (late === "roster") {
+      h.respond(3, { current_student: { id: 8 } })
+      await h.ticks()
+    }
+    const last = h.requests.length - 1
+    h.leave()
+    const overview = h.fetchParentHomeOverview(7)
+    h.requests[last + 1].success({ statusCode: 403, data: { code: 40300 } })
+    await assert.rejects(overview)
+    assert.equal(student.homeReselectionRequired(), true)
+    const selection = h.switchStudent(9, { reselect: true })
+    h.respond(last + 2, { current_student: { id: 9 } })
+    const result = await selection
+    student.setHomeReselectionRequired(false)
+    student.setCurrentStudentId(result.data.current_student.id)
+    h.respond(last, { current_student: { id: 8 }, list: [{ id: 8 }] })
+    await changing
+    assert.equal(student.getCurrentStudentId(), 9)
+    assert.equal(h.requests.length, last + 3)
+  })
+}
+
+test("消息页经真实拦截器切换，迟到全园回执更新乙副本并按乙复核计数", async t => {
+  const h = await openInbox(t)
+  const ack = h.api.markRead(h.api.messages.value[0])
+  const changing = h.api.handleSwitchStudent({ id: 8 })
+  h.respond(4, { current_student: { id: 8 } })
+  await h.ticks()
+  await h.inbox(5, 8)
+  await changing
+  assert.equal(student.getCurrentStudentId(), 8)
+  assert.equal(h.api.unread.value, 1)
+  h.respond(3, { id: 5, is_read: true })
+  await h.ticks()
+  assert.equal(h.requests[8].data.student_id, 8)
+  h.respond(8, { context: { kindergarten_id: 3, current_student_id: 8 }, total: 0 })
+  await ack
+  assert.equal(h.api.messages.value[0].is_read, true)
+  assert.equal(h.api.unread.value, 0)
+})
+
+test("同会话切换后只对账已发出的全园单条成功回执，去掉正文与其他元数据", async t => {
+  const h = setup(t)
+  student.setCurrentStudentId(7)
+  const ack = h.markMessageRead(9, { student_id: 7 }, { global: true })
+  assert.match(h.requests[0].url, /\/common\/messages\/9\/read\?student_id=7$/)
+  assert.deepEqual(h.requests[0].data, {})
+  student.setCurrentStudentId(8)
+  h.respond(0, { id: 9, is_read: true, content: "旧作用域正文", student_id: 7 })
+  assert.deepEqual(await ack, { code: 0, data: { id: 9, is_read: true } })
+  assert.equal(h.requests.length, 1)
+})
+
+for (const scope of ["other-id", "unread", "child", "session", "pending", "detail", "401", "error", "wrong-path"]) {
+  test("旧消息回执不可跨边界 " + scope, async t => {
+    const h = setup(t)
+    student.setCurrentStudentId(7)
+    const request = scope === "detail" ? h.fetchMessage(9, { student_id: 7 })
+      : scope === "wrong-path" ? h.requestWithAuth({ url: "/common/messages/read-all", method: "PUT", globalReadId: 9 })
+        : h.markMessageRead(9, { student_id: 7 }, { global: scope !== "child" })
+    student.setCurrentStudentId(8)
+    if (scope === "session") auth.setToken("dummy-next-session")
+    if (scope === "pending") student.setHomeReselectionRequired(true)
+    const data = { id: scope === "other-id" ? 1 : 9, is_read: scope !== "unread" }
+    h.requests[0].success({ statusCode: scope === "401" ? 401 : 200, data: { code: scope === "error" ? 40300 : 0, data } })
+    await assert.rejects(request, { code: "SESSION_CHANGED" })
+    assert.equal(h.requests.length, 1)
+  })
 }
 
 test("共享首页撤权后不能通过我的、成长或接送自动采纳首孩", t => {
