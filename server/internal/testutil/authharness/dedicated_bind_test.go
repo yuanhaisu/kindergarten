@@ -306,3 +306,37 @@ func TestDedicatedBindConflictIsLocalAndDoesNotResurrectHistory(t *testing.T) {
 	require.NoError(t, h.DB.Model(&domain.UserRole{}).Where("user_id=?", disputed.ID).Count(&roles).Error)
 	require.EqualValues(t, 2, roles)
 }
+
+func TestDedicatedBindPhoneUnavailable(t *testing.T) {
+	h := authharness.New(t)
+	g := newDMPLab(t, h).open()
+	oid := uniqueOpenID("phone-service")
+	pending := g.pending("parent", oid)
+	const phone = "13900000016"
+	target := g.roster("parent", phone)
+	bind := func(code string) *authharness.Response {
+		return h.PostJSONWithToken(t, phoneBindPath, pending.Token, map[string]string{"wx_phone_code": code})
+	}
+	n := len(h.WeChat.Calls())
+	h.WeChat.PhoneFailure = context.DeadlineExceeded
+	failed := bind("sample-outage")
+	h.WeChat.PhoneFailure = nil
+	require.Equal(t, 503, failed.Status)
+	require.Equal(t, 50300, failed.EnvelopeCode(t))
+	require.NotContains(t, string(failed.Body), "sample-outage")
+	require.NotContains(t, string(failed.Body), "deadline")
+	require.NotContains(t, string(failed.Body), phone)
+	require.Len(t, h.WeChat.Calls(), n+1)
+	bad := bind("not-issued")
+	require.Equal(t, 40030, bad.EnvelopeCode(t))
+	var identity domain.UserIdentity
+	require.NoError(t, h.DB.Where("app_id=? AND open_id=?", g.app("parent"), oid).First(&identity).Error)
+	require.Equal(t, pending.User.ID, identity.UserID)
+	var before int64
+	require.NoError(t, h.DB.Table("miniapp_bindings").Where("identity_id=?", identity.ID).Count(&before).Error)
+	require.Zero(t, before)
+	g.assertAudit(target.ID, "bind_parent_phone", 0)
+	h.WeChat.StubAppPhone(g.app("parent"), "fresh-sample", phone)
+	require.Equal(t, 200, bind("fresh-sample").Status)
+	g.assertAudit(target.ID, "bind_parent_phone", 1)
+}

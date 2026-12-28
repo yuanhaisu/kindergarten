@@ -29,6 +29,7 @@ type FakeWeChat struct {
 	BeforeSessionResponse func() // Optional, install before the request.
 	mu                    sync.Mutex
 	envVersion            string
+	PhoneFailure          error
 	SessionFailure        error // Optional test-only upstream error. Configure before a request.
 	appSessions           map[[2]string]*auth.Code2SessionResp
 	appPhones             map[[2]string]string
@@ -144,12 +145,15 @@ func (f *FakeWeChat) GetPhoneNumber(ctx context.Context, code string) (*auth.Pho
 	id := auth.WeChatApplicationID(ctx)
 	f.record(WeChatCall{AppID: id, Method: "GetPhoneNumber", Code: code})
 
+	if f.PhoneFailure != nil {
+		return nil, f.PhoneFailure
+	}
 	phone, ok := f.phones[code]
 	if id != "" {
 		phone, ok = f.appPhones[[2]string{id, code}]
 	}
 	if !ok {
-		return nil, fmt.Errorf("fake wechat: getPhoneNumber code %q 未登记（测试必须先 StubPhoneNumber）", code)
+		return nil, auth.ErrInvalidLoginCode
 	}
 	if f.BeforePhoneResponse != nil {
 		f.BeforePhoneResponse()
