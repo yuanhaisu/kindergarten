@@ -76,6 +76,10 @@ const DnaStateBlock = {
 function createHarness(t, overrides = {}) {
   let loadHandler
   let showHandler
+  let hideHandler
+  let unloadHandler
+  let revision = 0
+  let version = 1
   let reachBottomHandler
   let currentSid = Object.prototype.hasOwnProperty.call(overrides, "initialSid") ? overrides.initialSid : 7
   const calls = []
@@ -101,6 +105,8 @@ function createHarness(t, overrides = {}) {
     ensureLogin: async () => { calls.push(["ensureLogin"]) },
     getToken: () => "token",
     rememberPendingRoute: (path) => calls.push(["rememberPendingRoute", path]),
+    getSessionVersion: () => version,
+    getSelectionRevision: () => revision,
     getCurrentStudentId: () => currentSid,
     setCurrentStudentId: (id) => { currentSid = Number(id) || null; calls.push(["setCurrentStudentId", currentSid]) },
     fetchStudents: async (options) => { calls.push(["fetchStudents", options]); return { data: { list: overrides.students || STUDENTS } } },
@@ -135,6 +141,8 @@ function createHarness(t, overrides = {}) {
     ...vueBindings,
     onLoad(handler) { loadHandler = handler },
     onShow(handler) { showHandler = handler },
+    onHide(handler) { hideHandler = handler },
+    onUnload(handler) { unloadHandler = handler },
     onPullDownRefresh() {},
     onReachBottom(handler) { reachBottomHandler = handler },
     ...fetchers
@@ -155,7 +163,10 @@ function createHarness(t, overrides = {}) {
     load: async (query = {}) => { loadHandler?.(query); await flush() },
     show: async () => { showHandler?.(); await flush() },
     reachBottom: async () => { reachBottomHandler?.(); await flush() },
-    setSid: (id) => { currentSid = Number(id) || null },
+    hide: () => hideHandler?.(),
+    unload: () => unloadHandler?.(),
+    changeSession: () => { version++ },
+    setSid: (id) => { currentSid = Number(id) || null; revision++ },
     currentSid: () => currentSid
   }
 }
@@ -230,6 +241,78 @@ test("task-state：只按服务端固定标题前缀渲染 pending/responded，�
   const unknownRowEnd = unknownRow.indexOf('class="msg-chevron"')
   assert.ok(unknownRowEnd > 0)
   assert.doesNotMatch(unknownRow.slice(0, unknownRowEnd), /待完成|已回应/)
+})
+
+for (const scenario of ["hide", "unload", "new-session", "new-child", "same-child-new-revision", "selection-required"]) {
+  test("过时消息切换不写入、不回滚、不打断新操作 " + scenario, async (t) => {
+    const pending = deferred()
+    const attempts = []
+    const h = createHarness(t, {
+      fetchers: {
+        switchStudent: async (id) => {
+          attempts.push(id)
+          if (id === 8) return pending.promise
+          return { data: { current_student: STUDENTS[0] } }
+        }
+      }
+    })
+    await h.load()
+    h.calls.length = 0
+    const switching = h.api.handleSwitchStudent(STUDENTS[1])
+    await flush()
+    const beforeResponse = h.currentSid()
+    if (scenario === "hide") h.hide()
+    if (scenario === "unload") h.unload()
+    if (scenario === "new-session") h.changeSession()
+    if (scenario === "new-child") h.setSid(9)
+    if (scenario === "same-child-new-revision") { h.setSid(9); h.setSid(7) }
+    if (scenario === "new-session" || scenario === "unload") {
+      pending.resolve({ data: { current_student: STUDENTS[1] } })
+    } else {
+      pending.reject({ code: scenario === "selection-required" ? "STUDENT_SELECTION_REQUIRED" : "SESSION_CHANGED" })
+    }
+    await switching
+    assert.equal(h.currentSid(), scenario === "new-child" ? 9 : 7)
+    assert.equal(beforeResponse, 7)
+    assert.deepEqual(attempts, [8])
+    assert.deepEqual(h.toasts, [])
+    assert.equal(h.calls.some(([name]) => name === "setCurrentStudentId" || name === "fetchMessages"), false)
+    if (scenario === "hide") {
+      await h.show()
+      assert.equal(h.api.switching.value, false)
+      assert.match(await h.render(), /孩子 7 的消息 1/)
+    }
+  })
+}
+
+test("切换期间离开又返回，旧名单迟到失败不回滚新选择", async (t) => {
+  const pending = deferred()
+  let loads = 0
+  const h = createHarness(t, {
+    fetchers: { fetchStudents: async () => ++loads === 2 ? pending.promise : { data: { list: STUDENTS } } }
+  })
+  await h.load()
+  const switching = h.api.handleSwitchStudent(STUDENTS[1])
+  await flush()
+  h.hide()
+  h.setSid(8)
+  await h.show()
+  pending.reject(new Error("late roster"))
+  await switching
+  assert.equal(h.currentSid(), 8)
+  assert.deepEqual(h.calls.filter(([name]) => name === "switchStudent").map(([, id]) => id), [8])
+  assert.deepEqual(h.toasts, [])
+  assert.match(await h.render(), /孩子 8 的消息 2/)
+})
+
+test("消息详情即使同一编号也不能接收另一园的正文或发出已读", async t => {
+  const h = createHarness(t, {
+    fetchers: { fetchMessage: async id => ({ data: scopedMessage(id, 7, { kindergarten_id: 4 }) }) }
+  })
+  await h.load()
+  await h.api.openMessage(h.api.messages.value[0])
+  assert.equal(h.api.detailItem.value, null)
+  assert.equal(h.calls.some(([name]) => name === "markMessageRead"), false)
 })
 
 test("child-switch：切换后清空旧列表并用目标孩子重载", async (t) => {
@@ -621,7 +704,10 @@ test("单条已读：旧 scope 的 global 成功对账新孩子副本与未读�
         unreadCalls += 1
         return { data: { context: { kindergarten_id: 3, current_student_id: params.student_id }, total: serverGlobalRead ? 0 : 1 } }
       },
-      markMessageRead: async () => firstRead.promise
+      markMessageRead: async (id, params, options) => {
+        assert.deepEqual(options, { global: true })
+        return firstRead.promise
+      }
     }
   })
   await harness.load()

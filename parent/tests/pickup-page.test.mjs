@@ -10,6 +10,8 @@ import { renderToString } from "@vue/server-renderer"
 import { relationLabel } from "../src/utils/relation.js"
 import * as time from "../src/utils/time.js"
 import * as pickup from "../src/utils/pickup.mjs"
+import * as auth from "../src/utils/auth.js"
+import * as selection from "../src/utils/currentStudent.js"
 
 const vueBindings = Object.fromEntries(
   Object.entries(vue).filter(([key]) => /^[A-Za-z_$][\w$]*$/.test(key))
@@ -110,7 +112,7 @@ const DnaStateBlock = {
 }
 
 function createPickupHarness(t, overrides = {}) {
-  let sid = Object.prototype.hasOwnProperty.call(overrides, "initialSid") ? overrides.initialSid : 7
+  const cache = new Map()
   const syncedStudents = []
   let showHandler
   let hideHandler
@@ -124,12 +126,18 @@ function createPickupHarness(t, overrides = {}) {
   const timerCalls = []
   const previousUni = globalThis.uni
   const uniMock = {
+    getStorageSync: key => cache.get(key) ?? "",
+    setStorageSync(key, value) { cache.set(key, value) },
+    removeStorageSync(key) { cache.delete(key) },
     showToast(options) { toasts.push(options) },
     showModal(options) { modals.push(options) },
     navigateTo(options) { navigations.push(options) },
     stopPullDownRefresh() { calls.push(["stopPullDownRefresh"]) }
   }
   globalThis.uni = uniMock
+  auth.setToken("dummy-session")
+  auth.setUser({ id: 1, roles: [{ kindergarten_id: 2 }] })
+  selection.setCurrentStudentId("initialSid" in overrides ? overrides.initialSid : 7)
   t.mock.method(globalThis, "setInterval", (handler, delay) => {
     timerCalls.push(["set", handler, delay])
     return 1
@@ -148,7 +156,7 @@ function createPickupHarness(t, overrides = {}) {
       return {
         data: {
           date: TODAY,
-          current_student: { id: sid, name: "乐乐", class_name: "小一班" }
+          current_student: { id: requestedSid, name: "乐乐", class_name: "小一班" }
         }
       }
     },
@@ -187,10 +195,11 @@ function createPickupHarness(t, overrides = {}) {
     onUnload(handler) { unloadHandler = handler },
     onPullDownRefresh(handler) { pullHandler = handler },
     ensureLogin: async () => {},
-    getCurrentStudentId: () => sid,
+    ...auth,
+    ...selection,
     syncCurrentStudentFromOverview: (data) => {
       syncedStudents.push(data?.current_student?.id)
-      sid = Number(data?.current_student?.id) || sid
+      selection.syncCurrentStudentFromOverview(data)
     },
     syncTabBar: (index) => tabCalls.push(index),
     relationLabel,
@@ -220,8 +229,8 @@ function createPickupHarness(t, overrides = {}) {
     tabCalls,
     timerCalls,
     syncedStudents,
-    setSid(value) { sid = value },
-    currentSid: () => sid,
+    setSid: selection.setCurrentStudentId,
+    currentSid: selection.getCurrentStudentId,
     render,
     load: async () => {
       await showHandler?.()
@@ -560,6 +569,242 @@ test("指定抽屉展示有效授权人，更换时明确警告旧接送码失�
   assert.ok(harness.calls.some(([name, personId, studentId]) => name === "designate" && personId === 10 && studentId === 7))
   assert.equal(harness.api.sheetOpen.value, false)
   assert.equal(harness.api.actingId.value, null)
+})
+
+test("甲未指定时后台切到乙，旧入口不打开乙的名单，复核乙后需重新选择并提示旧码失效", async (t) => {
+  const harness = createPickupHarness(t, {
+    fetchers: {
+      fetchParentHomeOverview: async id => ({
+        data: { current_student: { id, name: id === 7 ? "甲" : "乙" }, students: [{ id: 7 }, { id: 8 }] }
+      }),
+      fetchDesignatedPerson: async id => ({ data: id === 7 ? { state: "none" } : designationFixture })
+    }
+  })
+  await harness.load()
+  assert.match(await harness.render(), /甲.*指定今日接走人/)
+  harness.setSid(8)
+  await harness.api.handlePrimaryAction()
+  await flush()
+  if (harness.api.sheetOpen.value) {
+    harness.api.handleDesignate(harness.api.sheetPersons.value[0])
+    await harness.modals[0]?.success({ confirm: true })
+  }
+  assert.deepEqual(harness.calls.filter(([name]) => name === "designate" || name === "allPersons"), [])
+  assert.equal(harness.modals.length, 0)
+  assert.match(await harness.render(), /乙.*王磊/)
+
+  harness.api.openDesignateSheet()
+  await flush()
+  harness.api.handleDesignate(harness.api.sheetPersons.value[0])
+  assert.match(harness.modals[0].content, /接送码会失效/)
+  await harness.modals[0].success({ confirm: true })
+  assert.deepEqual(harness.calls.filter(([name]) => name === "designate"), [["designate", 10, 8]])
+})
+
+for (const [change, apply] of [
+  ["切孩", () => selection.setCurrentStudentId(8)],
+  ["切回原孩子", () => {
+    selection.setCurrentStudentId(8)
+    selection.setCurrentStudentId(7)
+  }],
+  ["会话更替", () => auth.setToken("dummy-next-session")],
+  ["园所变化", () => auth.setUser({ id: 1, roles: [{ kindergarten_id: 3 }] })]
+]) {
+  test(`已打开的抽屉在${change}后不接受旧名单点击，须重新核验`, async t => {
+    const harness = createPickupHarness(t)
+    await harness.load()
+    harness.api.openDesignateSheet()
+    await flush()
+    const person = harness.api.sheetPersons.value[0]
+    apply()
+    harness.api.handleDesignate(person)
+    assert.equal(harness.modals.length, 0)
+    assert.equal(harness.api.sheetOpen.value, false)
+    assert.doesNotMatch(await harness.render(), /乐乐|王磊|李静/)
+    await flush()
+    assert.equal(harness.calls.filter(([name]) => name === "overview").length, 2)
+    assert.match(await harness.render(), /出示接送码/)
+  })
+}
+
+for (const stage of ["弹窗", "预检"]) {
+  test(`指定${stage}期间切孩再切回，旧确认不提交也不沿用旧名单`, async t => {
+    const preflight = deferred()
+    let calls = 0
+    const harness = createPickupHarness(t, { fetchers: {
+      fetchPickupToday: async () => ++calls === 2 ? preflight.promise : { data: todayFixture }
+    } })
+    await harness.load()
+    harness.api.openDesignateSheet()
+    await flush()
+    harness.api.handleDesignate(harness.api.sheetPersons.value[0])
+    const confirm = () => harness.modals[0].success({ confirm: true })
+    const pending = stage === "预检" ? confirm() : null
+    harness.setSid(8)
+    harness.setSid(7)
+    preflight.resolve({ data: todayFixture })
+    await (pending || confirm())
+    await flush()
+    assert.equal(harness.calls.some(([name]) => name === "designate"), false)
+    assert.equal(harness.api.sheetOpen.value, false)
+    assert.equal(harness.toasts.length, 0)
+    assert.match(await harness.render(), /出示接送码/)
+  })
+}
+
+for (const leave of ["hide", "unload"]) {
+  test(`接送页 ${leave} 后旧预检不得提交，重新进入可正常指定`, async t => {
+    const delayed = deferred()
+    let requests = 0
+    const harness = createPickupHarness(t, { fetchers: {
+      fetchPickupToday: async () => ++requests === 2 ? delayed.promise : { data: todayFixture }
+    } })
+    const confirm = async () => {
+      harness.api.openDesignateSheet()
+      await flush()
+      harness.api.handleDesignate(harness.api.sheetPersons.value[0])
+      return harness.modals.at(-1).success({ confirm: true })
+    }
+    await harness.load()
+    const pending = confirm()
+    await flush()
+    harness[leave]()
+    delayed.resolve({ data: todayFixture })
+    await pending
+    assert.equal(harness.calls.some(([name]) => name === "designate"), false)
+    assert.equal(harness.api.sheetOpen.value, false)
+    assert.equal(harness.toasts.length, 0)
+    if (leave === "hide") {
+      await harness.load()
+      await confirm()
+      assert.deepEqual(harness.calls.filter(([name]) => name === "designate"), [["designate", 10, 7]])
+    }
+  })
+}
+
+for (const result of ["成功", "SESSION_CHANGED"]) {
+  test(`概览在途切孩再切回，旧请求返回${result}时重新拉取最新身份`, async t => {
+    const pending = deferred()
+    let calls = 0
+    const harness = createPickupHarness(t, { fetchers: {
+      fetchParentHomeOverview: async id => ++calls === 1 ? pending.promise :
+        { data: { current_student: { id, name: "新抬头" } } }
+    } })
+    await harness.load()
+    harness.setSid(8)
+    harness.setSid(7)
+    if (result === "成功") pending.resolve({ data: { current_student: { id: 7, name: "旧抬头" } } })
+    else pending.reject({ code: "SESSION_CHANGED" })
+    await flush()
+    assert.deepEqual(harness.syncedStudents, [7])
+    assert.match(await harness.render(), /新抬头/)
+    assert.doesNotMatch(await harness.render(), /旧抬头/)
+  })
+}
+
+for (const [resource, fetcher, recovered] of [
+  ["今日状态", "fetchPickupToday", { data: todayFixture }],
+  ["今日指定", "fetchDesignatedPerson", { data: designationFixture }],
+  ["授权摘要", "fetchAuthorizedPersons", { data: { list: personsFixture, total: 2 } }],
+  ["抽屉名单", "fetchAllAuthorizedPersons", { list: personsFixture, total: 2 }]
+]) {
+  test(`${resource}在途切孩，旧拒绝不得误伤新页面并自动按新选择恢复`, async t => {
+    const pending = deferred()
+    const harness = createPickupHarness(t, { fetchers: {
+      [fetcher]: async id => id === 7 ? pending.promise : recovered
+    } })
+    await harness.load()
+    if (fetcher === "fetchAllAuthorizedPersons") harness.api.openDesignateSheet()
+    harness.setSid(8)
+    pending.reject({ code: 40300, message: "甲已失效" })
+    await flush()
+    assert.deepEqual(harness.syncedStudents, [7, 8])
+    assert.equal(harness.api.sheetOpen.value, false)
+    assert.equal(harness.api.loading.value, false)
+    assert.match(await harness.render(), /出示接送码/)
+    assert.doesNotMatch(await harness.render(), /甲已失效|选择今天接走的人/)
+  })
+}
+
+test("授权失效的复核在切孩后才拒绝，不能撤下新孩子的信息", async t => {
+  t.mock.method(console, "warn", () => {})
+  const recheck = deferred()
+  let calls = 0
+  const harness = createPickupHarness(t, { fetchers: {
+    fetchParentHomeOverview: async id => ++calls === 2 ? recheck.promise :
+      { data: { current_student: { id, name: id === 7 ? "甲" : "乙" } } },
+    designatePickupPerson: async () => { throw { code: 40300, message: "甲的授权失效" } }
+  } })
+  await harness.load()
+  harness.api.openDesignateSheet()
+  await flush()
+  harness.api.handleDesignate(harness.api.sheetPersons.value[0])
+  const pending = harness.modals[0].success({ confirm: true })
+  await flush()
+  harness.setSid(8)
+  await harness.pull()
+  recheck.reject({ code: "SESSION_CHANGED" })
+  await pending
+  assert.match(await harness.render(), /乙.*出示接送码/)
+  assert.doesNotMatch(await harness.render(), /甲的授权失效/)
+})
+
+for (const [reason, leave] of [
+  ["隐藏", harness => harness.hide()],
+  ["退出登录", () => auth.clearAuth()],
+  ["会话改变", () => auth.setToken("dummy-next-session")]
+]) {
+  test(`指定已提交后${reason}，迟到成功不得回填、提示或在后台重发`, async t => {
+    const post = deferred()
+    const harness = createPickupHarness(t, { fetchers: { designatePickupPerson: () => post.promise } })
+    await harness.load()
+    harness.api.openDesignateSheet()
+    await flush()
+    harness.api.handleDesignate(harness.api.sheetPersons.value[0])
+    const pending = harness.modals[0].success({ confirm: true })
+    await flush()
+    leave(harness)
+    post.resolve({ data: { person: { name: "迟到接走人" } } })
+    await pending
+    await flush()
+    assert.deepEqual(harness.toasts, [])
+    assert.doesNotMatch(await harness.render(), /迟到接走人|选择今天接走的人/)
+    assert.deepEqual(harness.calls.filter(([name]) => name === "overview").map(([, id]) => id),
+      reason === "会话改变" ? [7, 7] : [7])
+  })
+}
+
+for (const action of ["goQRCode", "goAuthorized", "goAddAuthorized", "goGrowth", "refreshToday", "refreshDesignation", "refreshSheetPersons"]) {
+  test(`${action} 在选择变化后先复核，不沿用旧页面跳转或单独请求新孩子分区`, async t => {
+    const harness = createPickupHarness(t, { fetchers: {
+      fetchGrowthFeed: async () => ({ data: { list: [{ id: 99, date: TODAY }] } })
+    } })
+    await harness.load()
+    harness.setSid(8)
+    await harness.api[action]()
+    await flush()
+    assert.deepEqual(harness.navigations, [])
+    assert.deepEqual(harness.syncedStudents, [7, 8])
+    assert.deepEqual(harness.calls.filter(([, id]) => id === 8).map(([name]) => name),
+      ["overview", "today", "designation", "persons"])
+  })
+}
+
+test("已换到乙的抽屉后，不接受甲的迟到选人事件", async t => {
+  const harness = createPickupHarness(t, { fetchers: {
+    fetchAllAuthorizedPersons: async id => ({ list: id === 7 ? personsFixture : [{ id: 33, name: "乙的亲属" }] })
+  } })
+  await harness.load()
+  harness.api.openDesignateSheet()
+  await flush()
+  const oldPerson = harness.api.sheetPersons.value[0]
+  harness.setSid(8)
+  await harness.pull()
+  harness.api.openDesignateSheet()
+  await flush()
+  harness.api.handleDesignate(oldPerson)
+  assert.equal(harness.modals.length, 0)
+  assert.match(await harness.render(), /乙的亲属/)
 })
 
 test("已加载页面 overview 刷新失败时展示整页重试，不卡在禁用加载态", async (t) => {

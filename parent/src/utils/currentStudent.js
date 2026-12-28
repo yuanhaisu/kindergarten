@@ -19,12 +19,19 @@ export function syncHomeSelectionBar() {
   if (bar.data.sheetOpen !== sheetOpen) bar.setData({ sheetOpen })
 }
 
+export function getSelectionRevision() {
+  return Number(uni.getStorageSync("parent_reselection_revision")) || 0
+}
+
+function advanceSelection() {
+  uni.setStorageSync("parent_reselection_revision", getSelectionRevision() + 1)
+}
+
 export function setHomeReselectionRequired(required) {
   if (required) uni.removeStorageSync(CURRENT_STUDENT_KEY)
   if (homeReselectionRequired() === required) return
   // 与请求层共享代次。重选结束后，撤权前发出的响应也不能再提交首孩。
-  const revision = Number(uni.getStorageSync("parent_reselection_revision")) || 0
-  uni.setStorageSync("parent_reselection_revision", revision + 1)
+  advanceSelection()
   if (required) uni.setStorageSync(HOME_RESELECT_KEY, true)
   else uni.removeStorageSync(HOME_RESELECT_KEY)
   syncHomeSelectionBar()
@@ -43,7 +50,9 @@ export function setHomeReselectionRequired(required) {
  */
 export function setCurrentStudentId(id) {
   const n = Number(id)
-  if (!n || n <= 0) {
+  const before = getCurrentStudentId()
+  if (before && n !== before) advanceSelection()
+  if (!Number.isSafeInteger(n) || n <= 0) {
     uni.removeStorageSync(CURRENT_STUDENT_KEY)
     return
   }
@@ -80,5 +89,7 @@ export function clearCurrentStudentId() {
  */
 export function syncCurrentStudentFromOverview(data) {
   const id = data && data.current_student && data.current_student.id
-  if (id) setCurrentStudentId(id)
+  // 概览可能先于同页的其他请求完成。被动同步只负责首次填充，
+  // 不能覆盖等待期间已明确确认的新选择。主动切换由页面核验后提交。
+  if (id && !getCurrentStudentId()) setCurrentStudentId(id)
 }

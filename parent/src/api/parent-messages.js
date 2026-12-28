@@ -26,11 +26,12 @@ export function fetchMessage(id, params = {}) {
 }
 
 // 单条已读。silent：标记失败不该打断用户看内容，错误由调用方记日志。
-export function markMessageRead(id, params = {}) {
+export function markMessageRead(id, params = {}, options = {}) {
   return requestWithAuth({
     url: `/common/messages/${id}/read${scopeQuery(params)}`,
     method: "PUT",
     data: {},
+    ...(options.global === true ? { globalReadId: id } : {}),
     silent: true,
     deferConsentRedirect: true
   })
