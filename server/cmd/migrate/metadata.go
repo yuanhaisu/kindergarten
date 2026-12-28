@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	mysqldrv "github.com/go-sql-driver/mysql"
+	"github.com/pressly/goose/v3"
+	"github.com/pressly/goose/v3/database"
 )
 
 // MySQL silently hides triggers from INFORMATION_SCHEMA.TRIGGERS when
@@ -42,15 +44,15 @@ func checkForwardMetadata(ctx context.Context, db *sql.DB, command string, args 
 		return nil
 	}
 
-	// Match goose's max-version ordering without initializing a new ledger.
-	var current int64
-	err := db.QueryRowContext(ctx, "SELECT COALESCE(MAX(version_id),0) FROM goose_db_version").Scan(&current)
-	var mysqlErr *mysqldrv.MySQLError
-	if err != nil && (!errors.As(err, &mysqlErr) || mysqlErr.Number != 1146) {
+	current, highest, err := migrationVersions(ctx, db)
+	if err != nil {
 		return errors.New("migration metadata: cannot read migration history")
 	}
-	if current >= target {
+	if current >= target || (command == "up-by-one" && highest < 25) {
 		return nil
+	}
+	if current != highest {
+		return errors.New("migration metadata: inconsistent migration history; review the version ledger before retrying")
 	}
 	if command == "up-by-one" {
 		target = current + 1
@@ -59,10 +61,59 @@ func checkForwardMetadata(ctx context.Context, db *sql.DB, command string, args 
 	for v := max(current+1, 26); v <= target; v++ {
 		tables = append(tables, triggerTargets[v]...)
 	}
-	if len(tables) == 0 {
-		return nil
+	if err := requireTriggerVisibility(ctx, db, tables); err != nil {
+		return err
 	}
-	return requireTriggerVisibility(ctx, db, tables)
+	// The published 27 SQL checks legacy definitions but cannot detect
+	// triggers on tables left behind by an interrupted upgrade.
+	if current < 27 && target >= 27 {
+		t := triggerTargets[27]
+		var found bool
+		err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM information_schema.triggers
+			WHERE event_object_schema=DATABASE() AND event_object_table IN (?,?,?))`,
+			t[0], t[1], t[2]).Scan(&found)
+		if err != nil {
+			return errors.New("migration metadata: cannot inspect triggers for migration 27")
+		}
+		if found {
+			return errors.New("migration metadata: unexpected trigger before migration 27; preserve contact history and review before retrying")
+		}
+	}
+	return nil
+}
+
+// Goose v3.24.3 uses the highest recorded number for up, but version
+// takes the newest applied row after ignoring superseded entries. Read
+// the same ordered history once, without creating a missing ledger.
+func migrationVersions(ctx context.Context, db *sql.DB) (current, highest int64, err error) {
+	store, err := database.NewStore(database.DialectMySQL, goose.TableName())
+	if err != nil {
+		return 0, 0, err
+	}
+	history, err := store.ListMigrations(ctx, db)
+	if err != nil {
+		var mysqlErr *mysqldrv.MySQLError
+		if errors.As(err, &mysqlErr) && mysqlErr.Number == 1146 {
+			return 0, 0, nil
+		}
+		return 0, 0, err
+	}
+	current = -1
+	reverted := make(map[int64]bool)
+	for _, row := range history {
+		highest = max(highest, row.Version)
+		if current < 0 && !reverted[row.Version] {
+			if row.IsApplied {
+				current = row.Version
+			} else {
+				reverted[row.Version] = true
+			}
+		}
+	}
+	if current < 0 {
+		return 0, 0, goose.ErrNoNextVersion
+	}
+	return current, highest, nil
 }
 
 // SHOW GRANTS uses the session's identifier quoting. Match whole privileges,

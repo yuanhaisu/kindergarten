@@ -11,6 +11,86 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func expectContactTriggers(mock sqlmock.Sqlmock) *sqlmock.ExpectedQuery {
+	return mock.ExpectQuery("SELECT EXISTS.*information_schema.triggers.*event_object_schema=DATABASE.+event_object_table IN").
+		WithArgs("dedicated_contacts", "dedicated_contact_history", "dedicated_member_revisions")
+}
+
+const listHistory = "(?i)SELECT version_id, is_applied from goose_db_version ORDER BY id DESC"
+
+func atVersion(mock sqlmock.Sqlmock, current int64) {
+	mock.ExpectQuery(listHistory).WillReturnRows(sqlmock.NewRows([]string{"version_id", "is_applied"}).AddRow(current, true))
+}
+
+func TestMigration27AmbiguousHistory(t *testing.T) {
+	for _, tc := range []struct {
+		command string
+		history *sqlmock.Rows
+		block   bool
+	}{
+		{"up-to 27", sqlmock.NewRows([]string{"id", "applied"}).AddRow(27, false).AddRow(26, true), true},
+		{"up-by-one", sqlmock.NewRows([]string{"id", "applied"}).AddRow(27, false).AddRow(27, true).AddRow(26, true), true},
+		{"up", sqlmock.NewRows([]string{"id", "applied"}).AddRow(26, true).AddRow(27, true), true},
+		{"up-to 26", sqlmock.NewRows([]string{"id", "applied"}).AddRow(27, false).AddRow(26, true), false},
+		{"up-to 27", sqlmock.NewRows([]string{"id", "applied"}).AddRow(27, true).AddRow(27, false).AddRow(26, true), false},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			db, mock, err := sqlmock.New()
+			require.NoError(t, err)
+			defer func() { _ = db.Close() }()
+			mock.ExpectQuery(listHistory).WillReturnRows(tc.history)
+			args := strings.Fields(tc.command)
+			err = checkForwardMetadata(context.Background(), db, args[0], args[1:])
+			if tc.block {
+				require.ErrorContains(t, err, "inconsistent migration history")
+			} else {
+				require.NoError(t, err)
+			}
+			require.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
+}
+
+func TestMigration27ContactTriggerPreflight(t *testing.T) {
+	for _, tc := range []struct {
+		command string
+		current int64
+		found   bool
+		broken  bool
+	}{
+		{"up", 25, true, false},
+		{"up-to 27", 26, true, false},
+		{"up-by-one", 26, true, false},
+		{"up-to 27", 26, false, true},
+		{"up-to 27", 26, false, false},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			db, mock, err := sqlmock.New()
+			require.NoError(t, err)
+			defer func() { _ = db.Close() }()
+			atVersion(mock, tc.current)
+			mock.ExpectQuery("SELECT DATABASE").WillReturnRows(sqlmock.NewRows([]string{"db", "partial_revokes"}).AddRow("kg_test", false))
+			mock.ExpectQuery("SHOW GRANTS FOR CURRENT_USER").WillReturnRows(sqlmock.NewRows([]string{"grant"}).
+				AddRow("GRANT TRIGGER ON `kg_test`.* TO 'synthetic'@'%'"))
+			q := expectContactTriggers(mock)
+			if tc.broken {
+				q.WillReturnError(errors.New("private details"))
+			} else {
+				q.WillReturnRows(sqlmock.NewRows([]string{"found"}).AddRow(tc.found))
+			}
+			args := strings.Fields(tc.command)
+			err = checkForwardMetadata(context.Background(), db, args[0], args[1:])
+			if tc.found || tc.broken {
+				require.ErrorContains(t, err, "migration 27")
+				require.NotContains(t, err.Error(), "private details")
+			} else {
+				require.NoError(t, err)
+			}
+			require.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
+}
+
 // Model MySQL 8's effective SHOW GRANTS output. An empty TRIGGERS view
 // alone is indistinguishable from an account without permission to see it.
 func TestMigrationMetadataCoverage(t *testing.T) {
@@ -56,13 +136,16 @@ func TestMigrationMetadataCoverage(t *testing.T) {
 			db, mock, err := sqlmock.New()
 			require.NoError(t, err)
 			defer func() { _ = db.Close() }()
-			mock.ExpectQuery("SELECT .* FROM goose_db_version").WillReturnRows(sqlmock.NewRows([]string{"version"}).AddRow(tc.current))
+			atVersion(mock, tc.current)
 			mock.ExpectQuery("SELECT DATABASE").WillReturnRows(sqlmock.NewRows([]string{"db", "partial_revokes"}).AddRow("kg_test", true))
 			rows := sqlmock.NewRows([]string{"grants"})
 			for _, s := range tc.grants {
 				rows.AddRow(s)
 			}
 			mock.ExpectQuery("SHOW GRANTS FOR CURRENT_USER").WillReturnRows(rows)
+			if tc.allowed && tc.current < 27 {
+				expectContactTriggers(mock).WillReturnRows(sqlmock.NewRows([]string{"found"}).AddRow(false))
+			}
 			args := strings.Fields(tc.command)
 			err = checkForwardMetadata(context.Background(), db, args[0], args[1:])
 			if tc.allowed {
@@ -88,7 +171,7 @@ func TestMigrationMetadataScope(t *testing.T) {
 	} {
 		db, mock, err := sqlmock.New()
 		require.NoError(t, err)
-		mock.ExpectQuery("SELECT .* FROM goose_db_version").WillReturnRows(sqlmock.NewRows([]string{"version"}).AddRow(tc.version))
+		atVersion(mock, tc.version)
 		args := strings.Fields(tc.command)
 		require.NoError(t, checkForwardMetadata(context.Background(), db, args[0], args[1:]))
 		require.NoError(t, mock.ExpectationsWereMet())
@@ -100,11 +183,11 @@ func TestMigrationMetadataUnavailable(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	defer func() { _ = db.Close() }()
-	mock.ExpectQuery("SELECT .* FROM goose_db_version").WillReturnError(&mysqldrv.MySQLError{Number: 1142, Message: "private details"})
+	mock.ExpectQuery(listHistory).WillReturnError(&mysqldrv.MySQLError{Number: 1142, Message: "private details"})
 	err = checkForwardMetadata(context.Background(), db, "up", nil)
 	require.ErrorContains(t, err, "cannot read migration history")
 	require.NotContains(t, err.Error(), "private details")
-	mock.ExpectQuery("SELECT .* FROM goose_db_version").WillReturnError(&mysqldrv.MySQLError{Number: 1146})
+	mock.ExpectQuery(listHistory).WillReturnError(&mysqldrv.MySQLError{Number: 1146})
 	mock.ExpectQuery("SELECT DATABASE").WillReturnRows(sqlmock.NewRows([]string{"db", "partial_revokes"}).AddRow("kg_test", false))
 	mock.ExpectQuery("SHOW GRANTS FOR CURRENT_USER").WillReturnError(errors.New("private details"))
 	err = checkForwardMetadata(context.Background(), db, "up", nil)
@@ -128,7 +211,7 @@ func TestMigrationGrantScopeAndReadErrors(t *testing.T) {
 			db, mock, err := sqlmock.New()
 			require.NoError(t, err)
 			defer func() { _ = db.Close() }()
-			mock.ExpectQuery("SELECT .* FROM goose_db_version").WillReturnRows(sqlmock.NewRows([]string{"version"}).AddRow(31))
+			atVersion(mock, 31)
 			mock.ExpectQuery("SELECT DATABASE").WillReturnRows(sqlmock.NewRows([]string{"db", "partial_revokes"}).AddRow("kg_test", tc.partial))
 			rows := sqlmock.NewRows([]string{"grants"}).AddRow("GRANT TRIGGER ON `kg\\_test`.* TO 'synthetic'@'%'")
 			if tc.interrupted {
