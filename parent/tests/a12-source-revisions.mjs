@@ -4,7 +4,9 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { bindVisualReviews } from "../../scripts/visual-review.mjs"
 
+const profileName = "parent/src/pages/profile/index.vue"
 const files = {
+  [profileName]: "profile-script-1217.txt",
   "scripts/design-evidence.mjs": "design-evidence.txt",
   "parent/tests/http-session.test.mjs": "http-session.txt",
   "parent/tests/a12-evidence-bundle.test.mjs": "validator.txt",
@@ -60,6 +62,16 @@ function beforePolicy(current) {
 }
 
 export function verifyDelta(snapshot, original, current) {
+  if (snapshot === "profile-script-1217.txt") {
+    const parts = current.split("</script>")
+    assert.equal(parts.length, 2)
+    const baseline = original + "</script>" + parts[1]
+    assert.equal(digest(baseline), "94bfc83b8bb0eb7c2278ed5e0509562876ec1b823fc87293f5d17c60ac76bd44",
+      "historical profile script and unchanged template/styles")
+    assert.equal(digest(current), "626269329144c9d0bbbc960307d96b2dd6cb3297d4f0121fa44ff0d1a796a188",
+      "unregistered profile revision")
+    return digest(baseline)
+  }
   if (snapshot === "design-evidence.txt") {
     // Line numbers refer only to the pinned A12 snapshot. Undo precisely
     // the audited import, primary-shot predicate and comparison operand.
@@ -112,7 +124,12 @@ export function verifyDelta(snapshot, original, current) {
 export function verifyRevision(root, name, expected) {
   if (!Object.hasOwn(files, name)) return false
   const dir = join(root, "docs/design/history/a12-1217")
-  const policy = JSON.parse(read(join(dir, "revisions-1224-policy.json")))
+  const revision = JSON.parse(read(join(dir, "revisions-1228-profile.json")))
+  const policyText = read(join(dir, "revisions-1224-policy.json"))
+  assert.equal(digest(policyText), revision.previous)
+  const policy = JSON.parse(policyText)
+  assert.equal(digest(read(join(dir, "helper-1224-policy.txt"))), policy.helper)
+  assert.equal(digest(read(join(root, "parent/tests/a12-source-revisions.mjs"))), revision.helper)
   const albumText = read(join(dir, "revisions-1224-album.json"))
   assert.equal(digest(albumText), policy.previous)
   const album = JSON.parse(albumText)
@@ -142,12 +159,16 @@ export function verifyRevision(root, name, expected) {
   assert.equal(digest(read(join(root, "scripts/visual-review.mjs"))), pins.visualReview)
   const original = read(join(dir, files[name]))
   const current = read(join(root, name))
+  if (name === profileName) {
+    assert.equal(digest(current), revision.profile)
+    assert.equal(verifyDelta(files[name], original, current), expected, "A12 original profile source")
+    return true
+  }
   assert.equal(digest(original), expected, name + " historical source")
   if (name === "scripts/design-evidence.mjs") assert.equal(digest(beforePolicy(current)), pins.evidence)
   assert.equal(digest(current), name === "scripts/design-evidence.mjs" ? policy.evidence : reviewed[name], name + " reviewed revision")
   assert.equal(digest(read(join(dir, "helper-1220.txt"))), pins.helper)
   assert.equal(digest(read(join(dir, "helper-1222.txt"))), latest.helper)
-  assert.equal(digest(read(join(root, "parent/tests/a12-source-revisions.mjs"))), policy.helper)
   verifyDelta(files[name], original, current)
   return true
 }

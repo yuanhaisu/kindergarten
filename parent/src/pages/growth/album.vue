@@ -5,7 +5,7 @@ import { ensureLogin } from "@/utils/login"
 import { hasModule, loadEntitlements } from "@/utils/entitlements"
 import { fetchGrowthAlbum } from "@/api/parent-growth"
 import { fetchStudents } from "@/api/parent-student"
-import { getCurrentStudentId, setCurrentStudentId } from "@/utils/currentStudent"
+import { getCurrentStudentId } from "@/utils/currentStudent"
 import { parseRequestedStudentId, resolveMediaStudentId } from "@/utils/mediaStudent.mjs"
 import { createMediaErrorHandler } from "@/utils/mediaRefresh"
 import DnaPage from "@/dna/DnaPage.vue"
@@ -113,8 +113,8 @@ async function loadData(options = {}) {
       return false
     }
     if (currentStudentId.value !== activeId) closePreview()
+    // 相册链接只指定本页的查看对象，不能替代主动切换。
     currentStudentId.value = activeId
-    setCurrentStudentId(activeId)
     const selected = students.value.find((item) => Number(item.id) === activeId)
     studentName.value = selected?.name || "孩子"
 
