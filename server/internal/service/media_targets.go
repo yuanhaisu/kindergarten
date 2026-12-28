@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"kindergarten-server/internal/auth"
 	"kindergarten-server/internal/domain"
@@ -198,6 +199,56 @@ func (r *mediaRead) leave(ref media.Reference, f domain.File) (bool, error) {
 	return existsMedia(q)
 }
 
+// Recheck the current roster under a shared lock through signing. The
+// teacher's session can remain valid after a student leaves the class.
+func (r *mediaRead) assignedHealthStudent(q *gorm.DB) *gorm.DB {
+	return q.Clauses(clause.Locking{Strength: "SHARE"}).
+		Joins("JOIN classes c ON c.id=st.class_id AND c.kindergarten_id=st.kindergarten_id AND c.status=1 AND c.deleted_at IS NULL").
+		Joins("JOIN class_teachers ct ON ct.class_id=c.id AND ct.user_id=? AND ct.status=1 AND ct.deleted_at IS NULL", r.uid).
+		Where("st.status=1")
+}
+
+// A queue can span several classes. Verify the drop-offs in one query,
+// without falling back to the teacher's own profile or the check ID.
+func (r *mediaRead) healthQueueAvatars(mapped map[media.Reference]string) (map[media.Reference]string, error) {
+	allowed := make(map[media.Reference]string)
+	byPickup := make(map[uint64][]media.Reference)
+	var ids []uint64
+	for ref, key := range mapped {
+		if ref.Field != "avatar" || ref.StudentID == 0 || ref.ClassID == 0 || ref.PickupRecordID == 0 {
+			continue
+		}
+		f, valid := r.sourceFor(ref, key)
+		if !valid || f.BizType != "avatar" || f.FileType != "image" || f.SourceRole != domain.ClientRoleParent {
+			continue
+		}
+		ids = append(ids, ref.PickupRecordID)
+		byPickup[ref.PickupRecordID] = append(byPickup[ref.PickupRecordID], ref)
+	}
+	if len(ids) == 0 {
+		return allowed, nil
+	}
+	var rows []struct {
+		PickupRecordID, StudentID, ClassID uint64
+		Avatar                             string
+	}
+	q := r.tx.Table("pickup_records pr").
+		Select("pr.id AS pickup_record_id, pr.student_id, pr.class_id, st.avatar").
+		Joins("JOIN students st ON st.id=pr.student_id AND st.class_id=pr.class_id AND st.kindergarten_id=pr.kindergarten_id AND st.deleted_at IS NULL").
+		Where("pr.id IN ? AND pr.kindergarten_id=? AND pr.type=? AND pr.deleted_at IS NULL", ids, r.kg, domain.PickupTypeDropOff)
+	if err := r.assignedHealthStudent(q).Find(&rows).Error; err != nil {
+		return nil, ErrAuthStorageUnavailable
+	}
+	for _, row := range rows {
+		for _, ref := range byPickup[row.PickupRecordID] {
+			if ref.StudentID == row.StudentID && ref.ClassID == row.ClassID && mapped[ref] == row.Avatar {
+				allowed[ref] = row.Avatar
+			}
+		}
+	}
+	return allowed, nil
+}
+
 func (r *mediaRead) health(ref media.Reference, f domain.File) (bool, error) {
 	if !strings.Contains(r.route, "/health") || f.SourceRole != domain.ClientRoleTeacher && f.SourceRole != auth.ClientScopeAdminWeb {
 		return false, nil
@@ -211,7 +262,7 @@ func (r *mediaRead) health(ref media.Reference, f domain.File) (bool, error) {
 	if r.child != nil {
 		q = q.Where("hc.student_id=?", r.studentID)
 	} else if !r.admin {
-		q = q.Where("hc.class_id=? AND st.class_id=hc.class_id", r.classID)
+		q = r.assignedHealthStudent(q).Where("hc.class_id=? AND st.class_id=hc.class_id", r.classID)
 	}
 	return existsMedia(q)
 }

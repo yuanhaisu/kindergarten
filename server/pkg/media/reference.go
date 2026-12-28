@@ -6,4 +6,6 @@ package media
 type Reference struct {
 	Field, Value, Source            string
 	ID, ParentID, FileID, CheckinID uint64
+	// A morning check may not exist yet. Its ID never identifies the child.
+	StudentID, ClassID, PickupRecordID uint64
 }
