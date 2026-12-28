@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>中一班的六个教学日 · 桃园幼儿园内部试讲册</title>
+<style>
+:root{color-scheme:light;--paper:#faf8f1;--ink:#183b39;--muted:#57675f;--edge:#d7d8ca;--clay:#954227;--serif:"Source Han Serif SC","Noto Serif CJK SC","Songti SC","STSong","SimSun",serif}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.65 "Microsoft YaHei","PingFang SC",sans-serif}
+button{font:inherit;cursor:pointer;background:transparent;border:0;padding:0;color:inherit}
+button:hover{color:var(--clay)}button:focus-visible{outline:3px solid #9b5b32;outline-offset:4px}
+button:disabled{opacity:.4;cursor:default}img{display:block;max-width:100%}
+.frame{max-width:1460px;width:91%;margin:auto}
+header,nav,.lockup,.bar,.steps,.line,.by,.credits,footer{display:flex;align-items:center}
+header{min-height:90px;border-bottom:1px solid var(--ink);justify-content:space-between;gap:18px}
+.lockup{gap:15px}.logo{width:84px;mix-blend-mode:multiply}
+.lockup strong{font:700 21px/1.6 var(--serif);letter-spacing:.045em}
+.tag{font-size:12px;color:var(--muted);letter-spacing:.1em}
+nav{gap:28px;font-size:15px}nav button{min-height:44px;border-bottom:2px solid transparent}
+nav button[aria-pressed=true]{border-color:var(--ink);font-weight:700}
+main{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(290px,1fr);align-items:stretch;gap:4.7%;padding:clamp(23px,3vw,46px) 0 28px}
+figure{margin:0;min-width:0}#scene{width:100%;cursor:zoom-in;display:block;background:#ebe8df}#hero{aspect-ratio:3/2;width:100%;object-fit:contain}
+figcaption{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;padding-top:10px;font-size:13px;color:var(--muted)}
+figcaption button{text-decoration:underline;text-underline-offset:3px;color:var(--ink)}
+article{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;min-width:0;padding:0 0 26px}
+.line{gap:12px;color:var(--clay);letter-spacing:.1em;font-size:14px;font-weight:bold}
+.line:before{content:"";width:30px;height:3px;background:#c78140}
+h1{font:700 clamp(32px,3vw,52px)/1.35 var(--serif);margin:18px 0;text-wrap:balance;letter-spacing:.015em}
+#copy{font-size:clamp(16px,1.35vw,21px);line-height:1.95;margin:0 0 20px;color:#283d37;text-wrap:pretty}
+.by{gap:12px;font-size:14px;flex-wrap:wrap}.by button,.person{display:flex;align-items:center;gap:8px}.face{width:37px;height:37px;object-fit:cover;object-position:50% 16%;border-radius:50%;background:#e7e1d6}
+.credits{margin-top:22px;border-top:1px solid var(--edge);padding-top:16px;flex-wrap:wrap;font-size:13px;color:var(--muted);gap:8px 17px;align-self:stretch}
+.hint{margin-top:16px;padding-left:15px;border-left:3px solid #cb9055;color:#66371e;font-size:15px;line-height:1.75}
+.bar{border-top:1px solid var(--ink);padding:16px 0;justify-content:space-between;gap:10px}
+.steps{gap:14px}.steps button,.dismiss{display:grid;place-items:center;min-width:40px;height:40px;border:1px solid #b0b9ad;border-radius:50%}
+.steps button:not(:disabled):hover,.dismiss:hover{background:#e6e9de}
+.steps svg{width:20px}#position{font:600 16px/1.5 Georgia,serif;letter-spacing:2px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#strip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(85px,1fr);gap:9px;overflow-x:auto;padding:4px 3px 12px;scrollbar-width:thin;scrollbar-color:#a2b4a6 transparent}
+#strip button{position:relative;overflow:hidden;border-bottom:3px solid transparent;padding-bottom:5px}
+#strip img{width:100%;aspect-ratio:3/2;object-fit:cover}
+#strip button[aria-current=true]{border-color:var(--clay)}
+#strip button:hover img{filter:brightness(1.08)}
+footer{font-size:13px;color:var(--muted);gap:12px;justify-content:space-between;padding:7px 0 23px;flex-wrap:wrap}
+dialog{padding:26px;border:1px solid var(--edge);max-height:88dvh;width:min(840px,91vw);border-radius:8px;background:var(--paper);color:var(--ink)}
+dialog::backdrop{background:rgb(14 31 26 / .68)}
+dialog h2{margin:0;font:700 25px var(--serif)}
+.dialog-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:17px}
+#choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+#choices .face{width:63px;height:63px}#choices button{text-align:left;padding:8px 0;border-bottom:1px solid var(--edge)}
+#choices small{display:block;color:var(--muted);font-size:12px;margin-top:3px}
+#choices .location img{aspect-ratio:2/1;object-fit:cover;margin-bottom:6px}
+#viewer{width:min(92vw,1380px);background:#152520;border:0;color:white;padding:12px;max-height:96dvh}
+#large{width:100%;max-height:80dvh;object-fit:contain}#viewer .dialog-head{margin:0 5px 8px;font-size:14px}
+#viewer .dismiss:hover{color:var(--ink)}[hidden]{display:none!important}
+@media(max-width:1010px){.frame{width:93%}main{gap:3%;grid-template-columns:1.44fr 1fr}h1{font-size:30px;margin:10px 0}article{padding-bottom:0}nav{gap:18px}#copy{font-size:16px;margin-bottom:12px}.credits{margin-top:12px;padding-top:10px}.logo{width:65px}.by{gap:8px;font-size:13px}}
+@media(max-width:780px){.frame{width:90%}header{display:block;padding-top:14px}.lockup{gap:12px}nav{justify-content:space-between;margin-top:8px;gap:8px;font-size:14px}.lockup strong{font-size:19px}.tag{font-size:11px}
+main{display:block;padding:17px 0 19px}article{margin-top:17px}h1{font-size:29px}#copy{line-height:1.8}.line{font-size:13px}
+#choices{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}#choices .face{width:43px;height:43px}dialog{padding:15px}#choices .person{font-size:14px;gap:6px}
+.bar{padding:12px 0;font-size:14px}.steps{gap:10px}#strip{grid-auto-columns:82px}.by .face{width:31px;height:31px}.credits{font-size:12px}footer{font-size:12px}.steps button{min-width:42px;height:42px}}
+</style>
+</head>
+<body>
+<div class="frame">
+<header>
+<div class="lockup"><img id="logo" class="logo" alt="桃园幼儿园" hidden>
+<div><strong>中一班的六个教学日</strong><div class="tag">桃园幼儿园　/　内部试讲册</div></div></div>
+<nav aria-label="浏览方式">
+<button id="all" aria-pressed="true">全部活动</button>
+<button id="people" aria-pressed="false">按人物</button>
+<button id="spaces" aria-pressed="false">按空间</button>
+<button id="prompts" aria-pressed="false">试讲提示</button>
+</nav>
+</header>
+<main>
+<figure><button id="scene" title="查看大图"><img id="hero" alt=""></button>
+<figcaption><button id="space"></button><span id="provenance"></span></figcaption>
+</figure>
+<article aria-live="polite">
+<div id="day" class="line"></div>
+<h1 id="title"></h1>
+<p id="copy"></p>
+<div id="cast" class="by" aria-label="画面中的人物"></div>
+<div class="credits"><span id="author"></span><span id="visibility"></span></div>
+<div id="hint" class="hint" hidden></div>
+</article>
+</main>
+<div class="bar"><strong id="scope"></strong>
+<div class="steps">
+<button id="prev" aria-label="上一张"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 12H3M11 4l-8 8 8 8" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+<span id="position"></span>
+<button id="next" aria-label="下一张"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h18M13 4l8 8-8 8" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+</div></div>
+<div id="strip" aria-label="活动缩略图"></div>
+<footer><span>人物与活动均为虚构，图片为 AI 合成。仅供内部试讲，未经授权请勿转发。</span><span id="version"></span></footer>
+</div>
+<dialog id="picker" aria-labelledby="category"><div class="dialog-head"><h2 id="category"></h2><button class="dismiss" aria-label="关闭">×</button></div><div id="choices"></div></dialog>
+<dialog id="viewer" aria-labelledby="caption"><div class="dialog-head"><span id="caption"></span><button class="dismiss" aria-label="关闭大图">×</button></div><img id="large" alt=""></dialog>
+<script type="application/json" id="kit">/*PORTRAIT_KIT*/</script>
+<script>
+'use strict'
+const el=id=>document.getElementById(id)
+const book=JSON.parse(el('kit').textContent)
+el('kit').remove()
+const roles={T1:'林老师',T2:'周老师',T3:'何老师',K1:'朵朵',K2:'小满',K3:'米粒',K4:'安安',K5:'桐桐',K6:'阿禾',P1:'朵朵妈妈',P2:'小满爸爸',P3:'米粒爸爸',P4:'安安妈妈'}
+const rooms={S1:'阅读长廊',S2:'班级教室',S3:'前厅',S4:'室内运动区',S5:'户外活动场',S6:'种植区',S7:'美工室',S8:'就餐区'}
+const cues=[
+ '先停一下。朵朵望向谁？请听众想一想，如果老师马上告诉她答案，会错过哪句话？',
+ '同一张图里，谁在扶木板，谁在放纸筒，谁在记落点？合影里的三个孩子都要点名。',
+ '刚才的斜坡，怎么跑到绘本里了？请家长说说在家有没有听孩子讲起类似的事。',
+ '把小满对地垫的猜想接到亲子任务。请园长看哪一条家庭提交还在等回应。',
+ '老师只问了一句，米粒就把纸翻过来了。你会追问她门后有什么，还是等她画完？',
+ '米粒把弯路和蓝门讲给爸爸听。请家长试着接一句，给她留一点把故事讲下去的空间。',
+ '请老师描述安安怎么让周老师停下来。用孩子做了什么来代替一句“节奏感不错”。',
+ '让听众猜一猜，如果妈妈继续往前走，安安可能会怎么调整自己的动作？',
+ '从两盆土颜色不同，到只给一盆浇水。桐桐作决定前，先做了哪一步？',
+ '两只碗只有一把勺。请家长说说，今晚摆餐具时可以把哪件事交给孩子。',
+ '把注意力放在同一辆蓝车上。为什么挪完桥墩以后，阿禾还要拿它再试？',
+ '安安在等一个什么信号？让老师说出一次自己在班里见过的轮流合作。',
+ '回到桥下的蓝车。和第一轮比，哪件小事让阿禾相信这次真的搭稳了？'
+]
+const picker=el('picker'),viewer=el('viewer')
+let list=book.Scenes,index=0,tips=false
+const uri=key=>'data:image/jpeg;base64,'+book.Photos[key]
+const pad=n=>String(n).padStart(2,'0')
+if(book.Mark){el('logo').src='data:image/webp;base64,'+book.Mark;el('logo').hidden=false}
+el('version').textContent='中一班　·　'+book.Version
+function photo(id,text,avatar=false){
+ const img=new Image()
+ img.src=uri(id);img.alt=text
+ if(avatar)img.className='face'
+ return img
+}
+function filtered(key){
+ return book.Scenes.filter(s=>!key||s.Cast.includes(key)||s.Space===key)
+}
+function select(key,anchor){
+ list=filtered(key)
+ index=Math.max(0,list.findIndex(s=>s.Key===anchor))
+ if(picker.open)picker.close()
+ for(const [id,on] of [['all',!key],['people',!!roles[key]],['spaces',!!rooms[key]]])el(id).setAttribute('aria-pressed',String(on))
+ el('scope').textContent=rooms[key]||roles[key]||'全部活动'
+ el('strip').replaceChildren(...list.map((s,i)=>{
+  const b=document.createElement('button')
+  b.append(photo(s.Key,s.Title));b.title=s.Title;b.onclick=()=>render(i)
+  return b
+ }))
+ render(index)
+}
+function render(next){
+ index=(next+list.length)%list.length
+ const s=list[index], label=s.Key+' · '+s.Title
+ el('hero').src=uri(s.Key);el('hero').alt=label
+ el('space').textContent=rooms[s.Space]+'　↗'
+ el('provenance').textContent=Number(s.Space[1])<=4?'据园所环境创作 · AI 示意':'概念空间 · AI 示意'
+ el('day').textContent='第 '+s.Day+' 个教学日　/　'+s.Key
+ el('title').textContent=s.Title
+ el('copy').textContent=s.Body
+ el('author').textContent='记录人　'+roles[s.Author]
+ const children=s.Cast.filter(k=>k[0]==='K').length
+ el('visibility').textContent=children>1?children+' 名幼儿出镜 · 需完整点名':'1 名幼儿出镜 · 需教师确认'
+ el('cast').replaceChildren(...s.Cast.map(id=>{
+  const b=document.createElement('button')
+  b.append(photo(id,'',true),roles[id]);b.title='查看'+roles[id]+'的活动';b.onclick=()=>select(id,s.Key)
+  return b
+ }))
+ el('hint').textContent=cues[Number(s.Key.slice(1))-1]
+ el('hint').hidden=!tips
+ el('position').textContent=pad(index+1)+' / '+pad(list.length)
+ el('prev').disabled=el('next').disabled=list.length<2
+ Array.from(el('strip').children).forEach((b,i)=>b.setAttribute('aria-current',String(i===index)))
+ const strip=el('strip'),cur=strip.children[index]
+ strip.scrollLeft=cur.offsetLeft-strip.offsetLeft-strip.clientWidth/2+cur.offsetWidth/2
+ if(viewer.open)enlarge()
+}
+function enlarge(){
+ const s=list[index]
+ el('large').src=uri(s.Key);el('large').alt=s.Title
+ el('caption').textContent=s.Title+'　·　AI 合成，仅供内部试讲'
+ if(!viewer.open)viewer.showModal()
+}
+function choose(places){
+ el('category').textContent=places?'按空间找活动':'按人物找活动'
+ const data=places?rooms:roles
+ el('choices').replaceChildren(...Object.keys(data).map(id=>{
+  const entries=filtered(id),b=document.createElement('button'),title=document.createElement('div'),small=document.createElement('small')
+  b.className=places?'location':'person'
+  title.textContent=data[id];small.textContent=id+' · '+entries.length+' 张'
+  title.append(small)
+  b.append(photo(places?entries[0].Key:id,'',!places),title)
+  b.onclick=()=>select(id)
+  return b
+ }))
+ picker.showModal()
+}
+el('prev').onclick=()=>render(index-1)
+el('next').onclick=()=>render(index+1)
+el('all').onclick=()=>select('')
+el('people').onclick=()=>choose(false)
+el('spaces').onclick=()=>choose(true)
+el('prompts').onclick=()=>{tips=!tips;el('prompts').setAttribute('aria-pressed',String(tips));el('hint').hidden=!tips}
+el('scene').onclick=enlarge
+el('space').onclick=()=>select(list[index].Space,list[index].Key)
+document.querySelectorAll('.dismiss').forEach(b=>b.onclick=()=>b.closest('dialog').close())
+document.addEventListener('keydown',e=>{
+ if(!picker.open&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){
+  e.preventDefault();render(index+(e.key==='ArrowLeft'?-1:1))
+ }
+})
+select('')
+</script>
+</body></html>

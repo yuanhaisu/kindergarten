@@ -25,6 +25,7 @@ export function fetchStudents(options = {}) {
   return requestWithAuth({
     url: "/parent/students",
     method: "GET",
+    reselect: options.reselect === true,
     silent: true,
     deferConsentRedirect: Boolean(options.deferConsentRedirect)
   })

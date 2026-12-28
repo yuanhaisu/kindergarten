@@ -45,7 +45,13 @@ func TestScopeNumberUsesHistoricalMaximum(t *testing.T) {
 func TestScopeUnbindUsesStudentAndGarden(t *testing.T) {
 	db, m := scopeDB(t)
 	m.ExpectBegin()
-	m.ExpectExec("UPDATE .*student_parents.*student_id = .*user_id = .*student_id IN .*students.*kindergarten_id = ").WithArgs(sqlmock.AnyArg(), 88, 7, 4).WillReturnResult(sqlmock.NewResult(0, 1))
+	// The write must verify the same parent in the selected garden again, even
+	// when an old relationship row survives revocation of the role.
+	m.ExpectExec("UPDATE .*student_parents.*student_id = .*user_id = .*student_id IN .*students.*kindergarten_id = .*"+
+		"JOIN user_roles ur ON ur.kindergarten_id=k.id AND ur.user_id=.* AND ur.role='parent' AND ur.deleted_at IS NULL.*"+
+		"k.id=students.kindergarten_id AND k.app_channel='shared' AND k.deleted_at IS NULL").
+		WithArgs(sqlmock.AnyArg(), 88, 7, 4, 7).
+		WillReturnResult(sqlmock.NewResult(0, 1))
 	m.ExpectCommit()
 	svc := ParentPortalService{db: db}
 	require.NoError(t, svc.UnbindStudent(context.Background(), &ParentPortalContext{UserID: 7, KindergartenID: 4}, 88))
