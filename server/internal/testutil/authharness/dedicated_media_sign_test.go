@@ -36,8 +36,12 @@ type privateMediaFixture struct {
 
 func newPrivateMediaFixture(t *testing.T) *privateMediaFixture {
 	t.Helper()
-	h := authharness.New(t)
-	g := newDMPLab(t, h).open()
+	return privateMediaInGarden(t, newDMPLab(t, authharness.New(t)).open())
+}
+
+func privateMediaInGarden(t *testing.T, g *dmpGarden) *privateMediaFixture {
+	t.Helper()
+	h := g.h
 	toid, poid := uniqueOpenID("media-staff"), uniqueOpenID("media-family")
 	tid := seedMember(t, h, g.app("teacher"), toid, memberRole{"teacher", g.kg}).ID
 	pid := seedMember(t, h, g.app("parent"), poid, memberRole{"parent", g.kg}).ID
@@ -86,13 +90,50 @@ func (f *privateMediaFixture) family(t *testing.T, c *gin.Context) *service.Pare
 	return pc
 }
 
+// The harness signs locally with the OSS SDK. Expires bounds the issued
+// URL's lifetime, but only an object-store check can prove remote rejection.
+func growthPhotoExpiry(t *testing.T, raw, key, process string, start, end time.Time) time.Time {
+	t.Helper()
+	u, err := url.Parse(raw)
+	require.True(t, err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host == "test-bucket.oss-cn-hangzhou.aliyuncs.com",
+		"expected a signed URL for the test bucket")
+	require.True(t, u.Path == "/"+key, "wrong photo in signed URL")
+	q, err := url.ParseQuery(u.RawQuery)
+	require.True(t, err == nil && len(q["Signature"]) == 1 && q.Get("Signature") != "", "missing or ambiguous signature")
+	require.Equal(t, process, q.Get("x-oss-process"))
+	require.Len(t, q["Expires"], 1)
+	expires, err := strconv.ParseInt(q.Get("Expires"), 10, 64)
+	require.NoError(t, err)
+	require.GreaterOrEqual(t, expires, start.Add(service.PrivateMediaTTL).Unix())
+	require.LessOrEqual(t, expires, end.Add(service.PrivateMediaTTL).Unix())
+	require.LessOrEqual(t, expires, end.Add(time.Hour).Unix(), "private photo lifetime exceeds one hour")
+	return time.Unix(expires, 0)
+}
+
+// TC-DMP-0017: exercise signing and revocation through ParentGrowthDetail.
 func TestDedicatedMediaSigningRechecksGrowthAndLiveChild(t *testing.T) {
-	f := newPrivateMediaFixture(t)
+	lab := newBusinessLab(t)
+	f := privateMediaInGarden(t, lab.open())
 	h := f.h
+	consent := func() {
+		t.Helper()
+		_, err := h.Auth.RecordConsent(f.parentCtx, f.pc.UserID, service.CurrentPrivacyPolicyVersion, "parent", "", "")
+		require.NoError(t, err)
+	}
+	withdraw := func() {
+		t.Helper()
+		require.NoError(t, h.DB.Exec("DELETE FROM miniapp_consents WHERE actor_id=? AND kindergarten_id=?", f.pc.UserID, f.garden.kg.ID).Error)
+	}
+	consent()
+	t.Cleanup(withdraw)
 	child := f.pc.CurrentStudent
-	seedSupportChild(t, h, f.garden.kg, f.pc.UserID, "另一位孩子")
+	sibling := seedSupportChild(t, h, f.garden.kg, f.pc.UserID, "另一位孩子")
+	require.NoError(t, h.DB.Model(sibling).Update("class_id", child.ClassID).Error)
 	pic := f.upload(t, "teacher", "growth")
-	entry, err := f.teacher.CreateGrowthLog(f.teacherCtx, f.tc, service.TeacherGrowthInput{Content: "合成照片", TargetType: 2, StudentIDs: []uint64{child.ID}, Media: []service.MediaInput{{FileID: pic.ID, StudentIDs: []uint64{child.ID}}}})
+	entry, err := f.teacher.CreateGrowthLog(f.teacherCtx, f.tc, service.TeacherGrowthInput{
+		Content: "合成照片", TargetType: 2, StudentIDs: []uint64{child.ID, sibling.ID},
+		Media: []service.MediaInput{{FileID: pic.ID, StudentIDs: []uint64{child.ID}}},
+	})
 	require.NoError(t, err)
 	logID := entry["id"].(uint64)
 	t.Cleanup(func() {
@@ -103,51 +144,91 @@ func TestDedicatedMediaSigningRechecksGrowthAndLiveChild(t *testing.T) {
 	})
 	var media domain.GrowthMedia
 	require.NoError(t, h.DB.Where("log_id=?", logID).First(&media).Error)
-	var afterRead func()
-	f.route("parent/growth/feed/:id", func(c *gin.Context) {
-		pc := f.family(t, c)
-		data, err := f.parent.GrowthFeedDetail(c.Request.Context(), pc, logID)
-		require.NoError(t, err)
-		require.NotEmpty(t, data["media"])
-		if afterRead != nil {
-			afterRead()
-		}
-		response.OK(c, data)
-	})
 	path := "/api/v1/parent/growth/feed/" + strconv.FormatUint(logID, 10)
-	read := func(status int) *authharness.Response {
-		result := h.Get(t, path, f.parentLogin.Token)
-		require.Equal(t, status, result.Status, string(result.Body))
-		return result
+	type detail struct {
+		Content string
+		Media   []service.UploadResult
 	}
-	var got struct {
-		Media []service.UploadResult `json:"media"`
+	read := func(id uint64, status int) (detail, string) {
+		t.Helper()
+		result := h.Get(t, path+studentQuery(id), f.parentLogin.Token)
+		var got detail
+		expectBusiness(t, result, status, &got)
+		if status == 200 {
+			require.Equal(t, "合成照片", got.Content)
+		}
+		// Normalize the SDK's escaped path separators before looking for
+		// unprotected references elsewhere in the response.
+		return got, strings.NewReplacer("%2F", "/", "%2f", "/").Replace(string(result.Body))
 	}
-	start := time.Now()
-	read(200).DecodeData(t, &got)
-	require.Len(t, got.Media, 1)
-	require.Contains(t, got.Media[0].FileURL, "Signature=")
-	thumb, err := url.Parse(got.Media[0].ThumbURL)
-	require.NoError(t, err)
-	require.Equal(t, "image/resize,w_200", thumb.Query().Get("x-oss-process"))
-	expires, err := strconv.ParseInt(thumb.Query().Get("Expires"), 10, 64)
-	require.NoError(t, err)
-	require.GreaterOrEqual(t, expires, start.Add(service.PrivateMediaTTL).Unix()-1)
-	require.LessOrEqual(t, expires, time.Now().Add(service.PrivateMediaTTL).Unix())
-	noMedia := func(status int) {
-		result := read(status)
-		require.NotContains(t, string(result.Body), pic.FileURL)
-		require.NotContains(t, string(result.Body), "Signature=")
+	signedPhoto := func() (time.Time, time.Time) {
+		t.Helper()
+		start := time.Now()
+		got, body := read(child.ID, 200)
+		end := time.Now()
+		require.Equal(t, 1, len(got.Media))
+		require.Equal(t, 2, strings.Count(body, "private/"), "only the two signed URLs may contain the key")
+		original := growthPhotoExpiry(t, got.Media[0].FileURL, pic.FileURL, "", start, end)
+		thumb := growthPhotoExpiry(t, got.Media[0].ThumbURL, pic.FileURL, "image/resize,w_200", start, end)
+		return original, thumb
 	}
-	afterRead = func() {
+	noPhoto := func(id uint64, status int) int {
+		t.Helper()
+		got, body := read(id, status)
+		require.False(t, strings.Contains(body, "media.invalid/"), "raw historical address escaped redaction")
+		require.False(t, strings.Contains(body, "private/") || strings.Contains(strings.ToLower(body), "signature="),
+			"private reference or signature escaped redaction")
+		for _, item := range got.Media {
+			require.True(t, item.FileURL == "" && item.ThumbURL == "", "unexpected original or thumbnail address")
+		}
+		return len(got.Media)
+	}
+
+	// Both children receive the text. Only the depicted child may see the photograph.
+	require.Zero(t, noPhoto(sibling.ID, 200))
+	signedPhoto()
+	lab.beforeMedia = func() {
 		require.NoError(t, h.DB.Model(&domain.GrowthMediaStudent{}).Where("media_id=?", media.ID).Update("manual_confirmed", false).Error)
 	}
-	noMedia(200)
+	noPhoto(child.ID, 200)
+	lab.beforeMedia = nil
+	require.Zero(t, noPhoto(child.ID, 200))
 	require.NoError(t, h.DB.Model(&domain.GrowthMediaStudent{}).Where("media_id=?", media.ID).Update("manual_confirmed", true).Error)
-	afterRead = func() {
-		require.NoError(t, h.DB.Where("user_id=? AND student_id=?", f.pc.UserID, child.ID).Delete(&domain.StudentParent{}).Error)
+
+	// Historical absolute references outside the test bucket must never
+	// pass through unchanged, even for a confirmed child.
+	refs := func(original, thumb string) {
+		t.Helper()
+		require.NoError(t, h.DB.Model(&media).Updates(map[string]any{"file_url": original, "thumb_url": thumb}).Error)
 	}
-	noMedia(403)
+	refs("https://media.invalid/old.jpg", "https://media.invalid/old-thumb.jpg")
+	noPhoto(child.ID, 200)
+	refs(pic.FileURL, pic.ThumbURL)
+
+	lab.beforeMedia = withdraw
+	noPhoto(child.ID, 403)
+	lab.beforeMedia = nil
+	noPhoto(child.ID, 403)
+	consent()
+
+	original, thumb := signedPhoto()
+	var unbound time.Time
+	lab.beforeMedia = func() {
+		require.NoError(t, h.DB.Where("user_id=? AND student_id=?", f.pc.UserID, child.ID).Delete(&domain.StudentParent{}).Error)
+		unbound = time.Now()
+	}
+	noPhoto(child.ID, 403)
+	require.False(t, unbound.IsZero(), "expected unbinding during media resolution")
+	lab.beforeMedia = nil
+	noPhoto(child.ID, 403)
+	require.Zero(t, noPhoto(sibling.ID, 200))
+
+	// Report only the remaining window, never the URLs, keys or signatures.
+	remaining := max(original.Sub(unbound), thumb.Sub(unbound))
+	require.Positive(t, remaining)
+	require.LessOrEqual(t, remaining, time.Hour)
+	t.Logf("SDK expiry after unbinding: original=%s thumbnail=%s longest=%s",
+		original.Sub(unbound), thumb.Sub(unbound), remaining)
 }
 
 func TestDedicatedMediaSigningRechecksAlbumStatusAndAssignment(t *testing.T) {
