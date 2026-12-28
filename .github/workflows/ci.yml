@@ -737,7 +737,7 @@ jobs:
             TestDedicatedWriteLateDenialReturnsUnauthorized TestDedicatedWriteLosingCredentialsDuringProfileReturnsUnavailable \
             TestDedicatedScheduledNoticeRevoked TestDedicatedScheduledNoticeAtMostOnce \
             TestDedicatedMediaSigningRechecksGrowthAndLiveChild TestDedicatedMediaRechecksConsentAndAdminPermissionBeforeSigning \
-            TestDedicatedMediaAlbumRevocationSimulatedExpiry; do
+            TestDedicatedMediaAlbumRevocationSimulatedExpiry TestDedicatedWriteWithdrawnUnbindScope; do
             grep -q "\"Action\":\"pass\".*\"Test\":\"$test\"" /tmp/authharness.json || exit 1
           done
           grep -q '"Action":"pass".*"Test":"TestPlatformSupportSeesAllMembershipsAndAuditsSeparately"' /tmp/authharness.json
