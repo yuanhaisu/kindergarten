@@ -303,14 +303,29 @@ func (r *ClassRepo) DeleteClassWithTeachers(ctx context.Context, kindergartenID,
 		if err != nil {
 			return err
 		}
-		var students []uint64
-		if err := tx.Model(&domain.Student{}).Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("kindergarten_id=? AND class_id=? AND status=1", kg.ID, classID).
-			Limit(1).Pluck("id", &students).Error; err != nil {
+		// A deleted class cannot prove a retained child's garden. Keep the
+		// class and assignments intact until the same window used at login
+		// closes. Check locked rows, not the list's active student count.
+		q := tx.Model(&domain.Student{}).Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("kindergarten_id=? AND class_id=?", kg.ID, classID)
+		if kg.AppChannel == domain.AppChannelDedicated {
+			q = q.Where("status IN (0,1,2)")
+		} else {
+			q = q.Where("status=1").Limit(1)
+		}
+		var students []domain.Student
+		if err := q.Select("status", "status_changed_at").Order("id").Find(&students).Error; err != nil {
 			return err
 		}
-		if len(students) != 0 {
-			return errors.New("CLASS_NOT_EMPTY")
+		now, retained := tx.NowFunc(), false
+		for i := range students {
+			if students[i].Status == 1 {
+				return errors.New("CLASS_NOT_EMPTY")
+			}
+			retained = retained || students[i].RetainsClassAlbum(now)
+		}
+		if retained {
+			return errors.New("CLASS_ALBUM_RETAINED")
 		}
 		if err := r.replaceClassTeachersTx(tx, kg, classID, nil); err != nil {
 			return err

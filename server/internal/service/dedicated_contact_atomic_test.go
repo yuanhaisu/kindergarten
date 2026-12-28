@@ -204,3 +204,31 @@ func TestSharedRosterUnbindTeacherInvitations(t *testing.T) {
 		})
 	}
 }
+
+func TestDedicatedContactClassRelease(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	for _, tc := range []struct {
+		name    string
+		channel string
+		status  int
+		changed any
+	}{
+		{"shared-graduate", domain.AppChannelShared, 2, now},
+		{"shared-pending", domain.AppChannelShared, 0, nil},
+		{"left", domain.AppChannelDedicated, 3, now},
+		{"unknown-graduation", domain.AppChannelDedicated, 2, nil},
+		{"future-graduation", domain.AppChannelDedicated, 2, now.Add(time.Hour)},
+		{"expired", domain.AppChannelDedicated, 2, now.Add(-domain.ClassAlbumRetentionWindow - time.Second)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := setupContacts(t)
+			kg, class := f.kgA.ID, f.classA.ID
+			db := f.db.Session(&gorm.Session{NowFunc: func() time.Time { return now }})
+			require.NoError(t, db.Model(&f.kgA).Update("app_channel", tc.channel).Error)
+			st := domain.Student{KindergartenID: kg, ClassID: class, Name: "child", Birthday: now.AddDate(-4, 0, 0), EnrollDate: now}
+			require.NoError(t, db.Create(&st).Error)
+			require.NoError(t, db.Model(&st).Updates(map[string]any{"status": tc.status, "status_changed_at": tc.changed}).Error)
+			require.NoError(t, repository.NewClassRepo(db).DeleteClassWithTeachers(f.ctx, kg, class))
+		})
+	}
+}
