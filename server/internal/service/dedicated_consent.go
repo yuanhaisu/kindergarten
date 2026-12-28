@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"gorm.io/gorm"
@@ -28,7 +29,7 @@ func (m miniSession) consentStatus(tx *gorm.DB, userID uint64) (*ConsentStatus, 
 	var found []miniConsent
 	err := tx.Where("identity_id=? AND kindergarten_id=? AND role=? AND policy_version=?", m.proof.IdentityID, m.app.KindergartenID, m.proof.Role, CurrentPrivacyPolicyVersion).Limit(1).Find(&found).Error
 	if err != nil {
-		return nil, ErrConsentStorageMissing
+		return nil, ErrAuthStorageUnavailable
 	}
 	result := &ConsentStatus{PolicyVersion: CurrentPrivacyPolicyVersion}
 	if len(found) == 1 {
@@ -54,13 +55,17 @@ func (m miniSession) recordConsent(ctx context.Context, uid uint64, source strin
 		}
 		record := miniConsent{IdentityID: m.proof.IdentityID, KindergartenID: m.app.KindergartenID, Role: source, PolicyVersion: CurrentPrivacyPolicyVersion, ActorID: uid, ConsentedAt: time.Now().UTC()}
 		if e = tx.Create(&record).Error; e != nil {
-			return ErrConsentStorageMissing
+			return ErrAuthStorageUnavailable
 		}
 		status, e = m.consentStatus(tx, uid)
 		return e
 	})
 	if err != nil {
-		return nil, err
+		if errors.Is(err, ErrTokenRevoked) || errors.Is(err, ErrClientIdentityConflict) {
+			return nil, ErrTokenRevoked
+		}
+		// Transaction start and commit can fail outside the callback as well.
+		return nil, ErrAuthStorageUnavailable
 	}
 	return status, nil
 }

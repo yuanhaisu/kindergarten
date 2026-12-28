@@ -31,10 +31,6 @@ func TestDedicatedBindParentRechecksLegacyPhone(t *testing.T) {
 			phone, oid := uniquePhone(), uniqueOpenID("legacy-bind")
 			target := g.roster("parent", phone)
 			pending := g.pending("parent", oid)
-			t.Cleanup(func() {
-				h.HardDelete(t, &domain.OperationLog{}, "kindergarten_id=?", g.kg.ID)
-				require.NoError(t, h.DB.Exec("DELETE FROM miniapp_bindings WHERE kindergarten_id=?", g.kg.ID).Error)
-			})
 			raw := "+86 " + phone[:3] + "-" + phone[3:7] + "-" + phone[7:]
 			var legacy *domain.User
 			h.WeChat.BeforePhoneResponse = func() {

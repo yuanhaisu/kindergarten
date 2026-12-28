@@ -181,6 +181,7 @@ jobs:
           fi
           for name in TestMigrationMetadataCoverage TestMigrationMetadataScope TestMigrationMetadataUnavailable \
             TestMigrationGrantScopeAndReadErrors TestMigration27ContactTriggerPreflight TestMigration27AmbiguousHistory \
+            TestMigrationOverlappingSchemaGrants TestMigrationGrantHostScope \
             TestMigrationMetadataCoverage/bindings TestMigrationMetadataCoverage/binding_scope \
             TestMigrationMetadataCoverage/binding_only TestMigrationMetadataCoverage/consent_only \
             TestMigrationMetadataCoverage/no_future_tables; do
@@ -678,7 +679,9 @@ jobs:
           go test -json ./internal/testutil/authharness -count=1 -timeout 600s | tee /tmp/authharness.json
           for suffix in RequiresSameSourceAndIdentity ParentSamePhoneSeparateGardensAndRole ParentRejectsConflictAndWrongScope \
             TeacherInviteConcurrentAndRevokedRetry TeacherAuditFailureRollsBack ConsentIsPinnedToIdentityAndGarden \
-            ParentChangesDuringPhoneExchange ConflictIsLocalAndDoesNotResurrectHistory ParentRechecksLegacyPhone PhoneUnavailable; do
+            ParentChangesDuringPhoneExchange ConflictIsLocalAndDoesNotResurrectHistory ParentRechecksLegacyPhone PhoneUnavailable \
+            ReadFailureAndRecovery ReadRevocation PhoneLateRequest PhoneOverlappingInstances \
+            PhoneCancelledExchange InviteUnavailable ConsentFailure; do
             grep -q "\"Action\":\"pass\".*\"Test\":\"TestDedicatedBind$suffix\"" /tmp/authharness.json
           done
           if grep -q '"Action":"skip"' /tmp/authharness.json; then
@@ -693,7 +696,9 @@ jobs:
           for suffix in RejectsOrphanClientBeforeWeChat DoesNotAcceptDedicatedContextOnSharedClient \
             VerifiesEveryAxis RevocationSurvivesRestore ConflictsAndParentRelations \
             OldLoginCannotCreateAfterSuspendResume RequiresFreshSourceOnAnotherInstance \
-            UnbindRevokesSnapshotInSameTransaction WeChatUnavailable; do
+            UnbindRevokesSnapshotInSameTransaction WeChatUnavailable \
+            LoginRegistryFailure RefreshSourceFailure RefreshStoreFailure LoginBeforeIssue LoginAfterRefreshSave \
+            UnbindWithdrawnChild UnbindWithdrawnScope UnbindWithdrawnConcurrent UnbindWithdrawnRevocation WithdrawnOnlyCannotLogin; do
             grep -q "\"Action\":\"pass\".*\"Test\":\"TestDedicatedSession$suffix\"" /tmp/authharness.json
           done
           grep -q '"Action":"pass".*"Test":"TestDedicatedContactAdminHTTP"' /tmp/authharness.json

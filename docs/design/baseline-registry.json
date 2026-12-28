@@ -335,6 +335,26 @@
         "parent/22-tasks-detail": "详情中止未展示回应的已读请求，恢复时重新核对孩子。保持同一孩子的草稿和媒体选择。",
         "parent/30-messages": "全园已读确认先于切换提交时，提交后在当前孩子下重新查询未读数。"
       }
+    },
+    {
+      "version": "parent-inbox-resume-1228",
+      "snapshot": "parent-inbox-resume-1228",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-parent-home-reselect.md",
+      "targets": {
+        "parent/11-growth": "无选择时按概览中核实的编号请求成长。已有选择保留并行加载，切孩或撤权后清除上一轮内容。",
+        "parent/22-tasks-detail": "任务已读在续期后重发前再次确认仍为本次可见详情，保留前台有效请求。",
+        "parent/30-messages": "页面恢复时按同一上下文核实名单和主动选择，失效时要求本人重选。切换未完成则取消。"
+      }
+    },
+    {
+      "version": "parent-inbox-return-1228",
+      "snapshot": "parent-inbox-return-1228",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-parent-home-reselect.md",
+      "targets": {
+        "parent/30-messages": "从个人页进入也需复核原孩子。离开再返回后收到已读确认，只在原会话和原选择有效时重新查询。"
+      }
     }
   ]
 }
