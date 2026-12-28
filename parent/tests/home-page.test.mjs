@@ -621,6 +621,8 @@ test("重选按钮随长姓名和班级换行增高，确认期间所有选项�
   assert.match(style, /min-height:\s*88rpx/)
   assert.doesNotMatch(style, /(?:^|\s)(?:max-)?height:\s*\d/)
   assert.match(style, /overflow-wrap:\s*anywhere/)
+  // 姓名和班级达到字段上限时可排成六行，全圆角会裁掉首行两端。
+  assert.doesNotMatch(style, /border-radius:\s*\$border-radius-full/)
 
   await home.clickButton(1)
   assert.equal((await home.render()).match(/<button[^>]*\bdisabled\b/g)?.length, 2)

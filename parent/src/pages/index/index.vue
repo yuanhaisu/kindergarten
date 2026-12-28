@@ -1394,14 +1394,19 @@ onUnload(() => {
   min-height: 88rpx;
   padding: $spacing-sm $spacing-xl;
   border: 1rpx solid $color-identity-dna-hair-strong;
-  border-radius: $border-radius-full;
-  background: $color-identity-dna-card;
-  color: $color-identity-dna-pine;
+  border-radius: $border-radius-2xl;
   font-size: $typography-font-size-base;
   font-weight: $typography-font-weight-semibold;
   line-height: 1.4;
   white-space: normal;
   overflow-wrap: anywhere;
+
+  // 避免微信原生禁用灰与下方透明度叠加。
+  &,
+  &[disabled] {
+    background: $color-identity-dna-card;
+    color: $color-identity-dna-pine;
+  }
 
   &:active {
     opacity: 0.75;
