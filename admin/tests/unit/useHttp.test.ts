@@ -103,6 +103,22 @@ const REFRESH_URL = '/auth/refresh'
 const LOGIN_URL = '/auth/login/password'
 
 describe('useHttp 管理端单飞续期', () => {
+  it('成员联系方式确认带登录态，失败时不续期或重放', async () => {
+    const fake = createSession()
+    const calls: string[] = []
+    const client = createAdminHttpClient({
+      baseURL: '/api/v1', session: fake.session,
+      adapter: adapterOf(config => {
+        calls.push(String(config.headers.Authorization))
+        return { status: 401, data: { code: 40100 } }
+      }),
+    })
+    await expect(client.post('/admin/teachers/5/contact/confirm', {}, {
+      noAdminAuthReplay: true,
+    })).rejects.toMatchObject({ status: 401 })
+    expect(calls).toEqual(['Bearer old-access'])
+    expect(fake.calls).toMatchObject({ clear: 1, redirect: 1 })
+  })
   it('并发 401 只续期一次，成功后写入两个凭证并重放原请求', async () => {
     const fake = createSession()
     const refreshBodies: unknown[] = []

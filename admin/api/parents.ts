@@ -1,11 +1,11 @@
-import type { PageParams, PageResult, ParentItem } from '~/types/api'
+import type { PageParams, PageResult, ParentDetail, ParentItem } from '~/types/api'
 
 export function getParents(params?: PageParams & { class_id?: number; keyword?: string }) {
   return useHttp().get<PageResult<ParentItem>>('/admin/parents', { params })
 }
 
 export function getParent(id: number) {
-  return useHttp().get<Record<string, unknown>>(`/admin/parents/${id}`)
+  return useHttp().get<ParentDetail>(`/admin/parents/${id}`)
 }
 
 export function createParent(body: Record<string, unknown>) {
@@ -42,7 +42,7 @@ export interface SupportMembership {
   title_label?: string
 }
 
-export interface ParentSupportView {
+export interface MemberSupportView {
   user_id: number
   nickname: string
   phone: string
@@ -51,15 +51,16 @@ export interface ParentSupportView {
 }
 
 export function getParentSupport(id: number) {
-  return useHttp().get<ParentSupportView>(`/admin/parents/${id}/support`)
+  return useHttp().get<MemberSupportView>(`/admin/parents/${id}/support`)
 }
 
 export function unbindParentIdentity(id: number, identityId: number) {
   return useHttp().delete<{ user_id: number; unbound_identity_id: number; identities: SupportIdentity[] }>(
     `/admin/parents/${id}/identities/${identityId}`,
+    { noAdminAuthReplay: true },
   )
 }
 
 export function correctParentPhone(id: number, phone: string) {
-  return useHttp().put<ParentSupportView>(`/admin/parents/${id}/phone`, { phone })
+  return useHttp().put<MemberSupportView>(`/admin/parents/${id}/phone`, { phone }, { noAdminAuthReplay: true })
 }

@@ -14,7 +14,7 @@
     </div>
 
     <!-- 中间：人员速查（学生 / 老师 / 家长） -->
-    <div ref="searchWrap" class="relative hidden lg:block w-64">
+    <div v-if="searchScope.length" ref="searchWrap" class="relative hidden lg:block w-64">
       <div
         class="flex items-center h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 focus-within:border-blue-400 focus-within:bg-white transition-colors"
       >
@@ -94,6 +94,10 @@ type Hit = { id: number; name: string; sub?: string }
 type HitGroup = { kind: 'students' | 'teachers' | 'parents'; label: string; items: Hit[] }
 
 const searchWrap = ref<HTMLElement | null>(null)
+const perm = usePermissionStore()
+const searchScope = computed(() => perm.loaded
+  ? ['student:view', 'teacher:view', 'parent:view'].filter(code => perm.can(code))
+  : [])
 const searchText = ref('')
 const open = ref(false)
 const searching = ref(false)
@@ -105,12 +109,24 @@ let timer: ReturnType<typeof setTimeout> | null = null
 /** 回包序号：慢请求不得覆盖新查询的结果 */
 let seq = 0
 
+// 撤销一项权限后，其他名册仍可能可查。清除上次的号码与结果，并丢弃迟到的响应。
+watch(searchScope, () => {
+  if (timer) clearTimeout(timer)
+  seq++
+  searchText.value = ''
+  groups.value = []
+  open.value = searching.value = hasSearched.value = error.value = false
+})
+
 function scheduleSearch() {
   if (timer) clearTimeout(timer)
   timer = setTimeout(runSearch, 300)
 }
 
 async function runSearch() {
+  if (timer) clearTimeout(timer)
+  const scope = searchScope.value
+  if (!scope.length) return
   const q = searchText.value.trim()
   open.value = true
   if (!q) {
@@ -124,23 +140,23 @@ async function runSearch() {
   error.value = false
   try {
     const [st, te, pa] = await Promise.all([
-      getStudents({ keyword: q, page: 1, page_size: 5 }),
-      getTeachers({ keyword: q, page: 1, page_size: 5 }),
-      getParents({ keyword: q, page: 1, page_size: 5 }),
+      scope.includes('student:view') ? getStudents({ keyword: q, page: 1, page_size: 5 }) : null,
+      scope.includes('teacher:view') ? getTeachers({ keyword: q, page: 1, page_size: 5 }) : null,
+      scope.includes('parent:view') ? getParents({ keyword: q, page: 1, page_size: 5 }) : null,
     ])
     if (my !== seq) return
     const next: HitGroup[] = []
-    const students: Hit[] = (st.list || []).map((s) => ({
+    const students: Hit[] = (st?.list || []).map((s) => ({
       id: s.id,
       name: s.name,
       sub: s.class_name,
     }))
-    const teachers: Hit[] = (te.list || []).map((t) => ({
+    const teachers: Hit[] = (te?.list || []).map((t) => ({
       id: t.id,
       name: t.nickname,
       sub: t.phone,
     }))
-    const parents: Hit[] = (pa.list || []).map((p) => ({
+    const parents: Hit[] = (pa?.list || []).map((p) => ({
       id: p.id,
       name: p.nickname,
       sub: p.phone,
@@ -150,11 +166,10 @@ async function runSearch() {
     if (parents.length) next.push({ kind: 'parents', label: '家长', items: parents })
     groups.value = next
     hasSearched.value = true
-  } catch (e: unknown) {
+  } catch {
     if (my !== seq) return
     // 不静默：下拉里给出失败态与重试入口
     error.value = true
-    console.error('[topbar-search] 人员查询失败', e)
   } finally {
     if (my === seq) searching.value = false
   }
@@ -163,7 +178,7 @@ async function runSearch() {
 function go(kind: HitGroup['kind'], r: Hit) {
   open.value = false
   const kw = searchText.value.trim() || r.name
-  router.push(`/${kind}?keyword=${encodeURIComponent(kw)}`)
+  return navigateTo({ path: `/${kind}`, query: { keyword: kw } })
 }
 
 function onFocus() {

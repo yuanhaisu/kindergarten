@@ -100,6 +100,8 @@ export const PLATFORM_LOG_MODULES = [
   { value: 'plan', label: '套餐' },
   { value: 'distributor', label: '分销商' },
   { value: 'account', label: '账号' },
+  { value: 'miniapps', label: '专属小程序' },
+  { value: 'support', label: '身份支持' },
 ] as const
 
 const MODULE_LABELS: Record<string, string> = Object.fromEntries(
@@ -107,6 +109,11 @@ const MODULE_LABELS: Record<string, string> = Object.fromEntries(
 )
 
 const ACTION_LABELS: Record<string, string> = {
+  unbind_identity: '解绑微信',
+  correct_phone: '更正手机号',
+  register: '登记双端',
+  open: '开放双端业务',
+  close: '关闭双端业务',
   onboard: '开通园所',
   update_status: '变更状态',
   confirm: '确认订单',
@@ -121,6 +128,14 @@ const ACTION_LABELS: Record<string, string> = {
   replace_tiers: '更新档位',
 }
 
+for (const [role, label] of [['teacher', '老师端'], ['parent', '家长端']]) {
+  ACTION_LABELS['verify/' + role] = '核验' + label
+  ACTION_LABELS['release/' + role] = '登记' + label + '版本'
+  ACTION_LABELS['rollback/' + role] = '回退' + label
+  ACTION_LABELS['suspend/' + role] = '停用' + label
+  ACTION_LABELS['resume/' + role] = '恢复' + label
+}
+
 export function moduleLabel(value?: string | null): string {
   if (!value) return '—'
   return MODULE_LABELS[value] || value
@@ -129,4 +144,35 @@ export function moduleLabel(value?: string | null): string {
 export function actionLabel(value?: string | null): string {
   if (!value) return '—'
   return ACTION_LABELS[value] || value
+}
+
+// 只显示服务端的受控分类和操作名，旧版自由说明可能包含个人信息。
+const miniappReasons = new Set([
+  '新园接入', '复核补录', '凭据轮换', '版本升级', '故障处置', '安全整改', '紧急处理',
+  '初次登记两端', '核验应用凭据', '登记发行版本', '开放本园业务', '关闭本园业务',
+  '紧急停用应用', '重新启用应用', '回退应用版本',
+])
+
+export function miniappLogSummary(detail: string): string {
+  try {
+    const { result, reason, revision } = JSON.parse(detail)
+    if ((result === 'success' || result === 'failed') && miniappReasons.has(reason) && Number.isSafeInteger(revision) && revision >= 0) {
+      return `${result === 'success' ? '成功' : '失败'} · 修订号 ${revision} · ${reason}`
+    }
+  } catch {
+    // 旧记录或无效摘要不展示未经核对的字段。
+  }
+  return '摘要不可用'
+}
+
+export function supportLogSummary(action: string, detail: string): string {
+  if (action === 'correct_phone') {
+    const match = /^phone (1\d\d\*{4}\d{4})? -> (1\d\d\*{4}\d{4})$/.exec(detail)
+    if (match) return `${match[1] || '未记录原号'} → ${match[2]}`
+  }
+  if (action === 'unbind_identity') {
+    const match = /^app_id=(wx[0-9a-f]{16}) open_id=((?:[a-zA-Z0-9_-]{4})?\*{4}(?:[a-zA-Z0-9_-]{4})?)$/.exec(detail)
+    if (match) return `${match[1]} · ${match[2]}`
+  }
+  return '摘要不可用'
 }

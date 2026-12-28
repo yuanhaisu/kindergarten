@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import ElementPlus, { ElMessageBox } from 'element-plus'
 import DataTable from '~/components/common/DataTable.vue'
 import Page from '~/pages/teachers/index.vue'
@@ -20,13 +20,15 @@ const warning = vi.fn()
 let wrapper: ReturnType<typeof mount>
 
 const invitationFixture = `test-only-${teacher.id}`
+const noReplay = { noAdminAuthReplay: true }
 
 beforeAll(() => {
   stubResizeObserver()
-  for (const [name, value] of Object.entries({ onMounted, reactive, ref, watch, usePagination })) {
+  for (const [name, value] of Object.entries({ computed, onMounted, reactive, ref, watch, usePagination })) {
     vi.stubGlobal(name, value)
   }
   vi.stubGlobal('useRoute', () => ({ query: {} }))
+  vi.stubGlobal('usePermissionStore', () => ({ loaded: true, can: (code: string) => ['teacher:view', 'teacher:manage', 'student:view'].includes(code) }))
   vi.stubGlobal('ElMessage', { error, success: vi.fn(), warning })
   vi.stubGlobal('ElMessageBox', ElMessageBox)
   vi.stubGlobal('useHttp', () => ({
@@ -37,6 +39,7 @@ beforeAll(() => {
       if (url === '/admin/classes') return { list: [{ id: 3, name: '小班' }] }
       throw new Error(url)
     },
+    getBlob: vi.fn().mockRejectedValue({ status: 503 }),
     put,
     post,
   }))
@@ -52,7 +55,7 @@ async function click(label: string) {
 function input(label: string) {
   const field = wrapper.findAll('.el-form-item').find(item => item.get('.el-form-item__label').text() === label)
   if (!field) throw new Error(`未找到「${label}」`)
-  return field.get('input')
+  return field.get<HTMLInputElement>('input')
 }
 
 beforeEach(async () => {
@@ -61,7 +64,7 @@ beforeEach(async () => {
     if (url === '/admin/teachers/42/status' && body.status !== undefined) status = body.status
     return { id: teacher.id, status, status_label: status === 1 ? '在职' : '离职' }
   })
-  post.mockReset().mockResolvedValue({ token: invitationFixture, status: 1, expires_at: '2027-01-05T10:00:00Z' })
+  post.mockReset().mockResolvedValue({ token: invitationFixture, status: 1, expires_at: new Date(Date.now() + 60_000).toISOString() })
   error.mockClear()
   warning.mockClear()
   wrapper = mount(Page, { global: {
@@ -97,7 +100,7 @@ it('明确改号时带上打开详情时的原号，冲突后保留编辑内容�
   await click('保存')
   expect(put).toHaveBeenCalledWith('/admin/teachers/42', expect.objectContaining({
     phone: '13900000002', original_phone: teacher.phone,
-  }))
+  }), noReplay)
   expect(error).toHaveBeenCalledWith(message)
   expect(input('手机').element.value.trim()).toBe('13900000002')
   await input('手机').setValue(teacher.phone)
@@ -105,6 +108,19 @@ it('明确改号时带上打开详情时的原号，冲突后保留编辑内容�
   expect(put).toHaveBeenCalledTimes(2)
   expect(put.mock.calls[1][1]).not.toHaveProperty('phone')
   expect(put.mock.calls[1][1]).not.toHaveProperty('original_phone')
+})
+
+it('共享账号兼任家长时提示由同时拥有两项权限的人员在家长详情更正', async () => {
+  await click('编辑')
+  expect(wrapper.text()).toContain('兼任家长')
+  expect(wrapper.text()).toContain('家长详情')
+  expect(wrapper.text()).toContain('老师和家长管理权限')
+  put.mockRejectedValueOnce(Object.assign(new Error('该账号的手机号需单独核实，请联系有权限的管理员更正。'), { status: 409 }))
+  await input('手机').setValue('13900000002')
+  await click('保存')
+  expect(error).toHaveBeenCalledWith(expect.stringContaining('家长详情'))
+  expect(put).toHaveBeenCalledTimes(1)
+  expect(input('手机').element.value).toBe('13900000002')
 })
 
 it('已填写的手机号不能被静默清空', async () => {
@@ -141,16 +157,16 @@ it('离职确认说明未使用邀请失效及复职后需重新邀请，取消�
 
 it('离职后没有邀请入口，恢复在职后可重新生成邀请', async () => {
   await answerConfirmation('设为离职', '设为离职')
-  expect(put).toHaveBeenNthCalledWith(1, '/admin/teachers/42/status', { status: 2 })
+  expect(put).toHaveBeenNthCalledWith(1, '/admin/teachers/42/status', { status: 2 }, noReplay)
   expect(wrapper.text()).toContain('离职')
   expect(wrapper.findAll('button').some(b => b.text() === '邀请')).toBe(false)
   const text = await answerConfirmation('恢复在职', '恢复在职')
   expect(text).toContain('重新邀请')
-  expect(put).toHaveBeenNthCalledWith(2, '/admin/teachers/42/status', { status: 1 })
+  expect(put).toHaveBeenNthCalledWith(2, '/admin/teachers/42/status', { status: 1 }, noReplay)
   expect(post).not.toHaveBeenCalled()
   await click('邀请')
   await click('生成邀请码')
-  expect(post).toHaveBeenCalledWith('/admin/teachers/42/invitation')
+  expect(post).toHaveBeenCalledWith('/admin/teachers/42/invitation', undefined, noReplay)
   expect(wrapper.text()).toContain(invitationFixture)
 })
 

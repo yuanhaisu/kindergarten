@@ -3,20 +3,30 @@
     <template #header>
       <div class="flex flex-wrap justify-between gap-2">
         <span>学生管理</span>
-        <div class="flex gap-2">
+        <div class="flex flex-wrap gap-2">
           <el-upload
+            v-if="canImport"
+            :disabled="importing"
             :auto-upload="false"
             :show-file-list="false"
             accept=".xlsx,.xls"
             :on-change="onImportFile"
           >
-            <el-button>导入 Excel</el-button>
+            <el-button :loading="importing">导入 Excel</el-button>
           </el-upload>
           <el-button @click="doExport">导出名册</el-button>
-          <el-button type="primary" @click="openCreate">添加学生</el-button>
+          <el-button v-if="canManage" type="primary" @click="openCreate">添加学生</el-button>
         </div>
       </div>
     </template>
+    <div v-if="canImport" class="mb-4 space-y-2 text-sm leading-6 text-text-muted">
+      <p>导入时第 3 列填家长手机号。专属园关联已有家长时，第 6 列须填本园家长 ID，号码需与已确认的预录一致。</p>
+      <el-alert v-if="importError" type="warning" :closable="false" :title="importError">
+        <ul v-if="failedRows.length" class="max-h-44 overflow-y-auto">
+          <li v-for="item in failedRows" :key="item.row">第 {{ item.row }} 行 · {{ item.hint }}</li>
+        </ul>
+      </el-alert>
+    </div>
     <SearchBar v-model:keyword="keyword" @search="() => { resetPage(); load() }" @reset="() => { resetPage(); load() }" />
     <el-select v-model="status" placeholder="状态" clearable class="!w-28 mb-4 mr-2" @change="load">
       <el-option label="在读" :value="1" />
@@ -32,7 +42,7 @@
       @page-change="load"
       @size-change="load"
     >
-      <el-table-column prop="name" label="姓名" width="100" />
+      <el-table-column prop="name" label="姓名" width="90" fixed="left" />
       <el-table-column prop="student_no" label="学号" width="110" />
       <el-table-column prop="class_name" label="班级" />
       <el-table-column prop="status_label" label="状态" width="90" />
@@ -44,10 +54,10 @@
         </template>
       </el-table-column>
       <el-table-column prop="enroll_date" label="入园日" width="120" />
-      <el-table-column label="操作" width="240" fixed="right">
+      <el-table-column label="操作" width="144">
         <template #default="{ row }">
-          <el-button link type="primary" @click="openDetail((row as { id: number }).id)">详情</el-button>
-          <el-button link @click="openEdit(row as { id: number })">编辑</el-button>
+          <el-button link type="primary" @click="openDetail((row as StudentItem).id)">详情</el-button>
+          <el-button v-if="canManage" link @click="openEdit(row as StudentItem)">编辑</el-button>
           <el-button link @click="openFaces(row as StudentItem)">底库</el-button>
         </template>
       </el-table-column>
@@ -124,22 +134,42 @@
         </el-descriptions-item>
       </el-descriptions>
     </el-dialog>
-    <el-dialog v-model="formVisible" title="添加学生" width="520px">
+    <el-dialog v-if="canManage" v-model="formVisible" title="添加学生" width="min(520px, 94vw)" top="5vh">
       <el-form :model="studentForm" label-width="90px">
-        <el-form-item label="姓名"><el-input v-model="studentForm.name" /></el-form-item>
+        <el-form-item label="姓名" required><el-input v-model="studentForm.name" aria-label="学生姓名" /></el-form-item>
         <el-form-item label="性别">
           <el-radio-group v-model="studentForm.gender">
-            <el-radio :label="1">男</el-radio>
-            <el-radio :label="2">女</el-radio>
+            <el-radio :value="1">男</el-radio>
+            <el-radio :value="2">女</el-radio>
           </el-radio-group>
         </el-form-item>
-        <el-form-item label="生日">
+        <el-form-item label="生日" required>
           <el-date-picker v-model="studentForm.birthday" type="date" placeholder="选择日期" value-format="YYYY-MM-DD" class="!w-full" />
         </el-form-item>
-        <el-form-item label="班级">
+        <el-form-item label="班级" required>
           <el-select v-model="studentForm.class_id" class="!w-full" placeholder="请选择班级">
             <el-option v-for="c in classList" :key="c.id" :label="`${c.name} (${c.grade})`" :value="c.id" />
           </el-select>
+        </el-form-item>
+        <el-divider content-position="left">主要联系人</el-divider>
+        <el-form-item label="家长姓名" required>
+          <el-input v-model="guardian.name" aria-label="家长姓名" />
+        </el-form-item>
+        <el-form-item label="家长手机" required>
+          <el-input v-model="guardian.phone" aria-label="家长手机号" type="tel" />
+        </el-form-item>
+        <el-form-item label="关系" required>
+          <el-select v-model="guardian.relation" placeholder="请选择与学生的关系">
+            <el-option label="爸爸" value="father" />
+            <el-option label="妈妈" value="mother" />
+            <el-option label="爷爷" value="grandfather" />
+            <el-option label="奶奶" value="grandmother" />
+            <el-option label="其他" value="other" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="家长 ID">
+          <el-input v-model="guardian.id" aria-label="本园家长 ID" inputmode="numeric" placeholder="仅专属园关联已有家长时填写" />
+          <p class="mt-1 text-sm leading-5 text-text-muted">请核实监护关系、家长详情中的 ID 和手机号。专属园留空将新建家长，号码已占用时会拒绝。</p>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -152,6 +182,7 @@
 
 <script setup lang="ts">
 import { Delete } from '@element-plus/icons-vue'
+import { rosterError, rosterPhone } from '~/utils/rosterContact'
 import type { StudentDetail, StudentFace, StudentFacesResult, StudentItem } from '~/types/api'
 import { downloadBlob } from '~/utils/export'
 import { getClasses } from '~/api/classes'
@@ -171,6 +202,9 @@ import { useMediaRefresh } from '~/composables/useMediaRefresh'
 const onMediaError = useMediaRefresh(() => (load()))
 
 const { page, pageSize, total, resetPage } = usePagination()
+const perm = usePermissionStore()
+const canManage = computed(() => perm.loaded && perm.can('student:manage'))
+const canImport = computed(() => perm.loaded && perm.can('student:import'))
 const loading = ref(false)
 const list = ref<StudentItem[]>([])
 const route = useRoute()
@@ -229,17 +263,18 @@ const studentForm = reactive({
   birthday: '',
   class_id: 1,
   enroll_date: '',
-  parents: [] as { name: string; phone: string; relation: string; is_primary: boolean; id_card_number: string }[],
 })
+const guardian = reactive({ name: '', phone: '', relation: '', id: '' })
 
 async function openCreate() {
+  if (!canManage.value) return
+  Object.assign(guardian, { name: '', phone: '', relation: '', id: '' })
   Object.assign(studentForm, {
     name: '',
     gender: 1,
     birthday: '',
     class_id: null as unknown as number,
     enroll_date: new Date().toISOString().slice(0, 10),
-    parents: [],
   })
   try {
     const res = await getClasses({ page: 1, page_size: 200 })
@@ -256,20 +291,36 @@ function openEdit(row: { id: number }) {
 }
 
 async function saveStudent() {
+  if (!canManage.value || saving.value) return
+  const number = rosterPhone(guardian.phone)
+  const name = guardian.name.trim()
+  const id = guardian.id.trim()
+  if (!studentForm.name.trim() || !studentForm.class_id || !studentForm.birthday) {
+    ElMessage.warning('请填写学生姓名、生日和班级。')
+    return
+  }
+  if (!number || !name || !guardian.relation) {
+    ElMessage.warning('请核对家长姓名、手机号以及与学生的关系。')
+    return
+  }
+  if (id && (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id)))) {
+    ElMessage.warning('请填写本园已有家长的有效 ID。')
+    return
+  }
   saving.value = true
   try {
     await createStudent({
       ...studentForm,
-      parents:
-        studentForm.parents.length > 0
-          ? studentForm.parents
-          : [{ name: '家长', phone: '13800000000', relation: 'father', is_primary: true, id_card_number: '' }],
+      parents: [{
+        name, phone: number, relation: guardian.relation, is_primary: true,
+        ...(id ? { parent_user_id: Number(id) } : {}),
+      }],
     })
     ElMessage.success('已创建')
     formVisible.value = false
     load()
   } catch (e: unknown) {
-    ElMessage.error(e instanceof Error ? e.message : '保存失败')
+    ElMessage.error(rosterError(e, '保存失败，请核实学生及家长资料。'))
   } finally {
     saving.value = false
   }
@@ -372,15 +423,39 @@ async function removeFace(f: StudentFace) {
   }
 }
 
+const importing = ref(false)
+const importError = ref('')
+const failedRows = ref<{ row: number; hint: string }[]>([])
+const importHints = new Map([
+  ['姓名不能为空', '请补充学生姓名。'],
+  ['班级不能为空', '请补充班级名称。'],
+  ['班级不存在', '请核实本园班级名称。'],
+  ['手机号格式错误', '请核实第 3 列的手机号。'],
+  ['请核对园内家长 ID', '请核实第 6 列的本园家长 ID。'],
+  ['请核对本园家长 ID 与已确认手机号，或在家长详情关联孩子', '请在家长详情核实本园家长 ID、手机号及复核状态。'],
+])
+
 async function onImportFile(uploadFile: { raw?: File }) {
   const f = uploadFile.raw
-  if (!f) return
+  if (!f || !canImport.value || importing.value) return
+  importing.value = true
+  importError.value = ''
+  failedRows.value = []
   try {
     const r = await importStudents(f)
-    ElMessage.success(`导入完成：成功 ${r.success_count}，失败 ${r.fail_count}`)
+    if (r.fail_count) {
+      importError.value = `已导入 ${r.success_count} 行，失败 ${r.fail_count} 行。请修正后仅重试失败行。`
+      failedRows.value = (r.fail_details || []).map(({ row, reason }) => ({
+        row, hint: importHints.get(reason) || '保存失败，请核对本行资料与本园家长档案。',
+      }))
+    } else {
+      ElMessage.success(`已导入 ${r.success_count} 行`)
+    }
     load()
   } catch (err: unknown) {
-    ElMessage.error(err instanceof Error ? err.message : '导入失败')
+    importError.value = rosterError(err, '未能确认导入结果。请先核对名册和文件格式，避免重复导入。')
+  } finally {
+    importing.value = false
   }
 }
 

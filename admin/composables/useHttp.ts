@@ -25,6 +25,8 @@ declare module 'axios' {
     skipAdminAuthRefresh?: boolean
     /** 已用新凭证重放过一次，再次 401 不再续期 */
     adminAuthRetried?: boolean
+    /** 身份及复核变更不可自动重放，仍须携带当前登录态。 */
+    noAdminAuthReplay?: boolean
   }
 }
 
@@ -122,7 +124,7 @@ function shouldAttemptRefresh(
   session: AdminSessionAdapter,
 ): boolean {
   if (!config) return false
-  if (config.skipAdminAuthRefresh || config.adminAuthRetried) return false
+  if (config.skipAdminAuthRefresh || config.adminAuthRetried || config.noAdminAuthReplay) return false
   const url = config.url ?? ''
   // 登录 401 是「账号或密码错误」，续期 401 是「续期凭证失效」——都不能再触发续期。
   if (url === ADMIN_AUTH_LOGIN_PATH || url === ADMIN_AUTH_REFRESH_PATH) return false
@@ -211,8 +213,7 @@ export function createAdminHttpClient(options: CreateAdminHttpOptions): AxiosIns
         return instance.request({ ...config, adminAuthRetried: true })
       }
 
-      if (status === 401 && config?.adminAuthRetried) {
-        // 续期成功但重放仍 401：会话已不可用，收口一次登录态。
+      if (status === 401 && (config?.adminAuthRetried || config?.noAdminAuthReplay)) {
         session.clearSession()
         session.redirectToLogin()
       }

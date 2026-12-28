@@ -5,10 +5,10 @@ import {
   type InternalAxiosRequestConfig,
 } from 'axios'
 import { describe, expect, it } from 'vitest'
+import type { PlatformAuthTokens } from '../../api/platform/types'
 import {
   createPlatformHttpClient,
   type PlatformSessionAdapter,
-  type PlatformTokenPair,
 } from '../../composables/usePlatformHttp'
 
 /**
@@ -50,7 +50,7 @@ function adapterOf(handler: (config: InternalAxiosRequestConfig) => HandlerResul
 function createSession(initial: { accessToken?: string | null; refreshToken?: string | null } = {}) {
   let accessToken = initial.accessToken === undefined ? 'old-access' : initial.accessToken
   let refreshToken = initial.refreshToken === undefined ? 'old-refresh' : initial.refreshToken
-  const saved: PlatformTokenPair[] = []
+  const saved: PlatformAuthTokens[] = []
   const calls = { clear: 0, redirect: 0 }
   const session: PlatformSessionAdapter = {
     getAccessToken: () => accessToken,
@@ -87,6 +87,23 @@ const REFRESH_URL = '/platform/auth/refresh'
 const LOGIN_URL = '/platform/auth/login'
 
 describe('usePlatformHttp 单飞续期', () => {
+  it('配对变更携带平台认证，401 时结束会话，不重放操作', async () => {
+    const fake = createSession()
+    const calls: string[] = []
+    const client = createPlatformHttpClient({
+      baseURL: '/api/v1', session: fake.session,
+      adapter: adapterOf(config => {
+        calls.push(String(config.headers.Authorization))
+        return { status: 401, data: { code: 40100 } }
+      }),
+    })
+    await expect(client.post('/platform/kindergartens/7/miniapps/actions', {}, {
+      noPlatformAuthReplay: true,
+    })).rejects.toMatchObject({ status: 401 })
+    expect(calls).toEqual(['Bearer old-access'])
+    expect(fake.calls).toEqual({ clear: 1, redirect: 1 })
+  })
+
   it('并发 401 只触发一次续期，成功后更新两个凭证并重放原请求', async () => {
     const fake = createSession()
     const refreshBodies: unknown[] = []

@@ -109,6 +109,8 @@
       </el-form>
     </el-card>
 
+    <GardenMiniappStatus v-if="perm.loaded && perm.can('system:kindergarten')" />
+
     <el-card shadow="never">
       <template #header><span>家长入口二维码</span></template>
       <div class="max-w-3xl space-y-4">
@@ -210,6 +212,7 @@
 
 <script setup lang="ts">
 import type { KindergartenInfo } from '~/types/api'
+import GardenMiniappStatus from '~/components/settings/GardenMiniappStatus.vue'
 import { getSettings, updateSettings, getAcademicYears, createAcademicYear } from '~/api/settings'
 import {
   getKindergartenInfo,
@@ -405,12 +408,8 @@ function qrFailureMessage(e: unknown): string {
       return '小程序版本参数不合法，请重新选择版本后再试。'
     case 403:
       return '当前账号无权生成园所二维码，请使用园长账号或联系平台。'
-    default: {
-      const detail = err?.message?.trim()
-      return detail
-        ? `生成家长入口二维码失败：${detail}。请稍后重试；若持续失败请联系平台。`
-        : '生成家长入口二维码失败，请稍后重试；若持续失败请联系平台。'
-    }
+    default:
+      return '生成家长入口二维码失败，请稍后重试。若持续失败，请联系平台。'
   }
 }
 

@@ -24,6 +24,8 @@ declare module 'axios' {
     skipPlatformAuthRefresh?: boolean
     /** 已用新凭证重放过一次，再次 401 不再续期 */
     platformAuthRetried?: boolean
+    /** 写操作必须由操作人核对后重新发起。照常携带认证，401 时直接回登录页。 */
+    noPlatformAuthReplay?: boolean
   }
 }
 
@@ -100,7 +102,7 @@ function shouldAttemptRefresh(
   session: PlatformSessionAdapter,
 ): boolean {
   if (!config) return false
-  if (config.skipPlatformAuthRefresh || config.platformAuthRetried) return false
+  if (config.skipPlatformAuthRefresh || config.platformAuthRetried || config.noPlatformAuthReplay) return false
   const url = config.url ?? ''
   // 登录 401 是「密码错误」，续期 401 是「续期凭证失效」——都不能再触发续期。
   if (url === PLATFORM_AUTH_LOGIN_PATH || url === PLATFORM_AUTH_REFRESH_PATH) return false
@@ -184,8 +186,7 @@ export function createPlatformHttpClient(options: CreatePlatformHttpOptions): Ax
         return client.request({ ...config, platformAuthRetried: true })
       }
 
-      if (status === 401 && config?.platformAuthRetried) {
-        // 续期成功但重放仍 401：会话已不可用，收口一次登录态。
+      if (status === 401 && (config?.platformAuthRetried || config?.noPlatformAuthReplay)) {
         session.clearSession()
         session.redirectToLogin()
       }
