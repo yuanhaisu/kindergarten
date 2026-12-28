@@ -67,6 +67,13 @@ func newBusinessLab(t *testing.T) *businessLab {
 	// fixture for issuing invitations. Admin permissions are tested separately.
 	v1.GET("/admin/teachers/:id/invitation/qrcode", api.GetTeacherInviteQRCode)
 	v1.Use(lab.trackMedia, middleware.RequireConsent(businessConsent{h.Auth}))
+	v1.GET("/doctor/health/queue", h.Handler.DoctorGetQueue)
+	v1.GET("/doctor/health/today/stats", h.Handler.DoctorTodayStats)
+	v1.POST("/doctor/health/check/ensure", h.Handler.DoctorEnsureCheck)
+	v1.POST("/doctor/health/checks/batch", h.Handler.DoctorSubmitCheckBatch)
+	v1.GET("/doctor/health/check/:id", h.Handler.DoctorGetCheckDetail)
+	v1.PUT("/doctor/health/check/:id", h.Handler.DoctorSubmitCheck)
+	v1.POST("/doctor/health/check/:id/media", h.Handler.DoctorAddMedia)
 	v1.GET("/teacher/class/students/:id", api.TeacherClassStudent)
 	v1.GET("/teacher/tasks/:id/share-card", api.TeacherGetTaskShareCard)
 	v1.POST("/teacher/tasks", api.TeacherCreateTask)
