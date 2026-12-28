@@ -260,6 +260,7 @@ function createLeaveDetailHarness(t, overrides = {}) {
     created_at: "2026-12-04T02:00:00Z"
   }
   const fetchers = {
+    parentSession: null, // 共享版详情页与实际会话模块保持一致
     fetchLeaveDetail: async () => ({ data: cancelledLeave }),
     cancelLeave: async () => ({ data: {} }),
     ...time,
