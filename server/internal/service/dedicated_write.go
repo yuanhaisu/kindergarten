@@ -36,8 +36,11 @@ func selectWriteTarget(ctx context.Context, uid, kg, class, student uint64, role
 	s := m.write
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// Resolving a teacher's class may precede selecting a single record in that class.
+	// Once selected, the student cannot change or be dropped from the scope.
+	narrow := role == domain.ClientRoleTeacher && s.student == 0 && student != 0
 	if uid != m.uid || kg != m.app.KindergartenID || role != m.proof.Role || class == 0 ||
-		(s.class != 0 && (s.class != class || s.student != student)) {
+		(s.class != 0 && (s.class != class || (s.student != student && !narrow))) {
 		s.invalid = true
 		s.denial = ErrTokenRevoked
 		return ErrTokenRevoked
@@ -257,9 +260,14 @@ func (m miniSession) checkWriteAssignment(tx *gorm.DB, class, student uint64) er
 		if class == 0 {
 			return nil
 		}
-		return requireLiveAssignment(tx, `SELECT ct.id FROM class_teachers ct JOIN classes c ON c.id=ct.class_id
+		if err := requireLiveAssignment(tx, `SELECT ct.id FROM class_teachers ct JOIN classes c ON c.id=ct.class_id
    WHERE ct.user_id=? AND ct.class_id=? AND ct.status=1 AND ct.deleted_at IS NULL
-   AND c.kindergarten_id=? AND c.status=1 AND c.deleted_at IS NULL LIMIT 1 FOR SHARE`, m.uid, class, kg)
+   AND c.kindergarten_id=? AND c.status=1 AND c.deleted_at IS NULL LIMIT 1 FOR SHARE`, m.uid, class, kg); err != nil || student == 0 {
+			return err
+		}
+		// Retaining the class does not preserve access to a child who changed classes or left.
+		return requireLiveAssignment(tx, `SELECT id FROM students WHERE id=? AND kindergarten_id=?
+   AND class_id=? AND status=1 AND deleted_at IS NULL LIMIT 1 FOR SHARE`, student, kg, class)
 	}
 	return ErrTokenRevoked
 }

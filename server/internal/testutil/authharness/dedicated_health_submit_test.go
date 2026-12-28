@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 
 	"kindergarten-server/internal/auth"
 	"kindergarten-server/internal/domain"
@@ -212,4 +213,147 @@ func TestDedicatedHealthAssignedQueue(t *testing.T) {
 		submit(t, 404)
 		queue(t, a)
 	})
+}
+
+func TestDedicatedHealthLateEnrollment(t *testing.T) {
+	for _, action := range []string{"ensure", "complete", "skip", "batch-create", "batch-complete"} {
+		for _, change := range []string{"move", "graduate"} {
+			t.Run(action+"/"+change, func(t *testing.T) {
+				lab := newBusinessLab(t)
+				g, _ := lab.bindPair(uniqueOpenID("late-health"))
+				h := lab.h
+				other := seedSupportChild(t, h, g.kg, g.parentID, "destination")
+				day := time.Date(2026, 12, 1, 12, 0, 0, 0, time.Local)
+				pickup := &domain.PickupRecord{KindergartenID: g.kg.ID, ClassID: g.child.ClassID, StudentID: g.child.ID,
+					Date: day, Type: domain.PickupTypeDropOff, Method: domain.PickupMethodManual,
+					OperatorID: g.teacherID, RecordedAt: day}
+				require.NoError(t, h.DB.Create(pickup).Error)
+				t.Cleanup(func() {
+					h.HardDelete(t, &domain.HealthCheckBatch{}, "kindergarten_id=?", g.kg.ID)
+					h.HardDelete(t, &domain.MorningHealthCheck{}, "pickup_record_id=?", pickup.ID)
+					h.HardDelete(t, pickup, "id=?", pickup.ID)
+				})
+				const date = "2026-12-01"
+				check := &domain.MorningHealthCheck{KindergartenID: g.kg.ID, ClassID: g.child.ClassID, StudentID: g.child.ID, PickupRecordID: pickup.ID, Date: date}
+				onCreate := action == "ensure" || action == "batch-create"
+				callback := h.DB.Callback().Update()
+				if onCreate {
+					callback = h.DB.Callback().Create()
+				} else {
+					require.NoError(t, h.DB.Create(check).Error)
+				}
+				// A different connection commits the enrollment change after the service
+				// selected its target, just before the transaction's final write guard.
+				const hook = "dmp_test:health_late_enrollment"
+				fired := false
+				require.NoError(t, callback.Before("kindergarten:dedicated_write").Register(hook, func(q *gorm.DB) {
+					if fired || q.Statement.Table != "morning_health_checks" {
+						return
+					}
+					fired = true
+					col, next := "class_id", other.ClassID
+					if change == "graduate" {
+						col, next = "status", 2
+					}
+					r := h.DB.Model(&domain.Student{}).Where("id=? AND kindergarten_id=? AND class_id=? AND status=1", g.child.ID, g.kg.ID, g.child.ClassID).Update(col, next)
+					require.NoError(t, r.Error)
+					require.EqualValues(t, 1, r.RowsAffected)
+				}))
+				t.Cleanup(func() {
+					require.NoError(t, callback.Remove(hook))
+					require.NoError(t, h.DB.Model(&domain.Student{}).Where("id=? AND kindergarten_id=?", g.child.ID, g.kg.ID).Updates(map[string]any{"class_id": g.child.ClassID, "status": 1}).Error)
+				})
+				t.Cleanup(func() {
+					require.True(t, fired)
+					var rows []domain.MorningHealthCheck
+					require.NoError(t, h.DB.Unscoped().Where("pickup_record_id=?", pickup.ID).Find(&rows).Error)
+					if onCreate {
+						require.Empty(t, rows)
+					} else {
+						require.Len(t, rows, 1)
+						require.Equal(t, domain.HealthCheckPending, rows[0].CheckStatus)
+						require.Nil(t, rows[0].Temperature)
+					}
+				})
+				const root = "/api/v1/doctor/health"
+				token := g.teacher.Token
+				switch action {
+				case "ensure":
+					expectBusiness(t, h.PostJSONWithToken(t, root+"/check/ensure", token, gin.H{"date": date, "pickup_record_id": pickup.ID}), 401, nil)
+				case "skip", "complete":
+					body := gin.H{"temperature": 36.5}
+					if action == "skip" {
+						body = gin.H{"skip": true}
+					}
+					expectBusiness(t, h.PutJSONWithToken(t, fmt.Sprintf("%s/check/%d", root, check.ID), token, body), 401, nil)
+				default:
+					var result service.HealthCheckBatchResult
+					payload := gin.H{"date": date, "idempotency_key": "health-late", "items": []gin.H{{"pickup_record_id": pickup.ID, "temperature": 36.6}}}
+					expectBusiness(t, h.PostJSONWithToken(t, root+"/checks/batch", token, payload), 200, &result)
+					require.Zero(t, result.SuccessCount)
+					require.Len(t, result.Results, 1)
+					require.Zero(t, result.Results[0].CheckID)
+					require.Equal(t, "HEALTH_CHECK_QUEUE_ITEM_NOT_FOUND", result.Results[0].ErrorCode)
+				}
+
+			})
+		}
+	}
+}
+
+func TestDedicatedHealthConcurrentDecision(t *testing.T) {
+	for _, action := range []string{"skip-after-completion", "batch-after-skip"} {
+		t.Run(action, func(t *testing.T) {
+			lab := newBusinessLab(t)
+			g, _ := lab.bindPair(uniqueOpenID("health-status"))
+			h := lab.h
+			day := time.Date(2026, 12, 1, 12, 0, 0, 0, time.Local)
+			pickup := &domain.PickupRecord{KindergartenID: g.kg.ID, ClassID: g.child.ClassID, StudentID: g.child.ID,
+				Date: day, Type: domain.PickupTypeDropOff, Method: domain.PickupMethodManual, OperatorID: g.teacherID, RecordedAt: day}
+			require.NoError(t, h.DB.Create(pickup).Error)
+			t.Cleanup(func() {
+				h.HardDelete(t, &domain.HealthCheckBatch{}, "kindergarten_id=?", g.kg.ID)
+				h.HardDelete(t, &domain.MorningHealthCheck{}, "pickup_record_id=?", pickup.ID)
+				h.HardDelete(t, pickup, "id=?", pickup.ID)
+			})
+			const date = "2026-12-01"
+			check := domain.MorningHealthCheck{KindergartenID: g.kg.ID, ClassID: g.child.ClassID, StudentID: g.child.ID, PickupRecordID: pickup.ID, Date: date}
+			require.NoError(t, h.DB.Create(&check).Error)
+			const hook = "dmp_test:health_concurrent_decision"
+			cb := h.DB.Callback().Update()
+			first := domain.HealthCheckCompleted
+			if action == "batch-after-skip" {
+				first = domain.HealthCheckSkipped
+			}
+			fired := false
+			require.NoError(t, cb.Before("kindergarten:dedicated_write").Register(hook, func(q *gorm.DB) {
+				if fired || q.Statement.Table != "morning_health_checks" {
+					return
+				}
+				fired = true
+				res := h.DB.Model(&check).Updates(map[string]any{"check_status": first, "remark": "first decision"})
+				require.NoError(t, res.Error)
+				require.EqualValues(t, 1, res.RowsAffected)
+			}))
+			t.Cleanup(func() {
+				require.NoError(t, cb.Remove(hook))
+				require.True(t, fired)
+				var current domain.MorningHealthCheck
+				require.NoError(t, h.DB.First(&current, check.ID).Error)
+				require.Equal(t, first, current.CheckStatus)
+				require.Equal(t, "first decision", current.Remark)
+			})
+			const root = "/api/v1/doctor/health"
+			if action == "skip-after-completion" {
+				expectBusiness(t, h.PutJSONWithToken(t, fmt.Sprintf("%s/check/%d", root, check.ID), g.teacher.Token, gin.H{"skip": true}), 422, nil)
+			} else {
+				var result service.HealthCheckBatchResult
+				payload := gin.H{"date": date, "idempotency_key": "health-batch", "items": []gin.H{{"pickup_record_id": pickup.ID, "temperature": 36.6}}}
+				expectBusiness(t, h.PostJSONWithToken(t, root+"/checks/batch", g.teacher.Token, payload), 200, &result)
+				require.Zero(t, result.SuccessCount)
+				require.Len(t, result.Results, 1)
+				require.Equal(t, "HEALTH_CHECK_ALREADY_COMPLETED", result.Results[0].ErrorCode)
+			}
+		})
+	}
 }

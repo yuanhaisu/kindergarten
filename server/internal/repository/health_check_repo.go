@@ -98,8 +98,12 @@ func (r *HealthCheckRepo) Create(ctx context.Context, row *domain.MorningHealthC
 	return r.db.WithContext(ctx).Create(row).Error
 }
 
-func (r *HealthCheckRepo) Update(ctx context.Context, row *domain.MorningHealthCheck) error {
-	return r.db.WithContext(ctx).Save(row).Error
+// SkipPending must not replace a conclusion committed since the queue was loaded.
+func (r *HealthCheckRepo) SkipPending(ctx context.Context, row *domain.MorningHealthCheck) error {
+	return r.db.WithContext(ctx).Model(&domain.MorningHealthCheck{}).
+		Where("id=? AND kindergarten_id=? AND class_id=? AND student_id=? AND check_status=?",
+			row.ID, row.KindergartenID, row.ClassID, row.StudentID, domain.HealthCheckPending).
+		Update("check_status", domain.HealthCheckSkipped).Error
 }
 
 // FindByPickupRecordIDUnscoped 同时看见软删行，用于提交前识别唯一键冲突与脏数据。
