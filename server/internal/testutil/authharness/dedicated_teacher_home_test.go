@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 
 	"kindergarten-server/internal/config"
 	"kindergarten-server/internal/domain"
@@ -150,4 +151,35 @@ func TestDedicatedTeacherHomeProfileUnavailable(t *testing.T) {
 	requireSessionFailure(t, res, 503, "teacher_name", "teacher_avatar")
 	stable()
 	assertNoDedicatedProfile(t, h.DB, uid)
+}
+
+func TestDedicatedTeacherHomeRosterUnavailable(t *testing.T) {
+	lab := newBusinessLab(t)
+	f := privateMediaInGarden(t, lab.open())
+	h, uid := f.h, f.tc.UserID
+	_, err := h.Auth.RecordConsent(f.teacherCtx, uid, service.CurrentPrivacyPolicyVersion, "teacher", "", "")
+	require.NoError(t, err)
+	stable := lab.unchanged(t,
+		businessRows{"users", "id=?", uid},
+		businessRows{"teacher_profiles", "user_id=?", uid},
+	)
+	assertNoDedicatedProfile(t, h.DB, uid)
+	// Fail only the current roster record. The assignment count, display
+	// profile and subsequent retry must all remain available.
+	const name = "test:teacher_home_roster"
+	hit := false
+	require.NoError(t, h.DB.Callback().Query().Before("gorm:query").Register(name, func(q *gorm.DB) {
+		if _, ok := q.Statement.Dest.(*domain.TeacherProfile); !hit && ok && q.Statement.Table == "teacher_profiles" {
+			hit = true
+			failSessionQuery(q)
+		}
+	}))
+	t.Cleanup(func() { require.NoError(t, h.DB.Callback().Query().Remove(name)) })
+	res := h.Get(t, teacherHomePath, f.teacherLogin.Token)
+	require.True(t, hit)
+	expectBusiness(t, res, 503, nil)
+	requireSessionFailure(t, res, 503, "teacher_name", "teacher_avatar")
+	require.Equal(t, 200, h.Get(t, teacherHomePath, f.teacherLogin.Token).Status)
+	assertNoDedicatedProfile(t, h.DB, uid)
+	stable()
 }
