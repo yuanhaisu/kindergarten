@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from "vue"
-import { onLoad, onShow, onPullDownRefresh, onUnload } from "@dcloudio/uni-app"
+import { onLoad, onReady, onShow, onPullDownRefresh, onUnload } from "@dcloudio/uni-app"
 import { fetchParentHomeOverview, fetchHomeFeeds, switchStudent } from "@/api/parent-home"
 import { ensureLogin } from "@/utils/login"
 import {
@@ -8,6 +8,7 @@ import {
   homeReselectionRequired,
   setCurrentStudentId,
   setHomeReselectionRequired,
+  syncHomeSelectionBar,
   syncCurrentStudentFromOverview
 } from "@/utils/currentStudent"
 import { bindParentPhone, fetchMyKindergartens, switchKindergarten } from "@/api/auth"
@@ -578,7 +579,9 @@ function formatTime(ts) {
 // onShow：tabBar 页 switchTab 切回来不会重跑 onLoad，从详情返回也要刷新。
 // 扫码入口也在这里消费：热启动由 App.onShow 写入暂存后，本页 onShow 紧随其后，
 // 因此「已在首页时被扫码唤起」同样能落园。
+onReady(syncHomeSelectionBar)
 onShow(async () => {
+  syncHomeSelectionBar()
   await consumeEntryScene()
   await loadHome()
 })

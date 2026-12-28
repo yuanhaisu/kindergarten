@@ -8,7 +8,7 @@ import * as vue from "vue"
 import { renderToString } from "@vue/server-renderer"
 
 import * as time from "../src/utils/time.js"
-import { homeReselectionRequired, setHomeReselectionRequired } from "../src/utils/currentStudent.js"
+import { homeReselectionRequired, setHomeReselectionRequired, syncHomeSelectionBar } from "../src/utils/currentStudent.js"
 import { hasParentRole, routeAfterPhoneBind } from "../src/utils/onboarding.mjs"
 import { toPhoneBindError } from "../src/utils/authErrors.mjs"
 import { toBindError } from "../src/utils/bindError.js"
@@ -160,6 +160,7 @@ function feedsFor(studentId) {
 
 function createHomeHarness(t, overrides = {}) {
   let showHandler
+  let readyHandler
   let pullHandler
   let loadHandler
   let unloadHandler
@@ -204,6 +205,7 @@ function createHomeHarness(t, overrides = {}) {
     getCurrentStudentId: () => currentSid,
     homeReselectionRequired,
     setHomeReselectionRequired,
+    syncHomeSelectionBar,
     setCurrentStudentId: (id) => { currentSid = Number(id) || null; calls.push(["setCurrentStudentId", currentSid]) },
     syncCurrentStudentFromOverview: (data) => {
       const id = Number(data?.current_student?.id) || 0
@@ -236,6 +238,7 @@ function createHomeHarness(t, overrides = {}) {
   const bindings = {
     ...vueBindings,
     onShow(handler) { showHandler = handler },
+    onReady(handler) { readyHandler = handler },
     onPullDownRefresh(handler) { pullHandler = handler },
     onLoad(handler) { loadHandler = handler },
     onUnload(handler) { unloadHandler = handler },
@@ -269,6 +272,7 @@ function createHomeHarness(t, overrides = {}) {
     clickButton: async index => { buttonClicks[index](); await flush() },
     unload: () => unloadHandler?.(),
     show: () => showHandler?.(),
+    ready: () => readyHandler?.(),
     pull: () => pullHandler?.(),
     load: async (options) => { loadHandler?.(options); await showHandler?.(); await flush() },
     setStudentId: (value) => { currentSid = value },
@@ -506,8 +510,41 @@ test("首页 40300 仅把 students 的家长身份错误映射到手机号门禁
   }
 })
 
+function attachHomeBar(t, page = { route: "pages/index/index" }) {
+  const prior = globalThis.getCurrentPages
+  const bar = {
+    data: { sheetOpen: false },
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+  page.$vm = { $scope: { getTabBar: () => bar } }
+  globalThis.getCurrentPages = () => [page]
+  t.after(() => {
+    if (prior === undefined) delete globalThis.getCurrentPages
+    else globalThis.getCurrentPages = prior
+  })
+  return bar
+}
+
+test("冷启动重选时底栏晚于首页挂载也不显示，外页抽屉不被首页重置", async t => {
+  const storage = new Map([["parent_home_reselect", true]])
+  const home = createHomeHarness(t, { storage, initialSid: null })
+  await home.load()
+  const page = { route: "pages/index/index" }
+  const bar = attachHomeBar(t, page)
+  home.ready()
+  assert.equal(bar.data.sheetOpen, true)
+  bar.data.sheetOpen = false
+  await home.show()
+  assert.equal(bar.data.sheetOpen, true)
+  page.route = "pages/pickup/index"
+  setHomeReselectionRequired(false)
+  home.ready()
+  assert.equal(bar.data.sheetOpen, true)
+})
+
 test("已选孩子被撤权时立即清空内容和选择，只在家长主动选择本园剩余孩子后恢复", async (t) => {
   t.mock.method(console, "warn", () => {})
+  const bar = attachHomeBar(t)
   let revoked = false
   const roster = deferred()
   const harness = createHomeHarness(t, {
@@ -528,6 +565,7 @@ test("已选孩子被撤权时立即清空内容和选择，只在家长主动�
   await flush()
   assert.equal(harness.selected(), null)
   assert.match(await harness.render(), /正在读取孩子名单/)
+  assert.equal(bar.data.sheetOpen, true)
   assert.doesNotMatch(await harness.render(), /朵朵|小二班|收集十片叶子|07:52|quick-grid|feed-section/)
   roster.resolve({ data: { list: [{ ...STUDENTS[0], is_current: true }] } })
   await refresh
@@ -542,6 +580,7 @@ test("已选孩子被撤权时立即清空内容和选择，只在家长主动�
 
   await harness.clickButton(0)
   assert.equal(harness.selected(), 7)
+  assert.equal(bar.data.sheetOpen, false)
   assert.deepEqual(harness.calls.filter(([key]) => key === "switchStudent"), [["switchStudent", 7]])
   assert.match(await harness.render(), /乐乐主动帮小朋友分餐具/)
   assert.doesNotMatch(await harness.render(), /朵朵|重新选择孩子/)
