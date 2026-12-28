@@ -15,7 +15,13 @@ import (
 
 func pairGarden(t *testing.T, h *authharness.Harness) domain.Kindergarten {
 	t.Helper()
+	return pairGardenWithID(t, h, 0)
+}
+
+func pairGardenWithID(t *testing.T, h *authharness.Harness, id uint64) domain.Kindergarten {
+	t.Helper()
 	kg := domain.Kindergarten{Name: "双端试验园", AppChannel: domain.AppChannelDedicated, Status: domain.KindergartenStatusActive}
+	kg.ID = id
 	require.NoError(t, h.DB.Create(&kg).Error)
 	t.Cleanup(func() {
 		require.NoError(t, h.DB.Exec("DELETE FROM miniapp_pairs WHERE kindergarten_id=?", kg.ID).Error)

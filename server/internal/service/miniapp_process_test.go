@@ -31,6 +31,7 @@ import (
 // keeps only the test database, synthetic release records and fake Redis alive.
 type pairBoot struct {
 	Keys, Releases, Redis, Shared, SharedParent string
+	Environment                                 string
 }
 
 type pairRequest struct {
@@ -141,6 +142,10 @@ func servePairProcess(t *testing.T) {
 	log.Init("debug", true)
 	var cfg pairBoot
 	require.NoError(t, recv.Decode(&cfg))
+	if cfg.Environment == "" {
+		cfg.Environment = "staging"
+	}
+	require.Equal(t, "staging", cfg.Environment)
 	h := authharness.New(t)
 	wire := &pairTransport{hold: func() {
 		require.NoError(t, send.Encode("waiting"))
@@ -152,8 +157,8 @@ func servePairProcess(t *testing.T) {
 	cache := redis.NewClient(&redis.Options{Addr: cfg.Redis, Protocol: 2, DisableIdentity: true, MaxRetries: -1})
 	t.Cleanup(func() { _ = cache.Close() })
 	wx := auth.NewWeChatClient(cfg.Shared, "pair-canary-"+cfg.Shared+"-1",
-		cfg.SharedParent, "pair-canary-"+cfg.SharedParent+"-1", "trial", cache).WithDedicated(cfg.Keys, "staging")
-	*h.Pairs = *h.Pairs.WithDelivery(wx, issuance.Catalog{Directory: cfg.Releases, Environment: "staging"})
+		cfg.SharedParent, "pair-canary-"+cfg.SharedParent+"-1", "trial", cache).WithDedicated(cfg.Keys, cfg.Environment)
+	*h.Pairs = *h.Pairs.WithDelivery(wx, issuance.Catalog{Directory: cfg.Releases, Environment: cfg.Environment})
 	// Session refresh is a one-shot operation. All instances must use the same
 	// store, otherwise an absent refresh record would look like a revocation.
 	gardens := repository.NewKindergartenRepo(h.DB)

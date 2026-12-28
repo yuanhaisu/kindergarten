@@ -300,7 +300,13 @@ func (p *pairProcess) target(d *delivery, teacherVersion string, status int) {
 // transition, even when the two applications use the same version strings.
 func processControl(writer, reader *pairProcess, d *delivery) func(*pairProcess) {
 	writer.t.Helper()
-	teacher, parent := writer.login(d, "teacher", 200), writer.login(d, "parent", 200)
+	return processControlAt(writer, reader, d, "1", "1")
+}
+
+func processControlAt(writer, reader *pairProcess, d *delivery, teacherVersion, parentVersion string) func(*pairProcess) {
+	writer.t.Helper()
+	teacher := writer.loginAt(d, "teacher", teacherVersion, 200)
+	parent := writer.loginAt(d, "parent", parentVersion, 200)
 	writer.rename(teacher, "对照老师", 200)
 	writer.rename(parent, "对照家长", 200)
 	before := processAudit(d)
@@ -311,7 +317,7 @@ func processControl(writer, reader *pairProcess, d *delivery) func(*pairProcess)
 		active.snapshot(d)
 		active.profile(teacher, "对照老师")
 		active.profile(parent, "对照家长")
-		active.target(d, "1", 200)
+		active.target(d, teacherVersion, 200)
 		require.Equal(active.t, before, processAudit(d))
 		require.Equal(active.t, mark, processMark(d, task, parent))
 	}
@@ -528,11 +534,17 @@ func assertProcessAudit(d *delivery, before []domain.PlatformOperationLog, rejec
 // Only the metadata of a synthetic upload is seeded. The real avatar update
 // and read handlers verify ownership and sign locally; no storage I/O.
 func processProfiles(writer, reader *pairProcess, d *delivery) map[string]service.LoginResult {
+	d.t.Helper()
+	return processProfilesAt(writer, reader, d, "1", "1")
+}
+
+func processProfilesAt(writer, reader *pairProcess, d *delivery, teacherVersion, parentVersion string) map[string]service.LoginResult {
 	t := d.t
 	t.Helper()
 	sessions := map[string]service.LoginResult{}
-	for _, role := range []string{"teacher", "parent"} {
-		login := writer.login(d, role, 200)
+	for _, app := range []struct{ role, version string }{{"teacher", teacherVersion}, {"parent", parentVersion}} {
+		role := app.role
+		login := writer.loginAt(d, role, app.version, 200)
 		sessions[role] = login
 		claims, err := auth.ParseAccess(d.h.Secret, login.Token)
 		require.NoError(t, err)
