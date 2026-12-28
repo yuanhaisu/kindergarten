@@ -16,7 +16,7 @@ if ($Instance) {
  $instanceName = "portrait-v1-$Instance"
 } else { $instanceName = $templateName }
 $dir = Join-Path $root "_verify/demo-$instanceName"
-New-Item -ItemType Directory -Force -Path $dir | Out-Null
+[void][IO.Directory]::CreateDirectory("$root/_verify")
 if ($Action -in 'Install','Start','Stop','Test','Check','Inventory','Book') {
  try {
    $gate=[IO.File]::Open("$root/_verify/demo-lifecycle.lock",'OpenOrCreate','ReadWrite','None')
@@ -49,23 +49,12 @@ if ($Action -eq 'Install' -and !$ReuseAdminBuild) {
    }
  }
 }
-if ($Instance -and $Action -eq 'Install' -and !(Test-Path -LiteralPath "$dir/database.xml")) {
- # Only the approved local artwork is reused. Never copy DB state or credentials.
- $source="$root/_verify/demo-portrait-v1"
- New-Item -ItemType Directory -Force -Path "$dir/media" | Out-Null
- $names=@('class.png','parents.png','R1.png') + @(2..12 | ForEach-Object { 'D{0:d2}.png' -f $_ })
- foreach ($name in $names) {Copy-Item -LiteralPath "$source/media/$name" -Destination "$dir/media/$name"}
- foreach ($extra in 'media/D13.png','brand.webp') {
-   if (Test-Path -LiteralPath "$source/$extra") {Copy-Item -LiteralPath "$source/$extra" -Destination "$dir/$extra"}
- }
-}
 $offset = @{standard=0;link=1;taoyuan=2;portrait=3}[$Template]
 if ($V1) { $offset = 23 }
 $env:DEMO_DB_PORT = 34319+$offset
 $env:DEMO_CACHE_PORT = 36319+$offset
 $env:PORT = 30319+$offset
 $env:DEMO_PORTRAIT_DIR = if ($Template -eq 'portrait') { Join-Path $dir 'media' } else { $null }
-$env:DEMO_PORTRAIT_LOGO=if ($V1 -and (Test-Path -LiteralPath "$dir/brand.webp")) {"$dir/brand.webp"} else {$null}
 $env:HOST='127.0.0.1'
 $env:NITRO_HOST=$env:HOST
 $env:NITRO_PORT=$env:PORT
@@ -112,6 +101,39 @@ function Assert-ProjectOwnership {
  }
 }
 if ($Action -in 'Install','Start','Stop') {Assert-ProjectOwnership}
+if ((Test-Path -LiteralPath $dir) -and ((Get-Item -LiteralPath $dir -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+ throw '演示目录不能使用符号链接或目录联接。'
+}
+if ($Action -in 'Install','Start','Test') {
+ foreach ($port in (18319+$offset),(30319+$offset)) {
+   if (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) { throw "端口 $port 已占用，请先停止对应演示服务" }
+ }
+}
+if ($Action -eq 'Install') {
+ if ($Instance -and !(Test-Path -LiteralPath "$dir/database.xml" -PathType Leaf)) {
+   # A missing database key is not proof of a new instance. Preserve all
+   # existing content even when its Compose project has already disappeared.
+   if (Test-Path -LiteralPath $dir) {throw '已有同名目录，无法确认实例归属。请恢复原密钥或选择全新实例名。'}
+   $source="$root/_verify/demo-portrait-v1"
+   $files=@('media/class.png','media/parents.png','media/R1.png') + @(2..12 | ForEach-Object { 'media/D{0:d2}.png' -f $_ })
+   foreach ($extra in 'media/D13.png','brand.webp') {
+     if (Test-Path -LiteralPath "$source/$extra") { $files+=$extra }
+   }
+   foreach ($file in $files) {
+     if (!(Test-Path -LiteralPath "$source/$file" -PathType Leaf) -or
+         ((Get-Item -LiteralPath "$source/$file" -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+       throw '请先核对原实例的素材包。'
+     }
+   }
+   # Create without -Force and refuse overwrite even after a competing write.
+   [void](New-Item -ItemType Directory -Path $dir)
+   [void](New-Item -ItemType Directory -Path "$dir/media")
+   foreach ($file in $files) { [IO.File]::Copy("$source/$file","$dir/$file",$false) }
+ } else {
+   [void][IO.Directory]::CreateDirectory($dir)
+ }
+}
+$env:DEMO_PORTRAIT_LOGO=if ($V1 -and (Test-Path -LiteralPath "$dir/brand.webp")) {"$dir/brand.webp"} else {$null}
 if ($Action -in 'CopyOperator','CopyPrincipal') {
  if (Test-Path -LiteralPath "$dir/enrollment.pending") {throw '首次开园未成功，请先检查并重试安装。'}
  $name=if ($Action -eq 'CopyOperator') {'operator'} else {'principal'}
@@ -145,11 +167,6 @@ if ($Action -eq 'Stop') {
  docker @compose stop
  Assert-NativeSuccess
  return
-}
-if ($Action -in 'Install','Start','Test') {
- foreach ($port in (18319+$offset),(30319+$offset)) {
-   if (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) { throw "端口 $port 已占用，请先停止对应演示服务" }
- }
 }
 if ($Action -in 'Install','Start') {
  docker @compose up -d --wait

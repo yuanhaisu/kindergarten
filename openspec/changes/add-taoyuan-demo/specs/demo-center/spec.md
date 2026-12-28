@@ -123,6 +123,7 @@ The workbench SHALL distinguish maintenance, household feed coverage, asset read
 - **WHEN** an installed workspace lacks a local login file, initial enrollment failed, or another active preview shares the same web build
 - **THEN** maintenance cannot fabricate a replacement login, copy an unfinished credential or rebuild the in-use web assets
 - **AND** caller settings and working directory are restored on failure
+- **AND** a named instance with a missing database key or failed ownership or port checks keeps all existing files and its previous logo state
 
 ### Requirement: Independent fictional school scripts
 Content authors SHALL be able to create, validate and rehearse an anonymous new school script without cloning application source, copying a tenant or sending personal data.

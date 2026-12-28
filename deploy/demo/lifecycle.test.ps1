@@ -12,14 +12,14 @@ $env:DEMO_ADMIN_PASSWORD='outer-only'
 $env:CLIENTS_ENVIRONMENT='outside-test'
 $env:KINDERGARTEN_MINIAPP_PROFILE='outside-test'
 $fixtureState=@{mode='fresh';copied=$false}
-function Get-NetTCPConnection {}
+function Get-NetTCPConnection { if ($fixtureState.mode -eq 'busy') { return 1 } }
 function Set-Clipboard { $fixtureState.copied=$true; throw 'Clipboard should not be reached' }
 function docker {
  $global:LASTEXITCODE=0
  switch ($args[0]) {
   'context' { 'npipe:////./pipe/docker_engine' }
   'ps' { if ($fixtureState.mode -eq 'foreign') { $root } }
-  'volume' {}
+  'volume' { if ($fixtureState.mode -eq 'orphaned') { 'existing-data' } }
   'compose' {}
   default { throw 'Unexpected Docker call' }
  }
@@ -34,9 +34,11 @@ function go {
    default {throw 'Unexpected Go call'}
  }
 }
-function Assert-Refusal([string]$action,[string]$expected) {
+function Assert-Refusal([string]$action,[string]$expected,[string]$trial='') {
  $msg=''
- try { & $launcher $action -Template portrait -V1 } catch { $msg=$_.Exception.Message }
+ $options=@{}
+ if ($trial) { $options.Instance=$trial }
+ try { & $launcher $action -Template portrait -V1 @options } catch { $msg=$_.Exception.Message }
  if (!$msg.Contains($expected)) {throw "Expected $expected got $msg"}
  if ((Get-Location).Path -ne $startPath.Path -or $env:MYSQL_DSN -ne 'outer-shell' -or
      $env:DEMO_ADMIN_PASSWORD -ne 'outer-only' -or $env:CLIENTS_ENVIRONMENT -ne 'outside-test' -or
@@ -59,11 +61,39 @@ try {
  if (Test-Path -LiteralPath "$fixture/principal.xml") {throw 'Missing password was silently replaced'}
  $fixtureState.mode='foreign'
  Assert-Refusal Stop '归属于其他工作树'
+ # A refused installation may not copy even a valid logo to an older
+ # unbranded school. The original source files below are simple sentinels.
+ $orphan="$fixture-lost"
+ [void](New-Item -ItemType Directory -Path "$orphan/media" -Force)
+ 'untouched' | Set-Content -LiteralPath "$orphan/media/class.png" -NoNewline
+ [void](New-Item -ItemType Directory -Path "$fixture/media" -Force)
+ $pictures=@('class.png','parents.png','R1.png') + @(2..13 | ForEach-Object { 'D{0:d2}.png' -f $_ })
+ foreach ($name in $pictures) { 'incoming' | Set-Content -LiteralPath "$fixture/media/$name" -NoNewline }
+ 'brand' | Set-Content -LiteralPath "$fixture/brand.webp" -NoNewline
+ function Assert-OriginalPackage {
+   if ([IO.File]::ReadAllText("$orphan/media/class.png") -cne 'untouched' -or
+       (Get-ChildItem "$orphan/media" -Force).Count -ne 1 -or (Test-Path -LiteralPath "$orphan/brand.webp") -or
+       (Test-Path -LiteralPath "$orphan/database.xml")) {throw 'Rejected installation altered previous artwork'}
+ }
+ Assert-Refusal Install '归属于其他工作树' lost
+ Assert-OriginalPackage
+ $fixtureState.mode='orphaned'
+ Assert-Refusal Install '缺少本机密钥' lost
+ Assert-OriginalPackage
+ $fixtureState.mode='busy'
+ Assert-Refusal Install '已占用' lost
+ Assert-OriginalPackage
+ $fixtureState.mode='fresh'
+ Assert-Refusal Install '已有同名目录' lost
+ Assert-OriginalPackage
+ Assert-Refusal Install 'Simulated enrollment failure' copy01
+ if ((Get-ChildItem "$fixture-copy01/media" -File).Count -ne 15 -or
+     [IO.File]::ReadAllText("$fixture-copy01/brand.webp") -cne 'brand') {throw 'Incomplete fresh copy'}
  $web=Join-Path $root '_verify/demo-another'
  [void](New-Item -ItemType Directory -Path $web)
  @{id=$PID;started=(Get-Process -Id $PID).StartTime.Ticks} | ConvertTo-Json | Set-Content -LiteralPath "$web/web.json"
  Assert-Refusal Install '仍有演示使用管理端'
- Write-Output 'PASS enrollment, missing login, environment, foreign ownership and shared build guards'
+ Write-Output 'PASS enrollment, missing login, environment, ownership, artwork preservation, fresh copy and shared builds'
 } finally {
  $temp=[IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\')
  $resolved=(Resolve-Path -LiteralPath $root).Path
