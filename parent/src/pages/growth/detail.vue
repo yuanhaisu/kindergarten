@@ -417,8 +417,14 @@ function relationText(user) {
   return studentName && !nickname.includes(studentName) ? `${studentName}的${label}` : label
 }
 
+// 专属版隐去作者资料后，评论和回复都不推断身份。
+function commentName(user) {
+  const name = String(user?.nickname || "")
+  return parentSession ? name.trim() || "评论者" : name || "家长"
+}
+
 function commentAvatarText(user) {
-  return String(user?.nickname || "家长").slice(0, 1)
+  return commentName(user).slice(0, 1)
 }
 
 function commentAvatarTone(user) {
@@ -697,7 +703,7 @@ onUnload(() => {
             </view>
             <view class="comment-body">
               <view class="comment-head">
-                <text class="comment-author">{{ c.user?.nickname || "家长" }}</text>
+                <text class="comment-author">{{ commentName(c.user) }}</text>
                 <text v-if="relationText(c.user)" class="relation-tag">{{ relationText(c.user) }}</text>
                 <text class="comment-time">{{ formatCommentTime(c.created_at) }}</text>
               </view>
@@ -715,7 +721,7 @@ onUnload(() => {
                   </view>
                   <view class="comment-body">
                     <view class="comment-head">
-                      <text class="comment-author">{{ r.user?.nickname || "家长" }}</text>
+                      <text class="comment-author">{{ commentName(r.user) }}</text>
                       <text v-if="relationText(r.user)" class="relation-tag">{{ relationText(r.user) }}</text>
                       <text class="comment-time">{{ formatCommentTime(r.created_at) }}</text>
                     </view>

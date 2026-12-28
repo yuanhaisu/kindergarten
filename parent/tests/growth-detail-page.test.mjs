@@ -868,3 +868,38 @@ test("TC-NEW-ENT-0030 parent growth detail 四态转换保留 expired 历史并�
   assert.equal(harness.api.comments.value.length, 1)
   assert.equal(harness.api.canWrite.value, true)
 })
+
+for (const mode of ["active", "expired", "unpurchased", "shared"]) {
+  test(`成长评论仅专属版使用中性缺省署名和头像，保留回复目标与授权边界 ${mode}`, async t => {
+    const list = [{
+      id: 51, user: { nickname: "" }, content: "第一条历史评论", replies: [
+        { id: 52, user: null, content: "第一条历史回复" },
+        { id: 53, user: { nickname: "本园署名" }, content: "有效回复" }
+      ]
+    }]
+    const shared = mode === "shared"
+    const h = createGrowthDetailHarness(t, {
+      fetchers: { parentSession: shared ? null : parentPageSession() },
+      moduleState: shared ? "active" : mode,
+      canWrite: shared || mode === "active",
+      commentPage: () => ({ list, total: 3, root_total: 1, has_more: false })
+    })
+    await h.load()
+    const html = await h.render()
+    if (mode === "unpurchased") {
+      assert.match(html, /成长记录未开通/)
+      assert.doesNotMatch(html, /第一条历史|本园署名|评论者/)
+      return
+    }
+    assert.match(html, /第一条历史回复/)
+    const authors = Array.from(html.matchAll(/class="comment-author"[^>]*>([^<]*)</g), m => m[1])
+    assert.deepEqual(authors, shared ? ["家长", "家长", "本园署名"] : ["评论者", "评论者", "本园署名"])
+    const initials = Array.from(html.matchAll(/class="comment-avatar [^"]*"[^>]*>\s*<text[^>]*>([^<]*)</g), m => m[1])
+    assert.deepEqual(initials, shared ? ["家", "家", "本"] : ["评", "评", "本"])
+    if (!shared && mode === "active") {
+      h.api.startReply(list[0])
+      assert.deepEqual(h.api.replyTo.value, { id: 51, name: "这条评论" })
+    }
+    if (mode === "expired") assert.doesNotMatch(html, /class="reply-btn"/)
+  })
+}

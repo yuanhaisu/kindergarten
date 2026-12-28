@@ -16,6 +16,7 @@ import {
 import { fetchTeacherClassStudents } from "@/api/teacher-class"
 import { fetchTeacherAchievements, grantAchievement } from "@/api/teacher-achievements"
 import { ensureLogin } from "@/utils/login"
+import { teacherSession } from "@/utils/dedicatedSession.mjs"
 import { canWriteModule, getModuleAccess, loadEntitlements, watchModuleBoundary } from "@/utils/entitlements"
 import { formatCommentTime, formatRecordTime } from "@/utils/time"
 import { relationLabel } from "@/utils/relation"
@@ -143,9 +144,14 @@ const relatedCount = computed(() => record.value.related_students_count || relat
 const relatedShown = computed(() => relatedStudents.value.slice(0, 6))
 const relatedMore = computed(() => Math.max(0, relatedCount.value - relatedShown.value.length))
 
-function initialOf(user) {
+// 专属版会因授权范围变化隐去作者资料。不能从评论层级推断身份。
+function commentName(user, sharedFallback = "家长") {
   const name = String(user?.nickname || "")
-  return name ? name.slice(0, 1) : "家"
+  return teacherSession ? name.trim() || "评论者" : name || sharedFallback
+}
+
+function initialOf(user) {
+  return commentName(user).slice(0, 1)
 }
 
 function relationText(user) {
@@ -1058,7 +1064,7 @@ onShow(async () => {
               <view v-else class="comment-avatar">{{ initialOf(comment.user) }}</view>
               <view class="comment-main">
                 <view class="comment-top">
-                  <text class="comment-name">{{ comment.user?.nickname || "家长" }}</text>
+                  <text class="comment-name">{{ commentName(comment.user) }}</text>
                   <text v-if="relationText(comment.user)" class="role-tag">{{ relationText(comment.user) }}</text>
                   <text class="comment-time">{{ formatCommentTime(comment.created_at) }}</text>
                 </view>
@@ -1075,7 +1081,7 @@ onShow(async () => {
                 <view v-if="comment.replies?.length" class="reply-thread">
                   <view v-for="reply in comment.replies" :key="reply.id" class="reply-card">
                     <view class="reply-head">
-                      <text class="reply-name">{{ reply.user?.nickname || "老师" }}</text>
+                      <text class="reply-name">{{ commentName(reply.user, '老师') }}</text>
                       <text v-if="relationText(reply.user)" class="role-tag">{{ relationText(reply.user) }}</text>
                       <text class="comment-time">{{ formatCommentTime(reply.created_at) }}</text>
                     </view>

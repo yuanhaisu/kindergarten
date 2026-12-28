@@ -150,7 +150,7 @@ function loadGrowthCreate({
   }
 }
 
-function loadGrowthDetail({ state = { value: "active" }, fetchLog, fetchComments, createComment } = {}) {
+function loadGrowthDetail({ teacherSession = null, state = { value: "active" }, fetchLog, fetchComments, createComment } = {}) {
   const calls = []
   const navigations = []
   const toasts = []
@@ -165,6 +165,7 @@ function loadGrowthDetail({ state = { value: "active" }, fetchLog, fetchComments
     ...relation,
     ...entitlementBindings(state, calls, boundary),
     ensureLogin: async () => calls.push(["login"]),
+    teacherSession,
     fetchTeacherGrowthLog: fetchLog || noopAsync,
     fetchTeacherGrowthComments: fetchComments || (async () => ({ data: { list: [], total: 0, root_total: 0, has_more: false } })),
     createTeacherGrowthComment: createComment || noopAsync,
@@ -1351,3 +1352,41 @@ test("成长提交待审时不提示已发布，再写一条后恢复免审结�
   assert.match(await page.render(), /已发布/)
   page.unload()
 })
+
+for (const mode of ["active", "expired", "unpurchased", "shared"]) {
+  test(`成长评论仅专属版使用中性缺省署名和头像，保留回复目标与授权边界 ${mode}`, async () => {
+    const list = [{
+      id: 51, user: { nickname: "" }, content: "第一条历史评论", replies: [
+        { id: 52, user: null, content: "第一条历史回复" },
+        { id: 53, user: { nickname: "本园署名" }, content: "有效回复" }
+      ]
+    }]
+    const page = loadGrowthDetail({
+      teacherSession: mode === "shared" ? null : {},
+      state: { value: mode === "shared" ? "active" : mode },
+      fetchLog: async () => ({ data: { id: 1, content: "正文", media: [], comments_count: 3 } }),
+      fetchComments: async () => ({ data: { list, total: 3, root_total: 1, has_more: false } })
+    })
+    page.load({ id: "1" })
+    await settle()
+    const html = await page.render()
+    if (mode === "unpurchased") {
+      assert.match(html, /成长记录未开通/)
+      assert.doesNotMatch(html, /第一条历史|本园署名|评论者/)
+      return
+    }
+    const shared = mode === "shared"
+    assert.match(html, /第一条历史回复/)
+    assert.match(html, /class="reply-name"[^>]*>本园署名</)
+    assert.match(html, shared ? /class="comment-name"[^>]*>家长</ : /class="comment-name"[^>]*>评论者</)
+    assert.match(html, shared ? /class="reply-name"[^>]*>老师</ : /class="reply-name"[^>]*>评论者</)
+    assert.match(html, shared ? /class="comment-avatar"[^>]*>家</ : /class="comment-avatar"[^>]*>评</)
+    if (!shared && mode === "active") {
+      page.api.startReply(list[0])
+      assert.deepEqual(page.api.replyTo.value, { id: 51, name: "这条评论" })
+      page.api.startReply(list[0].replies[1])
+      assert.deepEqual(page.api.replyTo.value, { id: 53, name: "本园署名" })
+    }
+    if (mode === "expired") assert.doesNotMatch(html, /class="comment-actions"/)
+  })
+}
