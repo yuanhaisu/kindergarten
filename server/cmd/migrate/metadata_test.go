@@ -69,7 +69,7 @@ func TestMigration27ContactTriggerPreflight(t *testing.T) {
 			require.NoError(t, err)
 			defer func() { _ = db.Close() }()
 			atVersion(mock, tc.current)
-			mock.ExpectQuery("SELECT DATABASE").WillReturnRows(sqlmock.NewRows([]string{"db", "partial_revokes"}).AddRow("kg_test", false))
+			mock.ExpectQuery("SELECT DATABASE").WillReturnRows(sqlmock.NewRows([]string{"db", "partial_revokes", "account"}).AddRow("kg_test", false, "synthetic@%"))
 			mock.ExpectQuery("SHOW GRANTS FOR CURRENT_USER").WillReturnRows(sqlmock.NewRows([]string{"grant"}).
 				AddRow("GRANT TRIGGER ON `kg_test`.* TO 'synthetic'@'%'"))
 			q := expectContactTriggers(mock)
@@ -138,7 +138,7 @@ func TestMigrationMetadataCoverage(t *testing.T) {
 			require.NoError(t, err)
 			defer func() { _ = db.Close() }()
 			atVersion(mock, tc.current)
-			mock.ExpectQuery("SELECT DATABASE").WillReturnRows(sqlmock.NewRows([]string{"db", "partial_revokes"}).AddRow("kg_test", true))
+			mock.ExpectQuery("SELECT DATABASE").WillReturnRows(sqlmock.NewRows([]string{"db", "partial_revokes", "account"}).AddRow("kg_test", true, "synthetic@%"))
 			rows := sqlmock.NewRows([]string{"grants"})
 			for _, s := range tc.grants {
 				rows.AddRow(s)
@@ -189,7 +189,7 @@ func TestMigrationMetadataUnavailable(t *testing.T) {
 	require.ErrorContains(t, err, "cannot read migration history")
 	require.NotContains(t, err.Error(), "private details")
 	mock.ExpectQuery(listHistory).WillReturnError(&mysqldrv.MySQLError{Number: 1146})
-	mock.ExpectQuery("SELECT DATABASE").WillReturnRows(sqlmock.NewRows([]string{"db", "partial_revokes"}).AddRow("kg_test", false))
+	mock.ExpectQuery("SELECT DATABASE").WillReturnRows(sqlmock.NewRows([]string{"db", "partial_revokes", "account"}).AddRow("kg_test", false, "synthetic@%"))
 	mock.ExpectQuery("SHOW GRANTS FOR CURRENT_USER").WillReturnError(errors.New("private details"))
 	err = checkForwardMetadata(context.Background(), db, "up", nil)
 	require.ErrorContains(t, err, "TRIGGER")
@@ -213,7 +213,7 @@ func TestMigrationGrantScopeAndReadErrors(t *testing.T) {
 			require.NoError(t, err)
 			defer func() { _ = db.Close() }()
 			atVersion(mock, 27)
-			mock.ExpectQuery("SELECT DATABASE").WillReturnRows(sqlmock.NewRows([]string{"db", "partial_revokes"}).AddRow("kg_test", tc.partial))
+			mock.ExpectQuery("SELECT DATABASE").WillReturnRows(sqlmock.NewRows([]string{"db", "partial_revokes", "account"}).AddRow("kg_test", tc.partial, "synthetic@%"))
 			rows := sqlmock.NewRows([]string{"grants"}).AddRow("GRANT TRIGGER ON `kg\\_test`.* TO 'synthetic'@'%'")
 			if tc.interrupted {
 				rows.AddRow("unreadable").RowError(1, errors.New("private details"))
@@ -225,6 +225,97 @@ func TestMigrationGrantScopeAndReadErrors(t *testing.T) {
 			} else {
 				require.ErrorContains(t, err, "TRIGGER")
 				require.NotContains(t, err.Error(), "private details")
+			}
+			require.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
+}
+
+func TestMigrationOverlappingSchemaGrants(t *testing.T) {
+	const (
+		exact        = "GRANT SELECT, ALTER ON `kg\\_test`.* TO 'synthetic'@'%'"
+		pattern      = "GRANT TRIGGER ON `kg_test`.* TO 'synthetic'@'%'"
+		otherPattern = "GRANT SELECT ON `kg%test`.* TO 'synthetic'@'%'"
+		full         = "GRANT SELECT, TRIGGER ON `kg\\_test`.* TO 'synthetic'@'%'"
+		table        = "GRANT TRIGGER ON `kg_test`.`miniapp_releases` TO 'synthetic'@'%'"
+		global       = "GRANT SELECT, TRIGGER ON *.* TO 'synthetic'@'%'"
+	)
+	for _, tc := range []struct {
+		name    string
+		partial bool
+		grants  []string
+		allow   bool
+	}{
+		{"escaped_scope_shadows_pattern", false, []string{exact, pattern}, false},
+		{"order_is_not_proof", false, []string{pattern, exact}, false},
+		{"overlapping_patterns", false, []string{otherPattern, pattern}, false},
+		{"hidden_among_roles", false, []string{pattern, "GRANT `member`@`%` TO `synthetic`@`%`", exact}, false},
+		{"unknown_pattern_format", false, []string{pattern, "GRANT SELECT ON kg%.* TO 'synthetic'@'%'"}, false},
+		{"literal_with_partial_revokes", true, []string{exact, pattern}, true},
+		{"all_candidates_authorized", false, []string{full, pattern}, true},
+		{"unrelated_database", false, []string{"GRANT SELECT ON `other_schema`.* TO 'synthetic'@'%'", pattern}, true},
+		{"independent_table_authority", false, []string{exact, pattern, table}, true},
+		{"independent_global_authority", false, []string{global, exact, pattern}, true},
+		{"global_with_restriction", true, []string{global, "REVOKE TRIGGER ON `kg_test`.* FROM 'synthetic'@'%'"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db, mock, err := sqlmock.New()
+			require.NoError(t, err)
+			defer func() { _ = db.Close() }()
+			mock.ExpectQuery("SELECT DATABASE").WillReturnRows(sqlmock.NewRows([]string{"db", "partial_revokes", "account"}).AddRow("kg_test", tc.partial, "synthetic@%"))
+			rows := sqlmock.NewRows([]string{"grants"})
+			for _, grant := range tc.grants {
+				rows.AddRow(grant)
+			}
+			mock.ExpectQuery("SHOW GRANTS FOR CURRENT_USER").WillReturnRows(rows)
+			err = requireTriggerVisibility(context.Background(), db, []string{"miniapp_releases"})
+			if tc.allow {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, "cannot confirm TRIGGER")
+				require.NotContains(t, err.Error(), "synthetic")
+			}
+			require.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
+}
+
+func TestMigrationGrantHostScope(t *testing.T) {
+	for _, tc := range []struct {
+		name, account string
+		allow         bool
+	}{
+		{"named_default", "synthetic@%", true},
+		{"local", "synthetic@localhost", true},
+		{"ipv4", "synthetic@192.0.2.12", true},
+		{"ipv6", "synthetic@2001:db8::1", true},
+		{"exact_host", "synthetic@db.example.invalid", true},
+		{"overlapping_host", "synthetic@192.%", false},
+		{"other_wildcard", "synthetic@192.%.%.%", false},
+		{"single_wildcard", "synthetic@host_1", false},
+		{"network", "synthetic@192.0.2.0/24", false},
+		{"escaped_host", "synthetic@host\\_", false},
+		{"anonymous", "@localhost", false},
+		{"empty", "synthetic@", false},
+		{"missing_user", "%", false},
+		{"ambiguous", "synthetic@x@%", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db, mock, err := sqlmock.New()
+			require.NoError(t, err)
+			defer func() { _ = db.Close() }()
+			mock.ExpectQuery("SELECT DATABASE.*CURRENT_USER").WillReturnRows(
+				sqlmock.NewRows([]string{"db", "partial_revokes", "account"}).AddRow("kg_test", false, tc.account))
+			if tc.allow {
+				mock.ExpectQuery("SHOW GRANTS FOR CURRENT_USER").WillReturnRows(
+					sqlmock.NewRows([]string{"grant"}).AddRow("GRANT TRIGGER ON `kg_test`.* TO 'synthetic'@'%'"))
+			}
+			err = requireTriggerVisibility(context.Background(), db, []string{"dedicated_contacts"})
+			if tc.allow {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, "cannot confirm TRIGGER")
+				require.NotContains(t, err.Error(), "synthetic")
 			}
 			require.NoError(t, mock.ExpectationsWereMet())
 		})

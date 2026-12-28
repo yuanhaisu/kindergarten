@@ -180,7 +180,8 @@ jobs:
             exit 1
           fi
           for name in TestMigrationMetadataCoverage TestMigrationMetadataScope TestMigrationMetadataUnavailable \
-            TestMigrationGrantScopeAndReadErrors TestMigration27ContactTriggerPreflight TestMigration27AmbiguousHistory; do
+            TestMigrationGrantScopeAndReadErrors TestMigration27ContactTriggerPreflight TestMigration27AmbiguousHistory \
+            TestMigrationOverlappingSchemaGrants TestMigrationGrantHostScope; do
             if ! grep -q "\"Action\":\"pass\".*\"Test\":\"$name\"" /tmp/dmp-migrate.json; then
               echo "::error::迁移预检用例未执行或未通过：$name"
               exit 1
