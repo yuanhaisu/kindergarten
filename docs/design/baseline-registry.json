@@ -355,6 +355,28 @@
       "targets": {
         "parent/30-messages": "从个人页进入也需复核原孩子。离开再返回后收到已读确认，只在原会话和原选择有效时重新查询。"
       }
+    },
+    {
+      "version": "kindergarten-admin-dmp-1229",
+      "snapshot": "kindergarten-admin-dmp-1229",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-27-dmp-admin.md",
+      "targets": {
+        "kindergarten-admin/parents/index": "桌面和窄屏核对名册查询、无权、重试和真实空结果。切换身份后忽略旧请求。重复提示另记跟进。",
+        "kindergarten-admin/teachers/index": "核对登记、换号、复核和班级保留。邀请冲突不继续展示旧链接，停用后禁止重新发码。专属历史老师缺昵称时保留原空值，可单独更正联系方式。",
+        "kindergarten-admin/students/index": "用合成表格复核部分失败，成功关系和失败行号分别核对。",
+        "kindergarten-admin/settings/index": "园方读取本园两端结果。权限或园状态变化后撤下旧内容，失败时可重试。"
+      }
+    },
+    {
+      "version": "platform-admin-dmp-1229",
+      "snapshot": "platform-admin-dmp-1229",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-27-dmp-admin.md",
+      "targets": {
+        "platform-admin/platform/kindergartens/index": "区分登记、两端核验和开放。核对目标园、修订、停复与可回退版本，无权限时不能提交。",
+        "platform-admin/platform/logs/index": "按园与模块核对变更结果。核验成功及被拒请求的影响，不在操作摘要中显示凭据。"
+      }
     }
   ]
 }
