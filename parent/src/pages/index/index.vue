@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from "vue"
-import { onLoad, onReady, onShow, onPullDownRefresh, onUnload } from "@dcloudio/uni-app"
+import { onLoad, onReady, onShow, onHide, onPullDownRefresh, onUnload } from "@dcloudio/uni-app"
 import { fetchParentHomeOverview, fetchHomeFeeds, switchStudent } from "@/api/parent-home"
 import { ensureLogin } from "@/utils/login"
 import {
@@ -73,6 +73,7 @@ const recoveryStudents = ref([])
 let loadSeq = 0
 let displayedScope = ""
 let unloaded = false
+let hidden = false
 
 const currentStudent = computed(() => overview.value.current_student || {})
 const students = computed(() => overview.value.students || [])
@@ -291,7 +292,7 @@ function deferHomeFailure(error) {
 }
 
 async function loadHome(options) {
-  if (unloaded) return
+  if (unloaded || hidden) return
   const preserveError = Boolean(options && options.preserveError)
   const targetId = options?.studentId
   const seq = ++loadSeq
@@ -570,7 +571,7 @@ async function handleGetPhoneNumber(e) {
     bindPhoneErr.value = toPhoneBindError(err).message
   } finally {
     bindingPhone.value = false
-    if (resumeAfterBind && !unloaded) {
+    if (resumeAfterBind && !unloaded && !hidden) {
       resumeAfterBind = false
       await resumeHome()
     }
@@ -582,7 +583,7 @@ function goBindChild() {
 }
 
 async function handleSwitchStudent(student) {
-  if (switching.value || !Number.isSafeInteger(student?.id) || student.id <= 0 || student.id === currentStudent.value.id) return
+  if (hidden || unloaded || switching.value || !Number.isSafeInteger(student?.id) || student.id <= 0 || student.id === currentStudent.value.id) return
   if (!displayedScope || !isCurrentHome(loadSeq, displayedScope)) return
   if (![...students.value, ...recoveryStudents.value].some(item => item.id === student.id)) return
   await loadHome({ studentId: student.id })
@@ -638,6 +639,9 @@ function formatTime(ts) {
 // 因此「已在首页时被扫码唤起」同样能落园。
 onReady(syncHomeSelectionBar)
 async function resumeHome() {
+  if (unloaded) return
+  hidden = false
+  resumeAfterBind = false
   syncHomeSelectionBar()
   if (bindingPhone.value) {
     resumeAfterBind = true
@@ -653,6 +657,16 @@ async function resumeHome() {
   await loadHome()
 }
 onShow(resumeHome)
+onHide(() => {
+  // 底栏切换只隐藏页面。未确认的选择不能在接送等页面打开后才落盘。
+  hidden = true
+  loadSeq++
+  entrySeq++
+  loading.value = false
+  switching.value = false
+  readingStudents.value = false
+  resolvingEntry.value = false
+})
 
 // 扫任务分享码落到首页时（码的 page 可能是首页），scene 里带 t=<task_id>。
 // 园所码 kg_<public_code> 统一由 App.vue 在登录前捕获（#176），这里不再解析。

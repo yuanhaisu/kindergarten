@@ -286,7 +286,7 @@ function requireHomeSelection(refreshHome = false) {
 // deferConsentRedirect: true 时保留 40301 给页面渲染阻断态，不自动 reLaunch。
 // 默认 false，现有调用方行为不变。
 // replay: 已完成一次刷新的重放；重放再 401 不再续期，直接按失败处理，防止循环。
-function request({ url, method = "GET", data, header = {}, auth = false, silent = false, deferConsentRedirect = false, reselect = false, homeRecovery = false }, replay = false) {
+function request({ url, method = "GET", data, header = {}, auth = false, silent = false, deferConsentRedirect = false, reselect = false, homeRecovery = false, globalReadId }, replay = false) {
   return new Promise((resolve, reject) => {
     const version = getSessionVersion()
     const token = auth ? getToken() : ""
@@ -295,6 +295,7 @@ function request({ url, method = "GET", data, header = {}, auth = false, silent 
     const sentRevision = revision()
     // “我的”等页面也会请求当前概览。迟到的拒绝不能把刚切换的孩子再次清空。
     const storedId = () => uni.getStorageSync?.("parent_current_student_id")
+    const sentStudentId = globalReadId ? storedId() : null
     const currentOverview = !config.dedicated && auth && !reselect &&
       url === "/parent/home/overview" && data?.student_id > 0 && data.student_id === storedId()
     const isStale = () => getSessionVersion() !== version || sentRevision !== revision() ||
@@ -316,7 +317,20 @@ function request({ url, method = "GET", data, header = {}, auth = false, silent 
         ...header
       },
       success(res) {
-        if (isStale()) return reject(sessionChanged())
+        if (isStale()) {
+          // 同园切孩时只让已发出的全园单条已读确认完成对账。禁止传递旧正文、重放或换会话。
+          const ack = res.data?.data
+          if (auth && token && !config.dedicated && getSessionVersion() === version &&
+              !uni.getStorageSync?.("parent_home_reselect") && storedId() > 0 &&
+              method === "PUT" && Number.isSafeInteger(globalReadId) && globalReadId > 0 &&
+              url === `/common/messages/${globalReadId}/read?student_id=${sentStudentId}` &&
+              Number.isSafeInteger(sentStudentId) && sentStudentId > 0 &&
+              res.statusCode === 200 && res.data?.code === SUCCESS_CODE &&
+              ack?.id === globalReadId && ack?.is_read === true) {
+            return resolve({ code: SUCCESS_CODE, data: { id: globalReadId, is_read: true } })
+          }
+          return reject(sessionChanged())
+        }
         const body = normalizeResponse(res.data)
 
         if (res.statusCode === 401) {
@@ -333,7 +347,7 @@ function request({ url, method = "GET", data, header = {}, auth = false, silent 
                 const replayData = auth && url === "/auth/logout"
                   ? { ...(data || {}), refresh_token: getRefreshToken() }
                   : data
-                return request({ url, method, data: replayData, header, auth, silent, deferConsentRedirect, reselect, homeRecovery }, true).then(resolve, reject)
+                return request({ url, method, data: replayData, header, auth, silent, deferConsentRedirect, reselect, homeRecovery, globalReadId }, true).then(resolve, reject)
               },
               reject
             )

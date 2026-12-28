@@ -160,6 +160,7 @@ function feedsFor(studentId) {
 
 function createHomeHarness(t, overrides = {}) {
   let showHandler
+  let hideHandler
   let readyHandler
   let pullHandler
   let loadHandler
@@ -239,6 +240,7 @@ function createHomeHarness(t, overrides = {}) {
   const bindings = {
     ...vueBindings,
     onShow(handler) { showHandler = handler },
+    onHide(handler) { hideHandler = handler },
     onReady(handler) { readyHandler = handler },
     onPullDownRefresh(handler) { pullHandler = handler },
     onLoad(handler) { loadHandler = handler },
@@ -281,6 +283,7 @@ function createHomeHarness(t, overrides = {}) {
     render,
     selected: () => currentSid,
     clickButton: async index => { buttonClicks[index](); await flush() },
+    hide: () => hideHandler?.(),
     unload: () => unloadHandler?.(),
     show: () => showHandler?.(),
     ready: () => readyHandler?.(),
@@ -1496,4 +1499,52 @@ test("两个不同的成员园连续扫码，第二次不复用第一次的切�
   assert.deepEqual(targets, [7, 8])
   assert.equal(entry, null)
   assert.equal(h.toasts.filter(toast => toast.title.includes("已切换到")).length, 1)
+})
+
+test("切换中进入接送页，离开的首页不再改选或提示切换，返回继续原孩子", async t => {
+  for (const step of ["confirm", "overview", "feed", "denied"]) {
+    const late = deferred()
+    const home = createHomeHarness(t, { fetchers: {
+      switchStudent: async id => step === "confirm" ? late.promise : { data: { current_student: { id } } },
+      fetchParentHomeOverview: async id => id === 8 && step === "overview" ? late.promise : { data: overviewFor(id) },
+      fetchHomeFeeds: async ({ student_id }) => student_id === 8 && ["feed", "denied"].includes(step)
+        ? late.promise : { data: { list: feedsFor(student_id) } }
+    } })
+    await home.load()
+    const switching = home.api.handleSwitchStudent(STUDENTS[1])
+    await flush()
+    assert.equal(home.selected(), 7)
+    home.hide()
+    if (step === "denied") late.reject({ code: 40300 })
+    else late.resolve(step === "feed" ? { data: { list: feedsFor(8) } } : { data: overviewFor(8) })
+    await switching
+    assert.equal(home.selected(), 7, step)
+    assert.equal(homeReselectionRequired(), false)
+    assert.equal(home.toasts.length, 0)
+    await home.show()
+    assert.match(await home.render(), /乐乐主动帮小朋友分餐具/)
+    assert.doesNotMatch(await home.render(), /朵朵今天自己整理了小书包/)
+  }
+})
+
+test("进入后台后不按未完成的入口核验自动切园，到前台才重新校验", async t => {
+  let entry = { public_code: "ab234567", captured_at: 1 }
+  const pending = deferred()
+  let count = 0
+  const h = createHomeHarness(t, { fetchers: {
+    readPendingEntry: () => entry, clearPendingEntry: () => { entry = null },
+    fetchMyKindergartens: () => pending.promise,
+    resolveEntryAction: () => ({ action: "switch", kindergartenID: 8 }),
+    switchKindergarten: async () => { count++ }
+  } })
+  const work = h.show()
+  await flush()
+  h.hide()
+  pending.resolve({ data: [] })
+  await work
+  assert.equal(count, 0)
+  assert.equal(entry.public_code, "ab234567")
+  await h.show()
+  assert.equal(count, 1)
+  assert.equal(entry, null)
 })

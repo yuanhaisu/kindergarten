@@ -73,6 +73,7 @@ const flush = () => new Promise((resolve) => setImmediate(resolve))
 
 function createDetailHarness(t, {
   initialSid = 1,
+  switchStudent = async id => ({ data: { current_student: { id } } }),
   fetchTaskDetail,
   uploadFile = async () => ({ data: {} }),
   checkinTask = async () => ({}),
@@ -80,6 +81,9 @@ function createDetailHarness(t, {
   withStudentScope
 } = {}) {
   let sid = initialSid
+  let hideHandler, unloadHandler
+  let version = 0
+  let revision = 0
   const toasts = []
   const previousUni = globalThis.uni
   const uniMock = {
@@ -113,6 +117,10 @@ function createDetailHarness(t, {
     ref,
     onLoad() {},
     onShow() {},
+    onHide(handler) { hideHandler = handler },
+    onUnload(handler) { unloadHandler = handler },
+    getSessionVersion: () => version,
+    getSelectionRevision: () => revision,
     getCurrentStudentId,
     setCurrentStudentId,
     parseSceneTaskId: () => 0,
@@ -122,7 +130,7 @@ function createDetailHarness(t, {
         current_student: { id: requestedSid, name: `孩子 ${requestedSid}`, class_name: "小二班" }
       }
     }),
-    switchStudent: async () => ({}),
+    switchStudent,
     ensureLogin: async () => {},
     uploadFile,
     config: { uploadURL: "https://upload.example.com" },
@@ -153,7 +161,9 @@ function createDetailHarness(t, {
 
   const component = new Function(...Object.keys(bindings), compiledDetail)(...Object.values(bindings))
   const api = component.setup({}, { expose() {} })
-  return { api, uni: uniMock, toasts, getSid: () => sid }
+  return { api, uni: uniMock, toasts, getSid: () => sid,
+    hide: () => hideHandler?.(), unload: () => unloadHandler?.(),
+    changeSession: () => { version++ }, changeSelection: () => { revision++ } }
 }
 
 test("同孩子详情读失败不丢弃在途上传成功", async (t) => {
@@ -412,6 +422,29 @@ test("解绑使在途上传失效并清空表单", async (t) => {
   assert.equal(api.formMediaId.value, 0)
   assert.equal(api.formMediaPreview.value, "")
 })
+
+for (const exit of ["hide", "unload", "changeSession", "changeSelection", "mismatch"]) {
+  test("消息任务切换确认迟到或不匹配不改全局 " + exit, async t => {
+    const pending = deferred()
+    const targets = []
+    const h = createDetailHarness(t, {
+      fetchTaskDetail: async (_id, params) => {
+        targets.push(params.student_id)
+        return { data: params.student_id === 1 ? taskA : taskB }
+      },
+      switchStudent: async () => pending.promise
+    })
+    await h.api.loadData(7)
+    h.api.linkedStudentId.value = 2
+    const switching = h.api.switchToMessageChild()
+    if (exit !== "mismatch") h[exit]()
+    pending.resolve({ data: { current_student: { id: exit === "mismatch" ? 3 : 2 } } })
+    await switching
+    assert.equal(h.getSid(), 1)
+    assert.equal(targets.includes(2), false)
+    if (exit !== "mismatch") assert.equal(h.toasts.length, 0)
+  })
+}
 
 test("切孩子仍使旧孩子在途上传失效，不污染新孩子表单", async (t) => {
   t.mock.method(console, "warn", () => {})

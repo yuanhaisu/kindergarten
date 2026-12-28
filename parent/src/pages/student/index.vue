@@ -6,9 +6,10 @@
  * 紧急联系人共用同一个孩子上下文。联系人只读，缺失时显示中性不可用。
  */
 import { computed, ref } from "vue"
-import { onLoad } from "@dcloudio/uni-app"
+import { onLoad, onShow, onHide, onUnload } from "@dcloudio/uni-app"
 import { ensureLogin } from "@/utils/login"
-import { getCurrentStudentId, setCurrentStudentId } from "@/utils/currentStudent"
+import { getCurrentStudentId, getSelectionRevision, setCurrentStudentId } from "@/utils/currentStudent"
+import { getSessionVersion, getToken } from "@/utils/auth"
 import { fetchStudentProfile, fetchStudents, updateStudentProfile } from "@/api/parent-student"
 import { formatDateOnly } from "@/utils/time"
 import { createMediaErrorHandler } from "@/utils/mediaRefresh"
@@ -94,7 +95,27 @@ function resolveCurrentStudentId() {
   return null
 }
 
+let loadSeq = 0
+let hidden = false
+let resumeLoad = false
+let pausedScope = ""
+let displayedScope = ""
+
+function selectionKey() {
+  return [getSessionVersion(), getSelectionRevision(), getCurrentStudentId()].join("/")
+}
+
+function currentProfile() {
+  return !hidden && displayedScope === selectionKey() &&
+    currentStudentId.value && Number(profile.value.id) === currentStudentId.value
+}
+
 async function loadData(options = {}) {
+  if (hidden) return
+  const seq = ++loadSeq
+  const loggedIn = Boolean(getToken())
+  let key = selectionKey()
+  const active = () => !hidden && seq === loadSeq && key === selectionKey()
   const keepView = Boolean(options.keepView)
   if (!keepView) {
     loading.value = true
@@ -107,13 +128,17 @@ async function loadData(options = {}) {
       return
     }
     await ensureLogin()
+    if (!loggedIn) key = selectionKey()
+    if (!active()) return
     const studentsRes = await fetchStudents()
+    if (!active()) return
     students.value = Array.isArray(studentsRes.data?.list) ? studentsRes.data.list : []
     unbound.value = students.value.length === 0
     if (unbound.value) {
       profile.value = {}
       currentStudentId.value = null
       setCurrentStudentId(null)
+      displayedScope = ""
       hasLoaded.value = true
       loadError.value = ""
       return
@@ -124,17 +149,20 @@ async function loadData(options = {}) {
       hasLoaded.value = true
       return
     }
-    currentStudentId.value = activeId
-    setCurrentStudentId(activeId)
     const profileRes = await fetchStudentProfile(activeId)
+    if (!active()) return
     const nextProfile = profileRes.data || {}
     if (Number(nextProfile.id) !== activeId) {
       throw new Error("PROFILE_CONTEXT_MISMATCH")
     }
+    currentStudentId.value = activeId
+    setCurrentStudentId(activeId)
+    displayedScope = selectionKey()
     profile.value = nextProfile
     hasLoaded.value = true
     loadError.value = ""
   } catch (err) {
+    if (!active()) return
     console.warn("[student-index] load failed:", err?.message || err)
     profile.value = {}
     unbound.value = false
@@ -143,14 +171,17 @@ async function loadData(options = {}) {
       : "档案加载失败"
     hasLoaded.value = true
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
 async function handleRetry() {
   if (retrying.value || loading.value) return
   retrying.value = true
-  await loadData({ keepView: true })
+  const request = loadData({ keepView: true })
+  const seq = loadSeq
+  await request
+  if (hidden || seq !== loadSeq) return
   retrying.value = false
   uni.showToast({
     title: loadError.value ? "仍无法加载，请稍后再试" : unbound.value ? "还没有绑定孩子" : "已重新加载",
@@ -159,7 +190,7 @@ async function handleRetry() {
 }
 
 function openHealthEdit() {
-  if (!currentStudentId.value || healthSaving.value) return
+  if (!currentProfile() || healthSaving.value) return
   healthDraft.value = healthNote.value
   healthSaveError.value = ""
   healthEditing.value = true
@@ -172,7 +203,10 @@ function closeHealthEdit() {
 }
 
 async function saveHealthNote() {
-  if (healthSaving.value || !currentStudentId.value) return
+  if (healthSaving.value || !currentProfile()) return
+  const seq = loadSeq
+  const scope = displayedScope
+  const active = () => seq === loadSeq && scope === displayedScope && currentProfile()
   const note = healthDraft.value.trim()
   if (Array.from(note).length > 120) {
     healthSaveError.value = "备注最多 120 字"
@@ -182,16 +216,50 @@ async function saveHealthNote() {
   healthSaveError.value = ""
   try {
     await updateStudentProfile(currentStudentId.value, { health_note: note })
+    if (!active()) return
     profile.value = { ...profile.value, health_note: note }
     healthEditing.value = false
     uni.showToast({ title: "健康备注已保存", icon: "none" })
   } catch (err) {
+    if (!active()) return
     console.warn("[student-index] health note save failed:", err?.message || err)
     healthSaveError.value = "保存失败，请重试"
   } finally {
-    healthSaving.value = false
+    if (scope === displayedScope) healthSaving.value = false
   }
 }
+
+function leaveProfile() {
+  if (!hidden) pausedScope = selectionKey()
+  hidden = true
+  loadSeq += 1
+  resumeLoad = resumeLoad || loading.value || retrying.value || healthSaving.value
+  loading.value = false
+  retrying.value = false
+  healthSaving.value = false
+}
+
+onHide(leaveProfile)
+onUnload(leaveProfile)
+onShow(() => {
+  if (!hidden) return
+  hidden = false
+  if ((displayedScope || pausedScope) !== selectionKey()) {
+    displayedScope = ""
+    currentStudentId.value = null
+    profile.value = {}
+    healthEditing.value = false
+    healthDraft.value = ""
+    loadError.value = "孩子信息已变化，请重新进入档案"
+    hasLoaded.value = true
+    resumeLoad = false
+    return
+  }
+  if (resumeLoad) {
+    resumeLoad = false
+    loadData()
+  }
+})
 
 onLoad(query => {
   const raw = query?.student_id
