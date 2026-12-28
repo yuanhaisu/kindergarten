@@ -80,8 +80,29 @@ function localDate(year, month, day) {
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`
 }
 
+for (const phase of ["hide", "unload"]) {
+  test("首次无选择，成长页概览已返回但动态迟到时不得写回 " + phase, async t => {
+    const pending = deferred()
+    const h = createGrowthHarness(t, { initialSid: null, fetchers: {
+      fetchParentHomeOverview: async () => ({ data: { current_student: { id: 7, name: "甲" } } }),
+      fetchGrowthFeed: async () => pending.promise
+    } })
+    await h.load()
+    h[phase]()
+    pending.resolve({ data: { list: [], total: 0 } })
+    await flush()
+    assert.equal(h.selected(), null)
+    assert.equal(h.api.hasLoaded.value, false)
+    if (phase === "hide") {
+      await h.load()
+      assert.equal(h.selected(), 7)
+      assert.equal(h.api.hasLoaded.value, true)
+    }
+  })
+}
+
 function createGrowthHarness(t, overrides = {}) {
-  let showHandler
+  let showHandler, hideHandler, unloadHandler
   let pullHandler
   let reachBottomHandler
   let sid = overrides.initialSid === undefined ? 7 : overrides.initialSid
@@ -200,7 +221,8 @@ function createGrowthHarness(t, overrides = {}) {
     onShow(handler) { showHandler = handler },
     onPullDownRefresh(handler) { pullHandler = handler },
     onReachBottom(handler) { reachBottomHandler = handler },
-    onUnload() {},
+    onHide(handler) { hideHandler = handler },
+    onUnload(handler) { unloadHandler = handler },
     DnaPage,
     DnaCard,
     DnaButton,
@@ -224,6 +246,9 @@ function createGrowthHarness(t, overrides = {}) {
     records,
     render,
     show: () => showHandler?.(),
+    hide: () => hideHandler?.(),
+    unload: () => unloadHandler?.(),
+    selected: () => sid,
     pull: () => pullHandler?.(),
     reachBottom: () => reachBottomHandler?.(),
     load: async () => { showHandler?.(); await flush() },

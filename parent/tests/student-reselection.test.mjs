@@ -149,6 +149,46 @@ test("消息页经真实拦截器切换，迟到全园回执更新乙副本并�
   assert.equal(h.api.unread.value, 0)
 })
 
+test("切换乙的列表在途时先到甲全园已读，只在乙提交后复查计数", async t => {
+  const h = await openInbox(t)
+  const ack = h.api.markRead(h.api.messages.value[0])
+  const changing = h.api.handleSwitchStudent({ id: 8 })
+  h.respond(4, { current_student: { id: 8 } })
+  await h.ticks()
+  h.respond(5, { list: [{ id: 7 }, { id: 8 }] })
+  await h.ticks()
+  assert.equal(student.getCurrentStudentId(), 7)
+  h.respond(3, { id: 5, is_read: true })
+  await h.ticks()
+  assert.equal(h.requests.length, 8)
+  const context = { kindergarten_id: 3, current_student_id: 8 }
+  h.respond(6, { context, list: [
+    { id: 5, context: "global", student_id: 0, kindergarten_id: 3, is_read: false }
+  ], total: 1 })
+  h.respond(7, { context, total: 1 })
+  await h.ticks()
+  assert.equal(student.getCurrentStudentId(), 8)
+  assert.equal(h.requests[8].data.student_id, 8)
+  h.respond(8, { context, total: 0 })
+  await Promise.all([ack, changing])
+  await h.ticks()
+  assert.equal(h.api.messages.value[0].is_read, true)
+  assert.equal(h.api.unreadKnown.value, true)
+  assert.equal(h.api.unread.value, 0)
+  assert.equal(h.requests.length, 9)
+})
+
+test("无参概览切页后失效，不因拒绝触发其他页登录或回写", async t => {
+  const h = setup(t)
+  h.open("pages/leave/create")
+  const result = h.fetchParentHomeOverview()
+  h.open("pages/index/index")
+  h.respond(0, { current_student: { id: 7 } })
+  await assert.rejects(result, { code: "SESSION_CHANGED" })
+  assert.equal(student.getCurrentStudentId(), null)
+  assert.deepEqual(h.routes, [])
+})
+
 test("同会话切换后只对账已发出的全园单条成功回执，去掉正文与其他元数据", async t => {
   const h = setup(t)
   student.setCurrentStudentId(7)

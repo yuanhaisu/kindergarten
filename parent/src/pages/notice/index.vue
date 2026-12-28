@@ -10,7 +10,7 @@ import { onPullDownRefresh, onShow } from "@dcloudio/uni-app"
 import { ensureLogin } from "@/utils/login"
 import { fetchNotices } from "@/api/parent-notice"
 import { fetchParentHomeOverview } from "@/api/parent-home"
-import { getCurrentStudentId, syncCurrentStudentFromOverview } from "@/utils/currentStudent"
+import { getCurrentStudentId } from "@/utils/currentStudent"
 import { formatClock, formatDateLabel, localDateKey } from "@/utils/time"
 import DnaPage from "@/dna/DnaPage.vue"
 import DnaCard from "@/dna/DnaCard.vue"
@@ -158,7 +158,6 @@ async function loadData(options = {}) {
     if (seq !== loadSeq) return
     if (overviewRes?.data) {
       overview.value = overviewRes.data
-      syncCurrentStudentFromOverview(overviewRes.data)
     }
     notices.value = Array.isArray(res?.data?.list) ? res.data.list : []
     counts.value = {
