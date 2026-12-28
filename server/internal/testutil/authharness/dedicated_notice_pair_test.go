@@ -156,7 +156,7 @@ func (f *scheduledClass) releaseTeacher() {
 func TestDedicatedScheduledNoticeTwoGardens(t *testing.T) {
 	for i, name := range []string{"first", "second"} {
 		t.Run(name, func(t *testing.T) {
-			lab := newBusinessLab(t)
+			lab := newNoticeLab(t)
 			oid := uniqueOpenID("queue")
 			x, y := lab.bindPair(oid)
 			if i == 1 {
@@ -177,11 +177,11 @@ func TestDedicatedScheduledNoticeTwoGardens(t *testing.T) {
 			})
 			raceNoticeJobs(t, a, b, a.releaseTeacher)
 			a.act("rollback", "teacher", "1")
-			a.ctx = mediaContext(t, a.dmpGarden, "teacher", oid)
+			a.ctx = a.noticeTeacherContext(oid)
 			x.parent = x.login("parent", oid)
 			raceNoticeJobs(t, a, b, func() {
-				path := fmt.Sprintf("%s/%d", childrenPath, x.child.ID)
-				expectBusiness(t, lab.h.Do(t, "DELETE", path, x.parent.Token, nil), 200, nil)
+				path := fmt.Sprintf("%s/%d", noticeChildrenPath, x.child.ID)
+				expectNotice(t, lab.h.Do(t, "DELETE", path, x.parent.Token, nil), 200, nil)
 				y.checkChildren(t, y.child.ID)
 			})
 		})
