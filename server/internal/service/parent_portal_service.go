@@ -5718,6 +5718,18 @@ func (s *ParentPortalService) ClassInfo(ctx context.Context, pc *ParentPortalCon
 	if err != nil {
 		return nil, err
 	}
+	// A dedicated request must never fall back to users if the channel
+	// changes while we are resolving this child's class.
+	if _, dedicated := sessionFrom(ctx); dedicated && roster == nil {
+		return nil, ErrAuthStorageUnavailable
+	}
+	var displays map[uint64]memberDisplay
+	if roster != nil {
+		displays, err = loadDedicatedMemberDisplays(ctx, s.db, pc.KindergartenID, domain.ClientRoleTeacher, ids)
+		if err != nil {
+			return nil, err
+		}
+	}
 	// 主班→副班→生活→其余，同职务按 id；家长端不关心插入顺序。
 	sort.Slice(cts, func(i, j int) bool {
 		ri, rj := parentTeacherTitleRank(cts[i].Title), parentTeacherTitleRank(cts[j].Title)
@@ -5734,8 +5746,12 @@ func (s *ParentPortalService) ClassInfo(ctx context.Context, pc *ParentPortalCon
 			"nickname": "", "avatar": "", "phone": "",
 		}
 		if ct.User != nil {
-			t["nickname"] = ct.User.Nickname
-			t["avatar"] = ct.User.Avatar
+			if roster == nil {
+				t["nickname"], t["avatar"] = ct.User.Nickname, ct.User.Avatar
+			} else {
+				display := displays[ct.UserID]
+				t["nickname"], t["avatar"] = display.Name, display.Avatar
+			}
 			t["phone"] = roster.maskedForPortal(ct.User)
 		}
 		teachers = append(teachers, t)
