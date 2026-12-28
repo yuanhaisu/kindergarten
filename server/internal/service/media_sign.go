@@ -143,6 +143,46 @@ func (r *mediaRead) lock(ctx context.Context) error {
 	return nil
 }
 
+// Registry changes take the garden lock held by this transaction. Reuse
+// that snapshot for the whole batch, but never cache the result of checking
+// the local credential, release receipt or brand evidence.
+func (r *mediaRead) signingGuard(ctx context.Context, claims *auth.AccessClaims) (func() error, error) {
+	m, dedicated := sessionFrom(ctx)
+	var state pairState
+	if !r.admin {
+		if !dedicated || m.pairs == nil {
+			return nil, ErrTokenRevoked
+		}
+		var err error
+		state, err = readState(r.tx, r.kg)
+		if err != nil {
+			return nil, authSourceError(err)
+		}
+	}
+	return func() error {
+		if !r.admin {
+			app, err := m.pairs.live(state, r.role)
+			if err != nil {
+				return authSourceError(err)
+			}
+			if app != m.app {
+				return ErrTokenRevoked
+			}
+		}
+		// File reads can block. Check both clocks after they finish.
+		if ctx.Err() != nil {
+			return ErrAuthStorageUnavailable
+		}
+		if claims.ExpiresAt == nil || !time.Now().Before(claims.ExpiresAt.Time) {
+			return ErrTokenRevoked
+		}
+		if r.child != nil && classAlbumRoute(r.route) && !dedicatedAlbumAllowed(r.child, albumAccessTime(ctx)) {
+			return ErrParentForbidden
+		}
+		return nil
+	}, nil
+}
+
 // ResolveMedia freshens authorization immediately before signing. Checks and
 // signing share the garden revocation lock. The caller discards every result
 // on failure. Neither the old signature nor a raw key is a fallback.
@@ -204,6 +244,13 @@ func (s *AuthService) ResolveMedia(ctx context.Context, claims *auth.AccessClaim
 		if err := s.recheckMediaToken(ctx, scope, claims); err != nil {
 			return err
 		}
+		guard, err := read.signingGuard(ctx, claims)
+		if err != nil {
+			return err
+		}
+		// Each reference was authorized separately. A repeated source (for
+		// example, a cover and the same full photo) needs only one signature.
+		signedSources := make(map[string]string, len(allowed))
 		for ref, key := range allowed {
 			thumb := ref.Field == "thumb_url" || ref.Field == "thumburl"
 			source := key
@@ -213,13 +260,26 @@ func (s *AuthService) ResolveMedia(ctx context.Context, claims *auth.AccessClaim
 					continue
 				}
 			}
+			if signed, ok := signedSources[source]; ok {
+				urls[ref] = signed
+				continue
+			}
+			if err := guard(); err != nil {
+				return err
+			}
 			signed, err := scope.storage.SignRef(source, PrivateMediaTTL, thumb)
 			if err != nil || signed == "" || signed == source {
 				return ErrAuthStorageUnavailable
 			}
+			signedSources[source] = signed
 			urls[ref] = signed
 		}
-		return nil
+		// A later denial discards all earlier signatures, including the last
+		// one if the grant changed while the signer was running.
+		if err := s.recheckMediaToken(ctx, scope, claims); err != nil {
+			return err
+		}
+		return guard()
 	})
 	if err != nil {
 		return nil, err
