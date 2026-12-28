@@ -9,6 +9,8 @@ import { renderToString } from "@vue/server-renderer"
 
 import * as time from "../src/utils/time.js"
 import * as relation from "../src/utils/relation.js"
+import { createTeacherSession } from "../src/utils/dedicatedSession.mjs"
+import { app as teacherApp, login as teacherLogin } from "./helpers/dedicated.mjs"
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const vueBindings = Object.fromEntries(
@@ -150,7 +152,13 @@ function loadGrowthCreate({
   }
 }
 
-function loadGrowthDetail({ teacherSession = null, state = { value: "active" }, fetchLog, fetchComments, createComment } = {}) {
+function makeGrowthSession() {
+  const session = createTeacherSession(teacherApp, () => ({ envVersion: "develop", appId: teacherApp.app_id }))
+  session.accept(teacherLogin(true))
+  return session
+}
+
+function loadGrowthDetail({ teacherSession = null, fetchStudents, state = { value: "active" }, fetchLog, fetchComments, createComment } = {}) {
   const calls = []
   const navigations = []
   const toasts = []
@@ -176,7 +184,7 @@ function loadGrowthDetail({ teacherSession = null, state = { value: "active" }, 
     applyClassRoster: noopAsync,
     likeTeacherGrowthComment: noopAsync,
     unlikeTeacherGrowthComment: noopAsync,
-    fetchTeacherClassStudents: async () => ({ data: { list: [] } }),
+    fetchTeacherClassStudents: fetchStudents || (async () => ({ data: { list: [] } })),
     fetchTeacherAchievements: noopAsync,
     grantAchievement: noopAsync,
     createMediaErrorHandler: (reload) => reload,
@@ -1362,7 +1370,7 @@ for (const mode of ["active", "expired", "unpurchased", "shared"]) {
       ]
     }]
     const page = loadGrowthDetail({
-      teacherSession: mode === "shared" ? null : {},
+      teacherSession: mode === "shared" ? null : makeGrowthSession(),
       state: { value: mode === "shared" ? "active" : mode },
       fetchLog: async () => ({ data: { id: 1, content: "正文", media: [], comments_count: 3 } }),
       fetchComments: async () => ({ data: { list, total: 3, root_total: 1, has_more: false } })
@@ -1390,3 +1398,47 @@ for (const mode of ["active", "expired", "unpurchased", "shared"]) {
     if (mode === "expired") assert.doesNotMatch(html, /class="comment-actions"/)
   })
 }
+
+test("专属老师身份失效立即清除成长详情、草稿和回复，迟到的评论与学生列表不恢复", async () => {
+  const session = makeGrowthSession()
+  const more = deferred()
+  const roster = deferred()
+  const comment = { id: 22, user: { nickname: "测试署名" }, content: "原评论" }
+  let reads = 0
+  const h = loadGrowthDetail({
+    teacherSession: session,
+    fetchStudents: () => roster.promise,
+    fetchLog: async () => ({ data: { id: 3, content: "原成长正文", media: [], comments_count: 2 } }),
+    fetchComments: async () => ++reads === 1
+      ? { data: { list: [comment], root_total: 2, total: 2, has_more: true } }
+      : more.promise
+  })
+  h.load({ id: "3" })
+  await settle()
+  h.api.startReply(comment)
+  h.api.onCommentInput({ detail: { value: "原评论草稿" } })
+  assert.equal(h.api.commentText.value, "原评论草稿")
+  const before = await h.render()
+  assert.match(before, /原成长正文/)
+  assert.match(before, /回复 测试署名/)
+  const pending = h.api.loadMoreComments()
+  await settle()
+  assert.equal(reads, 2)
+  session.clear()
+  assert.doesNotMatch(await h.render(), /原成长正文|原评论|测试署名|comment-actions|comment-bar/)
+  h.api.onCommentInput({ detail: { value: "迟到草稿" } })
+  assert.equal(h.api.commentText.value, "")
+  assert.equal(h.api.replyTo.value, null)
+  more.resolve({ data: { list: [{ ...comment, id: 23 }], total: 2, root_total: 2 } })
+  roster.resolve({ data: { list: [{ student_id: 5, name: "原学生" }] } })
+  await pending
+  await h.show()
+  await settle()
+  h.api.startReply(comment)
+  assert.equal(h.api.replyTo.value, null)
+  assert.deepEqual(h.api.students.value, [])
+  assert.deepEqual(h.api.comments.value, [])
+  assert.equal(reads, 2)
+  assert.doesNotMatch(await h.render(), /原成长正文|原学生|原评论|测试署名|comment-actions|comment-bar/)
+  h.unload()
+})

@@ -43,6 +43,7 @@ export function createTeacherSession(app, readRuntime) {
   let authRedirect = null
   const memory = new Map()
   const taskViews = new Set()
+  const sessionViews = new Set()
   const cache = {
     getStorageSync: key => memory.get(key),
     setStorageSync: (key, value) => memory.set(key, value),
@@ -71,8 +72,13 @@ export function createTeacherSession(app, readRuntime) {
     consented = false
     memory.clear()
     clearEntitlementCache(cache)
-    for (const clearView of taskViews) clearView()
-    taskViews.clear()
+    // 页面跳转可能失败。所有仍在栈中的页面都要先清除，单个页面异常不能阻断其他页面。
+    for (const views of [sessionViews, taskViews]) {
+      for (const clearView of views) {
+        try { clearView() } catch { /* 继续清理其余页面 */ }
+      }
+      views.clear()
+    }
   }
 
   // 只允许重新打开本端门禁。会话变更时丢弃旧尝试，迟到的失败不能触发新入口跳转。
@@ -136,6 +142,10 @@ export function createTeacherSession(app, readRuntime) {
   return {
     identity, accept, check, requireReady, clear, cache, app, redirectToAuth, retryAuthRedirect,
     // 编辑页、详情和列表可同时留在微信栈内。拒绝立即通知本次会话的页面，不存任务数据。
+    onSessionInvalidated(clearView) {
+      sessionViews.add(clearView)
+      return () => sessionViews.delete(clearView)
+    },
     onTaskInvalidated(clearView) {
       taskViews.add(clearView)
       return () => taskViews.delete(clearView)

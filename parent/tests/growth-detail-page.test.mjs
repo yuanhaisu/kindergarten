@@ -903,3 +903,20 @@ for (const mode of ["active", "expired", "unpurchased", "shared"]) {
     if (mode === "expired") assert.doesNotMatch(html, /class="reply-btn"/)
   })
 }
+
+test("专属家长身份失效后拒绝来自旧评论节点的回复与输入", async t => {
+  const session = parentPageSession()
+  const h = createGrowthDetailHarness(t, { fetchers: { parentSession: session } })
+  await h.load()
+  const comment = commentPages[1].list[0]
+  h.api.startReply(comment)
+  h.api.onCommentInput({ detail: { value: "旧评论草稿" } })
+  assert.equal(h.api.commentText.value, "旧评论草稿")
+  assert.match(await h.render(), /回复中 · 乐乐妈妈/)
+  session.clear()
+  h.api.onCommentInput({ detail: { value: "迟到草稿" } })
+  h.api.startReply(comment)
+  assert.equal(h.api.replyTo.value, null)
+  assert.equal(h.api.commentText.value, "")
+  assert.doesNotMatch(await h.render(), /乐乐妈妈|旧评论草稿|comment-sheet|reply-btn/)
+})
