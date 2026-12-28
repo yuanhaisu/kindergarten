@@ -25,6 +25,7 @@ type DedicatedSession struct {
 	IdentityID         uint64 `json:"identity_id"`
 	ContactID          uint64 `json:"contact_id,omitempty"`
 	MemberVersion      uint64 `json:"member_version,omitempty"`
+	AlbumReadOnly      bool   `json:"album_read_only,omitempty"`
 }
 
 // ClientScope 描述一枚 access token 来自哪个小程序客户端（#163）。

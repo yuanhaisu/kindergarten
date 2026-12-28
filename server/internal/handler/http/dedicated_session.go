@@ -2,7 +2,9 @@ package handler
 
 import (
 	"errors"
+
 	"github.com/gin-gonic/gin"
+
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/middleware"
 	"kindergarten-server/internal/service"
@@ -23,6 +25,12 @@ func (h *Handler) RequireDedicatedSession(c *gin.Context) {
 		} else {
 			response.ErrUnauthorized(c, "当前身份或版本已失效，请重新登录")
 		}
+		return
+	}
+	if claims.Dedicated != nil && claims.Dedicated.AlbumReadOnly &&
+		(len(c.Request.Header.Values("Upgrade")) > 0 || !service.AlbumReadOnlyRoute(c.Request.Method, c.FullPath())) {
+		c.Abort()
+		response.ErrForbidden(c, "当前身份仅可查看保留的班级相册")
 		return
 	}
 	c.Request = c.Request.WithContext(ctx)

@@ -132,8 +132,8 @@ func (h *Handler) parentMediaCtx(c *gin.Context) (*service.ParentPortalContext, 
 	if !ok {
 		return nil, false
 	}
-	pc, err := h.parentPortalSvc.ResolveMediaContext(
-		c.Request.Context(), middleware.GetUserID(c), middleware.GetKindergartenID(c), studentID)
+	pc, err := h.parentPortalSvc.ResolveMediaContextForRoute(
+		c.Request.Context(), middleware.GetUserID(c), middleware.GetKindergartenID(c), studentID, c.FullPath())
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrParentInvalidParams):
@@ -1541,7 +1541,12 @@ func (h *Handler) ParentListStudents(c *gin.Context) {
 		return
 	}
 	out := make([]gin.H, 0, len(pc.Students))
+	claims := middleware.GetClaims(c)
 	for _, s := range pc.Students {
+		if claims != nil && claims.Dedicated != nil && s.Status != 1 {
+			out = append(out, gin.H{"id": s.ID, "name": s.Name, "album_read_only": true, "is_current": pc.CurrentStudent != nil && s.ID == pc.CurrentStudent.ID})
+			continue
+		}
 		cn := ""
 		if s.Class != nil {
 			cn = s.Class.Name

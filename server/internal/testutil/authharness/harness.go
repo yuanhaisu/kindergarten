@@ -56,8 +56,10 @@ type Harness struct {
 	Redis       *fakeredis.Server
 	RedisClient *redis.Client
 
-	WeChat *FakeWeChat
-	Auth   *service.AuthService
+	WeChat        *FakeWeChat
+	Auth          *service.AuthService
+	ParentPortal  *service.ParentPortalService
+	Authenticated *gin.RouterGroup
 	// Handler 暴露给后续票在 Engine 上追加路由（如 teacher/parent 业务组）。
 	Handler *handler.Handler
 	Engine  *gin.Engine
@@ -258,8 +260,9 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 		h.Auth.TenantEpochStore(),
 	)
 
+	h.ParentPortal = buildParentPortalService(h)
 	hnd := authOnlyHandler(h, adminSvc, settingsSvc, publicBrandSvc, bindInviteSvc,
-		parentEntryQRSvc, buildSupportService(h), buildParentPortalService(h),
+		parentEntryQRSvc, buildSupportService(h), h.ParentPortal,
 		// 会话建立审计（#160 L205）落在 HTTP 边界，必须给 handler 真实的
 		// oplog 服务，否则登录/绑定/切换的审计在测试里无处可查。
 		service.NewOperationLogService(repository.NewOperationLogRepo(h.DB)), pairPlatformService(h))
@@ -313,6 +316,7 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 	authed.Use(middleware.RequireBoundAccount())
 	authed.Use(middleware.CasbinRBAC(enforcer))
 	authed.Use(middleware.ModuleGate(nil))
+	h.Authenticated = authed
 	{
 		authed.POST("/auth/logout", hnd.Logout)
 		authed.POST("/auth/switch-kindergarten", hnd.SwitchKindergarten)
