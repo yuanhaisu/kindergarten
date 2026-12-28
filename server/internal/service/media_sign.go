@@ -82,11 +82,12 @@ func (s *AuthService) recheckMediaToken(ctx context.Context, scope *mediaScope, 
 
 type mediaRead struct {
 	*mediaScope
-	role   string
-	child  *domain.Student
-	tx     *gorm.DB
-	files  map[string]domain.File
-	photos map[string][]visiblePhoto
+	role    string
+	child   *domain.Student
+	tx      *gorm.DB
+	files   map[string]domain.File
+	photos  map[string][]visiblePhoto
+	members map[string]map[uint64]memberDisplay
 }
 
 func (r *mediaRead) lock(ctx context.Context) error {
@@ -305,6 +306,9 @@ func (r *mediaRead) allowedReferences(ctx context.Context, mapped map[media.Refe
 		return r.healthQueueAvatars(mapped)
 	}
 	out := map[media.Reference]string{}
+	if err := r.prepareMemberAvatars(ctx, mapped); err != nil {
+		return nil, err
+	}
 	if err := r.preparePhotos(ctx, mapped); err != nil {
 		return nil, err
 	}

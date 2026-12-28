@@ -61,6 +61,10 @@ func loadDedicatedMemberDisplays(ctx context.Context, db *gorm.DB, kg uint64, ro
 	if err != nil {
 		return nil, err
 	}
+	return readMemberDisplays(q, ids)
+}
+
+func readMemberDisplays(q *gorm.DB, ids []uint64) (map[uint64]memberDisplay, error) {
 	out := make(map[uint64]memberDisplay, len(ids))
 	if len(ids) == 0 {
 		return out, nil

@@ -14,6 +14,49 @@ import (
 	"kindergarten-server/pkg/media"
 )
 
+// Prime one query per represented role under the same lock used to sign.
+// A member profile is neither a global user image nor a student's photo.
+func (r *mediaRead) prepareMemberAvatars(ctx context.Context, mapped map[media.Reference]string) error {
+	if strings.HasPrefix(r.route, "/api/v1/common/") || !r.admin && r.classID == 0 {
+		return nil
+	}
+	candidates := make(map[string][]uint64)
+	for ref, key := range mapped {
+		if !ref.MemberAvatar || ref.ID == 0 || ref.ID == r.uid {
+			continue
+		}
+		f, valid := r.sourceFor(ref, key)
+		if !valid || f.UserID != ref.ID || f.BizType != "avatar" || f.FileType != "image" {
+			continue
+		}
+		if f.SourceRole == domain.ClientRoleTeacher || f.SourceRole == domain.ClientRoleParent {
+			candidates[f.SourceRole] = append(candidates[f.SourceRole], ref.ID)
+		}
+	}
+	r.members = make(map[string]map[uint64]memberDisplay, len(candidates))
+	for role, ids := range candidates {
+		q, err := dedicatedDisplayQuery(ctx, r.tx, r.kg, role)
+		if err != nil {
+			return err
+		}
+		if !r.admin {
+			if role == domain.ClientRoleTeacher {
+				q = q.Where("EXISTS (SELECT 1 FROM class_teachers ct WHERE ct.class_id=? AND ct.user_id=dp.user_id AND ct.status=1 AND ct.deleted_at IS NULL)", r.classID)
+			} else {
+				q = q.Where(`EXISTS (SELECT 1 FROM student_parents sp JOIN students st ON st.id=sp.student_id
+					WHERE sp.user_id=dp.user_id AND sp.deleted_at IS NULL AND st.deleted_at IS NULL
+					AND st.status=1 AND st.class_id=? AND st.kindergarten_id=?)`, r.classID, r.kg)
+			}
+		}
+		profiles, err := readMemberDisplays(q, ids)
+		if err != nil {
+			return err
+		}
+		r.members[role] = profiles
+	}
+	return nil
+}
+
 func (r *mediaRead) avatar(ctx context.Context, ref media.Reference, f domain.File) (bool, error) {
 	if f.BizType == "pickup" {
 		if !strings.Contains(r.route, "/pickup") {
@@ -34,6 +77,9 @@ func (r *mediaRead) avatar(ctx context.Context, ref media.Reference, f domain.Fi
 	}
 	// Assignment-bound profile and temporary upload previews are separate:
 	// owning an uploaded image alone does not make it a current avatar.
+	if ref.MemberAvatar && ref.ID != 0 && ref.ID != f.UserID {
+		return false, nil
+	}
 	if f.UserID == r.uid && mediaFileAllowed(ctx, f, r.kg, r.uid, "avatar", false) {
 		profile, err := readDedicatedProfile(ctx, r.tx, r.uid)
 		if err != nil {
@@ -47,19 +93,14 @@ func (r *mediaRead) avatar(ctx context.Context, ref media.Reference, f domain.Fi
 	if strings.HasPrefix(r.route, "/api/v1/common/") {
 		return false, nil
 	}
-	if ref.ID != 0 && ref.ID == f.UserID {
-		q := r.tx.Table("users u").Joins("JOIN user_roles ur ON ur.user_id=u.id AND ur.deleted_at IS NULL").
-			Where("u.id=? AND u.avatar=? AND u.deleted_at IS NULL AND ur.kindergarten_id=? AND ur.role=?", f.UserID, f.FileURL, r.kg, f.SourceRole)
-		if !r.admin {
-			if f.SourceRole == domain.ClientRoleTeacher {
-				q = q.Where("EXISTS (SELECT 1 FROM class_teachers ct WHERE ct.class_id=? AND ct.user_id=u.id AND ct.status=1 AND ct.deleted_at IS NULL)", r.classID)
-			} else {
-				q = q.Where("EXISTS (SELECT 1 FROM student_parents sp JOIN students st ON st.id=sp.student_id WHERE sp.user_id=u.id AND sp.deleted_at IS NULL AND st.deleted_at IS NULL AND st.status=1 AND st.class_id=? AND st.kindergarten_id=?)", r.classID, r.kg)
-			}
+	if ref.MemberAvatar {
+		p, found := r.members[f.SourceRole][ref.ID]
+		if !found || ref.ID != f.UserID || p.IdentityID != f.SourceIdentityID ||
+			p.ContactID != f.SourceContactID || p.MemberVersion != f.SourceMemberVersion {
+			return false, nil
 		}
-		if ok, err := existsMedia(q); err != nil || ok {
-			return ok, err
-		}
+		key, ok := r.storage.ManagedKey(p.Avatar)
+		return ok && key == f.FileURL, nil
 	}
 	q := r.tx.Model(&domain.Student{}).Where("kindergarten_id=? AND status=1 AND avatar=?", r.kg, f.FileURL)
 	if ref.ID != 0 {
