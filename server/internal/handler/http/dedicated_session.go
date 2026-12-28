@@ -35,6 +35,21 @@ func (h *Handler) RequireDedicatedSession(c *gin.Context) {
 		}
 		return
 	}
+	if claims.Dedicated != nil && claims.Dedicated.AlbumReadOnly &&
+		(len(c.Request.Header.Values("Upgrade")) > 0 || !service.AlbumReadOnlyRoute(c.Request.Method, c.FullPath())) {
+		c.Abort()
+		response.ErrForbidden(c, "当前身份仅可查看保留的班级相册")
+		return
+	}
 	c.Request = c.Request.WithContext(ctx)
+	response.GuardSession(c, func() (int, response.Envelope) {
+		if failure := service.DedicatedWriteDenial(ctx); failure != nil {
+			if errors.Is(failure, service.ErrAuthStorageUnavailable) {
+				return http.StatusServiceUnavailable, response.Envelope{Code: 50300, Message: "授权服务暂不可用，请稍后再试"}
+			}
+			return http.StatusUnauthorized, response.Envelope{Code: 40100, Message: "当前身份或版本已失效，请重新登录"}
+		}
+		return 0, response.Envelope{}
+	})
 	c.Next()
 }

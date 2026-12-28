@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -204,4 +205,51 @@ func TestDedicatedContactTeacherView(t *testing.T) {
 	perms.codes = []string{"teacher:view"}
 	get(path+"/invitation", http.StatusForbidden)
 	get(path+"/invitation/qrcode", http.StatusForbidden)
+}
+
+func TestDedicatedContactMoveAfterClassDeletion(t *testing.T) {
+	db := testdb.Open(t)
+	kg := domain.Kindergarten{Name: "adjust-snapshot", AppChannel: domain.AppChannelDedicated}
+	require.NoError(t, db.Create(&kg).Error)
+	t.Cleanup(func() { require.NoError(t, db.Unscoped().Delete(&kg).Error) })
+	dst := domain.Class{KindergartenID: kg.ID, Name: "destination"}
+	require.NoError(t, db.Create(&dst).Error)
+	t.Cleanup(func() { require.NoError(t, db.Unscoped().Delete(&dst).Error) })
+
+	// Preflight sees the old snapshot, but the current read inside the move
+	// transaction must see the removal and report a missing class.
+	tx := db.Begin()
+	require.NoError(t, tx.Error)
+	t.Cleanup(func() { require.NoError(t, tx.Rollback().Error) })
+	var snapshot domain.Class
+	require.NoError(t, tx.First(&snapshot, dst.ID).Error)
+	require.NoError(t, db.Delete(&dst).Error)
+	require.NoError(t, tx.First(&snapshot, dst.ID).Error)
+	src := domain.Class{KindergartenID: kg.ID, Name: "source"}
+	require.NoError(t, tx.Create(&src).Error)
+	child := domain.Student{KindergartenID: kg.ID, ClassID: src.ID, Name: "child", Status: 1,
+		Birthday: time.Date(2022, 2, 2, 0, 0, 0, 0, time.UTC), EnrollDate: time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)}
+	require.NoError(t, tx.Create(&child).Error)
+	h := Handler{classSvc: service.NewClassService(repository.NewClassRepo(tx), repository.NewUserRoleRepo(tx), repository.NewOperationLogRepo(tx))}
+	r := gin.New()
+	r.POST("/classes/:id", func(c *gin.Context) {
+		c.Set(middleware.CtxClaimsKey, &auth.AccessClaims{UserID: "999", KindergartenID: kg.ID, Roles: []string{"admin"}})
+		h.AdjustClassStudents(c)
+	})
+	for _, mode := range []string{"move_in", "move_out"} {
+		id, from := dst.ID, src.ID
+		if mode == "move_out" {
+			id, from = src.ID, dst.ID
+		}
+		body := fmt.Sprintf(`{"action":%q,"from_class_id":%d,"student_ids":[%d]}`, mode, from, child.ID)
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/classes/%d", id), strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		r.ServeHTTP(w, req)
+		require.Equal(t, http.StatusNotFound, w.Code, mode)
+		require.JSONEq(t, `{"code":40400,"message":"班级不存在","data":null}`, w.Body.String())
+		var saved domain.Student
+		require.NoError(t, tx.First(&saved, child.ID).Error)
+		require.Equal(t, src.ID, saved.ClassID)
+	}
 }

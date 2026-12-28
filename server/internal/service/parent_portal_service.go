@@ -109,6 +109,7 @@ type parentChildSelection uint8
 const (
 	parentHomeSelection parentChildSelection = iota
 	parentStrictSelection
+	parentAlbumSelection
 	parentChildrenList
 	parentUnbindSelection
 )
@@ -156,6 +157,12 @@ func (s *ParentPortalService) resolveParentChild(
 		UserID: userID, KindergartenID: kindergartenID,
 		Students: make([]domain.Student, 0, len(spRows)), Relations: make(map[uint64]string, len(spRows)),
 	}
+	m, dedicated := sessionFrom(ctx)
+	if dedicated && m.proof.AlbumReadOnly && mode != parentAlbumSelection && mode != parentChildrenList {
+		return nil, ErrParentForbidden
+	}
+	choiceCount := 0
+	now := albumAccessTime(ctx)
 	for _, row := range spRows {
 		st := row.Student
 		// 关联与预加载不是同一条查询，转园或软删除的孩子可能仍在关联行中。
@@ -172,10 +179,31 @@ func (s *ParentPortalService) resolveParentChild(
 		if st.Class != nil && st.Class.KindergartenID != kindergartenID {
 			continue
 		}
+		if dedicated {
+			if st.Class == nil || st.ClassID == 0 || st.Class.ID != st.ClassID {
+				continue
+			}
+			choiceCount++
+			if mode == parentAlbumSelection || mode == parentChildrenList {
+				if !dedicatedAlbumAllowed(st, now) || m.proof.AlbumReadOnly && st.Status == 1 {
+					continue
+				}
+			} else if st.Status != 1 {
+				continue
+			}
+		}
 		pc.Students = append(pc.Students, *st)
 		pc.Relations[st.ID] = string(row.Relation)
 	}
 
+	// Removing an expired or non-business child from a list never makes
+	// an omitted selection safe for an otherwise multi-child family.
+	if dedicated && studentID == nil && choiceCount > 1 {
+		if mode == parentChildrenList {
+			return pc, nil
+		}
+		return nil, ErrParentInvalidParams
+	}
 	switch {
 	case studentID != nil:
 		for i := range pc.Students {
@@ -194,7 +222,7 @@ func (s *ParentPortalService) resolveParentChild(
 		return nil, ErrParentContext
 	case len(pc.Students) == 1:
 		pc.CurrentStudent = &pc.Students[0]
-	case mode == parentStrictSelection:
+	case mode == parentStrictSelection || mode == parentAlbumSelection:
 		return nil, ErrParentInvalidParams
 	default:
 		// 仅服务器登记的共享园可以使用历史缺省规则，不采信客户端声明。
@@ -213,6 +241,13 @@ func (s *ParentPortalService) resolveParentChild(
 	}
 	pc.Relation = pc.Relations[pc.CurrentStudent.ID]
 	pc.Class = pc.CurrentStudent.Class
+	if mode != parentChildrenList {
+		if err := selectWriteTarget(ctx, pc.UserID, pc.KindergartenID, pc.CurrentStudent.ClassID, pc.CurrentStudent.ID, domain.ClientRoleParent); err != nil {
+			return nil, ErrParentForbidden
+		}
+		scope := mediaFrom(ctx)
+		scope.studentID, scope.classID = pc.CurrentStudent.ID, pc.CurrentStudent.ClassID
+	}
 	return pc, nil
 }
 
@@ -224,11 +259,15 @@ func (s *ParentPortalService) ResolveMediaContext(
 	userID, kindergartenID uint64,
 	studentID *uint64,
 ) (*ParentPortalContext, error) {
-	pc, err := s.ResolveStudentProfileContext(ctx, userID, kindergartenID, studentID)
+	mode := parentStrictSelection
+	if classAlbumRoute(mediaFrom(ctx).route) {
+		mode = parentAlbumSelection
+	}
+	pc, err := s.resolveParentChild(ctx, userID, kindergartenID, studentID, mode)
 	if err != nil {
 		return nil, err
 	}
-	if !parentAlbumAccessAllowed(pc.CurrentStudent, time.Now()) {
+	if !parentAlbumAccessAllowed(pc.CurrentStudent, albumAccessTime(ctx)) {
 		return nil, ErrParentForbidden
 	}
 	return pc, nil
@@ -1019,7 +1058,14 @@ func (s *ParentPortalService) CreateAuthorizedPerson(ctx context.Context, pc *Pa
 		ReviewStatus:    int8(domain.PickupReviewPending),
 	}
 
-	if err := s.pickup.CreateAuthorization(ctx, auth); err != nil {
+	if err := s.withParentMedia(ctx, pc, req.Avatar != "", func(tx *gorm.DB) error {
+		ref, err := imageReference(ctx, tx, pc.KindergartenID, pc.UserID, "pickup", req.Avatar)
+		if err != nil {
+			return ErrParentInvalidParams
+		}
+		auth.Avatar = ref
+		return repository.NewPickupRepo(tx).CreateAuthorization(ctx, auth)
+	}); err != nil {
 		return nil, err
 	}
 
@@ -1119,8 +1165,19 @@ func (s *ParentPortalService) UpdateAuthorizedPerson(ctx context.Context, pc *Pa
 	}
 	updates["updated_at"] = now
 
-	updated, err := s.pickup.UpdateAuthorizationFieldsCascade(
-		ctx, pc.CurrentStudent.ID, authID, updates, time.Now)
+	var updated *domain.PickupAuthorization
+	err = s.withParentMedia(ctx, pc, req.Avatar != "", func(tx *gorm.DB) error {
+		if req.Avatar != "" {
+			ref, err := imageReference(ctx, tx, pc.KindergartenID, pc.UserID, "pickup", req.Avatar)
+			if err != nil {
+				return ErrParentInvalidParams
+			}
+			updates["avatar"] = ref
+		}
+		var err error
+		updated, err = repository.NewPickupRepo(tx).UpdateAuthorizationFieldsCascade(ctx, pc.CurrentStudent.ID, authID, updates, time.Now)
+		return err
+	})
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrParentNotFound
@@ -1558,9 +1615,27 @@ func parentLeaveMap(lr domain.LeaveRequest) map[string]any {
 	}
 }
 
+// A dedicated request is about the selected child even when the same
+// applicant has multiple children. An old application does not by itself
+// confer access after the family link is removed.
+func (s *ParentPortalService) applicantLeaves(ctx context.Context, pc *ParentPortalContext) *gorm.DB {
+	q := s.db.WithContext(ctx).Model(&domain.LeaveRequest{}).Where("kindergarten_id = ? AND applicant_id = ?", pc.KindergartenID, pc.UserID)
+	if m, ok := sessionFrom(ctx); ok {
+		if m.uid != pc.UserID || m.proof.Role != domain.ClientRoleParent || m.app.KindergartenID != pc.KindergartenID || pc.CurrentStudent == nil || pc.CurrentStudent.ID == 0 {
+			return q.Where("1=0")
+		}
+		q = q.Where(`student_id=? AND EXISTS(SELECT 1 FROM student_parents sp JOIN students st ON st.id=sp.student_id
+  JOIN classes c ON c.id=st.class_id AND c.kindergarten_id=st.kindergarten_id AND c.deleted_at IS NULL AND c.status=1
+  WHERE sp.student_id=leave_requests.student_id AND sp.user_id=leave_requests.applicant_id AND sp.deleted_at IS NULL
+  AND st.kindergarten_id=leave_requests.kindergarten_id AND st.status=1 AND st.deleted_at IS NULL)`, pc.CurrentStudent.ID)
+	}
+	return q
+}
+
 // parentLeaveStats 家长全量统计（不受列表 status 筛选影响）。
 func (s *ParentPortalService) parentLeaveStats(ctx context.Context, pc *ParentPortalContext) (map[string]int64, error) {
-	rows, err := s.leave.CountByStatusForApplicant(ctx, pc.KindergartenID, pc.UserID)
+	var rows []repository.LeaveStatusCount
+	err := s.applicantLeaves(ctx, pc).Select("status, COUNT(*) AS cnt").Group("status").Scan(&rows).Error
 	if err != nil {
 		return nil, err
 	}
@@ -1579,8 +1654,7 @@ func (s *ParentPortalService) parentLeaveStats(ctx context.Context, pc *ParentPo
 
 func (s *ParentPortalService) ListLeaves(ctx context.Context, pc *ParentPortalContext, status string, page, pageSize int) (map[string]any, error) {
 	offset := (page - 1) * pageSize
-	db := s.db.WithContext(ctx).Model(&domain.LeaveRequest{}).
-		Where("kindergarten_id = ? AND applicant_id = ?", pc.KindergartenID, pc.UserID)
+	db := s.applicantLeaves(ctx, pc)
 	switch status {
 	case "pending":
 		db = db.Where("status = ?", domain.LeaveStatusPending)
@@ -1646,8 +1720,8 @@ func (s *ParentPortalService) parentLeaveClassName(ctx context.Context, kinderga
 
 func (s *ParentPortalService) GetLeave(ctx context.Context, pc *ParentPortalContext, id uint64) (map[string]any, error) {
 	var lr domain.LeaveRequest
-	if err := s.db.WithContext(ctx).Preload("Student").Preload("Applicant").Preload("Reviewer").
-		Where("id = ? AND kindergarten_id = ? AND applicant_id = ?", id, pc.KindergartenID, pc.UserID).
+	if err := s.applicantLeaves(ctx, pc).Preload("Student").Preload("Applicant").Preload("Reviewer").
+		Where("id = ?", id).
 		First(&lr).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrParentNotFound
@@ -1714,6 +1788,9 @@ func (s *ParentPortalService) CreateLeave(ctx context.Context, pc *ParentPortalC
 		return nil, err
 	}
 
+	if _, dedicated := sessionFrom(ctx); dedicated && (pc.CurrentStudent == nil || pc.CurrentStudent.ID != req.StudentID) {
+		return nil, ErrParentForbidden
+	}
 	// Verify student belongs to this parent
 	studentFound := false
 	var studentClassID uint64
@@ -1742,6 +1819,25 @@ func (s *ParentPortalService) CreateLeave(ctx context.Context, pc *ParentPortalC
 	}
 	// 请假与附件同一事务：附件非法已在上方整单拒绝，这里只保证写入原子性。
 	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if len(attachments) > 0 {
+			if err := lockParentMedia(ctx, tx, pc); err != nil {
+				return err
+			}
+			for i, in := range req.Attachments {
+				if _, ok := sessionFrom(ctx); ok {
+					if pc.CurrentStudent.ID != req.StudentID {
+						return ErrParentForbidden
+					}
+					f, err := mediaByReference(ctx, tx, pc.KindergartenID, pc.UserID, "leave", in.FileURL, "", false)
+					if err != nil || f.FileType != "image" {
+						return ErrParentInvalidParams
+					}
+					attachments[i].FileURL, attachments[i].FileSize, attachments[i].FileName = f.FileURL, f.FileSize, f.FileName
+				} else if oss.ReservedPrivateRef(in.FileURL) {
+					return ErrParentInvalidParams
+				}
+			}
+		}
 		if err := tx.Create(lr).Error; err != nil {
 			return err
 		}
@@ -1757,7 +1853,7 @@ func (s *ParentPortalService) CreateLeave(ctx context.Context, pc *ParentPortalC
 
 func (s *ParentPortalService) UpdateLeave(ctx context.Context, pc *ParentPortalContext, id uint64, req ParentLeaveInput) error {
 	var lr domain.LeaveRequest
-	if err := s.db.WithContext(ctx).Where("id = ? AND kindergarten_id = ? AND applicant_id = ?", id, pc.KindergartenID, pc.UserID).First(&lr).Error; err != nil {
+	if err := s.applicantLeaves(ctx, pc).Where("id = ?", id).First(&lr).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return ErrParentNotFound
 		}
@@ -1786,14 +1882,32 @@ func (s *ParentPortalService) UpdateLeave(ctx context.Context, pc *ParentPortalC
 	if len(updates) == 0 {
 		return nil
 	}
+	if _, dedicated := sessionFrom(ctx); dedicated {
+		if req.StudentID != 0 && req.StudentID != lr.StudentID {
+			return ErrParentInvalidParams
+		}
+		res := s.applicantLeaves(ctx, pc).Where("id=? AND status=?", id, domain.LeaveStatusPending).Updates(updates)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			var count int64
+			if e := s.applicantLeaves(ctx, pc).Where("id=? AND status=?", id, domain.LeaveStatusPending).Count(&count).Error; e != nil {
+				return e
+			}
+			if count != 1 {
+				return ErrParentInvalidParams
+			}
+		}
+		return nil
+	}
 	return s.db.WithContext(ctx).Model(&lr).Updates(updates).Error
 }
 
 func (s *ParentPortalService) CancelLeave(ctx context.Context, pc *ParentPortalContext, id uint64) error {
 	// 条件更新一次完成鉴权 + 归属 + 状态守卫，避免先读后写被并发审批插队。
-	res := s.db.WithContext(ctx).Model(&domain.LeaveRequest{}).
-		Where("id = ? AND kindergarten_id = ? AND applicant_id = ? AND status = ?",
-			id, pc.KindergartenID, pc.UserID, domain.LeaveStatusPending).
+	res := s.applicantLeaves(ctx, pc).
+		Where("id = ? AND status = ?", id, domain.LeaveStatusPending).
 		Update("status", domain.LeaveStatusCanceled)
 	if res.Error != nil {
 		return res.Error
@@ -1803,9 +1917,7 @@ func (s *ParentPortalService) CancelLeave(ctx context.Context, pc *ParentPortalC
 	}
 	// 没改到：区分「不存在/不属于我」与「状态不允许」，后者是业务错误且不落库。
 	var existing domain.LeaveRequest
-	err := s.db.WithContext(ctx).
-		Where("id = ? AND kindergarten_id = ? AND applicant_id = ?", id, pc.KindergartenID, pc.UserID).
-		First(&existing).Error
+	err := s.applicantLeaves(ctx, pc).Where("id=?", id).First(&existing).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return ErrParentNotFound
 	}
@@ -1931,20 +2043,50 @@ type ParentNoticeListFilter struct {
 	Pending  *bool
 }
 
-// MarkNoticeRead 标记通知已读。
-// 在事务内锁定 notice 行后，按详情同一口径（本园 + 已发布 + 目标班命中）校验可见性；
-// 撤回与已读因此线性化，不存在校验通过后撤回仍落读记录的窗口。
-func (s *ParentPortalService) MarkNoticeRead(ctx context.Context, pc *ParentPortalContext, noticeID uint64) error {
+// 家庭通知可由同园任一合法孩子的班级命中。专属请求在取数时还要复核
+// 孩子与监护人、原班级的关系，避免上下文取得后解绑或调班仍然命中。
+func (s *ParentPortalService) noticeFamily(ctx context.Context, pc *ParentPortalContext) (*repository.NoticeRepo, []uint64) {
+	repo := s.notice
+	if m, dedicated := sessionFrom(ctx); dedicated {
+		if m.uid != pc.UserID || m.app.KindergartenID != pc.KindergartenID || m.proof.Role != domain.ClientRoleParent ||
+			m.retryOnly || m.proof.ContactID == 0 || m.proof.AlbumReadOnly {
+			return repo, nil
+		}
+		repo = repo.WithBoundFamily(pc.UserID, pc.Students)
+	}
 	classIDs := make([]uint64, len(pc.Students))
 	for i, st := range pc.Students {
 		classIDs[i] = st.ClassID
 	}
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		n, err := s.notice.LockVisibleNoticeForParent(tx, pc.KindergartenID, noticeID, classIDs)
-		if err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return ErrParentNotFound
+	return repo, classIDs
+}
+
+// 专属回执与催读、撤权都先锁园所，再锁通知。若先锁通知，回执写入时
+// 的授权检查可能反向等待正在催读的老师释放园锁。
+func (s *ParentPortalService) lockNoticeReceipt(ctx context.Context, tx *gorm.DB, pc *ParentPortalContext, id uint64) (*domain.Notice, error) {
+	if m, dedicated := sessionFrom(ctx); dedicated {
+		if err := m.lockGrant(tx, pc.UserID, pc.KindergartenID, domain.ClientRoleParent); err != nil {
+			if m.write != nil {
+				m.write.reject(tx, err)
 			}
+			return nil, err
+		}
+	}
+	repo, classIDs := s.noticeFamily(ctx, pc)
+	n, err := repo.LockVisibleNoticeForParent(tx, pc.KindergartenID, id, classIDs)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrParentNotFound
+	}
+	return n, err
+}
+
+// MarkNoticeRead 标记通知已读。
+// 在事务内锁定 notice 行后，按详情同一口径（本园 + 已发布 + 目标班命中）校验可见性；
+// 撤回与已读因此线性化，不存在校验通过后撤回仍落读记录的窗口。
+func (s *ParentPortalService) MarkNoticeRead(ctx context.Context, pc *ParentPortalContext, noticeID uint64) error {
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		n, err := s.lockNoticeReceipt(ctx, tx, pc, noticeID)
+		if err != nil {
 			return err
 		}
 		if n.Status != domain.NoticeStatusPublished {
@@ -1960,12 +2102,9 @@ func (s *ParentPortalService) ListNotices(ctx context.Context, pc *ParentPortalC
 }
 
 func (s *ParentPortalService) ListNoticesFiltered(ctx context.Context, pc *ParentPortalContext, filter ParentNoticeListFilter, page, pageSize int) (map[string]any, error) {
-	classIDs := make([]uint64, len(pc.Students))
-	for i, st := range pc.Students {
-		classIDs[i] = st.ClassID
-	}
+	repo, classIDs := s.noticeFamily(ctx, pc)
 	// 计数是全量口径：不叠加下面的 category / is_read / pending，也不受分页影响。
-	counts, err := s.notice.NoticeFamilyCounts(ctx, pc.KindergartenID, classIDs, pc.UserID)
+	counts, err := repo.NoticeFamilyCounts(ctx, pc.KindergartenID, classIDs, pc.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -1977,7 +2116,7 @@ func (s *ParentPortalService) ListNoticesFiltered(ctx context.Context, pc *Paren
 	}
 
 	// EXISTS 命中判定：任一孩子班级命中目标集即可见，一条通知只出一行（多孩合并）
-	db := s.notice.FilterByTargetHit(s.db.WithContext(ctx).Model(&domain.Notice{}).
+	db := repo.FilterByTargetHit(s.db.WithContext(ctx).Model(&domain.Notice{}).
 		Where("kindergarten_id = ? AND status = ?", pc.KindergartenID, domain.NoticeStatusPublished), classIDs)
 	if filter.Category != "" {
 		db = db.Where("category = ?", filter.Category)
@@ -2061,12 +2200,9 @@ func (s *ParentPortalService) ListNoticesFiltered(ctx context.Context, pc *Paren
 }
 
 func (s *ParentPortalService) GetNotice(ctx context.Context, pc *ParentPortalContext, id uint64) (map[string]any, error) {
-	classIDs := make([]uint64, len(pc.Students))
-	for i, st := range pc.Students {
-		classIDs[i] = st.ClassID
-	}
+	repo, classIDs := s.noticeFamily(ctx, pc)
 	var n domain.Notice
-	q := s.notice.FilterByTargetHit(s.db.WithContext(ctx).
+	q := repo.FilterByTargetHit(s.db.WithContext(ctx).
 		Where("id = ? AND kindergarten_id = ? AND status IN ?", id, pc.KindergartenID, []domain.NoticeStatus{domain.NoticeStatusPublished, domain.NoticeStatusRevoked}), classIDs)
 	if err := q.First(&n).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -2135,17 +2271,10 @@ func (s *ParentPortalService) GetNotice(ctx context.Context, pc *ParentPortalCon
 // 撤回或改为无需确认后不得写确认记录。写入走 NoticeRepo.RecordConfirmLogInTx 的幂等 upsert
 // （确认隐含已读、重复确认保留首次时间），并在同一事务内回写该家长的同通知未读消息；DB 错误原样上抛。
 func (s *ParentPortalService) ConfirmNotice(ctx context.Context, pc *ParentPortalContext, id uint64) (map[string]any, error) {
-	classIDs := make([]uint64, len(pc.Students))
-	for i, st := range pc.Students {
-		classIDs[i] = st.ClassID
-	}
 	var confirmedAt time.Time
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		n, err := s.notice.LockVisibleNoticeForParent(tx, pc.KindergartenID, id, classIDs)
+		n, err := s.lockNoticeReceipt(ctx, tx, pc, id)
 		if err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return ErrParentNotFound
-			}
 			return err
 		}
 		// 状态与确认要求必须在 notice 行锁内复核：撤回/改为无需确认后不得落记录。
@@ -3872,6 +4001,9 @@ func (s *ParentPortalService) CheckinTask(ctx context.Context, pc *ParentPortalC
 	}
 	var out map[string]any
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockParentMedia(ctx, tx, pc); err != nil {
+			return err
+		}
 		var t domain.ParentTask
 		// 先锁任务行：家长提交会写 task_check_in_states 与 task_check_ins，
 		// 与 DeleteTask 的级联（先锁回应、再删 checkin/state）反序时会死锁。
@@ -3916,6 +4048,9 @@ func (s *ParentPortalService) CheckinTask(ctx context.Context, pc *ParentPortalC
 				return ErrParentInvalidParams
 			}
 			if f.FileType != "image" && f.FileType != "audio" {
+				return ErrParentInvalidParams
+			}
+			if !mediaFileAllowed(ctx, f, pc.KindergartenID, pc.UserID, "task", false) {
 				return ErrParentInvalidParams
 			}
 			mediaURL = f.FileURL
@@ -5183,19 +5318,16 @@ func (s *ParentPortalService) HomeOverview(ctx context.Context, pc *ParentPortal
 			Where("growth_daily_logs.date = ?", today).Count(&newGrowthCount)
 	}
 	var newNoticeCount int64
-	homeClassIDs := make([]uint64, 0, len(pc.Students))
-	for _, st := range pc.Students {
-		homeClassIDs = append(homeClassIDs, st.ClassID)
-	}
+	repo, homeClassIDs := s.noticeFamily(ctx, pc)
 	if pc.Class != nil {
-		s.notice.FilterByTargetHit(s.db.WithContext(ctx).Model(&domain.Notice{}).
+		repo.FilterByTargetHit(s.db.WithContext(ctx).Model(&domain.Notice{}).
 			Where("kindergarten_id = ? AND status = ? AND published_at >= ?", pc.KindergartenID, domain.NoticeStatusPublished, today),
 			homeClassIDs).Count(&newNoticeCount)
 	}
 	// 待确认通知：与列表 pending=true 同口径（家庭级全量、按通知去重、不限今日），
 	// 失败只降级角标为 0，不把首页打成 500。
 	var pendingConfirmCount int64
-	if counts, err := s.notice.NoticeFamilyCounts(ctx, pc.KindergartenID, homeClassIDs, pc.UserID); err != nil {
+	if counts, err := repo.NoticeFamilyCounts(ctx, pc.KindergartenID, homeClassIDs, pc.UserID); err != nil {
 		log.L(ctx).Error("home pending confirm count failed", "user", pc.UserID, "err", err)
 	} else {
 		pendingConfirmCount = counts.Pending
@@ -5443,15 +5575,7 @@ func (s *ParentPortalService) ListHomeFeeds(ctx context.Context, pc *ParentPorta
 		return nil, ErrParentInvalidParams
 	}
 
-	// 收集孩子所在的所有班级
-	classIDs := make([]uint64, 0, len(pc.Students))
-	seen := map[uint64]bool{}
-	for _, st := range pc.Students {
-		if !seen[st.ClassID] {
-			seen[st.ClassID] = true
-			classIDs = append(classIDs, st.ClassID)
-		}
-	}
+	repo, classIDs := s.noticeFamily(ctx, pc)
 
 	type feedItem struct {
 		Type      string    `json:"type"`
@@ -5462,7 +5586,7 @@ func (s *ParentPortalService) ListHomeFeeds(ctx context.Context, pc *ParentPorta
 
 	// 1) 通知（最近 3 条）——EXISTS 命中判定，一条通知只出一行（多孩合并）
 	var notices []domain.Notice
-	s.notice.FilterByTargetHit(s.db.WithContext(ctx).Model(&domain.Notice{}).
+	repo.FilterByTargetHit(s.db.WithContext(ctx).Model(&domain.Notice{}).
 		Where("kindergarten_id = ? AND status = ?", pc.KindergartenID, domain.NoticeStatusPublished), classIDs).
 		Order("published_at DESC").Limit(3).Find(&notices)
 	noticeIDs := make([]uint64, len(notices))
@@ -5629,10 +5753,10 @@ func (s *ParentPortalService) UpdateStudentProfile(ctx context.Context, pc *Pare
 	updates := map[string]any{}
 	if v, ok := req["avatar"]; ok {
 		str, isString := v.(string)
-		if !isString || len([]rune(str)) > 500 {
+		if !isString || len(str) > 8192 {
 			return nil, ErrParentInvalidParams
 		}
-		updates["avatar"] = oss.NormalizeRef(str)
+		updates["avatar"] = str
 	}
 	if v, ok := req["health_note"]; ok {
 		str, isString := v.(string)
@@ -5652,9 +5776,17 @@ func (s *ParentPortalService) UpdateStudentProfile(ctx context.Context, pc *Pare
 	updated := *pc.CurrentStudent
 	if len(updates) > 0 {
 		updates["updated_at"] = time.Now()
-		if err := s.db.WithContext(ctx).Model(&domain.Student{}).
-			Where("id = ? AND kindergarten_id = ?", pc.CurrentStudent.ID, pc.KindergartenID).
-			Updates(updates).Error; err != nil {
+		raw, hasAvatar := req["avatar"].(string)
+		if err := s.withParentMedia(ctx, pc, hasAvatar, func(tx *gorm.DB) error {
+			if hasAvatar {
+				ref, err := imageReference(ctx, tx, pc.KindergartenID, pc.UserID, "avatar", raw)
+				if err != nil || len([]rune(ref)) > 500 {
+					return ErrParentInvalidParams
+				}
+				updates["avatar"] = ref
+			}
+			return tx.Model(&domain.Student{}).Where("id=? AND kindergarten_id=?", pc.CurrentStudent.ID, pc.KindergartenID).Updates(updates).Error
+		}); err != nil {
 			return nil, err
 		}
 		if err := s.db.WithContext(ctx).

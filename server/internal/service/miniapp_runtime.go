@@ -25,6 +25,13 @@ func (s *PairService) WithDelivery(keys DedicatedVerifier, catalog issuance.Cata
 	return &clone
 }
 
+// CanProvisionDedicated requires the server-side delivery adapters. A new
+// tenant has no credentials yet. Per-app proof is mandatory before opening.
+func (s *PairService) CanProvisionDedicated() bool {
+	return s != nil && s.db != nil && s.keys != nil && s.catalog.Directory != "" &&
+		(s.catalog.Environment == "staging" || s.catalog.Environment == "production")
+}
+
 type LiveMiniapp struct {
 	KindergartenID uint64
 	Target         auth.WeChatTarget

@@ -174,7 +174,7 @@ func (h *Handler) AdjustClassStudents(c *gin.Context) {
 		switch err.Error() {
 		case "NO_KINDERGARTEN":
 			response.ErrForbidden(c, "未绑定园所，请重新登录")
-		case "NOT_FOUND", "FROM_CLASS_NOT_FOUND":
+		case "NOT_FOUND", "FROM_CLASS_NOT_FOUND", "CLASS_NOT_FOUND":
 			response.ErrNotFound(c, "班级不存在")
 		case "FROM_CLASS_REQUIRED", "PARTIAL_MOVE", "INVALID_ACTION":
 			response.ErrBadRequest(c, 40022, err.Error())

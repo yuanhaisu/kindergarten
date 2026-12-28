@@ -20,7 +20,26 @@ type PageData struct {
 	PageSize int   `json:"page_size"`
 }
 
+const sessionGuardKey = "response.sessionGuard"
+
+// GuardSession lets the authorization middleware discard a result if the
+// same request lost permission between authentication and a database write.
+func GuardSession(c *gin.Context, check func() (int, Envelope)) {
+	c.Set(sessionGuardKey, check)
+}
+
+func guardDenial(c *gin.Context) (int, Envelope) {
+	v, _ := c.Get(sessionGuardKey)
+	if check, ok := v.(func() (int, Envelope)); ok && check != nil {
+		return check()
+	}
+	return 0, Envelope{}
+}
+
 func JSON(c *gin.Context, httpStatus int, env Envelope) {
+	if status, denial := guardDenial(c); status != 0 {
+		httpStatus, env = status, denial
+	}
 	if env.RequestID == "" {
 		env.RequestID = c.GetString("request_id")
 	}
@@ -28,7 +47,7 @@ func JSON(c *gin.Context, httpStatus int, env Envelope) {
 }
 
 func OK(c *gin.Context, data any) {
-	JSON(c, http.StatusOK, Envelope{Code: 0, Message: "success", Data: signMedia(data)})
+	success(c, http.StatusOK, data)
 }
 
 func OKList(c *gin.Context, list any, total int64, page, pageSize int) {
@@ -36,7 +55,7 @@ func OKList(c *gin.Context, list any, total int64, page, pageSize int) {
 }
 
 func Created(c *gin.Context, data any) {
-	JSON(c, http.StatusCreated, Envelope{Code: 0, Message: "success", Data: signMedia(data)})
+	success(c, http.StatusCreated, data)
 }
 
 func Err(c *gin.Context, httpStatus int, bizCode int, message string) {

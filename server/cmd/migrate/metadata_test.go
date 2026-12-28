@@ -102,6 +102,8 @@ func TestMigrationMetadataCoverage(t *testing.T) {
 		binding  = "GRANT TRIGGER ON `kg_test`.`miniapp_bindings` TO 'synthetic'@'%'"
 		consent  = "GRANT TRIGGER ON `kg_test`.`miniapp_consents` TO 'synthetic'@'%'"
 		dispatch = "GRANT TRIGGER ON `kg_test`.`miniapp_notice_dispatches` TO 'synthetic'@'%'"
+		file     = "GRANT TRIGGER ON `kg_test`.`files` TO 'synthetic'@'%'"
+		profile  = "GRANT TRIGGER ON `kg_test`.`dedicated_user_profiles` TO 'synthetic'@'%'"
 		role     = "GRANT `role`@`%` TO `synthetic`@`%`"
 	)
 	for _, tc := range []struct {
@@ -116,7 +118,7 @@ func TestMigrationMetadataCoverage(t *testing.T) {
 		{"inactive_role", 27, "up", []string{role}, false},
 		{"effective_role", 27, "up", []string{role, "GRANT SELECT, TRIGGER ON `kg_test`.* TO 'synthetic'@'%'"}, true},
 		{"global", 25, "up", []string{global}, true},
-		{"schema", 25, "up-to 30", []string{schema}, true},
+		{"schema", 25, "up-to 32", []string{schema}, true},
 		{"global_restricted", 25, "up", []string{global, "REVOKE TRIGGER ON `kg_test`.* FROM 'synthetic'@'%'"}, false},
 		{"latest_by_one", 27, "up-by-one", []string{verify, release}, true},
 		{"release_uncovered", 27, "up-to 28", []string{verify}, false},
@@ -139,7 +141,23 @@ func TestMigrationMetadataCoverage(t *testing.T) {
 		{"dispatch", 29, "up-to 30", nil, false},
 		{"dispatch_only", 29, "up-by-one", []string{dispatch}, true},
 		{"dispatch_uncovered", 28, "up-to 30", []string{binding, consent}, false},
-		{"no_future_tables", 29, "up-to 99", []string{dispatch}, true},
+		{"media_hidden_trigger", 30, "up-to 31", []string{"GRANT SELECT, ALTER, CREATE ROUTINE ON `kg_test`.* TO 'synthetic'@'%'"}, false},
+		{"media_other_schema", 30, "up", []string{"GRANT TRIGGER ON `other`.* TO 'synthetic'@'%'"}, false},
+		{"media_inactive_role", 30, "up", []string{role}, false},
+		{"media_effective_role", 30, "up", []string{role, "GRANT SELECT, TRIGGER ON `kg_test`.* TO 'synthetic'@'%'"}, true},
+		{"file_only", 30, "up-by-one", []string{file}, true},
+		{"profile_uncovered", 30, "up", []string{file}, false},
+		{"media_coverage", 30, "up", []string{file, profile}, true},
+		{"profile", 31, "up-to 32", nil, false},
+		{"media_column_text", 31, "up", []string{"GRANT SELECT (`ignored, TRIGGER, x`) ON `kg_test`.`dedicated_user_profiles` TO 'synthetic'@'%'"}, false},
+		{"media_mixed_column_grant", 30, "up-to 31", []string{"GRANT UPDATE (`file_url`), TRIGGER ON `kg_test`.`files` TO 'synthetic'@'%'"}, true},
+		{"media_unquoted", 30, "up-by-one", []string{"GRANT UPDATE (file_url), TRIGGER ON kg_test.files TO 'synthetic'@'%'"}, true},
+		{"media_ansi_quotes", 30, "up-by-one", []string{`GRANT UPDATE ("file_url"), TRIGGER ON "kg_test"."files" TO "synthetic"@"%"`}, true},
+		{"media_unquoted_restriction", 31, "up", []string{global, "REVOKE TRIGGER ON kg_test.* FROM 'synthetic'@'%'"}, false},
+		{"media_ansi_restriction", 31, "up", []string{global, `REVOKE TRIGGER ON "kg_test".* FROM "synthetic"@"%"`}, false},
+		{"media_other_restriction", 31, "up", []string{global, "REVOKE TRIGGER ON other.* FROM 'synthetic'@'%'"}, true},
+		{"media_lookalike_schema", 31, "up", []string{"GRANT TRIGGER ON `kg_test (suffix)`.* TO 'synthetic'@'%'"}, false},
+		{"no_future_tables", 31, "up-to 99", []string{profile}, true},
 		{"only_next_pair", 25, "up-by-one", []string{"GRANT TRIGGER ON `kg_test`.`miniapp_pairs` TO 'synthetic'@'%'", "GRANT TRIGGER ON `kg_test`.`miniapp_endpoints` TO 'synthetic'@'%'"}, true},
 		{"contacts_incomplete", 26, "up-to 27", []string{"GRANT TRIGGER ON `kg_test`.`dedicated_contacts` TO 'synthetic'@'%'", "GRANT TRIGGER ON `kg_test`.`dedicated_contact_history` TO 'synthetic'@'%'"}, false},
 	} {
@@ -178,8 +196,8 @@ func TestMigrationMetadataScope(t *testing.T) {
 		command string
 		version int64
 	}{
-		{"up-by-one", 24}, {"up-to 28", 28}, {"up-to 29", 29}, {"up-to 30", 30},
-		{"up", 30}, {"up-by-one", 30}, {"up-to 99", 30},
+		{"up-by-one", 24}, {"up-to 28", 28}, {"up-to 29", 29}, {"up-to 30", 30}, {"up-to 31", 31}, {"up-to 32", 32},
+		{"up", 32}, {"up-by-one", 32}, {"up-to 99", 32}, {"up-to 42", 33},
 	} {
 		db, mock, err := sqlmock.New()
 		require.NoError(t, err)
@@ -211,19 +229,23 @@ func TestMigrationMetadataUnavailable(t *testing.T) {
 func TestMigrationGrantScopeAndReadErrors(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
+		current     int64
 		partial     bool
 		interrupted bool
 		allowed     bool
 	}{
-		{"escaped_schema", false, false, true},
-		{"literal_backslash", true, false, false},
-		{"incomplete_grant_list", false, true, false},
+		{"escaped_schema", 27, false, false, true},
+		{"literal_backslash", 27, true, false, false},
+		{"incomplete_grant_list", 27, false, true, false},
+		{"media_escaped_schema", 31, false, false, true},
+		{"media_literal_backslash", 31, true, false, false},
+		{"media_incomplete_grant_list", 31, false, true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			db, mock, err := sqlmock.New()
 			require.NoError(t, err)
 			defer func() { _ = db.Close() }()
-			atVersion(mock, 27)
+			atVersion(mock, tc.current)
 			mock.ExpectQuery("SELECT DATABASE").WillReturnRows(sqlmock.NewRows([]string{"db", "partial_revokes"}).AddRow("kg_test", tc.partial))
 			rows := sqlmock.NewRows([]string{"grants"}).AddRow("GRANT TRIGGER ON `kg\\_test`.* TO 'synthetic'@'%'")
 			if tc.interrupted {

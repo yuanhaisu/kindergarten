@@ -15,9 +15,31 @@ import (
 )
 
 type NoticeRepo struct {
-	guard NoticeGuard
-	db    *gorm.DB
+	guard  NoticeGuard
+	db     *gorm.DB
+	family *noticeFamily
 }
+
+type noticeFamily struct {
+	userID   uint64
+	children [][]any
+}
+
+// WithBoundFamily narrows this request's candidate classes to the children
+// still linked to this parent in their original classes. Never change the
+// repository shared by other users, the teacher portal or the scheduler.
+func (r *NoticeRepo) WithBoundFamily(userID uint64, students []domain.Student) *NoticeRepo {
+	family := &noticeFamily{userID: userID, children: make([][]any, 0, len(students))}
+	for _, child := range students {
+		family.children = append(family.children, []any{child.ID, child.ClassID})
+	}
+	scoped := *r
+	scoped.family = family
+	return &scoped
+}
+
+// SubmissionDB exposes the active transaction to the attachment validator.
+func (r *NoticeRepo) SubmissionDB() *gorm.DB { return r.db }
 
 func NewNoticeRepo(db *gorm.DB) *NoticeRepo {
 	return &NoticeRepo{db: db}
@@ -54,8 +76,29 @@ const noticeTargetParentTotalSQL = `(SELECT COUNT(DISTINCT sp.user_id) FROM noti
 // FilterByTargetHit 把「目标集命中任一给定班级」的 EXISTS 条件挂到 notices 查询上。
 // 家长端传孩子班级集、老师端传任教班级集：命中即可见，一条通知只出一行（多孩合并免费获得）。
 func (r *NoticeRepo) FilterByTargetHit(q *gorm.DB, classIDs []uint64) *gorm.DB {
+	return r.filterByTargetHit(q, classIDs, false)
+}
+
+func (r *NoticeRepo) filterByTargetHit(q *gorm.DB, classIDs []uint64, lock bool) *gorm.DB {
 	if len(classIDs) == 0 {
 		return q.Where("1 = 0")
+	}
+	if f := r.family; f != nil {
+		if f.userID == 0 || len(f.children) == 0 {
+			return q.Where("1 = 0")
+		}
+		// Bind the relation to the same query that selects the notice. The
+		// outer FOR UPDATE does not lock rows in a nested query in MySQL.
+		condition := `EXISTS (SELECT 1 FROM notice_targets t
+			JOIN classes c ON c.id=t.class_id AND c.kindergarten_id=t.kindergarten_id AND c.status=1 AND c.deleted_at IS NULL
+			JOIN students st ON st.kindergarten_id=t.kindergarten_id AND st.class_id=c.id AND st.status=1 AND st.deleted_at IS NULL
+			JOIN student_parents sp ON sp.student_id=st.id AND sp.user_id=? AND sp.deleted_at IS NULL
+			WHERE t.notice_id=notices.id AND t.kindergarten_id=notices.kindergarten_id AND t.deleted_at IS NULL
+			AND t.class_id IN ? AND (st.id,st.class_id) IN ?`
+		if lock {
+			condition += " FOR SHARE"
+		}
+		return q.Where(condition+")", f.userID, classIDs, f.children)
 	}
 	return q.Where(`EXISTS (SELECT 1 FROM notice_targets t
 		WHERE t.notice_id = notices.id AND t.deleted_at IS NULL AND t.class_id IN ?)`, classIDs)
@@ -693,8 +736,8 @@ func (r *NoticeRepo) LockVisibleNoticeForParent(tx *gorm.DB, kindergartenID, not
 		return nil, gorm.ErrRecordNotFound
 	}
 	var notice domain.Notice
-	q := r.FilterByTargetHit(tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-		Where("id = ? AND kindergarten_id = ? AND deleted_at IS NULL", noticeID, kindergartenID), classIDs)
+	q := r.filterByTargetHit(tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("id = ? AND kindergarten_id = ? AND deleted_at IS NULL", noticeID, kindergartenID), classIDs, true)
 	if err := q.First(&notice).Error; err != nil {
 		return nil, err
 	}

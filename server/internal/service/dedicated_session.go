@@ -15,6 +15,7 @@ import (
 // Keep sensitive account fields in this request only. No positive authorization
 // cache is shared between requests, servers, apps or assignments.
 type miniSession struct {
+	write     *writeScope
 	retryOnly bool
 	pairs     *PairService
 	app       LiveMiniapp
@@ -109,7 +110,7 @@ func checkPendingSource(tx *gorm.DB, user *domain.User) error {
 
 // A legacy employee may still serve two gardens in the same role. An
 // additional family, role without garden or duplicate local grant is ambiguous.
-func activeAssignment(tx *gorm.DB, uid, kg uint64, role string) (*domain.DedicatedContact, error) {
+func assignmentContact(tx *gorm.DB, uid, kg uint64, role string) (*domain.DedicatedContact, error) {
 	var roles []domain.UserRole
 	if err := tx.Select("role", "kindergarten_id").Where("user_id=?", uid).Find(&roles).Error; err != nil {
 		return nil, err
@@ -149,22 +150,57 @@ func activeAssignment(tx *gorm.DB, uid, kg uint64, role string) (*domain.Dedicat
 	if count != 1 {
 		return nil, ErrClientIdentityConflict
 	}
-	if role == domain.ClientRoleParent {
-		var valid bool
-		if err = tx.Raw(`SELECT EXISTS(SELECT 1 FROM student_parents sp
- JOIN students st ON st.id=sp.student_id AND st.deleted_at IS NULL AND st.status=1
- JOIN classes cl ON cl.id=st.class_id AND cl.kindergarten_id=st.kindergarten_id AND cl.deleted_at IS NULL
- WHERE sp.user_id=? AND sp.deleted_at IS NULL AND st.kindergarten_id=?)`, uid, kg).Scan(&valid).Error; err != nil {
-			return nil, err
-		}
-		if !valid {
-			return nil, ErrClientIdentityConflict
-		}
-	}
 	return c, nil
 }
 
+// Only established sessions can use retained album access. Binding and
+// background work keep the original full-membership requirement.
+func activeAssignment(tx *gorm.DB, uid, kg uint64, role string) (*domain.DedicatedContact, error) {
+	c, restricted, err := assignmentForLogin(tx, uid, kg, role)
+	if restricted {
+		return nil, ErrClientIdentityConflict
+	}
+	return c, err
+}
+
+func assignmentForLogin(tx *gorm.DB, uid, kg uint64, role string) (*domain.DedicatedContact, bool, error) {
+	c, err := assignmentContact(tx, uid, kg, role)
+	if err != nil || role != domain.ClientRoleParent {
+		return c, false, err
+	}
+	var children []domain.Student
+	err = tx.Table("student_parents sp").Select("st.status, st.status_changed_at").
+		Joins("JOIN students st ON st.id=sp.student_id AND st.deleted_at IS NULL").
+		Joins("JOIN classes cl ON cl.id=st.class_id AND cl.kindergarten_id=st.kindergarten_id AND cl.deleted_at IS NULL").
+		Where("sp.user_id=? AND sp.deleted_at IS NULL AND st.kindergarten_id=?", uid, kg).Scan(&children).Error
+	if err != nil {
+		return nil, false, err
+	}
+	now := tx.NowFunc()
+	retained := false
+	for i := range children {
+		if children[i].Status == 1 {
+			return c, false, nil
+		}
+		if dedicatedAlbumAllowed(&children[i], now) {
+			retained = true
+		}
+	}
+	if retained {
+		return c, true, nil
+	}
+	return nil, false, ErrClientIdentityConflict
+}
+
 func (s *PairService) grant(tx *gorm.DB, app LiveMiniapp, uid uint64, openID string, pending bool) (miniSession, error) {
+	m, err := s.loginGrant(tx, app, uid, openID, pending)
+	if m.proof.AlbumReadOnly {
+		return miniSession{}, ErrClientIdentityConflict
+	}
+	return m, err
+}
+
+func (s *PairService) loginGrant(tx *gorm.DB, app LiveMiniapp, uid uint64, openID string, pending bool) (miniSession, error) {
 	if uid == 0 || openID == "" {
 		return miniSession{}, ErrClientIdentityConflict
 	}
@@ -184,10 +220,11 @@ func (s *PairService) grant(tx *gorm.DB, app LiveMiniapp, uid uint64, openID str
 	if pending {
 		return m, checkPendingSource(tx, &user)
 	}
-	c, err := activeAssignment(tx, uid, app.KindergartenID, app.Target.Role)
+	c, restricted, err := assignmentForLogin(tx, uid, app.KindergartenID, app.Target.Role)
 	if err != nil {
 		return miniSession{}, err
 	}
+	m.proof.AlbumReadOnly = restricted
 	m.proof.MemberVersion = c.AuthVersion
 	m.proof.ContactID = c.ID
 	m.phone = c.Phone
@@ -232,7 +269,7 @@ func (s *AuthService) loginDedicated(ctx context.Context, client *domain.Client,
 		if e = tx.Where("user_id=? AND kindergarten_id=? AND role=?", user.ID, client.ScopeID, client.Role).Find(&roles).Error; e != nil {
 			return e
 		}
-		m, e = s.pairs.grant(tx, current, user.ID, wx.OpenID, len(roles) == 0)
+		m, e = s.pairs.loginGrant(tx, current, user.ID, wx.OpenID, len(roles) == 0)
 		return e
 	})
 	if errors.Is(err, ErrPairForbidden) {
@@ -251,6 +288,9 @@ func (m miniSession) matches(userID, kg uint64, roles []string, client *domain.C
 	return validMiniRoles(m.proof, client.ScopeID, kg, roles)
 }
 func validMiniRoles(p auth.DedicatedSession, scope, kg uint64, roles []string) bool {
+	if p.AlbumReadOnly && (p.ContactID == 0 || p.Role != domain.ClientRoleParent) {
+		return false
+	}
 	if p.ContactID == 0 {
 		return p.MemberVersion == 0 && kg == 0 && len(roles) == 0
 	}
@@ -270,7 +310,7 @@ func (s *PairService) checkGrant(ctx context.Context, uid, kg uint64, appID, ope
 		if a.Target.AppID != appID || p.ReleaseVersion != a.ReleaseVersion || p.ApplicationVersion != a.AuthVersion {
 			return ErrTokenRevoked
 		}
-		m, e = s.grant(tx, a, uid, openID, p.ContactID == 0)
+		m, e = s.loginGrant(tx, a, uid, openID, p.ContactID == 0)
 		if e != nil {
 			return e
 		}
@@ -302,12 +342,24 @@ func (s *AuthService) DedicatedRequest(ctx context.Context, claims *auth.AccessC
 	if err != nil {
 		return ctx, err
 	}
+	if m.proof.ContactID != 0 {
+		m.write = &writeScope{}
+	}
 	return m.context(ctx), nil
 }
 
 // Must be the first operation in a mutation transaction. This serializes
 // revocation and writes without holding a lock during external I/O.
 func (m miniSession) lockGrant(tx *gorm.DB, uid, kg uint64, role string) error {
+	if m.proof.AlbumReadOnly {
+		return ErrTokenRevoked
+	}
+	return m.lockSession(tx, uid, kg, role)
+}
+
+// Read-only grants can authorize an album read or a privacy consent.
+// All ordinary writes use lockGrant, which explicitly rejects this mode.
+func (m miniSession) lockSession(tx *gorm.DB, uid, kg uint64, role string) error {
 	if m.pairs == nil || m.uid != uid || m.app.KindergartenID != kg || m.proof.Role != role {
 		return ErrTokenRevoked
 	}
@@ -318,7 +370,7 @@ func (m miniSession) lockGrant(tx *gorm.DB, uid, kg uint64, role string) error {
 	if active != m.app {
 		return ErrTokenRevoked
 	}
-	v, err := m.pairs.grant(tx, active, uid, m.openID, m.proof.ContactID == 0)
+	v, err := m.pairs.loginGrant(tx, active, uid, m.openID, m.proof.ContactID == 0)
 	if err != nil {
 		if errors.Is(authSourceError(err), ErrAuthStorageUnavailable) {
 			return ErrAuthStorageUnavailable

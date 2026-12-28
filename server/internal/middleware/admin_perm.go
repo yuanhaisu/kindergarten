@@ -7,6 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"kindergarten-server/internal/service"
 	"kindergarten-server/pkg/log"
 	"kindergarten-server/pkg/response"
 )
@@ -337,6 +338,7 @@ func RequirePermission(resolver PermissionResolver) gin.HandlerFunc {
 			return
 		}
 		if wildcard || codeIn(codes, code) {
+			service.RequireMediaPermission(c.Request.Context(), code)
 			if code == "teacher:manage" || code == "parent:manage" {
 				c.Set(dualManagementKey, wildcard || (codeIn(codes, "teacher:manage") && codeIn(codes, "parent:manage")))
 			}

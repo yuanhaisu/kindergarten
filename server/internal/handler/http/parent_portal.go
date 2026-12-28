@@ -1541,7 +1541,12 @@ func (h *Handler) ParentListStudents(c *gin.Context) {
 		return
 	}
 	out := make([]gin.H, 0, len(pc.Students))
+	claims := middleware.GetClaims(c)
 	for _, s := range pc.Students {
+		if claims != nil && claims.Dedicated != nil && s.Status != 1 {
+			out = append(out, gin.H{"id": s.ID, "name": s.Name, "album_read_only": true, "is_current": pc.CurrentStudent != nil && s.ID == pc.CurrentStudent.ID})
+			continue
+		}
 		cn := ""
 		if s.Class != nil {
 			cn = s.Class.Name
