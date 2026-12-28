@@ -8,7 +8,7 @@ import * as vue from "vue"
 import { renderToString } from "@vue/server-renderer"
 
 import * as time from "../src/utils/time.js"
-import { homeReselectionRequired, setHomeReselectionRequired, syncHomeSelectionBar } from "../src/utils/currentStudent.js"
+import { homeReselectionRequired, setHomeReselectionRequired, syncHomeSelectionBar, getSelectionRevision } from "../src/utils/currentStudent.js"
 import { hasParentRole, routeAfterPhoneBind } from "../src/utils/onboarding.mjs"
 import { toPhoneBindError } from "../src/utils/authErrors.mjs"
 import { toBindError } from "../src/utils/bindError.js"
@@ -204,6 +204,7 @@ function createHomeHarness(t, overrides = {}) {
     },
     getCurrentStudentId: () => currentSid,
     homeReselectionRequired,
+    getSelectionRevision,
     setHomeReselectionRequired,
     syncHomeSelectionBar,
     setCurrentStudentId: (id) => { currentSid = Number(id) || null; calls.push(["setCurrentStudentId", currentSid]) },
@@ -1255,4 +1256,79 @@ test("onShow 与下拉刷新重新请求 overview/feeds，并结束下拉刷新�
   assert.equal(harness.calls.filter(([name]) => name === "overview").length, 3)
   assert.equal(harness.calls.filter(([name]) => name === "feeds").length, 3)
   assert.equal(harness.calls.filter(([name]) => name === "stopPullDownRefresh").length, 3)
+})
+
+test("重选期间扫码进入未预录园，可在拒绝授权或未录入后主动返回原园名单", async t => {
+  for (const code of ["", "mock-grant"]) {
+    let entry = { public_code: "ab234567", captured_at: 42 }
+    let binds = 0
+    const storage = new Map([["parent_home_reselect", true]])
+    const fetchers = {
+      readPendingEntry: () => entry,
+      clearPendingEntry: () => { entry = null },
+      resolveEntryAction: () => ({ action: "bind" }),
+      fetchPublicKindergarten: async () => ({ data: { name: "另一所体验园" } }),
+      bindParentPhone: async () => { binds++; throw { code: 40031 } },
+      fetchStudents: async () => ({ data: { list: [STUDENTS[0]] } })
+    }
+    const h = createHomeHarness(t, { initialSid: null, storage, fetchers })
+    await h.load()
+    assert.match(await h.render(), /另一所体验园/)
+    await h.api.handleGetPhoneNumber({ detail: { code } })
+    const card = await h.render()
+    assert.match(card, /返回当前园所/)
+    await h.clickButton(0)
+    assert.equal(binds, code ? 1 : 0)
+    assert.equal(entry, null)
+    assert.equal(homeReselectionRequired(), true)
+    assert.equal(h.selected(), null)
+    assert.match(await h.render(), /请重新选择孩子/)
+    assert.doesNotMatch(await h.render(), /另一所体验园|微信手机号/)
+    const reopened = createHomeHarness(t, { initialSid: null, storage, fetchers })
+    await reopened.load()
+    assert.match(await reopened.render(), /重新选择孩子/)
+    assert.equal(reopened.calls.some(([k]) => k === "overview"), false)
+    await reopened.clickButton(0)
+    assert.equal(reopened.selected(), 7)
+  }
+})
+
+test("扫码绑定成功后不带原园的选择或待选状态读取新园", async t => {
+  const storage = new Map([["parent_home_reselect", true]])
+  let entry = { public_code: "ab234567", captured_at: 42 }
+  let school = 4
+  const h = createHomeHarness(t, { initialSid: null, storage, fetchers: {
+    readPendingEntry: () => entry, clearPendingEntry: () => { entry = null },
+    resolveEntryAction: () => ({ action: "bind" }),
+    getCurrentKindergartenID: () => school,
+    bindParentPhone: async () => ({ data: { token: "synthetic", user: { id: 9 } } }),
+    setUser: () => { school = 5 },
+    clearScopedCaches: () => { setHomeReselectionRequired(false); h.setStudentId(null) },
+    fetchStudents: async options => {
+      if (school === 5 && homeReselectionRequired()) throw new Error("旧园仍在等待重选")
+      return { data: { list: [STUDENTS[0]] } }
+    }
+  } })
+  await h.load()
+  await h.api.handleGetPhoneNumber({ detail: { code: "mock-grant" } })
+  assert.equal(homeReselectionRequired(), false)
+  assert.equal(h.selected(), 7)
+  assert.equal(entry, null)
+  assert.match(await h.render(), /乐乐主动帮小朋友分餐具/)
+})
+
+test("已是目标园成员时沿用自动切园，不出现非成员取消引导", async t => {
+  let entry = { public_code: "ab234567" }
+  const actions = []
+  const h = createHomeHarness(t, { initialSid: null, fetchers: {
+    readPendingEntry: () => entry, clearPendingEntry: () => { entry = null },
+    resolveEntryAction: () => ({ action: "switch", kindergartenID: 5 }),
+    switchKindergarten: async id => { actions.push(id); setHomeReselectionRequired(false) }
+  } })
+  setHomeReselectionRequired(true)
+  await h.load()
+  assert.deepEqual(actions, [5])
+  assert.equal(entry, null)
+  assert.doesNotMatch(await h.render(), /返回当前园所|请重新选择孩子|微信手机号/)
+  assert.equal(h.selected(), 7)
 })

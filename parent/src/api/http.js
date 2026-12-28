@@ -273,9 +273,9 @@ function canReselect(url, method, data) {
     (method === "GET" && (url === "/parent/home/overview" || url === "/parent/home/feeds"))
 }
 
-function requireHomeSelection() {
+function requireHomeSelection(refreshHome = false) {
   const home = "/pages/index/index"
-  if (!selectingChild && currentRoutePath().split("?")[0] !== home) {
+  if (!selectingChild && (refreshHome || currentRoutePath().split("?")[0] !== home)) {
     selectingChild = true
     uni.reLaunch({ url: home, complete() { selectingChild = false } })
   }
@@ -286,7 +286,7 @@ function requireHomeSelection() {
 // deferConsentRedirect: true 时保留 40301 给页面渲染阻断态，不自动 reLaunch。
 // 默认 false，现有调用方行为不变。
 // replay: 已完成一次刷新的重放；重放再 401 不再续期，直接按失败处理，防止循环。
-function request({ url, method = "GET", data, header = {}, auth = false, silent = false, deferConsentRedirect = false, reselect = false }, replay = false) {
+function request({ url, method = "GET", data, header = {}, auth = false, silent = false, deferConsentRedirect = false, reselect = false, homeRecovery = false }, replay = false) {
   return new Promise((resolve, reject) => {
     const version = getSessionVersion()
     const token = auth ? getToken() : ""
@@ -333,7 +333,7 @@ function request({ url, method = "GET", data, header = {}, auth = false, silent 
                 const replayData = auth && url === "/auth/logout"
                   ? { ...(data || {}), refresh_token: getRefreshToken() }
                   : data
-                return request({ url, method, data: replayData, header, auth, silent, deferConsentRedirect, reselect }, true).then(resolve, reject)
+                return request({ url, method, data: replayData, header, auth, silent, deferConsentRedirect, reselect, homeRecovery }, true).then(resolve, reject)
               },
               reject
             )
@@ -353,10 +353,12 @@ function request({ url, method = "GET", data, header = {}, auth = false, silent 
           return
         }
 
-        // 首页自己区分未绑手机、零孩子和撤权，其余入口不能把 403 当首次登录。
-        if (currentOverview && body.code === 40300 && currentRoutePath().split("?")[0] !== "/pages/index/index") {
+        // 只有发起概览且仍在前台的首页自己读取名单。其他入口的拒绝
+        // 即使在切回首页以后才到，也要重新打开首页以丢弃在途的旧选择。
+        if (currentOverview && body.code === 40300 &&
+            !(homeRecovery && currentRoutePath().split("?")[0] === "/pages/index/index")) {
           setHomeReselectionRequired(true)
-          return reject(requireHomeSelection())
+          return reject(requireHomeSelection(true))
         }
 
         // 未同意当前隐私政策：默认跳阻断页；消息页可延迟给页面渲染 consent-required 状态。
