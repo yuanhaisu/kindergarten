@@ -734,7 +734,8 @@ jobs:
             TestDedicatedAlbumRetentionNeverUpgradesExistingSession TestDedicatedAlbumRetentionConsentRechecksFinalInstant \
             TestDedicatedWriteLateDenialReturnsUnauthorized TestDedicatedWriteLosingCredentialsDuringProfileReturnsUnavailable \
             TestDedicatedScheduledNoticeRevoked TestDedicatedScheduledNoticeAtMostOnce \
-            TestDedicatedMediaSigningRechecksGrowthAndLiveChild TestDedicatedMediaRechecksConsentAndAdminPermissionBeforeSigning; do
+            TestDedicatedMediaSigningRechecksGrowthAndLiveChild TestDedicatedMediaRechecksConsentAndAdminPermissionBeforeSigning \
+            TestDedicatedMediaAlbumRevocationSimulatedExpiry; do
             grep -q "\"Action\":\"pass\".*\"Test\":\"$test\"" /tmp/authharness.json || exit 1
           done
           grep -q '"Action":"pass".*"Test":"TestPlatformSupportSeesAllMembershipsAndAuditsSeparately"' /tmp/authharness.json
@@ -823,7 +824,8 @@ jobs:
           ! grep -q '"Action":"skip"' /tmp/dmp-pairs.json || exit 1
           for suffix in ProductionRejectsSharedConfigurationBeforeSync ProductionRejectsSharedRuntime ProductionRejectsSharedAccess \
             RevokesOnlyRejectedCurrentCredential LateRejectionCannotRetireNewCredential FailedVerificationSurvivesCancellation \
-            PinsDualUpgradeAcrossRestarts ChecksFullUpgradeAgainBeforeCommit UnopenedReleaseIsExplicitlyUnserved; do
+            PinsDualUpgradeAcrossRestarts ChecksFullUpgradeAgainBeforeCommit UnopenedReleaseIsExplicitlyUnserved \
+            ArchiveMatrix ArchiveDelivery; do
             grep -q "\"Action\":\"pass\".*\"Test\":\"TestPair$suffix\"" /tmp/dmp-pairs.json
           done
           for suffix in TeacherTurnover HalfPublication UpgradeRollback CloseReopen \
