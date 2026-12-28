@@ -117,9 +117,10 @@ func TestDedicatedSessionUndeliveredRefreshCleanup(t *testing.T) {
 				old = g.login("teacher", oid).RefreshToken
 			}
 			wantStatus, wantWarnings := 503, 1
-			if cause == "revoked" {
+			switch cause {
+			case "revoked":
 				wantStatus = 401
-			} else if cause == "already_missing" {
+			case "already_missing":
 				wantWarnings = 0
 			}
 			h.RedisClient.AddHook(afterRefreshSave(func(key string) error {
