@@ -72,6 +72,7 @@ function normalizeResponse(body) {
 }
 
 function redirectToLogin() {
+  if (config.dedicated) return parentSession.redirectToAuth(uni)
   if (redirecting) return
   redirecting = true
   uni.reLaunch({
@@ -84,6 +85,7 @@ function redirectToLogin() {
 
 // 403 + 40301：未同意当前隐私政策。跳到阻断页，不弹全局错误。
 function redirectToConsent() {
+  if (config.dedicated) return parentSession.redirectToAuth(uni, true)
   if (consentRedirecting) return
   consentRedirecting = true
   uni.reLaunch({

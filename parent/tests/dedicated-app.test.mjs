@@ -18,7 +18,7 @@ test("专属品牌只用本地包内 Logo 和七色点缀，文字与主要按�
   assert.throws(() => parentBrand({ ...safe, logo: "https://invalid.example/remote.png" }))
 })
 
-function runtime({ fetchStudents = async () => ({ data: { list: [] } }), defer = fn => fn() } = {}) {
+function runtime({ fetchStudents = async () => ({ data: { list: [] } }), defer = fn => fn(), launch } = {}) {
   const info = { appId: "demo", envVersion: "trial" }
   const session = createParentSession(app, {}, () => info)
   const routes = []
@@ -33,7 +33,7 @@ function runtime({ fetchStudents = async () => ({ data: { list: [] } }), defer =
         callbacks.network = fn
       },
       closePreviewImage() { callbacks.closed = (callbacks.closed || 0) + 1 },
-      reLaunch({ url }) { routes.push(url) }
+      reLaunch(options) { routes.push(options.url); return launch?.(options) }
     },
     wx: { loadFontFace() {} }, serifFontBase64: "", latinSerifFontBase64: "",
     setTimeout: defer, fetchStudents,
@@ -50,7 +50,7 @@ function runtime({ fetchStudents = async () => ({ data: { list: [] } }), defer =
   const main = readFileSync(new URL("../src/main.js", import.meta.url), "utf8")
   assert.ok(main.includes("registerSchoolEntry(fetchStudents)"))
   new Function(...Object.keys(bindings), scenes + "\nregisterSchoolEntry(fetchStudents)\n" + body)(...Object.values(bindings))
-  return { session, routes, callbacks, info }
+  return { session, routes, callbacks, info, platform: bindings.uni }
 }
 
 function signIn(session, id = 7) {
@@ -61,6 +61,75 @@ function signIn(session, id = 7) {
   session.setConsent(true)
   session.restoreStudents([{ id }])
 }
+
+test("断网跳登录失败时不回填旧媒体，复网失败后可回前台恢复，不循环重试", async () => {
+  let attempt = 0
+  const { callbacks, routes, session } = runtime({
+    launch(options) {
+      attempt++
+      // uni 在无回调模式下会返回被拒绝的 Promise，回调模式则依次通知 fail 和 complete。
+      if (attempt === 1 && options.fail) {
+        options.fail({ errMsg: "reLaunch:fail synthetic" })
+        options.complete?.()
+        return
+      }
+      if (attempt <= 2) return Promise.reject(new Error("reLaunch:fail synthetic"))
+      options.success?.()
+      options.complete?.()
+    }
+  })
+  callbacks.launch({ path: "pages/auth/login" })
+  callbacks.show({})
+  signIn(session)
+  const before = session.version
+  let cleared = 0
+  session.onMediaInvalidated(() => { cleared++ })
+  callbacks.network({ isConnected: false })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(cleared, 1)
+  assert.equal(session.token, "")
+  assert.throws(() => session.checkMedia(before), { code: "SESSION_CHANGED" })
+  callbacks.show({})
+  assert.deepEqual(routes, ["/pages/auth/login"])
+  callbacks.network({ isConnected: true })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(routes.length, 2)
+  callbacks.show({})
+  callbacks.show({})
+  assert.deepEqual(routes, Array(3).fill("/pages/auth/login"))
+  assert.equal(session.studentId, null)
+  assert.equal(session.entry.take(), "")
+  assert.equal(session.takeAutomaticLogin(), true)
+})
+
+test("401 清会话和跳转失败先于离线通知时，复网只恢复登录页，不自动换码", () => {
+  const { callbacks, routes, session, platform } = runtime({ launch(options) { options.fail() } })
+  callbacks.launch({ path: "pages/auth/login" })
+  callbacks.show({})
+  signIn(session)
+  session.clear()
+  session.redirectToAuth(platform)
+  callbacks.network({ isConnected: false })
+  callbacks.network({ isConnected: true })
+  callbacks.network({ isConnected: true })
+  assert.deepEqual(routes, Array(2).fill("/pages/auth/login"))
+  assert.equal(session.takeAutomaticLogin(), false)
+  assert.equal(session.token, "")
+})
+
+test("旧门禁导航失败晚于新入口，不能干扰新园内任务或触发自动重跳", () => {
+  const attempts = []
+  const { callbacks, routes, session } = runtime({ launch(options) { attempts.push(options) } })
+  callbacks.launch({ path: "pages/tasks/detail", query: { id: "6" } })
+  callbacks.show({})
+  callbacks.show({ path: "pages/tasks/detail", query: { id: "7" } })
+  attempts[1].success()
+  attempts[0].fail()
+  attempts[0].complete()
+  callbacks.show({})
+  assert.deepEqual(routes, Array(2).fill("/pages/auth/login"))
+  assert.equal(session.entry.take(), "/pages/tasks/detail?id=7")
+})
 
 test("原页断网立即撤下内容和会话，复网不依赖 onShow，只拉起一次完整登录重验", () => {
   const { session, routes, callbacks } = runtime()

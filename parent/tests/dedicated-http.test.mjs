@@ -135,8 +135,32 @@ function connect(shared = false, storage) {
     .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
     .replace(/^export /gm, "")
   const create = new Function(...Object.keys(bindings), source + "\nreturn { requestWithAuth, rawRequest, switchKindergartenSession, uploadFile }")
-  return { ...create(...Object.values(bindings)), session, info, requests, routes }
+  return { ...create(...Object.values(bindings)), session, info, requests, routes, uni }
 }
+
+test("专属门禁跳转失败仍返回原业务错误，仅恢复本次登录或同意页，不重放请求", async () => {
+  for (const [statusCode, code, page] of [[401, 40100, "login"], [403, 40301, "consent"]]) {
+    const c = connect()
+    const route = "/pages/auth/" + page
+    c.uni.reLaunch = options => {
+      c.routes.push(options.url)
+      if (c.routes.length === 1) {
+        if (statusCode === 401) throw new Error("reLaunch:fail synthetic")
+        return Promise.reject(new Error("reLaunch:fail synthetic"))
+      }
+      options.success()
+    }
+    const request = c.requestWithAuth({ url: "/common/messages" })
+    assert.doesNotThrow(() => c.requests[0].success({ statusCode, data: { code } }))
+    await assert.rejects(request, { code })
+    assert.equal(c.session.consented, false)
+    assert.deepEqual(c.routes, [route])
+    assert.equal(c.session.retryAuthRedirect(c.uni), true)
+    assert.equal(c.session.retryAuthRedirect(c.uni), false)
+    assert.deepEqual(c.routes, [route, route])
+    assert.equal(c.requests.length, 1)
+  }
+})
 
 test("专属请求只认本园会话，不能读取共享首页的待重选状态或旧编号", async () => {
   const reads = []

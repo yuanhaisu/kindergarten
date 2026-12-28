@@ -20,6 +20,7 @@ export function createParentSession(app, storage, readMiniProgram) {
   let allowed = new Map()
   let consented = false
   let automatic = false
+  let authRedirect = null
   const entry = createParentEntry(app)
   const values = new Map()
   const remembered = new Map()
@@ -59,6 +60,7 @@ export function createParentSession(app, storage, readMiniProgram) {
 
   function invalidate() {
     version++
+    authRedirect = null
     values.clear()
     clearEntitlementCache(cache)
     if (credentials) credentials.user = { ...credentials.user, avatar: "" }
@@ -67,6 +69,30 @@ export function createParentSession(app, storage, readMiniProgram) {
       try { clearView() } catch { /* 单页清理失败不能阻断凭证失效或其他页面清理 */ }
     }
     mediaViews.clear()
+  }
+
+  // 只保留本次会话的本地门禁目标。平台回调与 Promise 任选其一，
+  // 失败后等下一次前台事件，不在失败回调中重跳或还原旧页面。
+  function redirectToAuth(platform, consent = false) {
+    if (authRedirect && !authRedirect.failed) return
+    const attempt = { consent, failed: false }
+    authRedirect = attempt
+    const fail = () => { attempt.failed = true }
+    const complete = () => {
+      if (authRedirect === attempt && !attempt.failed) authRedirect = null
+    }
+    try {
+      const url = consent ? "/pages/auth/consent" : "/pages/auth/login"
+      platform.reLaunch({ url, fail, success: complete, complete })?.then?.(complete, fail)
+    } catch {
+      fail()
+    }
+  }
+
+  function retryAuthRedirect(platform) {
+    if (!authRedirect?.failed) return false
+    redirectToAuth(platform, authRedirect.consent)
+    return true
   }
 
   function savedChoice() {
@@ -166,6 +192,8 @@ export function createParentSession(app, storage, readMiniProgram) {
 
   return {
     loginIdentity, acceptLogin, restoreStudents, confirmStudent, studentChoices, clear, cache, entry,
+    redirectToAuth, retryAuthRedirect,
+    get authRedirectPending() { return !!authRedirect },
     get version() { return version },
     get token() { return credentials?.token || "" },
     get refreshToken() { return credentials?.refreshToken || "" },

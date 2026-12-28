@@ -105,7 +105,7 @@ function leave() {
       error.value = "暂时无法返回，请重新读取同意状态。"
     }
     try {
-      uni.reLaunch({ url: "/pages/auth/login", fail: failed })
+      uni.reLaunch({ url: "/pages/auth/login", fail: failed })?.catch?.(failed)
     } catch {
       failed()
     }
@@ -158,7 +158,10 @@ async function submit() {
       if (!unloaded) uni.showToast({ title: mapped.message, icon: "none" })
     } else if (mapped.kind === "consent-required") {
       // http.js 已对 HTTP 403 做过一次门禁跳转；其余来源在这里补齐。
-      if (Number(e?.statusCode) !== 403) uni.reLaunch({ url: "/pages/auth/consent" })
+      if (Number(e?.statusCode) !== 403) {
+        if (parentSession) parentSession.redirectToAuth(uni, true)
+        else uni.reLaunch({ url: "/pages/auth/consent" })
+      }
     } else if (mapped.kind === "terminal") {
       terminal.value = true
       error.value = mapped.message
@@ -187,7 +190,7 @@ async function confirmDecline() {
   try {
     await logout()
   } catch (e) {
-    console.warn("[consent] logout failed:", e?.message || e)
+    if (!parentSession) console.warn("[consent] logout failed:", e?.message || e)
   }
   declining.value = false
   declineOpen.value = false
@@ -196,10 +199,11 @@ async function confirmDecline() {
   try {
     clearAuth()
   } catch (e) {
-    console.warn("[consent] clear auth failed:", e?.message || e)
+    if (!parentSession) console.warn("[consent] clear auth failed:", e?.message || e)
   } finally {
     takePendingRoute()
-    uni.reLaunch({ url: "/pages/auth/login" })
+    if (parentSession) parentSession.redirectToAuth(uni)
+    else uni.reLaunch({ url: "/pages/auth/login" })
   }
 }
 

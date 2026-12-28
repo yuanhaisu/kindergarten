@@ -90,7 +90,18 @@ async function submit() {
 function goHome() {
   if (!current()) return
   if (teacherSession) {
-    uni.reLaunch({ url:"/pages/auth/login" })
+    // 同意已经生效，不允许因导航失败重复提交。只重新核实协议状态。
+    const failed = () => {
+      if (!current()) return
+      status.value = { policy_version: "", consented: false }
+      agreed.value = false
+      error.value = "暂时无法返回，请重新读取协议"
+    }
+    try {
+      uni.reLaunch({ url:"/pages/auth/login", fail:failed })?.catch?.(failed)
+    } catch {
+      failed()
+    }
     return
   }
   // 老师端没有 tabBar，不存在 switchTab 场景。
@@ -105,7 +116,8 @@ function decline() {
     success(res) {
       if (!res.confirm || !current()) return
       clearAuth()
-      uni.reLaunch({ url: "/pages/auth/login" })
+      if (teacherSession) teacherSession.redirectToAuth(uni)
+      else uni.reLaunch({ url: "/pages/auth/login" })
     }
   })
 }

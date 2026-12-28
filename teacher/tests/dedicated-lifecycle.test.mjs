@@ -4,14 +4,62 @@ import { createTeacherSession } from "../src/utils/dedicatedSession.mjs"
 import { createTeacherLifecycle } from "../src/utils/dedicatedLifecycle.mjs"
 import { app,login,invite } from "./helpers/dedicated.mjs"
 
-function setup() {
+function setup(launch) {
   const s=createTeacherSession(app,()=>({appId:app.app_id,envVersion:"trial"}))
   const calls=[]
   const api={fetchCurrentUser:async()=>({data:login().user})}
-  const runtime={reLaunch:options=>calls.push(options.url)}
+  const runtime={reLaunch(options){calls.push(options.url);return launch?.(options)}}
   const lifecycle=createTeacherLifecycle(s, runtime,()=>api.fetchCurrentUser(),fn=>fn())
   return { s,calls,api,lifecycle }
 }
+
+test("断网跳登录同步抛错或拒绝后，复网和回前台可各恢复一次，不还原原会话",async()=>{
+  let attempts=0
+  const {s,calls,lifecycle}=setup(options=>{
+    if (++attempts===1) throw new Error("reLaunch:fail synthetic")
+    if (attempts===2) return Promise.reject(new Error("reLaunch:fail synthetic"))
+    options.success?.()
+    options.complete?.()
+  })
+  lifecycle.launch({path:"pages/auth/login"})
+  await lifecycle.show({})
+  s.accept(login())
+  s.consent("v2")
+  const before=s.version
+  let cleared=0
+  s.onTaskInvalidated(()=>{cleared++})
+  lifecycle.network({isConnected:false})
+  assert.equal(cleared,1)
+  assert.equal(s.token,"")
+  assert.throws(()=>s.requireReady(before),{code:"SESSION_CHANGED"})
+  lifecycle.network({isConnected:false})
+  await lifecycle.show({})
+  assert.deepEqual(calls,["/pages/auth/login"])
+  lifecycle.network({isConnected:true})
+  await new Promise(resolve=>setImmediate(resolve))
+  lifecycle.network({isConnected:true})
+  assert.equal(calls.length,2)
+  await lifecycle.show({})
+  await lifecycle.show({})
+  assert.deepEqual(calls,Array(3).fill("/pages/auth/login"))
+  assert.equal(s.takeAutomatic(),false)
+  assert.equal(s.bound,false)
+})
+
+test("旧门禁失败晚于匿名分享入口，不重复跳转或启动老师登录",async()=>{
+  const attempts=[]
+  const {s,calls,lifecycle}=setup(options=>{attempts.push(options)})
+  lifecycle.launch({path:"pages/leave/index"})
+  await lifecycle.show({})
+  await lifecycle.show({path:"pages/auth/login",query:{id:"4"}})
+  attempts[1].success()
+  attempts[0].fail()
+  attempts[0].complete()
+  await lifecycle.show({})
+  assert.equal(s.entry.taskId,4)
+  assert.equal(s.takeAutomatic(),false)
+  assert.deepEqual(calls,Array(2).fill("/pages/auth/login"))
+})
 
 test("冷启动和首个 onShow 只进入一次，热启动邀请和任务分别清除旧会话",async()=>{
   const {s,calls,lifecycle}=setup()

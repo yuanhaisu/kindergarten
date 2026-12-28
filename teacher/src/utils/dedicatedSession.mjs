@@ -40,6 +40,7 @@ export function createTeacherSession(app, readRuntime) {
   let consented = false
   let entry = { url:HOME }
   let automatic = false
+  let authRedirect = null
   const memory = new Map()
   const taskViews = new Set()
   const cache = {
@@ -65,12 +66,36 @@ export function createTeacherSession(app, readRuntime) {
   function invalidate() {
     if (consented && credentials?.user.roles?.length) closeTeacherPreview()
     version++
+    authRedirect = null
     credentials = null
     consented = false
     memory.clear()
     clearEntitlementCache(cache)
     for (const clearView of taskViews) clearView()
     taskViews.clear()
+  }
+
+  // 只允许重新打开本端门禁。会话变更时丢弃旧尝试，迟到的失败不能触发新入口跳转。
+  function redirectToAuth(runtime, consent = false) {
+    if (authRedirect && !authRedirect.failed) return
+    const attempt = { consent, failed: false }
+    authRedirect = attempt
+    const fail = () => { attempt.failed = true }
+    const complete = () => {
+      if (authRedirect === attempt && !attempt.failed) authRedirect = null
+    }
+    try {
+      const url = consent ? "/pages/auth/consent" : LOGIN
+      runtime.reLaunch({ url, fail, success: complete, complete })?.then?.(complete, fail)
+    } catch {
+      fail()
+    }
+  }
+
+  function retryAuthRedirect(runtime) {
+    if (!authRedirect?.failed) return false
+    redirectToAuth(runtime, authRedirect.consent)
+    return true
   }
 
   function clear() {
@@ -109,7 +134,7 @@ export function createTeacherSession(app, readRuntime) {
   }
 
   return {
-    identity, accept, check, requireReady, clear, cache, app,
+    identity, accept, check, requireReady, clear, cache, app, redirectToAuth, retryAuthRedirect,
     // 编辑页、详情和列表可同时留在微信栈内。拒绝立即通知本次会话的页面，不存任务数据。
     onTaskInvalidated(clearView) {
       taskViews.add(clearView)

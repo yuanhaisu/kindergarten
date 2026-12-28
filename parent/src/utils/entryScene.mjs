@@ -17,13 +17,13 @@ export function registerSchoolEntry(fetchStudents) {
   let launched = false
   let initialShow = true
   let offline = false
-  let resumeVersion
+  let resume
   let checkingVersion
   schoolEntry = async (options = {}, platform) => {
     function redirect() {
       const version = parentSession.version
       setTimeout(() => {
-        if (version === parentSession.version) platform.reLaunch({ url: "/pages/auth/login" })
+        if (version === parentSession.version) parentSession.redirectToAuth(platform)
       }, 0)
     }
     function openSchool(cold = false) {
@@ -39,20 +39,21 @@ export function registerSchoolEntry(fetchStudents) {
         if (isConnected === false && !offline) {
           offline = true
           const signedIn = !!parentSession.token
+          const pending = parentSession.authRedirectPending
           // 立即使在途登录、请求和下载失效。离线登录页不自行换码。
           parentSession.clear({ interrupted: true })
+          if (signedIn || pending) resume = { version: parentSession.version, signedIn }
           if (signedIn) {
-            resumeVersion = parentSession.version
             try { platform.closePreviewImage?.({ fail() {} }) } catch { /* 旧基础库可能不支持 */ }
             redirect()
           }
         } else if (isConnected === true && offline) {
           offline = false
-          const resume = resumeVersion === parentSession.version
-          resumeVersion = undefined
-          if (!resume) return
-          // 不回放旧入口或旧写操作。登录页重新核实微信身份、同意、孩子名单。
-          parentSession.beginEntry({})
+          const interrupted = resume
+          resume = undefined
+          if (interrupted?.version !== parentSession.version) return
+          // 401 先于断网时只恢复空白登录页。仅中断前仍登录的用户自动重验。
+          if (interrupted.signedIn) parentSession.beginEntry({})
           redirect()
         }
       })
@@ -67,6 +68,7 @@ export function registerSchoolEntry(fetchStudents) {
       openSchool()
       return
     }
+    if (parentSession.retryAuthRedirect(platform)) return
     if (!parentSession.studentId || !parentSession.consented) return
     const version = parentSession.version
     if (checkingVersion === version) return

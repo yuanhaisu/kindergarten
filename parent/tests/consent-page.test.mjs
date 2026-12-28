@@ -10,6 +10,7 @@ import { renderToString } from "@vue/server-renderer"
 
 import { toConsentError } from "../src/utils/authErrors.mjs"
 import { hasParentRole } from "../src/utils/onboarding.mjs"
+import { parentPageSession } from "./dedicated-fixture.mjs"
 
 const vueBindings = Object.fromEntries(
   Object.entries(vue).filter(([key]) => /^[A-Za-z_$][\w$]*$/.test(key))
@@ -127,7 +128,7 @@ function createConsentHarness(t, overrides = {}) {
     switchTab(options) { navigations.push(["switchTab", options]) },
     reLaunch(options) {
       navigations.push(["reLaunch", options])
-      overrides.reLaunch?.(options)
+      return overrides.reLaunch?.(options)
     },
     navigateBack(options) { navigations.push(["navigateBack", options]) },
     request(options) {
@@ -171,6 +172,7 @@ function createConsentHarness(t, overrides = {}) {
   const getUser = () => user
   const clearAuth = () => {
     calls.push(["clearAuth"])
+    overrides.parentSession?.clear?.()
     for (const key of ["parent_token", "parent_refresh_token", "parent_user", "current_student_id"]) {
       storage.delete(key)
     }
@@ -258,6 +260,19 @@ test("拒绝同意后退出结果迟到不能清掉新登录身份或新入口",
   await harness.api.confirmDecline()
   assert.equal(harness.calls.some(([method]) => method === "clearAuth" || method === "takePendingRoute"), false)
   assert.deepEqual(harness.navigations, [])
+})
+
+test("专属拒绝同意后即使跳转失败也已退出，只可恢复登录门禁", async t => {
+  const parentSession = parentPageSession()
+  const h = createConsentHarness(t, {
+    parentSession, reLaunch: () => Promise.reject(new Error("reLaunch:fail synthetic"))
+  })
+  await h.api.confirmDecline()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(parentSession.token, "")
+  assert.equal(parentSession.retryAuthRedirect(uni), true)
+  assert.deepEqual(h.navigations.map(([, target]) => target.url), Array(2).fill("/pages/auth/login"))
+  assert.equal(h.calls.filter(([name]) => name === "logout").length, 1)
 })
 
 test("专属用户同意后先回本园身份及名单门禁，不直接回跳深链", async (t) => {
@@ -652,6 +667,21 @@ test("专属同意已记录但跳转失败时重新读取状态，不能重复�
   await h.api.loadStatus()
   assert.equal(h.navigations.length, 2)
   assert.equal(h.calls.filter(([method]) => method === "recordConsent").length, 0)
+})
+
+test("专属同意页返回被拒绝时只允许重读，不重放提交或展示平台错误", async t => {
+  const h = createConsentHarness(t, {
+    parentSession: { version: 4 },
+    getConsentStatus: async () => ({ data: { policy_version: site.policyVersion, consented: true } }),
+    reLaunch: () => Promise.reject(new Error("reLaunch:fail synthetic"))
+  })
+  await h.load()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.match(h.api.error.value, /重新读取/)
+  assert.doesNotMatch(h.api.error.value, /synthetic/)
+  assert.equal(h.api.canSubmit.value, false)
+  assert.equal(h.navigations.length, 1)
+  assert.ok(h.calls.every(([method]) => method !== "recordConsent"))
 })
 
 test("专属同意页读取或提交异常只给固定重试提示", async t => {

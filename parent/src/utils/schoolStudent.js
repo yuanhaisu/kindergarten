@@ -11,9 +11,11 @@ export async function switchSchoolStudent(id, url, active = () => true) {
   if (!active() || version !== parentSession.version) throw { code: "SESSION_CHANGED" }
   const undo = parentSession.choose(id, current)
   try {
-    await new Promise((resolve, reject) => uni.reLaunch({
-      url: parentSession.albumEntry || url, success: resolve, fail: reject
-    }))
+    await new Promise((resolve, reject) => {
+      uni.reLaunch({
+        url: parentSession.albumEntry || url, success: resolve, fail: reject
+      })?.then?.(resolve, reject)
+    })
   } catch {
     undo()
     throw new Error("切换孩子失败，请重试")

@@ -61,6 +61,7 @@ function normalizeResponse(body, statusCode) {
 }
 
 function redirectToLogin() {
+  if (config.dedicated) return teacherSession.redirectToAuth(uni)
   if (redirecting) return
   redirecting = true
   uni.reLaunch({
@@ -72,6 +73,7 @@ function redirectToLogin() {
 }
 
 function redirectToConsent() {
+  if (config.dedicated) return teacherSession.redirectToAuth(uni, true)
   if (consentRedirecting) return
   consentRedirecting = true
   uni.reLaunch({

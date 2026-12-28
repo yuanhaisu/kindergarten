@@ -100,6 +100,56 @@ test("邀请进入同意页读取失败可主动重读，核实前没有同意�
   events.unload()
 })
 
+test("拒绝同意后即使跳转失败也已退出，只可恢复登录门禁", async t => {
+  const s = session.teacherSession
+  s.accept(login())
+  const {reLaunch, showModal} = uni
+  t.after(() => { Object.assign(uni,{reLaunch, showModal}) })
+  uni.showModal = options => options.success({confirm:true})
+  uni.reLaunch = options => {
+    nav.push(options.url)
+    return Promise.reject(new Error("reLaunch:fail synthetic"))
+  }
+  const {events,page} = mountLogin("consent")
+  page.decline()
+  await tick()
+  assert.equal(s.token,"")
+  assert.equal(s.retryAuthRedirect(uni),true)
+  assert.deepEqual(nav,Array(2).fill("/pages/auth/login"))
+  assert.equal(requests.length,0)
+  events.unload()
+})
+
+test("同意后返回被拒绝，仅重读状态恢复，不重复提交或显示平台错误", async t => {
+  const s = session.teacherSession
+  s.accept(login())
+  const original = uni.reLaunch
+  t.after(() => { uni.reLaunch = original })
+  uni.reLaunch = options => {
+    nav.push(options.url)
+    if (nav.length === 1) return Promise.reject(new Error("reLaunch:fail synthetic"))
+    options.success?.()
+  }
+  const {events,page} = mountLogin("consent")
+  for (let i = 0; i < 2; i++) {
+    const pending = i ? page.loadStatus() : events.load()
+    await tick()
+    requests[i].success({statusCode:200,data:{code:0,data:{policy_version:"v2",consented:true}}})
+    await pending
+    await tick()
+    if (!i) {
+      assert.match(page.error.value,/重新读取/)
+      assert.doesNotMatch(page.error.value,/synthetic/)
+      assert.equal(page.versionLabel.value,"")
+      await page.submit()
+      assert.equal(requests.length,1)
+    }
+  }
+  assert.deepEqual(requests.map(r=>r.method), ["GET","GET"])
+  assert.deepEqual(nav,Array(2).fill("/pages/auth/login"))
+  events.unload()
+})
+
 test("同意页重读后的响应晚于会话切换，不显示旧协议、不提交、不跳转", async () => {
   const s = session.teacherSession
   s.accept(login(false))
@@ -200,6 +250,74 @@ test("共享根组件保持原启动，专属匿名入口独立运行完整 Vue 
   assert.deepEqual(opened.map(o=>o.path),["/pages/tasks/detail?id=81"])
   assert.equal(nav.length,0)
   assert.equal(storage.size,0)
+  events.unload()
+})
+
+test("匿名中转被拒绝后留在本园入口，仅主动重试时重新核对目标，迟到拒绝不覆盖新入口", async t => {
+  const s = session.teacherSession
+  s.begin({path:"pages/auth/login",query:{id:"81"}})
+  const original = wx.navigateToMiniProgram
+  t.after(() => { wx.navigateToMiniProgram = original })
+  const opened = []
+  wx.navigateToMiniProgram = options => {
+    opened.push([options.appId, options.path])
+    if (opened.length === 2) s.begin({path:"pages/messages/index"})
+    return Promise.reject(new Error("navigateToMiniProgram:fail synthetic"))
+  }
+  const {events,page} = mountLogin()
+  await events.load()
+  for (let i = 0; i < 2; i++) {
+    const pending = page.handleWxLogin()
+    await tick()
+    assert.equal(requests.length, i + 1)
+    assert.equal(requests[i].header.Authorization, undefined)
+    requests[i].success({statusCode:200,data:{code:0,data:{parent_app_id:app.peer_app_id}}})
+    await pending
+    assert.equal(page.submitting.value,false)
+    if (i === 0) {
+      assert.equal(page.stage.value,"relay")
+      assert.equal(page.loginError.value.title,"本园家长端暂不可用")
+      assert.doesNotMatch(JSON.stringify(page.loginError.value),/synthetic/)
+    }
+  }
+  assert.equal(page.loginError.value,null)
+  assert.deepEqual(opened,Array(2).fill([app.peer_app_id,"/pages/tasks/detail?id=81"]))
+  assert.equal(s.token,"")
+  assert.deepEqual(nav,[])
+  events.unload()
+})
+
+test("专属任务落地拒绝可主动重试，切换入口后忽略旧跳转失败", async t => {
+  const s = session.teacherSession
+  s.begin({path:"pages/tasks/detail",query:{id:"8"}})
+  s.accept(login())
+  const original = uni.reLaunch
+  t.after(() => { uni.reLaunch = original })
+  let late
+  uni.reLaunch = options => {
+    nav.push(options.url)
+    if (nav.length === 1) return Promise.reject(new Error("reLaunch:fail synthetic"))
+    late = options.fail
+  }
+  const {events,page} = mountLogin()
+  const respond = async pending => {
+    await tick()
+    requests.at(-1).success({statusCode:200,data:{code:0,data:{policy_version:"v2",consented:true}}})
+    await pending
+    await tick()
+  }
+  await respond(events.load())
+  assert.equal(page.stage.value,"login")
+  assert.equal(page.loginError.value.title,"页面未打开")
+  assert.doesNotMatch(JSON.stringify(page.loginError.value),/synthetic/)
+  assert.equal(nav.length,1)
+  page.agreed.value = true
+  await respond(page.handleWxLogin())
+  assert.deepEqual(nav,Array(2).fill("/pages/tasks/detail?id=8"))
+  s.begin({path:"pages/messages/index"})
+  late()
+  assert.equal(page.loginError.value,null)
+  assert.equal(s.entry.url,"/pages/messages/index")
   events.unload()
 })
 

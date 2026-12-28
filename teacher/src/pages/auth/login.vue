@@ -69,14 +69,17 @@ async function openSchool() {
     if (disposed) return
     stage.value = result.stage
     if (result.stage === "ready" || result.stage === "consent") {
-      uni.reLaunch({
-        url:result.url || "/pages/auth/consent",
-        fail() {
-          if (disposed) return
-          stage.value = "login"
-          loginError.value = { title:"页面未打开", detail:"请重新登录后继续" }
-        }
-      })
+      const version = teacherSession.version
+      const failed = () => {
+        if (disposed || teacherSession.version !== version) return
+        stage.value = "login"
+        loginError.value = { title:"页面未打开", detail:"请重新登录后继续" }
+      }
+      try {
+        uni.reLaunch({ url:result.url || "/pages/auth/consent", fail:failed })?.catch?.(failed)
+      } catch {
+        failed()
+      }
       return
     }
     loginError.value = hints[result.stage] || null
@@ -88,15 +91,17 @@ async function openSchool() {
 }
 
 async function openParent() {
+  const version = teacherSession.version
   submitting.value = true
   loginError.value = null
   try {
     const target = await parentNavigation(teacherSession, fetchParentTarget)
-    if (disposed) return
+    if (disposed || teacherSession.version !== version) return
     await new Promise((resolve,reject) => {
-      wx.navigateToMiniProgram({ ...target, success:resolve, fail:reject })
+      wx.navigateToMiniProgram({ ...target, success:resolve, fail:reject })?.then?.(resolve,reject)
     })
   } catch {
+    if (disposed || teacherSession.version !== version) return
     loginError.value = { title:"本园家长端暂不可用", detail:"请稍后重试或联系园方管理员" }
   } finally {
     submitting.value = false

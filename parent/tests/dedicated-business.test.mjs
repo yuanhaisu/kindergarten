@@ -107,6 +107,26 @@ test("专属切换等待服务端确认后才落盘并替换页面栈，失败�
   assert.equal(session.studentId, 8)
 })
 
+test("切换孩子的跳转被拒绝时回到原选择，旧媒体失效，迟到失败不能恢复已退出身份", async () => {
+  for (const logout of [false, true]) {
+    const session = auth()
+    session.choose(7, { id: 7 })
+    const version = session.version
+    const { switchSchoolStudent } = load("utils/schoolStudent.js", {
+      parentSession: session,
+      switchStudent: async id => ({ data: { current_student: { id } } }),
+      fetchStudents: () => assert.fail("普通切换走首页接口"),
+      uni: { reLaunch() {
+        if (logout) session.clear()
+        return Promise.reject(new Error("reLaunch:fail synthetic"))
+      } }
+    }, "switchSchoolStudent")
+    await assert.rejects(switchSchoolStudent(8, "/pages/messages/index"), { message: "切换孩子失败，请重试" })
+    assert.equal(session.studentId, logout ? null : 7)
+    assert.throws(() => session.checkMedia(version), { code: "SESSION_CHANGED" })
+  }
+})
+
 test("在读切换到只读同胞时重新读取名单，只进入对应孩子班级相册，撤权后不导航", async () => {
   const session = auth()
   const sibling = { id: 8, album_read_only: true }

@@ -95,7 +95,7 @@ function createLoginHarness(t, overrides = {}) {
     navigateTo(options) { navigations.push(["navigate", options]) },
     reLaunch(options) {
       navigations.push(["reLaunch", options])
-      if (overrides.navigate) overrides.navigate(options)
+      if (overrides.navigate) return overrides.navigate(options)
       else options.success?.()
     },
     switchTab(options) { navigations.push(["switchTab", options]) },
@@ -504,6 +504,22 @@ for (const consent of [true, false]) {
     assert.equal(h.api.loginError.value, null)
   })
 }
+
+test("专属入口 Promise 拒绝时原任务可由家长主动重试，不显示平台错误", async t => {
+  let attempt = 0
+  const h = dedicatedLogin(t, { navigate() {
+    if (!attempt++) return Promise.reject(new Error("reLaunch:fail synthetic"))
+    return Promise.resolve()
+  } })
+  await h.load()
+  const html = await h.render()
+  assert.match(html, /重新核对/)
+  assert.doesNotMatch(html, /synthetic/)
+  await h.api.runGate(h.api.gate.open)
+  assert.deepEqual(h.navigations.map(row => row[1].url), Array(2).fill("/pages/tasks/detail?id=8"))
+  assert.equal(h.signed(), 1)
+  assert.equal(h.api.loginError.value, null)
+})
 
 test("登录页跳转的失败回调迟到时不能覆盖新入口", async t => {
   let close

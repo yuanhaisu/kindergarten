@@ -92,6 +92,30 @@ test("业务和上传的 401 只引导一次，不重放，40301 停止会话",a
   assert.deepEqual(nav,["/pages/auth/login","/pages/auth/login"])
 })
 
+test("专属失效跳登录被拒绝仍返回原错误，仅允许恢复登录，不重放业务", async t => {
+  const original = uni.reLaunch
+  t.after(() => { uni.reLaunch = original })
+  for (const [status, code] of [[403, 40301], [401, 40100]]) {
+    ready()
+    const start = requests.length
+    const routes = []
+    uni.reLaunch = options => {
+      routes.push(options.url)
+      if (routes.length === 1) return Promise.reject(new Error("reLaunch:fail synthetic"))
+      options.success()
+    }
+    const response = business()
+    send(requests[start], status, null, code)
+    await assert.rejects(response, { code })
+    assert.equal(s.token, "")
+    assert.deepEqual(routes, ["/pages/auth/login"])
+    assert.equal(s.retryAuthRedirect(uni), true)
+    assert.equal(s.retryAuthRedirect(uni), false)
+    assert.deepEqual(routes, ["/pages/auth/login", "/pages/auth/login"])
+    assert.equal(requests.length, start + 1)
+  }
+})
+
 test("请求及回调均须复核真实微信应用，不接受授权头覆盖",async()=>{
   ready()
   await assert.rejects(http.requestWithAuth({url:"/teacher/messages",header:{authorization:"other"}}))

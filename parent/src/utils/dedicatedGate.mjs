@@ -137,7 +137,9 @@ export function createParentGate(session, api) {
       check(version)
       const url = result.stage === "consent" ? "/pages/auth/consent" : result.url
       try {
-        await new Promise((resolve, reject) => launch({ url, success: resolve, fail: reject }))
+        await new Promise((resolve, reject) => {
+          launch({ url, success: resolve, fail: reject })?.then?.(resolve, reject)
+        })
       } catch {
         check(version)
         // ready 已消费入口。只能恢复白名单中的业务路径，不能沿用旧孩子参数。
