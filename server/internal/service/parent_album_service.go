@@ -118,7 +118,7 @@ func (s *ParentPortalService) ListClassAlbums(
 		q.PageSize = teacherAlbumPageSizeMax
 	}
 	// 留窗外与班级缺失都返回空列表：没有可访问的班级或资源关联就没有相册。
-	if pc.CurrentStudent.ClassID == 0 || !parentAlbumAccessAllowed(pc.CurrentStudent, time.Now()) {
+	if pc.CurrentStudent.ClassID == 0 || !parentAlbumAccessAllowed(pc.CurrentStudent, albumAccessTime(ctx)) {
 		return parentAlbumEmptyPage(q.Page, q.PageSize), nil
 	}
 
@@ -173,7 +173,7 @@ func (s *ParentPortalService) GetClassAlbum(
 	if err := s.requireAlbumReadAccess(ctx, pc.KindergartenID); err != nil {
 		return nil, err
 	}
-	if pc.CurrentStudent.ClassID == 0 || !parentAlbumAccessAllowed(pc.CurrentStudent, time.Now()) {
+	if pc.CurrentStudent.ClassID == 0 || !parentAlbumAccessAllowed(pc.CurrentStudent, albumAccessTime(ctx)) {
 		return nil, ErrParentNotFound
 	}
 
