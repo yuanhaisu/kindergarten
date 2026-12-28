@@ -503,7 +503,9 @@ func TestDedicatedBusinessConcurrentClaim(t *testing.T) {
 	var bound service.LoginResult
 	expectBusiness(t, results[won], 200, &bound)
 	expectBusiness(t, results[lost], 400, nil)
-	require.Equal(t, 40020, results[lost].EnvelopeCode(t))
+	// An exact, same-garden scan sees the used-invitation error. Foreign
+	// or inexact tokens still get the generic invalid-invitation response.
+	require.Equal(t, 40021, results[lost].EnvelopeCode(t))
 	g.checkSession(t, &bound, "teacher", g.teacherID)
 	g.teacher = &bound
 	g.checkClassStudent(t, 1)
@@ -513,7 +515,9 @@ func TestDedicatedBusinessConcurrentClaim(t *testing.T) {
 	require.Equal(t, pending[lost].User.ID, again.User.ID)
 	require.Empty(t, again.User.Roles)
 	expectBusiness(t, h.Get(t, g.classStudentPath(), again.Token), 403, nil)
-	expectBusiness(t, scan(again.Token), 400, nil)
+	rescanned := scan(again.Token)
+	expectBusiness(t, rescanned, 400, nil)
+	require.Equal(t, 40021, rescanned.EnvelopeCode(t))
 	expectBusiness(t, h.Get(t, g.classStudentPath(), again.Token), 403, nil)
 	var retry service.LoginResult
 	expectBusiness(t, scan(pending[won].Token), 200, &retry)
