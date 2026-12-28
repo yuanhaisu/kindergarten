@@ -7,6 +7,7 @@ export function fetchParentHomeOverview(studentId, options = {}) {
     url: "/parent/home/overview",
     method: "GET",
     data: { student_id: studentId || undefined },
+    homeRecovery: options.homeRecovery === true,
     reselect: options.reselect === true,
     silent: Boolean(options.silent)
   })

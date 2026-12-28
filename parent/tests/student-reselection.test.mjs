@@ -31,9 +31,10 @@ function setup(t) {
     else globalThis.uni = prior
   })
   auth.setToken("dummy-session")
+  let route = "pages/profile/index"
   const http = apiModule("http", {
     ...auth, ...student, uni, config: { baseURL: "https://example.invalid" },
-    getCurrentPages: () => [{ route: "pages/profile/index" }]
+    getCurrentPages: () => [{ route }]
   }, "requestWithAuth")
   const home = apiModule("parent-home", http, "fetchParentHomeOverview, switchStudent, fetchHomeFeeds")
   const roster = apiModule("parent-student", http, "fetchStudents")
@@ -58,7 +59,7 @@ function setup(t) {
     if (bar.data.sheetOpen) return
     component.methods.onTabTap.call(bar, { currentTarget: { dataset: { index } } })
   }
-  return { ...home, ...roster, ...growth, ...http, requests, routes, tips, respond, tab, bar }
+  return { ...home, ...roster, ...growth, ...http, requests, routes, tips, respond, tab, bar, open: path => { route = path } }
 }
 
 test("共享首页撤权后不能通过我的、成长或接送自动采纳首孩", t => {
@@ -150,4 +151,58 @@ test("我的先收到已选孩子拒绝时也进入重选，迟到的旧拒绝�
   assert.equal(student.getCurrentStudentId(), null)
   assert.equal(student.homeReselectionRequired(), true)
   assert.deepEqual(h.routes, ["/pages/index/index"])
+})
+
+test("我的发出的请求切回首页后才拒绝，仍清除选择并要求当前首页重读名单", async t => {
+  const h = setup(t)
+  student.setCurrentStudentId(8)
+  const old = h.fetchParentHomeOverview(8)
+  h.open("pages/index/index")
+  const now = h.fetchParentHomeOverview(8, { homeRecovery: true })
+  h.requests[0].success({ statusCode: 403, data: { code: 40300 } })
+  await assert.rejects(old, { code: "STUDENT_SELECTION_REQUIRED" })
+  assert.equal(student.homeReselectionRequired(), true)
+  assert.equal(student.getCurrentStudentId(), null)
+  assert.deepEqual(h.routes, ["/pages/index/index"])
+  h.respond(1, { current_student: { id: 8 } })
+  await assert.rejects(now, { code: "SESSION_CHANGED" })
+  await assert.rejects(h.fetchParentHomeOverview(), { code: "STUDENT_SELECTION_REQUIRED" })
+  assert.equal(h.requests.length, 2)
+})
+
+test("共享首页发起且仍在本页的拒绝留给名单消歧，其他页面不得因路由碰巧相同就跳过", async t => {
+  const h = setup(t)
+  student.setCurrentStudentId(8)
+  h.open("pages/index/index")
+  const own = h.fetchParentHomeOverview(8, { homeRecovery: true })
+  h.requests[0].success({ statusCode: 403, data: { code: 40300 } })
+  await assert.rejects(own, { code: 40300 })
+  assert.deepEqual(h.routes, [])
+  const late = h.fetchParentHomeOverview(8)
+  h.requests[1].success({ statusCode: 403, data: { code: 40300 } })
+  await assert.rejects(late, { code: "STUDENT_SELECTION_REQUIRED" })
+  assert.equal(student.homeReselectionRequired(), true)
+})
+
+test("已经到达旧页面的成功概览不能在重选后覆盖当前孩子", async t => {
+  const h = setup(t)
+  student.setCurrentStudentId(8)
+  const old = h.fetchParentHomeOverview(8)
+  h.respond(0, { current_student: { id: 8 } })
+  const previous = await old
+  student.setHomeReselectionRequired(true)
+  student.setHomeReselectionRequired(false)
+  student.setCurrentStudentId(7)
+  student.syncCurrentStudentFromOverview(previous.data)
+  assert.equal(student.getCurrentStudentId(), 7)
+})
+
+test("选择往返同一孩子后仍拒绝第一次在途的过时消息", async t => {
+  const h = setup(t)
+  student.setCurrentStudentId(8)
+  const old = h.requestWithAuth({ url: "/common/messages", data: { student_id: 8 } })
+  student.setCurrentStudentId(7)
+  student.setCurrentStudentId(8)
+  h.respond(0, { list: [] })
+  await assert.rejects(old, { code: "SESSION_CHANGED" })
 })

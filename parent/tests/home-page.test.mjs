@@ -8,7 +8,7 @@ import * as vue from "vue"
 import { renderToString } from "@vue/server-renderer"
 
 import * as time from "../src/utils/time.js"
-import { homeReselectionRequired, setHomeReselectionRequired, syncHomeSelectionBar } from "../src/utils/currentStudent.js"
+import { homeReselectionRequired, setHomeReselectionRequired, syncHomeSelectionBar, getSelectionRevision } from "../src/utils/currentStudent.js"
 import { hasParentRole, routeAfterPhoneBind } from "../src/utils/onboarding.mjs"
 import { toPhoneBindError } from "../src/utils/authErrors.mjs"
 import { toBindError } from "../src/utils/bindError.js"
@@ -204,6 +204,7 @@ function createHomeHarness(t, overrides = {}) {
     },
     getCurrentStudentId: () => currentSid,
     homeReselectionRequired,
+    getSelectionRevision,
     setHomeReselectionRequired,
     syncHomeSelectionBar,
     setCurrentStudentId: (id) => { currentSid = Number(id) || null; calls.push(["setCurrentStudentId", currentSid]) },
@@ -256,7 +257,17 @@ function createHomeHarness(t, overrides = {}) {
   }
   const component = new Function(...Object.keys(bindings), compiledPage)(...Object.values(bindings))
   const api = component.setup({}, { expose() {} })
-  const renderTemplate = new Function(...Object.keys(templateBindings), compiledTemplate)(...Object.values(templateBindings))
+  const homeBindings = {
+    ...templateBindings,
+    // SSR 不派发原生点击，和上面的 DnaButton 一样保留模板绑定的处理器。
+    _createElementVNode(tag, props, ...args) {
+      if (tag === "button" && props?.onClick) {
+        buttonClicks.push(() => { if (!props.disabled) props.onClick() })
+      }
+      return vue.createElementVNode(tag, props, ...args)
+    }
+  }
+  const renderTemplate = new Function(...Object.keys(homeBindings), compiledTemplate)(...Object.values(homeBindings))
   const render = async () => {
     buttonClicks.length = 0
     const app = vue.createSSRApp({ setup() { return api }, render: renderTemplate })
@@ -584,6 +595,43 @@ test("已选孩子被撤权时立即清空内容和选择，只在家长主动�
   assert.deepEqual(harness.calls.filter(([key]) => key === "switchStudent"), [["switchStudent", 7]])
   assert.match(await harness.render(), /乐乐主动帮小朋友分餐具/)
   assert.doesNotMatch(await harness.render(), /朵朵|重新选择孩子/)
+})
+
+test("重选按钮随长姓名和班级换行增高，确认期间所有选项都禁用", async t => {
+  const child = {
+    ...STUDENTS[1],
+    name: "体验丙阿依古丽·麦麦提江·托合提·阿卜杜拉",
+    class_name: "合成园向日葵多语言探索混龄特色实验小一班"
+  }
+  const confirmation = deferred()
+  const attempts = []
+  const home = createHomeHarness(t, {
+    initialSid: null,
+    storage: new Map([["parent_home_reselect", true]]),
+    fetchers: {
+      fetchStudents: async () => ({ data: { list: [STUDENTS[0], child] } }),
+      switchStudent(id) { attempts.push(id); return confirmation.promise }
+    }
+  })
+  await home.load()
+  const html = await home.render()
+  assert.ok(html.includes(child.name + " · " + child.class_name))
+  assert.equal((html.match(/<button[^>]*class="reselect-child"/g) || []).length, 2)
+  const style = source.match(/\.reselect-child\s*\{([^}]+)/)?.[1] || ""
+  assert.match(style, /min-height:\s*88rpx/)
+  assert.doesNotMatch(style, /(?:^|\s)(?:max-)?height:\s*\d/)
+  assert.match(style, /overflow-wrap:\s*anywhere/)
+  // 姓名和班级达到字段上限时可排成六行，全圆角会裁掉首行两端。
+  assert.doesNotMatch(style, /border-radius:\s*\$border-radius-full/)
+
+  await home.clickButton(1)
+  assert.equal((await home.render()).match(/<button[^>]*\bdisabled\b/g)?.length, 2)
+  await home.clickButton(0)
+  assert.deepEqual(attempts, [child.id])
+  assert.equal(home.selected(), null)
+  confirmation.resolve({ data: { current_student: child } })
+  await flush()
+  assert.equal(home.selected(), child.id)
 })
 
 test("撤权后名单加载失败，重试、刷新和重新进入只重读名单，禁止省略孩子查询首页", async (t) => {
@@ -1255,4 +1303,197 @@ test("onShow 与下拉刷新重新请求 overview/feeds，并结束下拉刷新�
   assert.equal(harness.calls.filter(([name]) => name === "overview").length, 3)
   assert.equal(harness.calls.filter(([name]) => name === "feeds").length, 3)
   assert.equal(harness.calls.filter(([name]) => name === "stopPullDownRefresh").length, 3)
+})
+
+test("重选期间扫码进入未预录园，可在拒绝授权或未录入后主动返回原园名单", async t => {
+  for (const code of ["", "mock-grant"]) {
+    let entry = { public_code: "ab234567", captured_at: 42 }
+    let binds = 0
+    const storage = new Map([["parent_home_reselect", true]])
+    const fetchers = {
+      readPendingEntry: () => entry,
+      clearPendingEntry: () => { entry = null },
+      resolveEntryAction: () => ({ action: "bind" }),
+      fetchPublicKindergarten: async () => ({ data: { name: "另一所体验园" } }),
+      bindParentPhone: async () => { binds++; throw { code: 40031 } },
+      fetchStudents: async () => ({ data: { list: [STUDENTS[0]] } })
+    }
+    const h = createHomeHarness(t, { initialSid: null, storage, fetchers })
+    await h.load()
+    assert.match(await h.render(), /另一所体验园/)
+    await h.api.handleGetPhoneNumber({ detail: { code } })
+    const card = await h.render()
+    assert.match(card, /返回当前园所/)
+    await h.clickButton(0)
+    assert.equal(binds, code ? 1 : 0)
+    assert.equal(entry, null)
+    assert.equal(homeReselectionRequired(), true)
+    assert.equal(h.selected(), null)
+    assert.match(await h.render(), /请重新选择孩子/)
+    assert.doesNotMatch(await h.render(), /另一所体验园|微信手机号/)
+    const reopened = createHomeHarness(t, { initialSid: null, storage, fetchers })
+    await reopened.load()
+    assert.match(await reopened.render(), /重新选择孩子/)
+    assert.equal(reopened.calls.some(([k]) => k === "overview"), false)
+    await reopened.clickButton(0)
+    assert.equal(reopened.selected(), 7)
+  }
+})
+
+test("扫码绑定成功后不带原园的选择或待选状态读取新园", async t => {
+  const sessionFixture = "synthetic"
+  const accepted = []
+  const storage = new Map([["parent_home_reselect", true]])
+  let entry = { public_code: "ab234567", captured_at: 42 }
+  let school = 4
+  const h = createHomeHarness(t, { initialSid: null, storage, fetchers: {
+    readPendingEntry: () => entry, clearPendingEntry: () => { entry = null },
+    resolveEntryAction: () => ({ action: "bind" }),
+    getCurrentKindergartenID: () => school,
+    bindParentPhone: async () => ({ data: { token: sessionFixture, user: { id: 9 } } }),
+    setToken: value => accepted.push(value),
+    setUser: () => { school = 5 },
+    clearScopedCaches: () => { setHomeReselectionRequired(false); h.setStudentId(null) },
+    fetchStudents: async options => {
+      if (school === 5 && homeReselectionRequired()) throw new Error("旧园仍在等待重选")
+      return { data: { list: [STUDENTS[0]] } }
+    }
+  } })
+  await h.load()
+  await h.api.handleGetPhoneNumber({ detail: { code: "mock-grant" } })
+  assert.deepEqual(accepted, [sessionFixture])
+  assert.equal(homeReselectionRequired(), false)
+  assert.equal(h.selected(), 7)
+  assert.equal(entry, null)
+  assert.match(await h.render(), /乐乐主动帮小朋友分餐具/)
+})
+
+test("已是目标园成员时沿用自动切园，不出现非成员取消引导", async t => {
+  let entry = { public_code: "ab234567" }
+  const actions = []
+  const h = createHomeHarness(t, { initialSid: null, fetchers: {
+    readPendingEntry: () => entry, clearPendingEntry: () => { entry = null },
+    resolveEntryAction: () => ({ action: "switch", kindergartenID: 5 }),
+    switchKindergarten: async id => { actions.push(id); setHomeReselectionRequired(false) }
+  } })
+  setHomeReselectionRequired(true)
+  await h.load()
+  assert.deepEqual(actions, [5])
+  assert.equal(entry, null)
+  assert.doesNotMatch(await h.render(), /返回当前园所|请重新选择孩子|微信手机号/)
+  assert.equal(h.selected(), 7)
+})
+
+test("新入口已切园或过期，旧入口不能保留授权卡或让迟到的查园结果复活", async t => {
+  for (const late of [false, true]) {
+    const firstBrand = deferred()
+    let entry = { public_code: "ab234567", captured_at: 41 }
+    let switches = 0
+    const h = createHomeHarness(t, { fetchers: {
+      readPendingEntry: () => entry, clearPendingEntry: () => { entry = null },
+      fetchPublicKindergarten: async () => firstBrand.promise,
+      resolveEntryAction: ({ publicCode }) => publicCode === "ab234567"
+        ? { action: "bind" } : { action: "switch", kindergartenID: 8 },
+      switchKindergarten: async () => { switches++ }
+    } })
+    const first = h.show()
+    await flush()
+    if (!late) {
+      firstBrand.resolve({ data: { name: "旧园引导" } })
+      await first
+      assert.match(await h.render(), /旧园引导/)
+    }
+    entry = late ? { public_code: "cd234567", captured_at: 42 } : null
+    await h.show()
+    firstBrand.resolve({ data: { name: "旧园引导" } })
+    await first
+    assert.equal(switches, late ? 1 : 0)
+    assert.equal(entry, null)
+    assert.doesNotMatch(await h.render(), /旧园引导|返回当前园所|微信手机号一键授权/)
+  }
+})
+
+test("扫码入口更新后不能按旧名单发起切园，也不清掉新入口", async t => {
+  let entry = { public_code: "ab234567", captured_at: 41 }
+  let switches = 0
+  const roster = deferred()
+  const h = createHomeHarness(t, { fetchers: {
+    readPendingEntry: () => entry, clearPendingEntry: () => { entry = null },
+    fetchMyKindergartens: () => roster.promise,
+    resolveEntryAction: () => ({ action: "switch", kindergartenID: 8 }),
+    switchKindergarten: async () => { switches++ }
+  } })
+  const work = h.show()
+  await flush()
+  entry = { public_code: "cd234567", captured_at: 42 }
+  roster.resolve({ data: [] })
+  await work
+  assert.equal(switches, 0)
+  assert.equal(entry?.public_code, "cd234567")
+})
+
+test("同园新扫码不会被旧引导的取消或手机号授权吞掉", async t => {
+  for (const action of ["cancel", "bind"]) {
+    let entry = { public_code: "ab234567", captured_at: 41 }
+    const bind = deferred()
+    let submits = 0
+    const h = createHomeHarness(t, { fetchers: {
+      readPendingEntry: () => entry, clearPendingEntry: () => { entry = null },
+      resolveEntryAction: () => ({ action: "bind" }),
+      bindParentPhone: async () => { submits++; if (action === "cancel") throw { code: 40031 }; return bind.promise }
+    } })
+    await h.load()
+    assert.match(await h.render(), /返回当前园所/)
+    const work = action === "bind" && h.api.handleGetPhoneNumber({ detail: { code: "fake" } })
+    entry = { ...entry, captured_at: 42 }
+    if (work) {
+      bind.resolve({ data: {} })
+      await work
+      assert.equal(submits, 1)
+    } else {
+      await h.api.handleGetPhoneNumber({ detail: { code: "stale" } })
+      assert.equal(submits, 0)
+      await h.clickButton(0)
+    }
+    assert.equal(entry?.captured_at, 42)
+  }
+})
+
+test("扫码绑定已成功但名单网络失败，只重试取孩子，不重复发起手机号授权", async t => {
+  let entry = { public_code: "ab234567", captured_at: 41 }
+  let submits = 0
+  const h = createHomeHarness(t, { fetchers: {
+    readPendingEntry: () => entry, clearPendingEntry: () => { entry = null },
+    resolveEntryAction: () => ({ action: "bind" }),
+    bindParentPhone: async () => { submits++; return { data: {} } },
+    fetchStudents: async () => { throw new Error("network") }
+  } })
+  await h.load()
+  await h.api.handleGetPhoneNumber({ detail: { code: "fake" } })
+  assert.doesNotMatch(await h.render(), /返回当前园所|微信手机号一键授权/)
+  await h.api.handleGetPhoneNumber({ detail: { code: "fake2" } })
+  assert.equal(submits, 1)
+  assert.match(await h.render(), /乐乐主动帮小朋友分餐具/)
+})
+
+test("两个不同的成员园连续扫码，第二次不复用第一次的切园结果", async t => {
+  let entry = { public_code: "ab234567", captured_at: 41 }
+  const first = deferred()
+  const targets = []
+  const h = createHomeHarness(t, { fetchers: {
+    readPendingEntry: () => entry, clearPendingEntry: () => { entry = null },
+    resolveEntryAction: ({ publicCode }) => ({ action: "switch", kindergartenID: publicCode === "ab234567" ? 7 : 8 }),
+    switchKindergarten: async (id) => { targets.push(id); if (id === 7) await first.promise }
+  } })
+  const older = h.show()
+  await flush()
+  entry = { public_code: "cd234567", captured_at: 42 }
+  const newer = h.show()
+  await flush()
+  assert.deepEqual(targets, [7])
+  first.resolve()
+  await Promise.all([older, newer])
+  assert.deepEqual(targets, [7, 8])
+  assert.equal(entry, null)
+  assert.equal(h.toasts.filter(toast => toast.title.includes("已切换到")).length, 1)
 })
