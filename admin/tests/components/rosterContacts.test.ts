@@ -329,6 +329,48 @@ describe('园内预录复核', () => {
     expect(wrapper.text()).toContain('查看班级')
   })
 
+  it('专属园历史老师的本园昵称和实名均为空，仍可只更正手机号', async () => {
+    Object.assign(data[teacherPath], { nickname: '', real_name: '' })
+    const wrapper = await openPage(Teachers)
+    await click(wrapper, '编辑')
+    await wrapper.get('input[aria-label="老师手机号"]').setValue('13800004321')
+    await click(wrapper, '保存')
+    expect(http.put).toHaveBeenCalledWith(teacherPath, {
+      phone: '13800004321', original_phone: phone,
+    }, { noAdminAuthReplay: true })
+  })
+
+  it('专属园历史老师空昵称不标必填，调整带班时只提交带班', async () => {
+    Object.assign(data[teacherPath], {
+      nickname: '', classes: [{ class_id: 1, class_name: '测试班', title: 'head', title_label: '班主任' }],
+    })
+    const wrapper = await openPage(Teachers)
+    await click(wrapper, '编辑')
+    const nickname = wrapper.get('input[aria-label="老师昵称"]')
+    expect(nickname.element.closest('.el-form-item')?.classList).not.toContain('is-required')
+    const selects = wrapper.findComponent({ name: 'ElDialog' }).findAllComponents({ name: 'ElSelect' })
+    selects[1].vm.$emit('update:modelValue', 'assistant')
+    await click(wrapper, '保存')
+    expect(http.put).toHaveBeenCalledWith(teacherPath, { class_assignments: [{ class_id: 1, title: 'assistant' }] })
+  })
+
+  it.each([
+    { scenario: '共享园原昵称为空', contact: undefined, original: '', value: '', required: true },
+    { scenario: '专属园主动清空已有昵称', contact: pending, original: '老师甲', value: '', required: true },
+    { scenario: '专属园将空昵称改为纯空格', contact: pending, original: '', value: '  ', required: false },
+  ])('$scenario 时不能保存换号', async ({ contact, original, value, required }) => {
+    Object.assign(data[teacherPath], { contact, nickname: original })
+    const wrapper = await openPage(Teachers)
+    await click(wrapper, '编辑')
+    const nickname = wrapper.get('input[aria-label="老师昵称"]')
+    expect(nickname.element.closest('.el-form-item')?.classList.contains('is-required')).toBe(required)
+    await nickname.setValue(value)
+    await wrapper.get('input[aria-label="老师手机号"]').setValue('13800004321')
+    await click(wrapper, '保存')
+    expect(http.put).not.toHaveBeenCalled()
+    expect(message.warning).toHaveBeenCalledWith(expect.stringContaining('昵称'))
+  })
+
   it('专属园在职老师换号不回写详情打开时的带班，实际调整班级时才发送带班', async () => {
     data[teacherPath].classes = [{ class_id: 1, class_name: '测试班', title: 'head', title_label: '班主任' }]
     const wrapper = await openPage(Teachers)
@@ -720,6 +762,11 @@ describe('老师邀请', () => {
     await click(wrapper, '保存')
     expect(http.post).not.toHaveBeenCalled()
     wrapper.findComponent({ name: 'ElDialog' }).findComponent({ name: 'ElSelect' }).vm.$emit('update:modelValue', 1)
+    await wrapper.get('input[aria-label="老师昵称"]').setValue('')
+    await click(wrapper, '保存')
+    expect(http.post).not.toHaveBeenCalled()
+    expect(message.warning).toHaveBeenLastCalledWith(expect.stringContaining('昵称'))
+    await wrapper.get('input[aria-label="老师昵称"]').setValue('老师甲')
     await click(wrapper, '保存')
     expect(http.post).toHaveBeenCalledTimes(1)
     expect(http.getBlob).not.toHaveBeenCalled()

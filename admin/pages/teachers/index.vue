@@ -62,7 +62,9 @@
         <el-form-item label="真实姓名" :required="!editingId">
           <el-input v-model="form.real_name" aria-label="老师姓名" :readonly="!!editingId" />
         </el-form-item>
-        <el-form-item label="昵称" required><el-input v-model="form.nickname" aria-label="老师昵称" /></el-form-item>
+        <el-form-item label="昵称" :required="!canKeepEmptyNickname">
+          <el-input v-model="form.nickname" aria-label="老师昵称" />
+        </el-form-item>
         <el-form-item label="手机" :required="!editingId || !!currentPhone">
           <p v-if="initialContact" class="text-sm leading-5 text-text-muted">请在详情中首次登记并复核联系方式。</p>
           <el-input v-else v-model="form.phone" type="tel" aria-label="老师手机号" autocomplete="off" />
@@ -196,6 +198,8 @@ let statusNotice: { close(): void } | undefined
 const visible = ref(false)
 const saving = ref(false)
 const editingId = ref<number | null>(null)
+const canKeepEmptyNickname = computed(() =>
+  !!editingId.value && editingContact.value && original.value?.nickname === '')
 const form = reactive({
   real_name: '',
   nickname: '',
@@ -291,7 +295,8 @@ async function openEdit(row: TeacherItem) {
 
 async function submit() {
   if (!canManage.value || saving.value || (!editingId.value && !canListClasses.value)) return
-  if ((!editingId.value && !form.real_name.trim()) || !form.nickname.trim()) {
+  const keepEmptyNickname = canKeepEmptyNickname.value && form.nickname === ''
+  if ((!editingId.value && !form.real_name.trim()) || (!keepEmptyNickname && !form.nickname.trim())) {
     ElMessage.warning('请核对老师姓名和昵称。')
     return
   }
