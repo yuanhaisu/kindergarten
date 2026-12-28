@@ -1028,6 +1028,26 @@ func (s *TeacherPortalService) UpdateNotice(ctx context.Context, tc *TeacherPort
 	}, nil
 }
 
+// 删除本人草稿只需老师端授权，不依赖家长端开放。
+func lockTeacherDraftGarden(ctx context.Context, tx *gorm.DB, tc *TeacherPortalContext) error {
+	if m, dedicated := sessionFrom(ctx); dedicated {
+		err := m.lockGrant(tx, tc.UserID, tc.KindergartenID, domain.ClientRoleTeacher)
+		if errors.Is(err, ErrTokenRevoked) {
+			return ErrTeacherForbidden
+		}
+		return err
+	}
+	var kg domain.Kindergarten
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("app_channel").
+		Where("id = ?", tc.KindergartenID).Take(&kg).Error; err != nil {
+		return err
+	}
+	if kg.AppChannel != domain.AppChannelShared {
+		return ErrTeacherForbidden
+	}
+	return nil
+}
+
 func (s *TeacherPortalService) DeleteNotice(ctx context.Context, tc *TeacherPortalContext, id uint64) error {
 	n, err := s.getVisibleNotice(ctx, tc, id)
 	if err != nil {
@@ -1036,18 +1056,38 @@ func (s *TeacherPortalService) DeleteNotice(ctx context.Context, tc *TeacherPort
 	if n.Status != domain.NoticeStatusDraft {
 		return ErrTeacherNoticeState
 	}
-	res := s.db.WithContext(ctx).Where("id = ? AND kindergarten_id = ?", id, tc.KindergartenID).Delete(&domain.Notice{})
-	if res.Error != nil {
-		return res.Error
-	}
-	if res.RowsAffected == 0 {
-		return ErrTeacherNotFound
-	}
-	// 通知是软删，附件表与目标表都没有软删列，不清理会留下永远读不到的孤儿行
-	if err := s.notices.DeleteAttachmentsByNoticeID(ctx, id); err != nil {
-		return err
-	}
-	return s.notices.ClearNoticeTargets(ctx, id)
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 与提交、审批同序锁园和通知，避免按旧草稿快照删除已入队的通知。
+		if err := lockTeacherDraftGarden(ctx, tx, tc); err != nil {
+			return err
+		}
+		var current domain.Notice
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "status").
+			Where("id = ? AND kindergarten_id = ? AND creator_id = ?", id, tc.KindergartenID, tc.UserID).
+			Take(&current).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrTeacherNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if current.Status != domain.NoticeStatusDraft {
+			return ErrTeacherNoticeState
+		}
+		res := tx.Where("kindergarten_id = ? AND creator_id = ? AND status = ?",
+			tc.KindergartenID, tc.UserID, domain.NoticeStatusDraft).Delete(&current)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return ErrTeacherNotFound
+		}
+		repo := repository.NewNoticeRepo(tx)
+		if err := repo.DeleteAttachmentsByNoticeID(ctx, id); err != nil {
+			return err
+		}
+		return repo.ClearNoticeTargets(ctx, id)
+	})
 }
 
 func (s *TeacherPortalService) RevokeNotice(ctx context.Context, tc *TeacherPortalContext, id uint64) error {
@@ -1138,7 +1178,8 @@ func (s *TeacherPortalService) RemindNotice(ctx context.Context, tc *TeacherPort
 		}
 		recipientOrder, childrenByUser := groupNoticeRecipientChildren(recipients)
 		var readUserIDs []uint64
-		if err := tx.Model(&domain.NoticeReadLog{}).
+		// 授权检查可能在取得通知锁前已建立一致性读快照。用当前读看见先提交的回执。
+		if err := tx.Model(&domain.NoticeReadLog{}).Clauses(clause.Locking{Strength: "SHARE"}).
 			Where("notice_id = ? AND deleted_at IS NULL", id).
 			Pluck("user_id", &readUserIDs).Error; err != nil {
 			return err
