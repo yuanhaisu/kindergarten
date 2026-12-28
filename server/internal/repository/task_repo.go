@@ -104,7 +104,7 @@ func (r *TaskRepo) ListTasks(
 			pt.target_student_id, pt.frequency,
 			pt.start_date, pt.end_date, pt.status, pt.allow_public, pt.allow_late_submission,
 			pt.recognition_ritual, pt.star_scope, pt.star_goal, pt.activity_id,
-			pt.creator_id, u.nickname AS creator_nick, pt.created_at`).
+			pt.creator_id, ` + RosterNicknameSQL("u", "pt.kindergarten_id", "") + ` AS creator_nick, pt.created_at`).
 		Order("pt.created_at DESC, pt.id DESC").
 		Offset(offset).Limit(limit)
 	var rows []TaskListRow
@@ -116,7 +116,7 @@ func (r *TaskRepo) FindTaskByID(ctx context.Context, kindergartenID, taskID uint
 	var t domain.ParentTask
 	err := r.db.WithContext(ctx).
 		Preload("Class").
-		Preload("Creator").
+		Preload("Creator", businessCreator(kindergartenID)).
 		Where("kindergarten_id = ? AND id = ? AND deleted_at IS NULL", kindergartenID, taskID).
 		First(&t).Error
 	if err != nil {

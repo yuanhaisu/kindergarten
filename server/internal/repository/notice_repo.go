@@ -282,7 +282,7 @@ func (r *NoticeRepo) ListNotices(
 			n.category,
 			n.title,
 			n.creator_id,
-			u.nickname AS creator_nick,
+			` + RosterNicknameSQL("u", "n.kindergarten_id", "") + ` AS creator_nick,
 			n.status,
 			n.published_at,
 			n.created_at,
@@ -313,7 +313,7 @@ func (r *NoticeRepo) FindNoticeByID(ctx context.Context, kindergartenID, noticeI
 	var n domain.Notice
 	err := r.db.WithContext(ctx).
 		Preload("Class").
-		Preload("Creator").
+		Preload("Creator", businessCreator(kindergartenID)).
 		Where("kindergarten_id = ? AND id = ? AND deleted_at IS NULL", kindergartenID, noticeID).
 		First(&n).Error
 	if err != nil {
@@ -396,15 +396,8 @@ func (r *NoticeRepo) SaveContentAudit(ctx context.Context, ca *domain.ContentAud
 }
 
 // FindUserDisplay 取用户昵称与头像（未删用户）。
-func (r *NoticeRepo) FindUserDisplay(ctx context.Context, userID uint64) (nickname, avatar string, ok bool) {
-	var u domain.User
-	err := r.db.WithContext(ctx).Select("id", "nickname", "avatar").
-		Where("id = ? AND deleted_at IS NULL", userID).
-		First(&u).Error
-	if err != nil {
-		return "", "", false
-	}
-	return u.Nickname, u.Avatar, true
+func (r *NoticeRepo) FindUserDisplay(ctx context.Context, kindergartenID, userID uint64) (nickname, avatar string, ok bool) {
+	return businessReviewer(ctx, r.db, kindergartenID, userID)
 }
 
 // NoticeReadStatsRow 某一批通知的已读 / 已确认 / 目标范围去重家长数。
