@@ -124,7 +124,7 @@ func startProfileProbe(t *testing.T, h *authharness.Harness) func(pairRequest) p
 		req.Header.Set("Authorization", "Bearer "+in.Bearer)
 		res, err := client.Do(req)
 		require.NoError(t, err)
-		defer res.Body.Close()
+		defer func() { require.NoError(t, res.Body.Close()) }()
 		raw, err := io.ReadAll(res.Body)
 		require.NoError(t, err)
 		require.False(t, pairLeak(raw))

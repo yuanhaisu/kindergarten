@@ -34,7 +34,8 @@ func registerSourceFault(h *authharness.Harness) {
 			return
 		}
 		if _, err := os.Stat(flag); err == nil {
-			tx.AddError(errors.New("synthetic pair source unavailable"))
+			// GORM propagates the callback failure through tx.Error.
+			_ = tx.AddError(errors.New("synthetic pair source unavailable"))
 		}
 	})
 	if err != nil {

@@ -118,9 +118,10 @@ func (w *pairTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	}
 	if fault == "upstream" || fault == "rejected" || fault == "invalid-code" {
 		code := -1 // A busy provider does not repudiate a working credential.
-		if fault == "rejected" {
+		switch fault {
+		case "rejected":
 			code = 40001
-		} else if fault == "invalid-code" {
+		case "invalid-code":
 			code = 40029
 		}
 		data = fmt.Sprintf("{\"errcode\":%d,\"errmsg\":%q}", code, r.URL.String()+" pair-canary-upstream")
