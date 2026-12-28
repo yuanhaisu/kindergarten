@@ -4,6 +4,7 @@ import (
 	"context"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -147,4 +148,36 @@ func TestDedicatedSessionWithdrawnOnlyCannotLogin(t *testing.T) {
 	login := f.h.PostJSON(t, "/api/v1/auth/login/wechat", f.credentials("parent", f.oid))
 	require.Equal(t, 409, login.Status)
 	require.NotContains(t, string(login.Body), f.left.Name)
+}
+
+func TestDedicatedWriteWithdrawnUnbindScope(t *testing.T) {
+	t.Run("other writes still require the selected child to be enrolled", func(t *testing.T) {
+		f := newWithdrawnFamily(t)
+		ctx := f.request(f.login("parent", f.oid).Token)
+		_, err := f.portal.ResolveUnbindContext(ctx, f.contact.UserID, f.kg.ID, f.left.ID)
+		require.NoError(t, err)
+		err = f.h.DB.WithContext(ctx).Exec("UPDATE users SET nickname='blocked' WHERE id=?", f.contact.UserID).Error
+		require.ErrorIs(t, err, service.ErrTokenRevoked)
+		require.ErrorIs(t, service.DedicatedWriteDenial(ctx), service.ErrTokenRevoked)
+	})
+	t.Run("class changed after resolution", func(t *testing.T) {
+		f := newWithdrawnFamily(t)
+		ctx := f.request(f.login("parent", f.oid).Token)
+		pc, err := f.portal.ResolveUnbindContext(ctx, f.contact.UserID, f.kg.ID, f.left.ID)
+		require.NoError(t, err)
+		var sibling domain.Student
+		require.NoError(t, f.h.DB.Where("kindergarten_id=? AND status=1", f.kg.ID).First(&sibling).Error)
+		require.NoError(t, f.h.DB.Model(f.left).Update("class_id", sibling.ClassID).Error)
+		require.ErrorIs(t, f.portal.UnbindStudent(ctx, pc, f.left.ID), service.ErrParentNotFound)
+		assertRowCount(t, f.h, &domain.StudentParent{}, 1, "student_id=? AND user_id=?", f.left.ID, f.contact.UserID)
+	})
+	t.Run("album only grant", func(t *testing.T) {
+		f := newWithdrawnFamily(t)
+		require.NoError(t, f.h.DB.Model(&domain.Student{}).Where("kindergarten_id=? AND status=1", f.kg.ID).
+			Updates(map[string]any{"status": 2, "status_changed_at": time.Now().Add(-time.Hour)}).Error)
+		token := f.login("parent", f.oid).Token
+		path := "/api/v1/parent/students/" + strconv.FormatUint(f.left.ID, 10)
+		require.Equal(t, 403, f.h.Do(t, "DELETE", path, token, nil).Status)
+		assertRowCount(t, f.h, &domain.StudentParent{}, 1, "student_id=? AND user_id=?", f.left.ID, f.contact.UserID)
+	})
 }

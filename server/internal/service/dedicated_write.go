@@ -21,6 +21,12 @@ type writeScope struct {
 	denial         error
 }
 
+// This marker belongs only to the guarded unlink statement. It is never
+// installed on the request, where a different write could inherit it.
+const withdrawnUnbindKey = "kindergarten:withdrawn_unbind"
+
+type withdrawnUnbind struct{ student, class uint64 }
+
 func selectWriteTarget(ctx context.Context, uid, kg, class, student uint64, role string) error {
 	m, ok := sessionFrom(ctx)
 	if !ok || m.write == nil {
@@ -210,6 +216,15 @@ func (m miniSession) checkWrite(tx *gorm.DB, consent *miniConsent) error {
 	case domain.ClientRoleParent:
 		if m.proof.AlbumReadOnly {
 			return m.requireRetainedAlbum(tx)
+		}
+		if marker, ok := tx.InstanceGet(withdrawnUnbindKey); ok {
+			target, valid := marker.(withdrawnUnbind)
+			if !valid || student == 0 || class == 0 || target.student != student || target.class != class {
+				return ErrTokenRevoked
+			}
+			// The UPDATE checks the exact withdrawn relationship and class.
+			// Independently lock a live assignment for this parent in this garden.
+			student = 0
 		}
 		return requireLiveAssignment(tx, `SELECT pp.id FROM parent_profiles pp JOIN student_parents sp ON sp.user_id=pp.user_id AND sp.deleted_at IS NULL
    JOIN students st ON st.id=sp.student_id AND st.kindergarten_id=pp.kindergarten_id AND st.status=1 AND st.deleted_at IS NULL

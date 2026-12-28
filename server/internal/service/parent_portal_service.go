@@ -188,7 +188,7 @@ func (s *ParentPortalService) resolveParentChild(
 				if !dedicatedAlbumAllowed(st, now) || m.proof.AlbumReadOnly && st.Status == 1 {
 					continue
 				}
-			} else if st.Status != 1 {
+			} else if st.Status != 1 && (mode != parentUnbindSelection || st.Status != parentStudentStatusLeft) {
 				continue
 			}
 		}
@@ -244,6 +244,9 @@ func (s *ParentPortalService) resolveParentChild(
 	if mode != parentChildrenList {
 		if err := selectWriteTarget(ctx, pc.UserID, pc.KindergartenID, pc.CurrentStudent.ClassID, pc.CurrentStudent.ID, domain.ClientRoleParent); err != nil {
 			return nil, ErrParentForbidden
+		}
+		if mode == parentUnbindSelection {
+			return pc, nil // Unlinking a relationship never grants a media selection.
 		}
 		scope := mediaFrom(ctx)
 		scope.studentID, scope.classID = pc.CurrentStudent.ID, pc.CurrentStudent.ClassID
@@ -4932,19 +4935,24 @@ func (s *ParentPortalService) UnbindStudent(ctx context.Context, pc *ParentPorta
 			if err := m.lockGrant(tx, pc.UserID, pc.KindergartenID, domain.ClientRoleParent); err != nil {
 				return err
 			}
-			if pc.CurrentStudent == nil || id != pc.CurrentStudent.ID {
+			st := pc.CurrentStudent
+			if st == nil || id != st.ID || (st.Status != 1 && st.Status != parentStudentStatusLeft) {
 				return ErrParentNotFound
+			}
+			if st.Status == parentStudentStatusLeft {
+				tx = tx.InstanceSet(withdrawnUnbindKey, withdrawnUnbind{student: id, class: st.ClassID})
 			}
 			// A withdrawn child may still have a link to remove. lockGrant
 			// independently requires a current assignment. Revoke this writer
 			// in the same statement that unlinks the explicitly selected child.
 			res := tx.Exec(`UPDATE student_parents sp
-    JOIN students st ON st.id=sp.student_id AND st.kindergarten_id=? AND st.deleted_at IS NULL AND st.status IN (1,?)
+    JOIN students st ON st.id=sp.student_id AND st.kindergarten_id=? AND st.deleted_at IS NULL AND st.status=? AND st.class_id=?
+    JOIN classes c ON c.id=st.class_id AND c.kindergarten_id=st.kindergarten_id AND c.deleted_at IS NULL
     JOIN dedicated_contacts dc ON dc.user_id=sp.user_id AND dc.kindergarten_id=st.kindergarten_id
     AND dc.role='parent' AND dc.id=? AND dc.auth_version=? AND dc.active=1 AND dc.confirmed=1
     SET sp.deleted_at=NOW(3),dc.auth_version=dc.auth_version+1
     WHERE sp.student_id=? AND sp.user_id=? AND sp.deleted_at IS NULL`,
-				pc.KindergartenID, parentStudentStatusLeft, m.proof.ContactID, m.proof.MemberVersion, id, pc.UserID)
+				pc.KindergartenID, st.Status, st.ClassID, m.proof.ContactID, m.proof.MemberVersion, id, pc.UserID)
 			if res.Error != nil {
 				return res.Error
 			}
