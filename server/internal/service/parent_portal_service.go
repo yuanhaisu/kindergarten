@@ -5864,17 +5864,41 @@ func parentTeacherTitleRank(title domain.TeacherTitle) int {
 
 // ==================== Student Profile ====================
 
+// 同一幼儿的监护人可以原样保留已核验的头像。请求上下文可能早于另一位
+// 监护人的换图操作，必须在监护权限复核后锁定当前记录，再核对文件来源。
+func retainStudentProfileAvatar(ctx context.Context, tx *gorm.DB, pc *ParentPortalContext, raw string) (bool, error) {
+	if _, dedicated := sessionFrom(ctx); !dedicated {
+		return false, nil
+	}
+	key, managed := mediaFrom(ctx).storage.ManagedKey(raw)
+	if !managed {
+		return false, nil
+	}
+	child, err := currentMediaChild(tx.Clauses(clause.Locking{Strength: "UPDATE"}),
+		pc.KindergartenID, pc.UserID, pc.CurrentStudent.ID, pc.CurrentStudent.ClassID, false)
+	if err != nil {
+		return false, err
+	}
+	if key != child.Avatar {
+		return false, nil
+	}
+	file, err := mediaByReference(ctx, tx.Clauses(clause.Locking{Strength: "SHARE"}),
+		pc.KindergartenID, pc.UserID, "avatar", key, "", true)
+	if err != nil || file.FileType != "image" {
+		return false, ErrParentInvalidParams
+	}
+	return true, nil
+}
+
 func (s *ParentPortalService) UpdateStudentProfile(ctx context.Context, pc *ParentPortalContext, req map[string]any) (map[string]any, error) {
 	if pc == nil || pc.CurrentStudent == nil {
 		return nil, ErrParentInvalidParams
 	}
 	updates := map[string]any{}
-	if v, ok := req["avatar"]; ok {
-		str, isString := v.(string)
-		if !isString || len(str) > 8192 {
-			return nil, ErrParentInvalidParams
-		}
-		updates["avatar"] = str
+	avatar, hasAvatar := req["avatar"]
+	rawAvatar, validAvatar := avatar.(string)
+	if hasAvatar && (!validAvatar || len(rawAvatar) > 8192) {
+		return nil, ErrParentInvalidParams
 	}
 	if v, ok := req["health_note"]; ok {
 		str, isString := v.(string)
@@ -5892,16 +5916,21 @@ func (s *ParentPortalService) UpdateStudentProfile(ctx context.Context, pc *Pare
 	}
 
 	updated := *pc.CurrentStudent
-	if len(updates) > 0 {
+	if len(updates) > 0 || hasAvatar {
 		updates["updated_at"] = time.Now()
-		raw, hasAvatar := req["avatar"].(string)
 		if err := s.withParentMedia(ctx, pc, hasAvatar, func(tx *gorm.DB) error {
 			if hasAvatar {
-				ref, err := imageReference(ctx, tx, pc.KindergartenID, pc.UserID, "avatar", raw)
-				if err != nil || len([]rune(ref)) > 500 {
-					return ErrParentInvalidParams
+				retain, err := retainStudentProfileAvatar(ctx, tx, pc, rawAvatar)
+				if err != nil {
+					return err
 				}
-				updates["avatar"] = ref
+				if !retain {
+					ref, err := imageReference(ctx, tx, pc.KindergartenID, pc.UserID, "avatar", rawAvatar)
+					if err != nil || len([]rune(ref)) > 500 {
+						return ErrParentInvalidParams
+					}
+					updates["avatar"] = ref
+				}
 			}
 			return tx.Model(&domain.Student{}).Where("id=? AND kindergarten_id=?", pc.CurrentStudent.ID, pc.KindergartenID).Updates(updates).Error
 		}); err != nil {
