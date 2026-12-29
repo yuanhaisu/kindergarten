@@ -16,6 +16,10 @@
 - dedicated-miniapp-pairs：逐园双端登记、身份与凭据隔离、四端交付、独立升级与失败处置。
 
 ### Modified Capabilities
+- [parent-leave](specs/parent-leave/spec.md) 明确共享端与专属端的申请人统计范围。
+- [notice-targeting](specs/notice-targeting/spec.md) 区分本人草稿和其他通知的班级可见范围。
+- [notice-authoring](specs/notice-authoring/spec.md) 补充专属老师编辑预览、原作者和原件保留规则。
+
 沿用 wechat-login 的老师与家长独立账号、邀请绑定约束，本次增量限定专属场景。共享端既有行为继续回归。详见[行为规格](specs/dedicated-miniapp-pairs/spec.md)。
 
 ## Impact

@@ -87,6 +87,7 @@ func newBusinessLab(t *testing.T) *businessLab {
 	v1.POST("/teacher/tasks", api.TeacherCreateTask)
 	v1.GET("/teacher/notices/:id", api.TeacherGetNotice)
 	v1.POST("/teacher/notices", api.TeacherCreateNotice)
+	v1.POST("/teacher/notices/preview", api.TeacherPreviewNotice)
 	v1.PUT("/teacher/notices/:id", api.TeacherUpdateNotice)
 	v1.GET("/teacher/notices/:id/read-status", api.TeacherNoticeReadStatus)
 	v1.POST("/teacher/growth/logs", api.TeacherCreateGrowthLog)

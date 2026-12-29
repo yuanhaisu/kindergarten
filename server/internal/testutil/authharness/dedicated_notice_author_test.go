@@ -50,6 +50,9 @@ func TestDedicatedScheduledNoticeAuthorOnlyHTTP(t *testing.T) {
 		businessRows{"content_audits", "target_id=? AND target_type='notice'", id},
 		businessRows{"miniapp_notice_dispatches", "notice_id=?", id},
 	)
+	preview := map[string]any{"notice_id": id, "title": "peer edit", "content": "peer", "class_ids": []uint64{f.tc.ClassID}}
+	expectBusiness(t, h.PostJSONWithToken(t, "/api/v1/teacher/notices/preview", peer, preview), 403, nil)
+	stable()
 	denied := h.PutJSONWithToken(t, path, peer, map[string]any{"title": "peer edit", "status": 0})
 	expectBusiness(t, denied, 403, nil)
 	stable()
@@ -86,6 +89,8 @@ func TestDedicatedScheduledNoticeAuthorOnlyHTTP(t *testing.T) {
 	require.NotNil(t, own.CanEdit)
 	require.True(t, *own.CanEdit)
 	expectBusiness(t, h.Get(t, next, peer), 404, nil)
+	preview["notice_id"] = second
+	expectBusiness(t, h.PostJSONWithToken(t, "/api/v1/teacher/notices/preview", peer, preview), 404, nil)
 	expectBusiness(t, h.PutJSONWithToken(t, next, peer, draft), 404, nil)
 	expectBusiness(t, h.PutJSONWithToken(t, next, author, map[string]any{
 		"title": "author edit", "content": "approved after review", "status": 1,
