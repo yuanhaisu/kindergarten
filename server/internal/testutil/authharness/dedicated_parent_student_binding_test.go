@@ -79,6 +79,23 @@ func TestDedicatedParentStudentBindingHTTP(t *testing.T) {
 	}
 	perms = bindingPermissions{"parent:manage", "student:view"}
 	expectBusiness(t, admin.PostJSONWithToken(t, url, adminSupportToken(t, h, b.kg.ID), request()), 404, nil)
+	teacherPath := fmt.Sprintf("/api/v1/admin/parents/%d/student-bindings", a.teacherID)
+	expectBusiness(t, admin.PostJSONWithToken(t, teacherPath, token, request()), 404, nil)
+	for key, disabled := range map[string]string{"status": domain.KindergartenStatusSuspended, "app_channel": domain.AppChannelShared} {
+		require.NoError(t, h.DB.Model(a.kg).UpdateColumn(key, disabled).Error)
+		expectBusiness(t, send(request()), 404, nil)
+		restore := map[string]string{"status": domain.KindergartenStatusActive, "app_channel": domain.AppChannelDedicated}
+		require.NoError(t, h.DB.Model(a.kg).UpdateColumn(key, restore[key]).Error)
+	}
+	mixed := domain.UserRole{UserID: parent, KindergartenID: &kg, Role: "teacher"}
+	require.NoError(t, h.DB.Create(&mixed).Error)
+	requireHistoryConflict(t, send(request()))
+	h.HardDelete(t, &domain.UserRole{}, "id=?", mixed.ID)
+	missing := request()
+	delete(missing, "is_primary")
+	expectBusiness(t, send(missing), 422, nil)
+	duplicate := fmt.Sprintf(`{"student_id":%d,"class_id":%d,"relation":"father","is_primary":true,"is_primary":false,"auth_version":%d}`, child.ID, child.ClassID, before.AuthVersion)
+	expectBusiness(t, admin.Do(t, http.MethodPost, url, token, []byte(duplicate)), 422, nil)
 	invalid := gin.H{"phone": businessTestPhone(), "nickname": "rename", "student_bindings": []gin.H{}, "is_primary": nil, "relation": "uncle", "auth_version": nil, "student_id": 0, "class_id": 0}
 	for field, value := range invalid {
 		body := request()
@@ -156,12 +173,15 @@ func TestDedicatedParentStudentBindingHTTP(t *testing.T) {
 	require.True(t, detail.Contact.Confirmed)
 	require.Equal(t, before.AuthVersion+1, detail.Contact.AuthVersion)
 	require.Len(t, detail.Children, 2)
+	var ids []uint64
 	for _, row := range detail.Children {
+		ids = append(ids, row.StudentID)
 		if row.StudentID == child.ID {
 			require.Equal(t, "father", row.Relation)
 			require.False(t, row.IsPrimary)
 		}
 	}
+	require.ElementsMatch(t, []uint64{a.child.ID, child.ID}, ids)
 	expectBusiness(t, h.Get(t, childrenPath, a.parent.Token), 401, nil)
 	b.checkChildren(t, b.child.ID)
 	a.parent = a.login("parent", oid)
@@ -175,10 +195,15 @@ func TestDedicatedParentStudentBindingHTTP(t *testing.T) {
 	}
 	expectBusiness(t, h.Get(t, historySettings, a.parent.Token), 200, &settings)
 	require.Len(t, settings.ClassShare, 2)
+	ids = nil
 	for _, row := range settings.ClassShare {
+		ids = append(ids, row.StudentID)
 		require.Equal(t, row.StudentID == a.child.ID, row.Allowed)
 		if row.StudentID == a.child.ID {
 			require.Equal(t, rev, row.Revision)
+		} else {
+			require.NotContains(t, row.Revision, fmt.Sprintf(":%d:", former.ID))
 		}
 	}
+	require.ElementsMatch(t, []uint64{a.child.ID, child.ID}, ids)
 }

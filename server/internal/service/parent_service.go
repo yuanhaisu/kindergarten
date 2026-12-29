@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -515,6 +516,80 @@ func (s *ParentService) UpdateParent(ctx context.Context, kindergartenID, adminU
 		return nil, err
 	}
 	return &updateParentResp{ID: parentUserID, UpdatedAt: time.Now().UTC().Format(time.RFC3339)}, nil
+}
+
+var ErrParentBindingInvalid = errors.New("invalid parent student binding")
+
+type AddParentStudentBindingReq struct {
+	AuthVersion *uint64 `json:"auth_version"`
+	ClassID     uint64  `json:"class_id"`
+	StudentID   uint64  `json:"student_id"`
+	Relation    string  `json:"relation"`
+	IsPrimary   *bool   `json:"is_primary"`
+}
+
+// AddStudentBinding adds exactly one grant. It never reads a client-supplied
+// roster or rewrites any other guardian's relationship.
+func (s *ParentService) AddStudentBinding(ctx context.Context, actor SupportActor, parentID uint64, req AddParentStudentBindingReq) error {
+	const role = domain.ClientRoleParent
+	if actor.Kind != SupportActorAdmin || actor.KindergartenID == 0 || actor.AdminUserID == 0 {
+		return ErrSupportKindergartenRequired
+	}
+	if actor.Role != role || parentID == 0 {
+		return ErrSupportUserNotFound
+	}
+	relation, err := parseParentRelation(req.Relation)
+	if err != nil || string(relation) != req.Relation || req.AuthVersion == nil || req.ClassID == 0 || req.StudentID == 0 || req.IsPrimary == nil {
+		return ErrParentBindingInvalid
+	}
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		kg, err := contactGarden(tx, actor.KindergartenID, true)
+		if err != nil {
+			return err
+		}
+		if kg.AppChannel != domain.AppChannelDedicated || kg.Status != domain.KindergartenStatusActive {
+			return ErrSupportUserNotFound
+		}
+		if _, err := lockRosterMember(tx, kg.ID, role, parentID, true); err != nil {
+			return err
+		}
+		contacts := repository.NewDedicatedContactRepo(tx)
+		contact, err := contacts.FindByUser(ctx, kg.ID, role, parentID, true)
+		if err != nil {
+			return err
+		}
+		if contact == nil || !contact.Confirmed || contact.AuthVersion != *req.AuthVersion {
+			return ErrDedicatedContactChanged
+		}
+		err = tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("students.id").
+			Joins("JOIN classes cl ON cl.id=students.class_id AND cl.kindergarten_id=students.kindergarten_id AND cl.deleted_at IS NULL AND cl.status=1").
+			Where("students.id=? AND students.kindergarten_id=? AND students.class_id=? AND students.status=1", req.StudentID, kg.ID, req.ClassID).
+			Take(&domain.Student{}).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrDedicatedContactChanged
+		}
+		if err != nil {
+			return err
+		}
+		// The unique pair includes soft-deleted rows. Reuse only the key,
+		// never the old binding ID that owns prior class-share decisions.
+		if err := tx.Unscoped().Where("student_id=? AND user_id=? AND deleted_at IS NOT NULL", req.StudentID, parentID).
+			Delete(&domain.StudentParent{}).Error; err != nil {
+			return err
+		}
+		link := domain.StudentParent{StudentID: req.StudentID, UserID: parentID, Relation: relation, IsPrimary: *req.IsPrimary}
+		if err := tx.Create(&link).Error; err != nil {
+			if repository.IsDuplicateKey(err) {
+				return ErrDedicatedContactChanged
+			}
+			return err
+		}
+		if err := contacts.Touch(ctx, kg.ID, role, parentID); err != nil {
+			return err
+		}
+		detail := fmt.Sprintf(`{"student_id":%d,"class_id":%d,"binding_id":%d,"auth_version":%d}`, link.StudentID, req.ClassID, link.ID, contact.AuthVersion+1)
+		return contactAudit(ctx, tx, actor, role, parentID, "add_student_binding", detail)
+	})
 }
 
 type UpdateParentStatusReq struct {

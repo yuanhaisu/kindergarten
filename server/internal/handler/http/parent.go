@@ -5,6 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/middleware"
 	"kindergarten-server/internal/service"
 	"kindergarten-server/pkg/pagination"
@@ -153,6 +154,32 @@ func (h *Handler) UpdateParent(c *gin.Context) {
 		return
 	}
 	response.OK(c, data)
+}
+
+func (h *Handler) AddParentStudentBinding(c *gin.Context) {
+	c.Header("Cache-Control", "private, no-store")
+	if !middleware.CanAddParentStudentBinding(c) {
+		response.ErrForbidden(c, "需要家长管理和学生查看权限")
+		return
+	}
+	id, ok := parseUserIDParam(c)
+	if !ok {
+		return
+	}
+	var req service.AddParentStudentBindingReq
+	if c.Request.URL.RawQuery != "" || !readPairRequest(c, &req) {
+		response.ErrValidation(c, "请核对家长版本、幼儿、班级及监护关系")
+		return
+	}
+	if err := h.parentSvc.AddStudentBinding(c.Request.Context(), adminSupportActor(c, domain.ClientRoleParent), id, req); err != nil {
+		if err == service.ErrParentBindingInvalid {
+			response.ErrValidation(c, "请核对家长版本、幼儿、班级及监护关系")
+			return
+		}
+		supportErr(c, err, "新增监护关系失败")
+		return
+	}
+	response.OK(c, gin.H{})
 }
 
 func (h *Handler) UpdateParentStatus(c *gin.Context) {
