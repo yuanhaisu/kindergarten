@@ -709,7 +709,7 @@ func updateDedicatedTeacher(ctx context.Context, tx *gorm.DB, actor SupportActor
 			return "", err
 		}
 	}
-	display, err := rosterEditDisplay(ctx, tx, actor, u.ID)
+	display, writable, err := rosterEditDisplay(ctx, tx, actor, u.ID)
 	if err != nil {
 		return "", err
 	}
@@ -717,6 +717,9 @@ func updateDedicatedTeacher(ctx context.Context, tx *gorm.DB, actor SupportActor
 	changeName := nn != "" && nn != display.Nickname
 	changeGender := req.Gender > 0 && req.Gender != display.Gender
 	if changeName || changeGender {
+		if !writable {
+			return "", ErrDedicatedContactReview
+		}
 		if err := exclusiveRosterUser(tx, kg, domain.ClientRoleTeacher, u.ID); err != nil {
 			return "", err
 		}

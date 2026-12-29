@@ -380,10 +380,10 @@ func TestDedicatedContactParentStatusAndRoster(t *testing.T) {
 	before, err := f.parents.GetParent(f.ctx, kg, uid)
 	require.NoError(t, err)
 	require.Len(t, before.Children, 2)
-	req := UpdateParentReq{Nickname: "cannot change another garden", StudentBindings: []studentBindingItem{{StudentID: one.ID, Relation: string(domain.RelationFather), IsPrimary: true}}}
+	req := UpdateParentReq{Nickname: rosterTestLabel("cannot change another garden"), StudentBindings: []studentBindingItem{{StudentID: one.ID, Relation: string(domain.RelationFather), IsPrimary: true}}}
 	_, err = f.parents.UpdateParent(f.ctx, kg, admin, uid, req, "", "")
 	require.ErrorIs(t, err, ErrDedicatedContactReview)
-	req.Nickname = before.Nickname
+	req.Nickname = &before.Nickname
 	_, err = f.parents.UpdateParent(f.ctx, kg, admin, uid, req, "", "")
 	require.NoError(t, err)
 	saved, err := f.parents.GetParent(f.ctx, kg, uid)

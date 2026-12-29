@@ -759,6 +759,7 @@ jobs:
             TestDedicatedPickupGuardianRetainsPhoto TestDedicatedWithdrawnTaskPhoto \
             TestDedicatedAlbumEditAfterUploaderRemoval TestDedicatedScheduledNoticeAuthorOnlyHTTP \
             TestDedicatedNoticeEditAfterAssignmentChange TestDedicatedMediaAdminRetainsNoticeFiles TestDedicatedMediaAdminNoticeTeacherFiles \
+            TestDedicatedMediaAdminCreateNoticeRejectsWrongPurpose \
             TestDedicatedStudentAvatarRetainedByOtherGuardian TestDedicatedStudentAvatarRequiresCurrentChildAndGuardian \
             TestDedicatedStudentAvatarRechecksRetainedSource TestDedicatedStudentAvatarChecksLatestCommittedPhoto \
             TestDedicatedMediaAdminRetainsGardenLogo TestDedicatedMediaAdminRejectsInvalidGardenLogo \
@@ -821,7 +822,7 @@ jobs:
           done
           for test in TestDedicatedMemberDisplaysParent TestMemberAvatarKeepsSeparateObjectScope \
             TestAdminRosterDisplayUsesLocalArchive TestAdminRosterDisplayLocalAndHistoricalRecords \
-            TestAdminRosterDisplayAdministratorSearch \
+            TestAdminRosterDisplayAdministratorSearch TestAdminRosterDisplayHistoricalEdits \
             TestDedicatedAdministratorNameIsolation TestDedicatedPortalChannelMatch TestDedicatedContactDirectoryHTTP \
             TestSharedRosterRechecksPhoneAfterSnapshot TestDedicatedTeacherPhoneEditRequiresCurrentRosterPhone \
             TestSharedRosterSupportRestrictsOtherScopes TestSharedRosterUnbindTeacherInvitations TestSharedRosterCorrectionAudit; do

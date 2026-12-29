@@ -24,6 +24,14 @@ func writeNoticeAuthorityError(c *gin.Context, err error, changed string) bool {
 	return true
 }
 
+func writeAdminNoticeSaveError(c *gin.Context, err error) bool {
+	if errors.Is(err, service.ErrMediaForbidden) || errors.Is(err, service.ErrTokenRevoked) {
+		mediaFailure(c, err)
+		return true
+	}
+	return writeNoticeAuthorityError(c, err, "发布权限或接收范围已变化，请刷新后重新提交")
+}
+
 type listNoticesQuery struct {
 	Page     int    `form:"page"`
 	PageSize int    `form:"page_size"`
@@ -101,7 +109,7 @@ func (h *Handler) CreateNotice(c *gin.Context) {
 	uid := middleware.GetUserID(c)
 	data, err := h.noticeSvc.CreateNotice(c.Request.Context(), kgID, uid, req, c.ClientIP(), c.GetHeader("User-Agent"))
 	if err != nil {
-		if writeNoticeAuthorityError(c, err, "发布权限或接收范围已变化，请刷新后重新提交") {
+		if writeAdminNoticeSaveError(c, err) {
 			return
 		}
 		switch err.Error() {
@@ -147,11 +155,7 @@ func (h *Handler) UpdateNotice(c *gin.Context) {
 	}
 	uid := middleware.GetUserID(c)
 	if err := h.noticeSvc.UpdateNotice(c.Request.Context(), kgID, uid, id, req, c.ClientIP(), c.GetHeader("User-Agent")); err != nil {
-		if errors.Is(err, service.ErrMediaForbidden) || errors.Is(err, service.ErrTokenRevoked) {
-			mediaFailure(c, err)
-			return
-		}
-		if writeNoticeAuthorityError(c, err, "发布权限或接收范围已变化，请刷新后重新提交") {
+		if writeAdminNoticeSaveError(c, err) {
 			return
 		}
 		switch err.Error() {

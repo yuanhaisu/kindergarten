@@ -104,13 +104,13 @@ func TestAdminRosterDisplayUsesLocalArchive(t *testing.T) {
 	require.ErrorIs(t, err, ErrDedicatedContactReview, "a hidden global name must not be accepted as the local echo")
 	_, err = f.teachers.UpdateTeacher(ctx, kg, admin, teacher.ID, UpdateTeacherReq{Gender: 2}, "", "")
 	require.ErrorIs(t, err, ErrDedicatedContactReview)
-	req := UpdateParentReq{Nickname: pd.Nickname, StudentBindings: []studentBindingItem{{StudentID: child.ID, Relation: string(domain.RelationFather), IsPrimary: true}}}
+	req := UpdateParentReq{Nickname: &pd.Nickname, StudentBindings: []studentBindingItem{{StudentID: child.ID, Relation: string(domain.RelationFather), IsPrimary: true}}}
 	_, err = f.parents.UpdateParent(ctx, kg, admin, parent.UserID, req, "", "")
 	require.NoError(t, err)
-	req.Nickname = "foreign edit"
+	req.Nickname = rosterTestLabel("foreign edit")
 	_, err = f.parents.UpdateParent(ctx, kg, admin, parent.UserID, req, "", "")
 	require.ErrorIs(t, err, ErrDedicatedContactReview)
-	req.Nickname = sharedName
+	req.Nickname = rosterTestLabel(sharedName)
 	_, err = f.parents.UpdateParent(ctx, kg, admin, parent.UserID, req, "", "")
 	require.ErrorIs(t, err, ErrDedicatedContactReview)
 	for _, m := range members {

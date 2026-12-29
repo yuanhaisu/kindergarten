@@ -49,24 +49,60 @@ func rosterDisplayJoins(user, role string) string {
 // nor an avatar. Its contact can still be unconfirmed or inactive. A local
 // admin has a password login instead. Keep evidence of other roles, even
 // soft-deleted ones; loss of a role must not make an old account look new.
-// All history lookups use the user_id index. No authorization depends on this.
+// Reads and edits share the same ownership criteria.
 func rosterRecordedHere(user string) string {
-	return strings.ReplaceAll(`rd_r.id IS NOT NULL AND COALESCE(@u.avatar,'')=''
+	return rosterOwnership(user, false)
+}
+
+func rosterOwnership(user string, locked bool) string {
+	lock := ""
+	if locked {
+		lock = " FOR SHARE"
+	}
+	return strings.NewReplacer("@u", user, "@lock", lock).Replace(`rd_r.id IS NOT NULL AND COALESCE(@u.avatar,'')=''
  AND (BINARY rd_r.role='admin' OR (rd_c.id IS NOT NULL AND (rd_t.id IS NOT NULL OR rd_p.id IS NOT NULL)
   AND COALESCE(@u.phone,'')='' AND COALESCE(@u.password_hash,'')=''))
- AND NOT EXISTS (SELECT 1 FROM user_roles rh WHERE rh.user_id=rd_r.user_id AND rh.id<>rd_r.id)
+ AND NOT EXISTS (SELECT 1 FROM user_roles rh WHERE rh.user_id=rd_r.user_id AND rh.id<>rd_r.id@lock)
  AND NOT EXISTS (SELECT 1 FROM user_identities ri LEFT JOIN clients rc
   ON rc.app_id=ri.app_id AND BINARY rc.app_id=BINARY ri.app_id AND rc.deleted_at IS NULL
   AND BINARY rc.scope_kind='kindergarten' AND rc.scope_id=rd_k.id AND BINARY rc.role=BINARY rd_r.role
-  WHERE ri.user_id=rd_r.user_id AND rc.id IS NULL)
+  WHERE ri.user_id=rd_r.user_id AND rc.id IS NULL@lock)
  AND NOT EXISTS (SELECT 1 FROM dedicated_contacts rh WHERE rh.user_id=rd_r.user_id
-  AND (rh.kindergarten_id<>rd_k.id OR rh.role<>BINARY rd_r.role))
+  AND (rh.kindergarten_id<>rd_k.id OR rh.role<>BINARY rd_r.role)@lock)
  AND NOT EXISTS (SELECT 1 FROM dedicated_member_revisions rh WHERE rh.user_id=rd_r.user_id
-  AND (rh.kindergarten_id<>rd_k.id OR rh.role<>BINARY rd_r.role))
+  AND (rh.kindergarten_id<>rd_k.id OR rh.role<>BINARY rd_r.role)@lock)
  AND NOT EXISTS (SELECT 1 FROM teacher_profiles rh WHERE rh.user_id=rd_r.user_id
-  AND (rh.kindergarten_id<>rd_k.id OR BINARY rd_r.role<>'teacher'))
+  AND (rh.kindergarten_id<>rd_k.id OR BINARY rd_r.role<>'teacher')@lock)
  AND NOT EXISTS (SELECT 1 FROM parent_profiles rh WHERE rh.user_id=rd_r.user_id
-  AND (rh.kindergarten_id<>rd_k.id OR BINARY rd_r.role<>'parent'))`, "@u", user)
+  AND (rh.kindergarten_id<>rd_k.id OR BINARY rd_r.role<>'parent')@lock)`)
+}
+
+// LockRosterEdit resolves the visible business label and the permission to
+// change account fields from the same current record. Locking the outer row
+// alone would leave the ownership subqueries on a prior repeatable-read view.
+func LockRosterEdit(ctx context.Context, tx *gorm.DB, kg, uid uint64, role string) (RosterDisplay, bool, error) {
+	var rows []struct {
+		RecordedHere       bool
+		Nickname, RealName string
+		Gender             int
+	}
+	err := tx.WithContext(ctx).Raw(`SELECT (`+rosterOwnership("u", true)+`) AS recorded_here,
+ u.nickname, u.gender, COALESCE(rd_t.real_name,rd_p.real_name,'') AS real_name
+ FROM users u
+ JOIN kindergartens rd_k ON rd_k.id=? AND rd_k.deleted_at IS NULL AND BINARY rd_k.app_channel='dedicated'`+
+		rosterDisplayJoins("u", role)+`
+ WHERE u.id=? AND u.deleted_at IS NULL AND rd_r.id IS NOT NULL FOR UPDATE`, kg, uid).Scan(&rows).Error
+	if err != nil {
+		return RosterDisplay{}, false, err
+	}
+	if len(rows) != 1 {
+		return RosterDisplay{}, false, gorm.ErrRecordNotFound
+	}
+	r := rows[0]
+	if !r.RecordedHere {
+		return RosterDisplay{Nickname: r.RealName}, false, nil
+	}
+	return RosterDisplay{Nickname: r.Nickname, Gender: r.Gender}, true, nil
 }
 
 // RosterNicknameSQL accepts only a static users alias and a qualified

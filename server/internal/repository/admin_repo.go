@@ -79,7 +79,7 @@ func (r *AdminRepo) LockAdminNameScope(tx *gorm.DB, kg, user, roleID uint64) (bo
 		Writable bool
 	}
 	result := tx.Raw(`SELECT (BINARY rd_k.app_channel='shared' OR
- (BINARY rd_k.app_channel='dedicated' AND (`+rosterRecordedHere("u")+`))) AS writable
+ (BINARY rd_k.app_channel='dedicated' AND (`+rosterOwnership("u", true)+`))) AS writable
  FROM users u
  JOIN user_roles ar ON ar.user_id=u.id AND ar.id=? AND BINARY ar.role='admin' AND ar.deleted_at IS NULL
  JOIN kindergartens rd_k ON rd_k.id=ar.kindergarten_id AND rd_k.deleted_at IS NULL`+rosterDisplayJoins("u", "admin")+`

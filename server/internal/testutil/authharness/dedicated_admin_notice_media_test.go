@@ -61,6 +61,28 @@ func (d adminNoticeDetail) checkFiles(t *testing.T, keys ...string) {
 	}
 }
 
+func TestDedicatedMediaAdminCreateNoticeRejectsWrongPurpose(t *testing.T) {
+	f := newScheduledClass(t)
+	editor := mediaEditor(t, f.dmpGarden, "notice:view", "notice:manage")
+	adminNoticeRoutes(t, f)
+
+	// Both uploads belong to this administrator. One invalid attachment
+	// must roll back the whole notice, including the valid first attachment.
+	file := adminUpload(t, f.dmpGarden, editor, "notice")
+	avatar := adminUpload(t, f.dmpGarden, editor, "avatar")
+	denied := f.h.PostJSONWithToken(t, "/api/v1/admin/notices", editor, gin.H{
+		"title": "合成通知", "category": "other", "class_ids": []uint64{f.tc.ClassID},
+		"attachments": []*service.UploadResult{file, avatar},
+	})
+	assertRowCount(t, f.h, &domain.Notice{}, 0, "kindergarten_id=?", f.kg.ID)
+	assertRowCount(t, f.h, &domain.NoticeTarget{}, 0, "kindergarten_id=?", f.kg.ID)
+	assertRowCount(t, f.h, &domain.NoticeAttachment{}, 0, "file_url IN ?", []string{file.FileURL, avatar.FileURL})
+	assertRowCount(t, f.h, &domain.Message{}, 0, "kindergarten_id=? AND type=?", f.kg.ID, domain.MessageTypeNotice)
+	assertRowCount(t, f.h, &domain.OperationLog{}, 0, "kindergarten_id=? AND module=? AND action=?", f.kg.ID, "notices", "create")
+	expectBusiness(t, denied, 403, nil)
+	require.Equal(t, 40300, denied.EnvelopeCode(t))
+}
+
 func TestDedicatedMediaAdminRetainsNoticeFiles(t *testing.T) {
 	f := newScheduledClass(t)
 	a := mediaEditor(t, f.dmpGarden, "notice:view", "notice:manage")

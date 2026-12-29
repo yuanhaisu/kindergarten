@@ -410,8 +410,10 @@ func (s *ParentService) CreateParent(
 	return &createParentResp{ID: parentID, CreatedAt: u2.CreatedAt.UTC().Format(time.RFC3339)}, nil
 }
 
+var ErrParentNicknameRequired = fmt.Errorf("parent nickname required")
+
 type UpdateParentReq struct {
-	Nickname        string               `json:"nickname" binding:"required"`
+	Nickname        *string              `json:"nickname" binding:"required"`
 	StudentBindings []studentBindingItem `json:"student_bindings" binding:"required,min=1,dive"`
 }
 
@@ -438,15 +440,27 @@ func (s *ParentService) UpdateParent(ctx context.Context, kindergartenID, adminU
 		if err != nil {
 			return err
 		}
-		nickname := u.Nickname
+		if req.Nickname == nil {
+			return ErrParentNicknameRequired
+		}
+		nn := strings.TrimSpace(*req.Nickname)
+		nickname, writable := u.Nickname, true
 		if kg.AppChannel == domain.AppChannelDedicated {
-			display, err := rosterEditDisplay(ctx, tx, actor, u.ID)
+			display, local, err := rosterEditDisplay(ctx, tx, actor, u.ID)
 			if err != nil {
 				return err
 			}
-			nickname = display.Nickname
+			nickname, writable = display.Nickname, local
 		}
-		if nn := strings.TrimSpace(req.Nickname); nn != nickname {
+		// Only echoing an already blank dedicated label is allowed. This
+		// preserves the existing account when editing child relationships.
+		if nn == "" && (kg.AppChannel != domain.AppChannelDedicated || nickname != "") {
+			return ErrParentNicknameRequired
+		}
+		if nn != nickname {
+			if !writable {
+				return ErrDedicatedContactReview
+			}
 			if err := exclusiveRosterUser(tx, kg.ID, "parent", u.ID); err != nil {
 				return err
 			}

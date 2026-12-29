@@ -75,11 +75,13 @@ func (r adminRoster) forUser(u *domain.User) (repository.RosterDisplay, string, 
 }
 
 // Older editors echo the complete form. Compare that echo with the garden
-// label, not a potentially unrelated global nickname. A real account edit
-// still requires the existing locked exclusivity check.
-func rosterEditDisplay(ctx context.Context, tx *gorm.DB, actor SupportActor, uid uint64) (repository.RosterDisplay, error) {
-	displays, err := repository.LoadRosterDisplays(ctx, tx, actor.KindergartenID, actor.memberRole(), []uint64{uid})
-	return displays[uid], err
+// label, and require current, unique local ownership for any account change.
+func rosterEditDisplay(ctx context.Context, tx *gorm.DB, actor SupportActor, uid uint64) (repository.RosterDisplay, bool, error) {
+	display, writable, err := repository.LockRosterEdit(ctx, tx, actor.KindergartenID, uid, actor.memberRole())
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return repository.RosterDisplay{}, false, ErrDedicatedContactReview
+	}
+	return display, writable, err
 }
 
 func loadRoster(ctx context.Context, db *gorm.DB, kgID uint64, role string, ids []uint64) (adminRoster, error) {
