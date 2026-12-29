@@ -486,6 +486,28 @@
         "teacher/08b-notice-receipts": "复核回执计数、返回和迟到响应，编辑预览不更新读数。",
         "teacher/07-growth-detail": "显示中性缺省署名，撤销访问后清除记录、评论及媒体。"
       }
+    },
+    {
+      "version": "parent-dmp-expiry-1229",
+      "snapshot": "parent-dmp-expiry-1229",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "parent/15-album-index": "在读与留存家庭的相册页结束登录后只提供本园重新登录，原图列表不保留。",
+        "parent/15-album-index:empty": "空相册退出与普通相册使用同一登录恢复流程，不能沿用旧孩子。",
+        "parent/16-album-detail": "会话失效时撤下原图与预览。跳转失败后允许重新登录。",
+        "parent/22-tasks-detail": "只允许在当前孩子、当前任务和当前页面仍有效时预览本次加载的媒体。",
+        "parent/29-settings": "本地退出优先清空旧会话。服务端未确认时提示重新登录，迟到的提示不影响新会话。"
+      }
+    },
+    {
+      "version": "teacher-dmp-expiry-1229",
+      "snapshot": "teacher-dmp-expiry-1229",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "teacher/pages/profile/index": "专属园退出统一回到本端登录。跳转失败时撤下旧内容，允许重试，保留共享端原返回路径。"
+      }
     }
   ]
 }
