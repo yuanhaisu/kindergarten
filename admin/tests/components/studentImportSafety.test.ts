@@ -1,13 +1,13 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { stubResizeObserver } from '../helpers/stubs'
 import { usePagination } from '~/composables/usePagination'
 import DataTable from '~/components/common/DataTable.vue'
 import SearchBar from '~/components/common/SearchBar.vue'
 import Students from '~/pages/students/index.vue'
 
-const http = { get: vi.fn(), post: vi.fn(), raw: { post: vi.fn() } }
+const http = { get: vi.fn(), getBlob: vi.fn(), post: vi.fn(), delete: vi.fn(), raw: { post: vi.fn() } }
 const confirm = vi.fn()
 const message = { error: vi.fn(), success: vi.fn(), warning: vi.fn() }
 const auth = reactive({ sessionVersion: 1, user: { id: 11, roles: [{ role: 'admin', kindergarten_id: 1 }] } })
@@ -19,7 +19,7 @@ enableAutoUnmount(afterEach)
 beforeAll(async () => {
   stubResizeObserver()
   const stubs = {
-    ref, reactive, computed, watch, onMounted, onUnmounted, usePagination,
+    ref, reactive, computed, watch, nextTick, onMounted, onUnmounted, usePagination,
     useRoute: () => ({ query: {} }), useHttp: () => http,
     useAuthStore: () => auth, usePermissionStore: () => permissions,
     ElMessage: message, ElMessageBox: { confirm },
@@ -34,7 +34,7 @@ beforeEach(() => {
   auth.sessionVersion = auth.user.roles[0].kindergarten_id = 1
   auth.user.id = 11
   permissions.loaded = true
-  grants.add('student:view').add('student:manage').add('student:import')
+  grants.add('student:view').add('student:manage').add('student:import').add('student:export')
   http.get.mockImplementation(async path => path === '/admin/classes'
     ? { list: [{ id: 3, name: '测试一班', grade: '小班' }] }
     : { list: [], total: 0 })
@@ -53,8 +53,8 @@ async function openPage() {
   return page
 }
 
-async function click(page: VueWrapper, label: string) {
-  const button = page.findAll('button').find(b => b.text().trim() === label)
+async function click(page: VueWrapper, label: string, index = 0) {
+  const button = page.findAll('button').filter(b => !b.element.closest('.hidden-columns') && b.text().trim() === label)[index]
   if (!button) throw new Error('未找到按钮 ' + label)
   await button.trigger('click')
   await flushPromises()
@@ -83,7 +83,263 @@ function invalidate(page: VueWrapper, action: string, grant: string) {
   else throw new Error('未知操作 ' + action)
 }
 
+const students = [{ id: 21, name: '合成幼儿甲' }, { id: 22, name: '合成幼儿乙' }]
+async function withStudents() {
+  http.get.mockResolvedValueOnce({ list: students, total: 2 })
+  return openPage()
+}
+
+describe('学生名册', () => {
+  it.each(['切园', '重新登录', '换账号', '撤权后恢复'])('%s只读新名册一次，清除旧条件和详情并忽略旧查询', async action => {
+    const page = await withStudents()
+    http.get.mockResolvedValueOnce({ ...students[0], parents: [{ user_id: 5, name: '合成家长甲' }] })
+    await click(page, '详情')
+    expect(page.text()).toContain('合成家长甲')
+    const pending = deferred<unknown>()
+    http.get.mockReturnValueOnce(pending.promise)
+    const keyword = page.get<HTMLInputElement>('input[placeholder="关键词"]')
+    await keyword.setValue('上次速查')
+    await click(page, '查询')
+    http.get.mockClear().mockResolvedValueOnce({ list: [{ id: 31, name: '新名单' }], total: 1 })
+    invalidate(page, action, 'student:view')
+    await flushPromises()
+    pending.resolve({ list: students, total: 2 })
+    await flushPromises()
+    expect(keyword.element.value).toBe('')
+    expect(page.text()).not.toMatch(/合成幼儿|合成家长/)
+    expect(page.text()).toContain('新名单')
+    expect(http.get).toHaveBeenCalledTimes(1)
+    expect(http.get).toHaveBeenCalledWith('/admin/students', { params: { page: 1, page_size: 20 } })
+  })
+
+  it('切园后旧详情不能弹出，过时的导出结果不提示', async () => {
+    const page = await withStudents()
+    const detail = deferred<unknown>()
+    const file = deferred<unknown>()
+    http.get.mockReturnValueOnce(detail.promise)
+    http.getBlob.mockReturnValueOnce(file.promise)
+    await click(page, '详情')
+    await click(page, '导出名册')
+    auth.sessionVersion++
+    auth.user.roles[0].kindergarten_id++
+    await flushPromises()
+    detail.resolve({ ...students[0], parents: [{ user_id: 5, name: '旧档案' }] })
+    file.reject(new Error('dummy-private'))
+    await flushPromises()
+    expect(page.text()).not.toContain('旧档案')
+    expect(message.error).not.toHaveBeenCalled()
+    expect(http.getBlob).toHaveBeenCalledTimes(1)
+    expect(http.get).toHaveBeenCalledTimes(3)
+  })
+})
+
+function faceResult(label: string, status = 1) {
+  return { enabled: true, list: [], total: 0, max_count: 5, status, status_label: label }
+}
+
+async function pickEmptyFiles(page: VueWrapper, count = 1) {
+  const input = page.get('input[accept="image/*"]')
+  const files = Array.from({ length: count }, (_, i) => new File([], 'empty-' + i + '.png', { type: 'image/png' }))
+  Object.defineProperty(input.element, 'files', { value: files, configurable: true })
+  await input.trigger('change')
+  await flushPromises()
+}
+
+describe('学生底库', () => {
+  it('同时选中两个空文件时，沿用当前学生一次关联两项', async () => {
+    const page = await withStudents()
+    http.get.mockResolvedValueOnce(faceResult('甲的底库'))
+    http.raw.post.mockResolvedValueOnce({ data: { id: 51 } }).mockResolvedValueOnce({ data: { id: 52 } })
+    http.post.mockResolvedValueOnce(faceResult('已更新'))
+    await click(page, '底库')
+    await pickEmptyFiles(page, 2)
+    expect(http.post).toHaveBeenCalledTimes(1)
+    expect(http.post).toHaveBeenCalledWith('/admin/students/21/faces', { file_ids: [51, 52] })
+    expect(page.text()).toContain('已更新')
+  })
+
+  it.each(['改看乙', '关闭', '切园', '撤权后恢复', '卸载'])('上传期间%s，旧文件返回后不再发起关联', async action => {
+    const page = await withStudents()
+    http.get.mockResolvedValueOnce(faceResult('甲的底库'))
+    const upload = deferred<unknown>()
+    http.raw.post.mockReturnValueOnce(upload.promise)
+    await click(page, '底库')
+    await pickEmptyFiles(page)
+    expect(http.raw.post).toHaveBeenCalledTimes(1)
+    if (action === '改看乙') {
+      http.get.mockResolvedValueOnce(faceResult('乙的底库'))
+      await click(page, '底库', 1)
+    } else if (action === '关闭') await page.get('button.el-dialog__headerbtn').trigger('click')
+    else invalidate(page, action, 'student:manage')
+    upload.resolve({ data: { id: 51 } })
+    await flushPromises()
+    expect(http.post).not.toHaveBeenCalled()
+    expect(message.success).not.toHaveBeenCalled()
+    if (action === '改看乙') expect(page.text()).toContain('乙的底库')
+  })
+
+  it('切换学生立即撤下原数据，旧读取晚到不能覆盖新底库', async () => {
+    const page = await withStudents()
+    const late = deferred<unknown>()
+    http.get.mockResolvedValueOnce(faceResult('甲的底库')).mockReturnValueOnce(late.promise)
+    await click(page, '底库')
+    await click(page, '底库', 1)
+    expect(page.text()).not.toContain('甲的底库')
+    http.get.mockResolvedValueOnce(faceResult('甲的新结果'))
+    await click(page, '底库')
+    late.resolve(faceResult('乙的底库'))
+    await flushPromises()
+    expect(page.text()).toContain('甲的新结果')
+    expect(page.text()).not.toContain('乙的底库')
+  })
+
+  it('提交关联后切换学生，不显示旧结果，不刷新新名单', async () => {
+    const page = await withStudents()
+    const late = deferred<unknown>()
+    http.get.mockResolvedValueOnce(faceResult('甲的底库')).mockResolvedValueOnce(faceResult('乙的底库'))
+    http.raw.post.mockResolvedValueOnce({ data: { id: 51 } })
+    http.post.mockReturnValueOnce(late.promise)
+    await click(page, '底库')
+    await pickEmptyFiles(page)
+    expect(http.post).toHaveBeenCalledWith('/admin/students/21/faces', { file_ids: [51] })
+    await click(page, '底库', 1)
+    http.get.mockClear()
+    late.resolve(faceResult('甲的迟到结果'))
+    await flushPromises()
+    expect(page.text()).toContain('乙的底库')
+    expect(http.get).not.toHaveBeenCalled()
+    expect(message.success).not.toHaveBeenCalled()
+  })
+
+  it('选择后立刻切园，组件排队的底库变更不再上传', async () => {
+    const page = await withStudents()
+    http.get.mockResolvedValueOnce(faceResult('甲的底库'))
+    await click(page, '底库')
+    const selected = pickEmptyFiles(page)
+    auth.user.roles[0].kindergarten_id++
+    await selected
+    expect(http.raw.post).not.toHaveBeenCalled()
+    expect(page.text()).not.toContain('甲的底库')
+  })
+
+  const failed = {
+    ...faceResult('甲的底库', 2), total: 1,
+    list: [{ id: 61, face_url: 'data:,', status: 2, status_label: '合成失败项' }],
+  }
+
+  it.each([
+    ['读取', '暂时无法读取底库，请重新打开。'],
+    ['上传', '请核对文件格式和照片内容后重试。'],
+    ['关联', '请核对文件格式和照片内容后重试。'],
+    ['重试注册', '注册失败，请核对底库照片后重试。'],
+    ['移除', '移除失败，请重新打开底库后重试。'],
+  ])('%s返回 422 时仅提示本次操作相关的处理方式', async (action, hint) => {
+    const page = await withStudents()
+    const failure = { status: 422, message: 'dummy-private' }
+    if (action === '读取') http.get.mockRejectedValueOnce(failure)
+    else http.get.mockResolvedValue(failed)
+    await click(page, '底库')
+    if (action === '上传' || action === '关联') {
+      if (action === '上传') http.raw.post.mockRejectedValueOnce(failure)
+      else {
+        http.raw.post.mockResolvedValueOnce({ data: { id: 51 } })
+        http.post.mockRejectedValueOnce(failure)
+      }
+      await pickEmptyFiles(page)
+    } else if (action === '重试注册') {
+      http.post.mockRejectedValueOnce(failure)
+      await click(page, '重试注册')
+    } else if (action === '移除') {
+      http.delete.mockRejectedValueOnce(failure)
+      await page.get('.el-dialog .el-button--danger').trigger('click')
+      await flushPromises()
+    }
+    expect(message.error.mock.calls).toEqual([[hint]])
+  })
+
+  it('关闭重开同一学生后，旧上传失败不能提示、刷新或解除新一轮上传限制', async () => {
+    const page = await withStudents()
+    http.get.mockResolvedValue(faceResult('甲的底库'))
+    const oldUpload = deferred<unknown>()
+    const newUpload = deferred<unknown>()
+    http.raw.post.mockReturnValueOnce(oldUpload.promise).mockReturnValueOnce(newUpload.promise)
+    await click(page, '底库')
+    await pickEmptyFiles(page)
+    await page.get('button.el-dialog__headerbtn').trigger('click')
+    await click(page, '底库')
+    await pickEmptyFiles(page)
+    expect(http.raw.post).toHaveBeenCalledTimes(2)
+    http.get.mockClear()
+    oldUpload.reject({ status: 422 })
+    await flushPromises()
+    expect(message.error).not.toHaveBeenCalled()
+    expect(http.get).not.toHaveBeenCalled()
+    expect(page.get('input[accept="image/*"]').attributes('disabled')).toBeDefined()
+    newUpload.resolve({ data: { id: 52 } })
+    await flushPromises()
+    expect(http.post).toHaveBeenCalledWith('/admin/students/21/faces', { file_ids: [52] })
+  })
+
+  it.each(['重试注册', '移除'])('%s期间改看另一学生，旧结果不再触发提示、写回或后续读取', async action => {
+    const page = await withStudents()
+    const late = deferred<unknown>()
+    http.get.mockResolvedValueOnce(failed).mockResolvedValueOnce(faceResult('乙的底库'))
+    await click(page, '底库')
+    if (action === '重试注册') {
+      http.post.mockReturnValueOnce(late.promise)
+      await click(page, '重试注册')
+      expect(http.post).toHaveBeenCalledWith('/admin/students/21/faces/retry')
+    } else {
+      http.delete.mockReturnValueOnce(late.promise)
+      await page.get('.el-dialog .el-button--danger').trigger('click')
+      expect(http.delete).toHaveBeenCalledWith('/admin/students/21/faces/61')
+    }
+    await click(page, '底库', 1)
+    http.get.mockClear()
+    late.resolve(faceResult('甲的迟到结果'))
+    await flushPromises()
+    expect(page.text()).toContain('乙的底库')
+    expect(http.get).not.toHaveBeenCalled()
+    expect(message.success).not.toHaveBeenCalled()
+  })
+
+  it('只有查看权可读底库状态，不能触发上传、重试或移除', async () => {
+    grants.delete('student:manage')
+    const page = await withStudents()
+    http.get.mockResolvedValueOnce(failed)
+    await click(page, '底库')
+    expect(page.text()).toContain('合成失败项')
+    expect(page.text()).not.toMatch(/上传照片|重试注册/)
+    expect(page.find('.el-dialog .el-button--danger').exists()).toBe(false)
+  })
+})
+
 describe('添加学生', () => {
+  it.each(['失败', '为空'])('班级目录%s时提示原因并保留重新添加入口，不展示无法提交的表单', async state => {
+    const page = await openPage()
+    if (state === '失败') http.get.mockRejectedValueOnce(new Error('dummy-private'))
+    else http.get.mockResolvedValueOnce({ list: [], total: 0 })
+    await click(page, '添加学生')
+    expect(page.find('input[aria-label="学生姓名"]').exists()).toBe(false)
+    if (state === '失败') expect(message.error).toHaveBeenCalledWith(expect.stringMatching(/未能读取班级目录.*重试/))
+    else expect(message.warning).toHaveBeenCalledWith(expect.stringMatching(/暂无可选班级.*重试/))
+    await click(page, '添加学生')
+    expect(page.find('input[aria-label="学生姓名"]').exists()).toBe(true)
+  })
+
+  it.each(['成功', '失败'])('关闭动画中收到学生新增结果时不提示 %s', async outcome => {
+    const page = await openPage()
+    const pending = deferred<void>()
+    http.post.mockReturnValueOnce(pending.promise)
+    await submitStudent(page, '合成甲')
+    await page.get('button.el-dialog__headerbtn').trigger('click')
+    if (outcome === '成功') pending.resolve()
+    else pending.reject({ status: 409 })
+    await flushPromises()
+    expect(message.success).not.toHaveBeenCalled()
+    expect(message.error).not.toHaveBeenCalled()
+  })
+
   it.each(['成功', '失败'])('取消重开后可立即提交，旧请求%s不能关闭新表单、提示或解除本次防重', async outcome => {
     const page = await openPage()
     const first = deferred<void>()

@@ -47,7 +47,7 @@
       </el-table-column>
       <el-table-column prop="status_label" label="状态" width="90" />
     </DataTable>
-    <el-dialog v-if="canManage" v-model="visible" title="添加家长" width="min(480px, 94vw)">
+    <el-dialog v-if="canManage" v-model="visible" :before-close="dismissCreate" title="添加家长" width="min(480px, 94vw)">
       <el-form :model="form" label-width="100px">
         <el-form-item label="真实姓名" required><el-input v-model="form.real_name" aria-label="家长姓名" /></el-form-item>
         <el-form-item label="昵称" required><el-input v-model="form.nickname" aria-label="家长昵称" /></el-form-item>
@@ -58,9 +58,20 @@
           </el-select>
         </el-form-item>
         <el-form-item label="学生" required>
-          <el-select v-model="bindStudentId" class="!w-full" placeholder="请先选择班级" :disabled="!bindClassId">
+          <el-select
+            v-model="bindStudentId" class="!w-full" :placeholder="bindClassId ? '请选择学生' : '请先选择班级'"
+            :disabled="!bindClassId || studentState !== 'ready' || !studentList.length"
+          >
             <el-option v-for="s in studentList" :key="s.id" :label="`${s.name}(${s.student_no})`" :value="s.id" />
           </el-select>
+          <p v-if="studentState === 'loading'" role="status" class="text-text-muted">正在读取学生名册…</p>
+          <p v-else-if="studentState === 'error'" role="alert" class="text-semantic-danger">
+            未能读取学生名册。
+            <el-button link type="primary" @click="onClassChange(bindClassId)">重新查询学生</el-button>
+          </p>
+          <p v-else-if="studentState === 'ready' && !studentList.length" role="status" class="text-text-muted">
+            该班暂无可选学生，请核对班级。
+          </p>
         </el-form-item>
         <el-form-item label="关系">
           <el-select v-model="bindRelation" class="!w-full">
@@ -159,6 +170,7 @@ let studentRequest = 0
 const classList = ref<{ id: number; name: string; grade: string }[]>([])
 const studentList = ref<{ id: number; name: string; student_no: string }[]>([])
 const bindClassId = ref<number | null>(null)
+const studentState = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
 const bindStudentId = ref<number | null>(null)
 const bindRelation = ref('mother')
 const bindIsPrimary = ref(true)
@@ -170,6 +182,12 @@ const form = reactive({
   student_bindings: [] as { student_id: number; relation: string; is_primary: boolean }[],
 })
 
+function dismissCreate(done: () => void) {
+  // 在关闭动画开始时停止接收本次新增的结果。
+  visible.value = false
+  done()
+}
+
 function resetCreate() {
   ++formRequest
   ++studentRequest
@@ -180,6 +198,7 @@ function resetCreate() {
   bindRelation.value = 'mother'
   bindIsPrimary.value = true
   bindClassId.value = null
+  studentState.value = 'idle'
   bindStudentId.value = null
   studentList.value = []
 }
@@ -196,7 +215,15 @@ async function openDialog() {
   const request = formRequest
   const res = await getClasses({ page: 1, page_size: 200 }).catch(() => null)
   if (request !== formRequest || !canCreate.value) return
-  classList.value = res?.list ?? []
+  if (!res || !Array.isArray(res.list)) {
+    ElMessage.error('未能读取班级目录，请核对权限后重试。')
+    return
+  }
+  if (!res.list.length) {
+    ElMessage.warning('暂无可选班级，请核对班级目录后重试。')
+    return
+  }
+  classList.value = res.list
   visible.value = true
 }
 
@@ -205,12 +232,22 @@ async function onClassChange(classId: number | null) {
   const request = ++studentRequest
   bindStudentId.value = null
   studentList.value = []
+  studentState.value = 'idle'
   if (!classId || !visible.value || !canCreate.value) return
+  const current = () => request === studentRequest && bindClassId.value === classId && visible.value && canCreate.value
+  studentState.value = 'loading'
   try {
     const res = await getStudents({ class_id: classId, page: 1, page_size: 200 })
-    if (request !== studentRequest || bindClassId.value !== classId || !visible.value || !canCreate.value) return
-    studentList.value = res.list ?? []
-  } catch { /* keep empty */ }
+    if (!current()) return
+    if (!Array.isArray(res.list)) {
+      studentState.value = 'error'
+      return
+    }
+    studentList.value = res.list
+    studentState.value = 'ready'
+  } catch {
+    if (current()) studentState.value = 'error'
+  }
 }
 
 async function submit() {

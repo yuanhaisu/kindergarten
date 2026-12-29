@@ -57,7 +57,7 @@
         </template>
       </el-table-column>
     </DataTable>
-    <el-dialog v-if="canManage" v-model="visible" :title="editingId ? '编辑老师' : '添加老师'" width="min(480px, 94vw)">
+    <el-dialog v-if="canManage" v-model="visible" :before-close="dismissForm" :title="editingId ? '编辑老师' : '添加老师'" width="min(480px, 94vw)">
       <el-form :model="form" label-width="100px">
         <el-form-item label="真实姓名" :required="!editingId">
           <el-input v-model="form.real_name" aria-label="老师姓名" :readonly="!!editingId" />
@@ -118,6 +118,7 @@
 </template>
 
 <script setup lang="ts">
+import { nextTick } from 'vue'
 import MemberContactDrawer from '~/components/roster/MemberContactDrawer.vue'
 import TeacherInviteDialog from '~/components/roster/TeacherInviteDialog.vue'
 import { needsFirstContact, rosterError, rosterPhone, sharedTeacherGuidance } from '~/utils/rosterContact'
@@ -176,6 +177,7 @@ async function load() {
   }
 }
 
+const auth = useAuthStore()
 const perm = usePermissionStore()
 const canManage = computed(() => perm.loaded && perm.can('teacher:manage'))
 const canListClasses = computed(() => perm.loaded && perm.can('student:view'))
@@ -190,9 +192,15 @@ const originalClasses = computed(() => original.value?.classes || [])
 const currentPhone = computed(() => original.value?.phone || '')
 let formRequest = 0
 let disposed = false
+let accessVersion = 0
+function activeAccess(version: number) {
+  return !disposed && accessVersion === version && canManage.value
+}
 onUnmounted(() => {
   disposed = true
-  formRequest++
+  ++listRequest
+  ++formRequest
+  statusNotice?.close()
 })
 let statusNotice: { close(): void } | undefined
 const visible = ref(false)
@@ -222,13 +230,22 @@ const titleOptions = [
 ]
 
 async function loadClassOptions(request: number) {
-  if (!canListClasses.value || classList.value.length) return
+  if (!canListClasses.value) return false
+  if (classList.value.length) return true
   try {
     const res = await getClasses({ page_size: 200 })
-    if (request === formRequest && canListClasses.value) classList.value = res.list
+    if (request !== formRequest || !canListClasses.value || !Array.isArray(res.list)) return false
+    classList.value = res.list
+    return true
   } catch {
     // 没有目录时，已有档案仍可换号。新老师必须先指派带班。
+    return false
   }
+}
+
+function dismissForm(done: () => void) {
+  visible.value = false
+  done()
 }
 
 async function openCreate() {
@@ -248,8 +265,12 @@ async function openCreate() {
     join_date: new Date().toISOString().slice(0, 10),
     class_assignments: [{ class_id: 0, title: 'assistant' }],
   })
-  await loadClassOptions(request)
+  const loaded = await loadClassOptions(request)
   if (request !== formRequest || !canManage.value || !canListClasses.value) return
+  if (!loaded) {
+    ElMessage.error('未能读取班级目录，请核对权限后重试。')
+    return
+  }
   if (!classList.value.length) {
     ElMessage.warning('暂无可选班级，请核对班级目录后重试。')
     return
@@ -313,9 +334,10 @@ async function submit() {
     return
   }
   const request = formRequest
-  const current = () => !disposed && request === formRequest && visible.value && canManage.value && id === editingId.value
+  const access = accessVersion
+  const current = () => activeAccess(access) && request === formRequest && visible.value && id === editingId.value
   const reloadRoster = () => {
-    if (!disposed && canManage.value) void load()
+    if (activeAccess(access)) void load()
   }
   saving.value = true
   try {
@@ -367,21 +389,45 @@ async function submit() {
   } catch (e: unknown) {
     if (current()) ElMessage.error(rosterError(e, '保存失败，请检查老师资料及带班信息。'))
   } finally {
-    saving.value = false
+    if (request === formRequest) saving.value = false
   }
 }
 
-watch(canManage, (allowed) => {
-  formRequest++
+function resetActions() {
+  ++accessVersion
+  ++formRequest
+  statusNotice?.close()
+  statusNotice = undefined
   detailId.value = null
   invitation.value = null
   visible.value = false
   form.phone = ''
   original.value = null
   classList.value = []
+}
+
+watch(canManage, (allowed) => {
+  resetActions()
   // 仅查看的响应省略 contact，权限提升时不能将旧名单当成共享园。
-  if (allowed) load()
-})
+  if (allowed) void load()
+}, { flush: 'sync' })
+
+watch([
+  () => auth.sessionVersion,
+  () => auth.user?.id,
+  () => auth.user?.roles.find(role => role.role === 'admin')?.kindergarten_id,
+], async () => {
+  resetActions()
+  const request = ++listRequest
+  list.value = []
+  total.value = 0
+  keyword.value = ''
+  resetPage()
+  loading.value = false
+  // 同一轮登录的用户、园所和权限可能分几步同步。只重新读取最后一个身份。
+  await nextTick()
+  if (!disposed && request === listRequest && auth.user && perm.loaded && perm.can('teacher:view')) void load()
+}, { flush: 'sync' })
 
 watch(canListClasses, (allowed) => {
   if (allowed) return
@@ -391,9 +437,11 @@ watch(canListClasses, (allowed) => {
 
 watch(visible, (open) => {
   if (open) return
+  ++formRequest
+  saving.value = false
   original.value = null
   form.phone = ''
-})
+}, { flush: 'sync' })
 
 function statusAction(row: TeacherItem) {
   return row.status === 1 ? '设为离职' : '恢复在职'
@@ -401,6 +449,7 @@ function statusAction(row: TeacherItem) {
 
 async function changeStatus(row: TeacherItem) {
   if (!canManage.value) return
+  const access = accessVersion
   statusNotice?.close()
   const leaving = row.status === 1
   const action = statusAction(row)
@@ -412,26 +461,29 @@ async function changeStatus(row: TeacherItem) {
   } catch {
     return
   }
-  if (!canManage.value) return
+  if (!activeAccess(access)) return
   try {
     await updateTeacherStatus(row.id, { status: leaving ? 2 : 1 })
+    if (!activeAccess(access)) return
     statusNotice = ElMessage.success(leaving ? '已设为离职' : '已恢复在职')
     await load()
   } catch (error) {
-    ElMessage.error(rosterError(error, '更新老师状态失败'))
+    if (activeAccess(access)) ElMessage.error(rosterError(error, '更新老师状态失败'))
   }
 }
 
 async function remove(id: number) {
   if (!canManage.value) return
+  const access = accessVersion
   try {
     await ElMessageBox.confirm('确定删除该老师？', '提示', { type: 'warning' })
-    if (!canManage.value) return
+    if (!activeAccess(access)) return
     await deleteTeacher(id)
+    if (!activeAccess(access)) return
     ElMessage.success('已删除')
     load()
   } catch (error) {
-    if (error !== 'cancel' && error !== 'close') ElMessage.error(rosterError(error, '操作失败，请重新核对老师档案。'))
+    if (activeAccess(access) && error !== 'cancel' && error !== 'close') ElMessage.error(rosterError(error, '操作失败，请重新核对老师档案。'))
   }
 }
 

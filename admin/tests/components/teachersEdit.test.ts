@@ -29,6 +29,7 @@ beforeAll(() => {
     vi.stubGlobal(name, value)
   }
   vi.stubGlobal('useRoute', () => ({ query: {} }))
+  vi.stubGlobal('useAuthStore', () => ({ sessionVersion: 1, user: { id: 8, roles: [{ role: 'admin', kindergarten_id: 1 }] } }))
   vi.stubGlobal('usePermissionStore', () => ({ loaded: true, can: (code: string) => ['teacher:view', 'teacher:manage', 'student:view'].includes(code) }))
   vi.stubGlobal('ElMessage', { error, success: vi.fn(), warning })
   vi.stubGlobal('ElMessageBox', ElMessageBox)

@@ -640,6 +640,47 @@ describe('园内预录复核', () => {
     students.vm.$emit('update:modelValue', 9)
   }
 
+  it.each(['success', 'failure'])('关闭动画中收到家长新增结果时不唤起旧详情 %s', async outcome => {
+    const { wrapper, finish } = await pendingParent(outcome)
+    await wrapper.get('button.el-dialog__headerbtn').trigger('click')
+    finish()
+    await flushPromises()
+    expect(http.get).not.toHaveBeenCalledWith(parentPath)
+    expect(http.get).not.toHaveBeenCalledWith(parentPath + '/support')
+    expect(message.success).not.toHaveBeenCalled()
+    expect(message.error).not.toHaveBeenCalled()
+  })
+
+  it('添加家长遇班级查询失败时可重试，真实空目录不打开不能提交的表单', async () => {
+    const wrapper = await openPage(Parents)
+    const dialog = () => wrapper.getComponent({ name: 'ElDialog' })
+    http.get.mockRejectedValueOnce(new Error('private-test-input'))
+    await click(wrapper, '添加家长')
+    expect(dialog().props('modelValue')).toBe(false)
+    expect(message.error).toHaveBeenCalledWith(expect.stringContaining('读取班级'))
+    expect(JSON.stringify(message.error.mock.calls)).not.toContain('private-test-input')
+    http.get.mockResolvedValueOnce({ list: [], total: 0 })
+    await click(wrapper, '添加家长')
+    expect(dialog().props('modelValue')).toBe(false)
+    expect(message.warning).toHaveBeenCalledWith(expect.stringContaining('暂无可选班级'))
+    await click(wrapper, '添加家长')
+    expect(dialog().props('modelValue')).toBe(true)
+    expect(http.post).not.toHaveBeenCalled()
+  })
+
+  it('添加家长遇学生目录异常可按当前班级重试，空班级和失败分开显示', async () => {
+    const wrapper = await openPage(Parents)
+    await click(wrapper, '添加家长')
+    http.get.mockRejectedValueOnce(new Error('private-test-input'))
+    await selectParentClass(wrapper, 1)
+    expect(wrapper.text()).toContain('重新查询学生')
+    expect(wrapper.text()).not.toContain('private-test-input')
+    await click(wrapper, '重新查询学生')
+    expect(wrapper.text()).toContain('该班暂无可选学生')
+    expect(wrapper.text()).not.toContain('重新查询学生')
+    expect(http.post).not.toHaveBeenCalled()
+  })
+
   async function pendingParent(outcome: string, withSearch = false) {
     data['/admin/students'] = { list: [{ id: 9, name: '合成学生', student_no: 'A' }] }
     let finish!: () => void
@@ -816,6 +857,64 @@ describe('老师邀请', () => {
   const invitationPath = teacherPath + '/invitation'
   const validInvite = { token: 'dummy-invite', status: 1, expires_at: '2099-01-01T12:00:00Z' }
 
+  it.each(['重新登录', '换园', '换人'])('老师名册在同权限下%s也清除旧邀请和查询条件', async action => {
+    data['/admin/teachers'].list[0].contact = { confirmed: true, auth_version: 4 }
+    data[invitationPath] = validInvite
+    http.getBlob.mockRejectedValue({ status: 503 })
+    const wrapper = await openPage(Teachers)
+    await wrapper.get('input[placeholder="关键词"]').setValue('旧园搜索')
+    await click(wrapper, '查询')
+    await click(wrapper, '邀请')
+    expect(wrapper.text()).toContain('dummy-invite')
+    data['/admin/teachers'] = { list: [{ ...teacher, id: 12, nickname: '新名单' }], total: 1 }
+    if (action === '重新登录') auth.sessionVersion++
+    else if (action === '换园') auth.user.roles[0].kindergarten_id++
+    else auth.user.id++
+    await flushPromises()
+    expect(wrapper.text()).not.toMatch(/老师甲|dummy-invite|邀请老师加入小程序/)
+    expect(wrapper.text()).toContain('新名单')
+    expect(wrapper.get<HTMLInputElement>('input[placeholder="关键词"]').element.value).toBe('')
+  })
+
+  it.each(['设为离职', '删除'])('老师名册%s确认期间换园后不提交原操作', async action => {
+    let finish!: () => void
+    confirm.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve }))
+    const wrapper = await openPage(Teachers)
+    await click(wrapper, action)
+    expect(confirm).toHaveBeenCalledTimes(1)
+    auth.user.roles[0].kindergarten_id++
+    finish()
+    await flushPromises()
+    expect(http.delete).not.toHaveBeenCalled()
+    expect(http.put).not.toHaveBeenCalled()
+    expect(message.success).not.toHaveBeenCalled()
+  })
+
+  it('老师名册换园前的编辑查询迟到不能在新名单中打开旧编辑器', async () => {
+    const wrapper = await openPage(Teachers)
+    let finish!: (value: unknown) => void
+    http.get.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    await click(wrapper, '编辑')
+    data['/admin/teachers'] = { list: [], total: 0 }
+    auth.user.roles[0].kindergarten_id++
+    finish(data[teacherPath])
+    await flushPromises()
+    expect(wrapper.find('input[aria-label="老师昵称"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('老师甲')
+  })
+
+  it('老师名册撤去管理权限又立即恢复，不能继续旧的确认操作', async () => {
+    let finish!: () => void
+    confirm.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve }))
+    const wrapper = await openPage(Teachers)
+    await click(wrapper, '删除')
+    permissions.manage = false
+    permissions.manage = true
+    finish()
+    await flushPromises()
+    expect(http.delete).not.toHaveBeenCalled()
+  })
+
   it('共享园在职老师已有邀请时，仅 teacher:view 的员工不能查看、生成或读取二维码', async () => {
     permissions.manage = permissions.classList = false
     delete data['/admin/teachers'].list[0].contact
@@ -942,6 +1041,45 @@ describe('老师邀请', () => {
     await click(wrapper, '设为离职')
     expect(http.put).not.toHaveBeenCalled()
     expect(wrapper.text()).not.toMatch(/编辑|邀请|设为离职|恢复在职/)
+  })
+
+  it.each(['success', 'failure'])('关闭动画中收到老师新增结果时不展示旧邀请或错误 %s', async outcome => {
+    let finish!: () => void
+    http.post.mockReturnValueOnce(new Promise((resolve, reject) => {
+      finish = () => outcome === 'success'
+        ? resolve({ id: 5, invite_code: 'test-old-invite', expires_at: validInvite.expires_at })
+        : reject({ status: 409 })
+    }))
+    const wrapper = await openPage(Teachers)
+    await click(wrapper, '添加老师')
+    await wrapper.get('input[aria-label="老师姓名"]').setValue('合成老师')
+    await wrapper.get('input[aria-label="老师昵称"]').setValue('合成老师')
+    await wrapper.get('input[aria-label="老师手机号"]').setValue(phone)
+    wrapper.findComponent({ name: 'ElDialog' }).findComponent({ name: 'ElSelect' }).vm.$emit('update:modelValue', 1)
+    await click(wrapper, '保存')
+    expect(http.post).toHaveBeenCalledTimes(1)
+    await wrapper.get('button.el-dialog__headerbtn').trigger('click')
+    finish()
+    await flushPromises()
+    expect(http.getBlob).not.toHaveBeenCalled()
+    expect(wrapper.text()).not.toContain('邀请老师加入小程序')
+    expect(message.success).not.toHaveBeenCalled()
+    expect(message.error).not.toHaveBeenCalled()
+  })
+
+  it('老师新增在班级目录加载失败时提示重试，区分真实空目录', async () => {
+    const wrapper = await openPage(Teachers)
+    http.get.mockRejectedValueOnce({ status: 503, message: 'test-detail-only' })
+    await click(wrapper, '添加老师')
+    expect(message.error).toHaveBeenCalledWith('未能读取班级目录，请核对权限后重试。')
+    expect(message.warning).not.toHaveBeenCalled()
+    expect(wrapper.find('input[aria-label="老师昵称"]').exists()).toBe(false)
+    http.get.mockResolvedValueOnce({ list: [] })
+    await click(wrapper, '添加老师')
+    expect(message.warning).toHaveBeenCalledWith(expect.stringContaining('暂无可选班级'))
+    await click(wrapper, '添加老师')
+    expect(wrapper.find('input[aria-label="老师昵称"]').exists()).toBe(true)
+    expect(http.post).not.toHaveBeenCalled()
   })
 
   it('新建后没有邀请码时引导复核，不拼接空链接，不获取二维码', async () => {
