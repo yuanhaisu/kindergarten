@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
@@ -83,6 +84,10 @@ func (h *Handler) CreateAnnouncement(c *gin.Context) {
 		c.Request.Context(), kgID, uid, req, c.ClientIP(), c.GetHeader("User-Agent"),
 	)
 	if err != nil {
+		if errors.Is(err, service.ErrAuthStorageUnavailable) || errors.Is(err, service.ErrTokenRevoked) || errors.Is(err, service.ErrMediaForbidden) {
+			mediaFailure(c, err)
+			return
+		}
 		switch err.Error() {
 		case "NO_KINDERGARTEN":
 			response.ErrForbidden(c, "未绑定园所，请重新登录")
@@ -119,6 +124,10 @@ func (h *Handler) UpdateAnnouncement(c *gin.Context) {
 		c.Request.Context(), kgID, uid, id, req, c.ClientIP(), c.GetHeader("User-Agent"),
 	)
 	if err != nil {
+		if errors.Is(err, service.ErrAuthStorageUnavailable) || errors.Is(err, service.ErrTokenRevoked) || errors.Is(err, service.ErrMediaForbidden) {
+			mediaFailure(c, err)
+			return
+		}
 		switch err.Error() {
 		case "NO_KINDERGARTEN":
 			response.ErrForbidden(c, "未绑定园所，请重新登录")

@@ -27,6 +27,9 @@ func mediaAdminRoutes(h *authharness.Harness) *authharness.Harness {
 	admin.Use(middleware.RequirePermission(service.NewAdminAuthzService(repository.NewAdminRepo(h.DB), repository.NewUserRoleRepo(h.DB))))
 	admin.GET("/kindergarten/info", h.Handler.GetKindergartenInfo)
 	admin.PUT("/kindergarten/info", h.Handler.UpdateKindergartenInfo)
+	admin.POST("/announcements", h.Handler.CreateAnnouncement)
+	admin.GET("/announcements/:id", h.Handler.GetAnnouncement)
+	admin.PUT("/announcements/:id", h.Handler.UpdateAnnouncement)
 	return &authharness.Harness{Engine: r}
 }
 
@@ -158,5 +161,112 @@ func TestDedicatedMediaAdminRejectsInvalidGardenLogo(t *testing.T) {
 		next := adminUpload(t, g, a, "logo")
 		require.Equal(t, 200, api.PutJSONWithToken(t, gardenInfo, a, gin.H{"logo_url": next.FileURL}).Status)
 		deny(t, logo.FileURL)
+	})
+}
+
+func TestDedicatedMediaAdminRetainsAnnouncementFiles(t *testing.T) {
+	g := newDMPLab(t, authharness.New(t)).open()
+	api := mediaAdminRoutes(g.h)
+	a := mediaEditor(t, g, "announcement:view", "announcement:manage")
+	b := mediaEditor(t, g, "announcement:view", "announcement:manage")
+	cover := adminUpload(t, g, a, "announcement")
+	file := adminUpload(t, g, a, "announcement")
+	const path = "/api/v1/admin/announcements"
+	create := api.PostJSONWithToken(t, path, a, gin.H{
+		"title": "Initial", "cover_url": cover.FileURL, "attachments": []*service.UploadResult{file},
+	})
+	require.Equal(t, 201, create.Status)
+	var result struct{ ID uint64 }
+	create.DecodeData(t, &result)
+	id := result.ID
+	t.Cleanup(func() {
+		g.h.HardDelete(t, &domain.AnnouncementAttachment{}, "announcement_id=?", id)
+		g.h.HardDelete(t, &domain.Announcement{}, "id=?", id)
+	})
+	detail := path + "/" + strconv.FormatUint(id, 10)
+	read := func(t *testing.T) service.CreateAnnouncementReq {
+		t.Helper()
+		res := api.Get(t, detail, b)
+		require.Equal(t, 200, res.Status)
+		var got service.CreateAnnouncementReq
+		res.DecodeData(t, &got)
+		return got
+	}
+	original := read(t)
+	require.Len(t, original.Attachments, 1)
+	require.Contains(t, original.CoverURL, "Signature=")
+	require.Contains(t, original.Attachments[0].FileURL, "Signature=")
+	viewer := mediaEditor(t, g, "announcement:view")
+	require.Equal(t, 403, api.PutJSONWithToken(t, detail, viewer, original).Status)
+	t.Run("new announcement", func(t *testing.T) {
+		require.Equal(t, 403, api.PostJSONWithToken(t, path, b, original).Status)
+	})
+	original.Title = "Edited"
+	require.Equal(t, 200, api.PutJSONWithToken(t, detail, b, original).Status)
+	current := read(t)
+	require.Equal(t, "Edited", current.Title)
+	require.Len(t, current.Attachments, 1)
+	for key, ref := range map[string]string{cover.FileURL: current.CoverURL, file.FileURL: current.Attachments[0].FileURL} {
+		u, err := url.Parse(ref)
+		require.NoError(t, err)
+		require.Equal(t, "/"+key, u.Path)
+		require.NotEmpty(t, u.Query().Get("Signature"))
+	}
+
+	deny := func(t *testing.T, change gin.H) {
+		t.Helper()
+		change["title"] = "Rejected"
+		require.Equal(t, 403, api.PutJSONWithToken(t, detail, b, change).Status)
+		require.Equal(t, "Edited", read(t).Title)
+	}
+	att := current.Attachments[0]
+	t.Run("duplicate", func(t *testing.T) {
+		deny(t, gin.H{"attachments": []service.AnnouncementAttachmentIn{att, att}})
+	})
+	t.Run("cover cannot become an attachment", func(t *testing.T) {
+		deny(t, gin.H{"attachments": []gin.H{{"file_url": current.CoverURL}}})
+	})
+	t.Run("attachment cannot become a cover", func(t *testing.T) {
+		deny(t, gin.H{"cover_url": att.FileURL})
+	})
+	t.Run("linked to a different announcement", func(t *testing.T) {
+		other := adminUpload(t, g, a, "announcement")
+		created := api.PostJSONWithToken(t, path, a, gin.H{"title": "Other", "attachments": []*service.UploadResult{other}})
+		require.Equal(t, 201, created.Status)
+		var second struct{ ID uint64 }
+		created.DecodeData(t, &second)
+		t.Cleanup(func() {
+			g.h.HardDelete(t, &domain.AnnouncementAttachment{}, "announcement_id=?", second.ID)
+			g.h.HardDelete(t, &domain.Announcement{}, "id=?", second.ID)
+		})
+		deny(t, gin.H{"attachments": []*service.UploadResult{other}})
+	})
+	t.Run("different garden", func(t *testing.T) {
+		other := seedKindergartenWithChannel(t, g.h, "other", domain.AppChannelDedicated)
+		set := func(kg uint64) {
+			require.NoError(t, g.h.DB.Model(&domain.File{}).Where("id=?", cover.ID).Update("kindergarten_id", kg).Error)
+		}
+		set(other.ID)
+		t.Cleanup(func() { set(g.kg.ID) })
+		deny(t, gin.H{"cover_url": current.CoverURL})
+	})
+	t.Run("unproven source", func(t *testing.T) {
+		set := func(v any) {
+			require.NoError(t, g.h.DB.Model(&domain.File{}).Where("id=?", file.ID).Update("source_role", v).Error)
+		}
+		set(nil)
+		t.Cleanup(func() { set(auth.ClientScopeAdminWeb) })
+		deny(t, gin.H{"attachments": current.Attachments})
+	})
+	t.Run("mixed and removed", func(t *testing.T) {
+		next := adminUpload(t, g, b, "announcement")
+		attachments := []service.AnnouncementAttachmentIn{{FileURL: next.FileURL}, att}
+		require.Equal(t, 200, api.PutJSONWithToken(t, detail, b, gin.H{"attachments": attachments}).Status)
+		require.Len(t, read(t).Attachments, 2)
+		require.Equal(t, 200, api.PutJSONWithToken(t, detail, b, gin.H{"attachments": []gin.H{}, "cover_url": ""}).Status)
+		cleared := read(t)
+		require.Empty(t, cleared.Attachments)
+		require.Empty(t, cleared.CoverURL)
+		deny(t, gin.H{"attachments": current.Attachments})
 	})
 }
