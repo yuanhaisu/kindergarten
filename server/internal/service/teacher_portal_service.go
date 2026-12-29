@@ -933,7 +933,8 @@ func (s *TeacherPortalService) GetNotice(ctx context.Context, tc *TeacherPortalC
 		return nil, err
 	}
 	var creator domain.User
-	if _, dedicated := sessionFrom(ctx); dedicated {
+	_, dedicated := sessionFrom(ctx)
+	if dedicated {
 		mediaFrom(ctx).peerNoticeID = n.ID
 		profiles, err := dedicatedDisplayQuery(ctx, s.db, tc.KindergartenID, domain.ClientRoleTeacher)
 		if err != nil {
@@ -954,7 +955,7 @@ func (s *TeacherPortalService) GetNotice(ctx context.Context, tc *TeacherPortalC
 	creatorView := map[string]any{
 		"id": n.CreatorID, "nickname": creator.Nickname, "avatar": creator.Avatar,
 	}
-	return map[string]any{
+	detail := map[string]any{
 		"id": n.ID, "category": n.Category, "category_label": teacherPortalNoticeCategoryLabel(n.Category),
 		"title": n.Title, "content": n.Content, "class_names": namesByNotice[n.ID], "need_confirm": n.NeedConfirm,
 		"status": n.Status, "status_label": teacherPortalNoticeStatusLabel(n.Status),
@@ -968,7 +969,11 @@ func (s *TeacherPortalService) GetNotice(ctx context.Context, tc *TeacherPortalC
 		"creator":      creatorView,
 		"scheduled_at": formatOptionalTime(n.ScheduledAt),
 		"published_at": formatOptionalTime(n.PublishedAt), "created_at": n.CreatedAt.UTC().Format(time.RFC3339),
-	}, nil
+	}
+	if dedicated {
+		detail["can_edit"] = checkTeacherNoticeEdit(n, tc.UserID, dedicated) == nil
+	}
+	return detail, nil
 }
 
 func noticePercent(readUsers, parentTotal int64) string {
@@ -978,14 +983,25 @@ func noticePercent(readUsers, parentTotal int64) string {
 	return fmt.Sprintf("%d%%", readUsers*100/parentTotal)
 }
 
+func checkTeacherNoticeEdit(n *domain.Notice, teacherID uint64, dedicated bool) error {
+	if n.Status != domain.NoticeStatusDraft && n.Status != domain.NoticeStatusScheduled {
+		return ErrTeacherNoticeState
+	}
+	// 退回草稿会取消原投递，不会经过发布时的作者校验。
+	if dedicated && n.CreatorID != teacherID {
+		return ErrTeacherForbidden
+	}
+	return nil
+}
+
 func (s *TeacherPortalService) UpdateNotice(ctx context.Context, tc *TeacherPortalContext, id uint64, req TeacherNoticeInput) (map[string]any, error) {
 	n, err := s.getVisibleNotice(ctx, tc, id)
 	if err != nil {
 		return nil, err
 	}
-	// 状态机 D6：已发布/已撤回不可再改，必须走撤回。
-	if n.Status != domain.NoticeStatusDraft && n.Status != domain.NoticeStatusScheduled {
-		return nil, ErrTeacherNoticeState
+	_, dedicated := sessionFrom(ctx)
+	if err := checkTeacherNoticeEdit(n, tc.UserID, dedicated); err != nil {
+		return nil, err
 	}
 	title := strings.TrimSpace(req.Title)
 	content := strings.TrimSpace(req.Content)
