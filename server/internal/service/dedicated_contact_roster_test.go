@@ -93,3 +93,22 @@ func TestDedicatedContactPortalRoster(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, rows)
 }
+
+func TestDedicatedPortalChannelMatch(t *testing.T) {
+	f := setupContacts(t)
+	m := miniSession{app: LiveMiniapp{KindergartenID: f.kgA.ID}}
+	ctx := m.context(f.ctx)
+	roster, err := loadPortalRoster(ctx, f.db, f.kgA.ID, domain.ClientRoleParent, nil)
+	require.NoError(t, err)
+	require.NotNil(t, roster)
+	_, err = loadPortalRoster(ctx, f.db, f.kgB.ID, domain.ClientRoleParent, nil)
+	require.ErrorIs(t, err, ErrTokenRevoked)
+
+	// An in-flight dedicated request must not read shared contact fields.
+	require.NoError(t, f.db.Model(&f.kgA).Update("app_channel", domain.AppChannelShared).Error)
+	_, err = loadPortalRoster(ctx, f.db, f.kgA.ID, domain.ClientRoleParent, nil)
+	require.ErrorIs(t, err, ErrTokenRevoked)
+	roster, err = loadPortalRoster(f.ctx, f.db, f.kgA.ID, domain.ClientRoleParent, nil)
+	require.NoError(t, err)
+	require.Nil(t, roster)
+}

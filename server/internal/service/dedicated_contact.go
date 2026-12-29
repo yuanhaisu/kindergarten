@@ -122,8 +122,14 @@ func loadRosterContacts(ctx context.Context, db *gorm.DB, kgID uint64, role stri
 // unreviewed legacy accounts, disabled profiles or removed roles.
 func loadPortalRoster(ctx context.Context, db *gorm.DB, kgID uint64, role string, ids []uint64) (contactRoster, error) {
 	kg, err := contactGarden(db.WithContext(ctx), kgID, false)
-	if err != nil || kg.AppChannel == domain.AppChannelShared {
+	if err != nil {
 		return nil, err
+	}
+	if m, dedicated := sessionFrom(ctx); dedicated && (m.app.KindergartenID != kgID || kg.AppChannel != domain.AppChannelDedicated) {
+		return nil, ErrTokenRevoked
+	}
+	if kg.AppChannel == domain.AppChannelShared {
+		return nil, nil
 	}
 	roster := make(contactRoster, len(ids))
 	if len(ids) == 0 {

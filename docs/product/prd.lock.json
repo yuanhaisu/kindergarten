@@ -136,7 +136,7 @@
         "hash": "65bc692c66153857a0581c2136d689d804c7d5c8d0c9ebbc0a146be5985f3042"
       },
       "contracts": {
-        "backend/api/api-teacher/04-notices.md": "227de07a8ca06f79e4e8ebaafd2d4cf87c2aca16bd4e493d19aa0d8c2f87f1ab"
+        "backend/api/api-teacher/04-notices.md": "9934490b43ec2fd91b26ed2c285c2fa6288ba70301521f6c1373c728c9646f7d"
       },
       "states": [
         "default",
@@ -147,7 +147,7 @@
         "error"
       ],
       "reviewedAt": "2026-12-29",
-      "reason": "DMP 通知列表只打开目标详情，新增原件预览字段仅由编辑页使用。核对列表入口与作者权限后确认无需变更。"
+      "reason": "本轮复核列表仍只打开回执入口，催读拒绝不产生发送状态，列表不变。"
     },
     "teacher/08a-notice-detail": {
       "scope": "v1",
@@ -166,7 +166,7 @@
         "hash": "38232f0b48b187b112e09824732ff258b85ee05a1eeebfe88161bee1846655b6"
       },
       "contracts": {
-        "backend/api/api-teacher/04-notices.md": "227de07a8ca06f79e4e8ebaafd2d4cf87c2aca16bd4e493d19aa0d8c2f87f1ab"
+        "backend/api/api-teacher/04-notices.md": "9934490b43ec2fd91b26ed2c285c2fa6288ba70301521f6c1373c728c9646f7d"
       },
       "states": [
         "published",
@@ -178,7 +178,7 @@
         "error"
       ],
       "reviewedAt": "2026-12-29",
-      "reason": "DMP 核对原作者无目标草稿和定时通知的编辑、审核与签发前移除原图。补充详情 ID 与编辑预览的关联约束。"
+      "reason": "本轮复核通知详情只展示数据并跳转回执，权限拒绝无需修改详情交互。"
     },
     "teacher/08b-notice-receipts": {
       "scope": "v1",
@@ -194,10 +194,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-08b-notice-receipts.md",
-        "hash": "30cc8455463e21f2d2b1092a884e304daa40128aa6b37997aa1807bb03680a30"
+        "hash": "941889855125cdff94d61afaa28ef6e8d2e442ffa4940243a2b072ca3f5440ff"
       },
       "contracts": {
-        "backend/api/api-teacher/04-notices.md": "227de07a8ca06f79e4e8ebaafd2d4cf87c2aca16bd4e493d19aa0d8c2f87f1ab"
+        "backend/api/api-teacher/04-notices.md": "9934490b43ec2fd91b26ed2c285c2fa6288ba70301521f6c1373c728c9646f7d"
       },
       "states": [
         "unread",
@@ -211,7 +211,7 @@
         "error"
       ],
       "reviewedAt": "2026-12-29",
-      "reason": "DMP 编辑预览不创建通知与回执。核对本页按已发布通知编号读取回执和催读，接口字段及分母不变。"
+      "reason": "专属园整单核验催读权限。403 在未读回执内提示，失败不减少未读且不占用去重窗口。"
     },
     "teacher/09-tasks-index": {
       "scope": "v1",

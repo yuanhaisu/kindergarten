@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -278,10 +279,12 @@ func (s *AdminService) CreateAdmin(ctx context.Context, kindergartenID, operator
 			if err := s.bumpTenantEpoch(ctx, u.ID); err != nil {
 				return fmt.Errorf("%w: %v", ErrAuthStorageUnavailable, err)
 			}
-			if err := tx.Model(u).Updates(map[string]any{
-				"nickname":      strings.TrimSpace(req.Nickname),
-				"password_hash": hash,
-			}).Error; err != nil {
+			// 复用登录账号不授予专属园覆盖既有昵称的权限。
+			updates := map[string]any{"password_hash": hash}
+			if kg.AppChannel == domain.AppChannelShared {
+				updates["nickname"] = strings.TrimSpace(req.Nickname)
+			}
+			if err := tx.Model(u).Updates(updates).Error; err != nil {
 				return err
 			}
 		}
@@ -310,8 +313,11 @@ func (s *AdminService) CreateAdmin(ctx context.Context, kindergartenID, operator
 	if err != nil {
 		return nil, err
 	}
-	s.logOp(ctx, kindergartenID, operatorID, "admins", "create", "admin", newUserID,
-		fmt.Sprintf(`{"phone":%q,"nickname":%q,"role_id":%d}`, redact.Phone(req.Phone), redact.Name(req.Nickname), roleID), ip, ua)
+	detail := fmt.Sprintf(`{"phone":%q,"nickname":%q,"role_id":%d}`, redact.Phone(req.Phone), redact.Name(req.Nickname), roleID)
+	if resetExisting && kg.AppChannel == domain.AppChannelDedicated {
+		detail = fmt.Sprintf(`{"phone":%q,"role_id":%d}`, redact.Phone(req.Phone), roleID)
+	}
+	s.logOp(ctx, kindergartenID, operatorID, "admins", "create", "admin", newUserID, detail, ip, ua)
 	if resetExisting {
 		// 既有账号的口令被创建流程覆盖，单独记一条重置审计：只留 "create"
 		// 会让这次凭据变更看起来像建了个新账号。
@@ -362,11 +368,26 @@ func (s *AdminService) UpdateAdmin(ctx context.Context, kindergartenID, operator
 		}
 		roleID = ar.ID
 	}
+	var wroteName bool
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		writable, err := s.admins.LockAdminNameScope(tx, kindergartenID, targetUserID, ur.ID)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return fmt.Errorf("NOT_FOUND")
+		}
+		if err != nil {
+			return err
+		}
 		if req.Nickname != nil {
-			if err := tx.Model(&domain.User{}).Where("id = ?", targetUserID).
-				Update("nickname", strings.TrimSpace(*req.Nickname)).Error; err != nil {
-				return err
+			name := strings.TrimSpace(*req.Nickname)
+			// 角色表单总是回传显示值。受保护账号的空回显只表示保持原值。
+			if !writable && name != "" {
+				return ErrDedicatedContactReview
+			}
+			if writable {
+				if err := tx.Model(&domain.User{}).Where("id = ?", targetUserID).Update("nickname", name).Error; err != nil {
+					return err
+				}
+				wroteName = true
 			}
 		}
 		if req.RoleID != nil {
@@ -389,7 +410,7 @@ func (s *AdminService) UpdateAdmin(ctx context.Context, kindergartenID, operator
 		return nil, fmt.Errorf("NOT_FOUND")
 	}
 	detail := map[string]any{}
-	if req.Nickname != nil {
+	if wroteName {
 		detail["nickname"] = redact.Name(*req.Nickname)
 	}
 	if req.RoleID != nil {

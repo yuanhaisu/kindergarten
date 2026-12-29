@@ -1288,8 +1288,7 @@ func (h *Handler) ParentClassInfo(c *gin.Context) {
 		return
 	}
 	data, err := h.parentPortalSvc.ClassInfo(c.Request.Context(), pc)
-	if errors.Is(err, service.ErrAuthStorageUnavailable) {
-		response.ErrUnavailable(c, "班级老师资料暂不可用，请稍后再试")
+	if writeDirectoryError(c, err) {
 		return
 	}
 	if err != nil {

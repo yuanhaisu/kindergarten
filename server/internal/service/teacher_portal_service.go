@@ -1679,7 +1679,7 @@ func (s *TeacherPortalService) ListGrowthLogs(ctx context.Context, tc *TeacherPo
 	for _, r := range rows {
 		list = append(list, teacherPortalGrowthMap(r))
 	}
-	if err := s.enrichGrowthLogsBatch(ctx, rows, list); err != nil {
+	if err := s.enrichGrowthLogsBatch(ctx, tc.ClassID, rows, list); err != nil {
 		return nil, err
 	}
 	return map[string]any{"list": list, "total": total, "page": q.Page, "page_size": q.PageSize}, nil
@@ -1691,7 +1691,7 @@ func teacherPortalGrowthMap(r domain.GrowthDailyLog) map[string]any {
 
 // enrichGrowthLogsBatch 为列表页记录批量补齐卡片渲染所需字段（发布者/照片预览/互动统计/相关孩子数）。
 // 先收集本页 logIDs 再分批查询，避免逐条 N+1。
-func (s *TeacherPortalService) enrichGrowthLogsBatch(ctx context.Context, rows []domain.GrowthDailyLog, list []map[string]any) error {
+func (s *TeacherPortalService) enrichGrowthLogsBatch(ctx context.Context, class uint64, rows []domain.GrowthDailyLog, list []map[string]any) error {
 	if len(rows) == 0 {
 		return nil
 	}
@@ -1705,7 +1705,7 @@ func (s *TeacherPortalService) enrichGrowthLogsBatch(ctx context.Context, rows [
 			targetLogIDs = append(targetLogIDs, r.ID)
 		}
 	}
-	creatorByID, err := s.growthCreatorMap(ctx, creatorIDs)
+	creatorByID, err := s.growthCreatorMap(ctx, class, creatorIDs)
 	if err != nil {
 		return err
 	}
@@ -1782,13 +1782,13 @@ func (s *TeacherPortalService) enrichGrowthLogsBatch(ctx context.Context, rows [
 }
 
 // growthCreatorMap 批量取发布者展示信息。
-func (s *TeacherPortalService) growthCreatorMap(ctx context.Context, creatorIDs []uint64) (map[uint64]map[string]any, error) {
+func (s *TeacherPortalService) growthCreatorMap(ctx context.Context, class uint64, creatorIDs []uint64) (map[uint64]map[string]any, error) {
 	out := make(map[uint64]map[string]any)
 	if len(creatorIDs) == 0 {
 		return out, nil
 	}
 	if m, dedicated := sessionFrom(ctx); dedicated {
-		people, err := loadDedicatedMemberDisplays(ctx, s.db, m.app.KindergartenID, domain.ClientRoleTeacher, creatorIDs)
+		people, err := s.growthClassTeachers(ctx, m.app.KindergartenID, class, creatorIDs)
 		if err != nil {
 			return nil, err
 		}
@@ -1962,7 +1962,7 @@ func (s *TeacherPortalService) GetGrowthLog(ctx context.Context, tc *TeacherPort
 	m["related_students"] = related
 	m["related_students_count"] = len(related)
 	// 发布者
-	creators, err := s.growthCreatorMap(ctx, []uint64{r.CreatorID})
+	creators, err := s.growthCreatorMap(ctx, r.ClassID, []uint64{r.CreatorID})
 	if err != nil {
 		return nil, err
 	}
@@ -6256,18 +6256,11 @@ func (s *TeacherPortalService) taskCheckins(ctx context.Context, db *gorm.DB, tc
 		log.L(ctx).Error("task checkins load history failed", "task", id, "err", err)
 		return nil, err
 	}
-	actorSet := make(map[uint64]struct{})
+	actorNames := make(guardianNames, len(rows))
 	for _, revisions := range historyByCheckin {
-		for _, revision := range revisions {
-			actorSet[revision.ActorUserID] = struct{}{}
-		}
+		actorNames.includeRevisions(revisions)
 	}
-	actorIDs := make([]uint64, 0, len(actorSet))
-	for actorID := range actorSet {
-		actorIDs = append(actorIDs, actorID)
-	}
-	actorNames, err := s.taskHistoryActorNames(ctx, db, actorIDs)
-	if err != nil {
+	if err := actorNames.loadTaskActors(ctx, db, tc); err != nil {
 		log.L(ctx).Error("task checkins load history actors failed", "task", id, "err", err)
 		return nil, err
 	}
@@ -6302,12 +6295,7 @@ func (s *TeacherPortalService) taskCheckins(ctx context.Context, db *gorm.DB, tc
 			"date": r.Date.Format("2006-01-02"),
 		}
 		history := taskCheckInHistoryPage(historyByCheckin[r.ID], historyTotals[r.ID],
-			pagination.Query{Page: 1, PageSize: 3}, func(actorID uint64) string {
-				if name := actorNames[actorID]; name != "" {
-					return name
-				}
-				return "家长"
-			})
+			pagination.Query{Page: 1, PageSize: 3}, actorNames.forStudent(r.StudentID))
 		item["history_summary"] = history.Items
 		item["history_total"] = history.Total
 		// 补充回应：始终给数组（空数组而不是 null），客户端少一层判空。

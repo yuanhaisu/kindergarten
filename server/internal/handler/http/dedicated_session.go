@@ -12,6 +12,20 @@ import (
 	"kindergarten-server/pkg/response"
 )
 
+// A membership may change between session validation and a directory read.
+// Preserve the same retry and reauthentication semantics on both paths.
+func writeDirectoryError(c *gin.Context, err error) bool {
+	switch {
+	case errors.Is(err, service.ErrTokenRevoked):
+		response.ErrUnauthorized(c, "当前身份或版本已失效，请重新登录")
+	case errors.Is(err, service.ErrAuthStorageUnavailable):
+		response.ErrUnavailable(c, "暂时无法核实成员关系，请稍后再试")
+	default:
+		return false
+	}
+	return true
+}
+
 func (h *Handler) RequireDedicatedSession(c *gin.Context) {
 	claims := middleware.GetClaims(c)
 	if claims == nil || (claims.ClientScopeKind != domain.ClientScopeKindergarten && claims.Dedicated == nil) {

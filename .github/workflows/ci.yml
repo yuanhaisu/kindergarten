@@ -749,6 +749,7 @@ jobs:
             TestDedicatedHealthMediaPhoto TestDedicatedHealthMediaQueue \
             TestDedicatedTeacherHomeDisplayProfile TestDedicatedTeacherHomeProfileUnavailable TestDedicatedTeacherHomeRosterUnavailable \
             TestDedicatedTeacherMemberDisplays TestDedicatedClassMemberAvatarSource \
+            TestDedicatedCurrentLabels TestDedicatedTaskRevisionActors TestDedicatedReminderTargetRefusal \
             TestDedicatedParentClassTeacherDisplays TestDedicatedParentClassTeacherEligibility \
             TestDedicatedParentClassDisplayUnavailable TestDedicatedBindingReplayAfterAvatar \
             TestDedicatedFamilyDirectory TestDedicatedFamilyDirectoryAudience TestDedicatedAdminBusinessNames \
@@ -808,7 +809,7 @@ jobs:
         run: |
           set -euo pipefail
           go test -json ./internal/repository ./internal/service ./internal/handler/http ./internal/middleware ./pkg/response -count=1 -timeout=300s -p 1 \
-            -run '^Test(DedicatedContact|SharedRoster|DedicatedTeacherPhoneEditRequiresCurrentRosterPhone|MemberAvatarKeepsSeparateObjectScope|DedicatedMemberDisplaysParent|AdminRosterDisplay)' | tee /tmp/dmp-contacts.json
+            -run '^Test(DedicatedContact|SharedRoster|DedicatedTeacherPhoneEditRequiresCurrentRosterPhone|MemberAvatarKeepsSeparateObjectScope|DedicatedMemberDisplaysParent|AdminRosterDisplay|DedicatedAdministratorNameIsolation|DedicatedPortalChannelMatch)' | tee /tmp/dmp-contacts.json
           ! grep -q '"Action":"skip"' /tmp/dmp-contacts.json || exit 1
           for suffix in ScopeAndRevocation TeacherRoster ParentsAndChildren AdminScope ReviewAfterRecycle \
             TeacherTurnover ParentStatusAndRoster AssignmentRevisions StudentChanges HistoricalScope \
@@ -821,6 +822,7 @@ jobs:
           for test in TestDedicatedMemberDisplaysParent TestMemberAvatarKeepsSeparateObjectScope \
             TestAdminRosterDisplayUsesLocalArchive TestAdminRosterDisplayLocalAndHistoricalRecords \
             TestAdminRosterDisplayAdministratorSearch \
+            TestDedicatedAdministratorNameIsolation TestDedicatedPortalChannelMatch TestDedicatedContactDirectoryHTTP \
             TestSharedRosterRechecksPhoneAfterSnapshot TestDedicatedTeacherPhoneEditRequiresCurrentRosterPhone \
             TestSharedRosterSupportRestrictsOtherScopes TestSharedRosterUnbindTeacherInvitations TestSharedRosterCorrectionAudit; do
             grep -q "\"Action\":\"pass\".*\"Test\":\"$test\"" /tmp/dmp-contacts.json

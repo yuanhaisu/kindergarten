@@ -71,6 +71,9 @@ func teacherTaskListRecordOnly(c *gin.Context) bool {
 }
 
 func teacherPortalErr(c *gin.Context, err error, fallback string) {
+	if writeDirectoryError(c, err) {
+		return
+	}
 	switch {
 	case errors.Is(err, service.ErrTeacherNotFound):
 		response.ErrNotFound(c, "数据不存在或无权访问")
@@ -176,6 +179,11 @@ func teacherPickupVerificationErr(c *gin.Context, err error, fallback string) {
 // 共用的 teacherPortalErr 保持 422，避免把别的接口带崩。
 func teacherNoticeErr(c *gin.Context, err error, fallback string) {
 	if writeNoticeAuthorityError(c, err, "发布权限或接收范围已变化，请刷新后重新提交") {
+		return
+	}
+	// 催读会在事务内复核接收端和全部目标班级。任一范围失效时整单拒绝。
+	if errors.Is(err, service.ErrPairForbidden) || errors.Is(err, service.ErrTokenRevoked) {
+		response.ErrForbidden(c, "当前无权向该范围发送通知，请联系园方核对")
 		return
 	}
 	if errors.Is(err, service.ErrTeacherInvalidParams) {
@@ -1533,6 +1541,9 @@ func (h *Handler) TeacherTaskCheckins(c *gin.Context) {
 }
 
 func teacherTaskCheckinHistoryErr(c *gin.Context, err error) {
+	if writeDirectoryError(c, err) {
+		return
+	}
 	switch {
 	case errors.Is(err, service.ErrTeacherNotFound):
 		response.ErrNotFound(c, "提交或任务不存在")

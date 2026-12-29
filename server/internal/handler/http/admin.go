@@ -108,6 +108,10 @@ func (h *Handler) UpdateAdmin(c *gin.Context) {
 	uid := middleware.GetUserID(c)
 	data, err := h.adminSvc.UpdateAdmin(c.Request.Context(), kgID, uid, id, req, c.ClientIP(), c.GetHeader("User-Agent"))
 	if err != nil {
+		if errors.Is(err, service.ErrDedicatedContactReview) {
+			response.ErrConflict(c, "该账号的昵称暂不能在本园修改，请保留空白后保存角色")
+			return
+		}
 		if err.Error() == "NO_KINDERGARTEN" {
 			response.ErrForbidden(c, "未绑定园所，请重新登录")
 			return

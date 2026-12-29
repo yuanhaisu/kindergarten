@@ -71,6 +71,28 @@ func (r *AdminRepo) ListAdmins(
 	return rows, total, err
 }
 
+// LockAdminNameScope uses the same ownership evidence as ListAdmins. A
+// hidden nickname and a locally editable empty nickname are different cases.
+// This query runs inside the role change transaction, before any local edits.
+func (r *AdminRepo) LockAdminNameScope(tx *gorm.DB, kg, user, roleID uint64) (bool, error) {
+	var state struct {
+		Writable bool
+	}
+	result := tx.Raw(`SELECT (BINARY rd_k.app_channel='shared' OR
+ (BINARY rd_k.app_channel='dedicated' AND (`+rosterRecordedHere("u")+`))) AS writable
+ FROM users u
+ JOIN user_roles ar ON ar.user_id=u.id AND ar.id=? AND BINARY ar.role='admin' AND ar.deleted_at IS NULL
+ JOIN kindergartens rd_k ON rd_k.id=ar.kindergarten_id AND rd_k.deleted_at IS NULL`+rosterDisplayJoins("u", "admin")+`
+ WHERE u.id=? AND rd_k.id=? AND u.deleted_at IS NULL AND (rd_r.id IS NULL OR rd_r.id=ar.id) FOR UPDATE`, roleID, user, kg).Scan(&state)
+	if result.Error != nil {
+		return false, result.Error
+	}
+	if result.RowsAffected != 1 {
+		return false, gorm.ErrRecordNotFound
+	}
+	return state.Writable, nil
+}
+
 func (r *AdminRepo) CountAdminRoles(ctx context.Context, kindergartenID uint64) (int64, error) {
 	var n int64
 	err := r.db.WithContext(ctx).Model(&domain.AdminRole{}).
