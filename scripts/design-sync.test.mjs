@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { loadReviewInputs, verifyReview } from './design-sync-review.mjs';
 import { fileURLToPath } from 'node:url';
 import {
   BATCH,
@@ -38,13 +39,14 @@ test('manifest matches the committed pages.json', () => {
 });
 
 test('every page has a lock entry with current source and dependency hashes', () => {
-  const lock = loadLock();
+  const inputs = loadReviewInputs(entries);
+  verifyReview(inputs);
+  const { lock } = inputs;
   for (const entry of entries) {
     const saved = lock.pages[`${entry.surface}/${entry.slug}`];
     assert.ok(saved, `missing lock entry: ${entry.surface}/${entry.slug}`);
     assert.equal(saved.source, entry.path);
-    assert.equal(saved.sha256, sha256File(path.join(repoRoot, entry.path)));
-    assert.equal(saved.depsSha, depsSha(entry));
+    // verifyReview checks source and dependency hashes for every entry, including rollbacks.
     assert.equal(saved.title, entry.title);
     assert.equal(saved.tabbar, entry.tabbar);
     if (saved.status === 'pending') {
@@ -371,4 +373,47 @@ test('reopen treats legacy reviewed entries as accepted during shared drift', ()
   } finally {
     fixture.cleanup();
   }
+});
+
+// 常规页面仍精确对照旧锁。只有逐页复核的本轮专属候选同时核对新、旧两组指纹。
+// 候选仅供 PR 自测使用，不能替代 design:check 或 design:release。
+test('dedicated review binds the old lock, the exact candidate and no other drift', async (t) => {
+  const source = loadReviewInputs(entries);
+  const first = 'teacher/01-workbench';
+  const indirect = 'teacher/04-growth-index';
+  const other = 'parent/30-kindergartens';
+  const changed = '0'.repeat(64);
+  assert.equal(Object.keys(source.review.pages).length, 15);
+  verifyReview(source);
+  for (const [description, edit] of [
+    ['rewritten old lock', data => { data.lockDigest = changed; }],
+    ['rewritten candidate record', data => { data.reviewDigest = changed; }],
+    ['wrong previous dependencies', data => { data.lock.pages[first].depsSha = changed; }],
+    ['candidate silently promoted', data => { data.review.status = 'accepted'; }],
+    ['source modified again', data => { data.current[first].sha256 = changed; }],
+    ['source silently rolled back', data => { data.current[first].sha256 = data.lock.pages[first].sha256; }],
+    ['dependency-only page modified', data => { data.current[indirect].depsSha = changed; }],
+    ['dependency-only page silently rolled back', data => { data.current[indirect].depsSha = data.lock.pages[indirect].depsSha; }],
+    ['unreviewed parent change', data => { data.current[other].sha256 = changed; }],
+    ['unexpected new page', data => { data.current.extra = data.current[first]; }],
+    ['missing candidate page', data => { delete data.current[first]; }],
+    ['changed historical status', data => { data.lock.pages[first].status = 'pending'; }],
+    ['wrong historical source', data => { data.lock.pages[first].source = data.lock.pages[indirect].source; }],
+    ['unreviewed teacher page', data => { data.review.pages['teacher/extra'] = data.review.pages[first]; }],
+    ['missing review row', data => { delete data.review.pages[first]; }],
+    ['review without evidence', data => { data.review.pages[first].evidence = ''; }],
+    ['changed session utility', data => { data.support['teacher/src/utils/dedicatedSession.mjs'] = changed; }],
+    ['changed build guard', data => { data.support['scripts/dedicated-miniapps/page-guard.mjs'] = changed; }],
+    ['changed consent page', data => { data.support['teacher/src/pages/auth/consent.vue'] = changed; }],
+  ]) {
+    await t.test(description, () => {
+      const data = structuredClone(source);
+      edit(data);
+      assert.throws(() => verifyReview(data), assert.AssertionError);
+    });
+  }
+  // The legacy release check must still report these exact files as stale.
+  const lock = loadLock();
+  const stale = entries.filter(entry => staleReasons(entry, lock.pages[`${entry.surface}/${entry.slug}`]).length);
+  assert.deepEqual(stale.map(entry => `${entry.surface}/${entry.slug}`).sort(), Object.keys(source.review.pages).sort());
 });

@@ -337,3 +337,51 @@ test("TC-NEW-HTH-0030 页面文案随班级范围切换，重试状态可清理"
   assert.doesNotMatch(source, /提交全班正常/)
   assert.doesNotMatch(source, /failedPickupIDs/)
 })
+
+test("专属晨检相机返回前更换会话，旧照片不上传，新拍照仍可保存", async () => {
+  const teacherSession = { version: 5 }
+  const uploads = [], links = [], notifications = []
+  let camera
+  const state = loadSfcSetup(new URL("../src/pages/doctor/checkin.vue", import.meta.url), {
+    imports: {
+      vue,
+      "@dcloudio/uni-app": { onLoad() {} },
+      "@/utils/login": {},
+      "@/utils/dedicatedSession.mjs": { teacherSession },
+      "@/api/doctor-health": {
+        async uploadHealthPhoto(file) {
+          uploads.push(file)
+          return { data: { id: 42 } }
+        },
+        async addCheckMedia(id, body) {
+          links.push([id, body.file_id, body.category])
+          return { data: { file_id: body.file_id } }
+        }
+      },
+      "@/utils/healthBatch": healthBatch,
+      "@/utils/time": { todayKey: () => "2026-12-15" },
+      "@/components/PageShell.vue": {},
+      "@/utils/mediaRefresh": { createMediaErrorHandler: () => () => {} }
+    },
+    uni: {
+      chooseImage(options) { camera = options },
+      showToast(options) { notifications.push(options.title) }
+    }
+  }).setup()
+  state.queue.value = [{ id: 101, pickup_record_id: 501 }]
+  await state.capturePhoto(501, "hand")
+  assert.deepEqual(camera.sourceType, ["camera"])
+  teacherSession.version++
+  await camera.success({ tempFilePaths: ["previous.jpg"] })
+  assert.deepEqual({ uploads, links, notifications }, { uploads: [], links: [], notifications: [] })
+  assert.equal(state.media[501], undefined)
+
+  const oldRequest = camera
+  await state.capturePhoto(501, "hand")
+  assert.notEqual(camera, oldRequest)
+  await camera.success({ tempFilePaths: ["current.jpg"] })
+  assert.deepEqual(uploads, ["current.jpg"])
+  assert.deepEqual(links, [[101, 42, "hand"]])
+  assert.equal(state.media[501].length, 1)
+  assert.deepEqual(notifications, ["照片已保存"])
+})
