@@ -2,76 +2,143 @@ package repository
 
 import (
 	"context"
-	"os"
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/mysql"
-	"gorm.io/gorm"
+
+	"kindergarten-server/internal/domain"
+	"kindergarten-server/internal/testutil/testdb"
 )
 
-// Temporary tables shadow production names only on this dedicated test connection.
+// Use the migrated schema: monthly metrics share the actual guardian query
+// with notices, including repeated references to account roles.
 func TestDashboardMetricsMySQL(t *testing.T) {
-	dsn := os.Getenv("DASHBOARD_TEST_MYSQL_DSN")
-	if dsn == "" {
-		t.Skip("DASHBOARD_TEST_MYSQL_DSN not configured")
+	tx := testdb.Open(t).Begin()
+	require.NoError(t, tx.Error)
+	t.Cleanup(func() { require.NoError(t, tx.Rollback().Error) })
+	create := func(rows ...any) {
+		t.Helper()
+		for _, row := range rows {
+			require.NoError(t, tx.Create(row).Error)
+		}
 	}
-	db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
-	sqlDB, err := db.DB()
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
-	err = db.Connection(func(tx *gorm.DB) error {
-		for _, q := range []string{
-			"CREATE TEMPORARY TABLE leave_requests (kindergarten_id INT,status INT,start_date DATE,leave_type VARCHAR(16),deleted_at DATETIME)",
-			"INSERT INTO leave_requests VALUES (7,1,'2026-12-01','sick',NULL),(7,1,'2026-12-31','sick',NULL),(8,1,'2026-12-01','sick',NULL),(7,0,'2026-12-01','personal',NULL),(7,1,'2027-01-01','other',NULL),(7,1,'2026-12-05','personal',NOW())",
-			"CREATE TEMPORARY TABLE notices(id INT, kindergarten_id INT,status INT,published_at DATETIME, deleted_at DATETIME)",
-			"CREATE TEMPORARY TABLE notice_targets(notice_id INT, kindergarten_id INT,class_id INT,deleted_at DATETIME)",
-			"INSERT INTO notice_targets VALUES(1,7,1,NULL),(2,7,1,NULL),(2,7,2,NULL),(3,7,1,NULL),(4,8,1,NULL),(5,7,1,NULL),(1,8,1,NULL),(4,8,2,NULL),(4,8,3,NULL),(4,8,4,NULL)",
-			"CREATE TEMPORARY TABLE kindergartens(id INT,app_channel VARCHAR(16),deleted_at DATETIME)",
-			"INSERT INTO kindergartens VALUES(7,'shared',NULL),(8,'dedicated',NULL)",
-			"CREATE TEMPORARY TABLE classes(id INT,kindergarten_id INT,status INT,deleted_at DATETIME)",
-			"INSERT INTO classes VALUES(1,7,1,NULL),(2,7,1,NULL),(1,8,1,NULL),(3,8,0,NULL),(4,8,1,NOW())",
-			"CREATE TEMPORARY TABLE students(id INT,kindergarten_id INT,class_id INT,status INT,deleted_at DATETIME)",
-			"INSERT INTO students VALUES(1,7,1,1,NULL),(2,7,2,1,NULL),(3,7,2,3,NULL),(4,8,1,1,NULL),(5,8,1,3,NULL),(6,8,2,1,NULL),(7,8,3,1,NULL),(8,8,4,1,NULL)",
-			"CREATE TEMPORARY TABLE student_parents(student_id INT,user_id INT,deleted_at DATETIME)",
-			"INSERT INTO student_parents VALUES(1,10,NULL),(2,10,NULL),(3,11,NULL),(4,12,NULL),(5,13,NULL),(6,14,NULL),(7,15,NULL),(8,16,NULL)",
-			"CREATE TEMPORARY TABLE notice_read_logs(notice_id INT,user_id INT,deleted_at DATETIME)",
-			"INSERT INTO notice_read_logs VALUES(1,10,NULL),(1,12,NULL),(2,11,NOW()),(4,12,NULL),(4,13,NULL)",
-		} {
-			if err := tx.Exec(q).Error; err != nil {
-				return err
-			}
+	start := time.Date(2026, 12, 1, 0, 0, 0, 0, time.FixedZone("CST", 8*3600))
+	end := start.AddDate(0, 1, 0)
+	shared := domain.Kindergarten{Name: "metrics-shared", AppChannel: domain.AppChannelShared}
+	private := domain.Kindergarten{Name: "metrics-dedicated", AppChannel: domain.AppChannelDedicated}
+	blank := domain.Kindergarten{Name: "metrics-empty", AppChannel: domain.AppChannelDedicated}
+	create(&shared, &private, &blank)
+	class := func(kg uint64, name string) uint64 {
+		t.Helper()
+		c := domain.Class{KindergartenID: kg, Name: name, Status: 1}
+		create(&c)
+		return c.ID
+	}
+	one, two := class(shared.ID, "one"), class(shared.ID, "two")
+	active, inactive, deleted := class(private.ID, "active"), class(private.ID, "inactive"), class(private.ID, "deleted")
+	require.NoError(t, tx.Model(&domain.Class{}).Where("id = ?", inactive).Update("status", 0).Error)
+	require.NoError(t, tx.Delete(&domain.Class{}, deleted).Error)
+
+	child := func(kg, cls, user uint64, status int8) uint64 {
+		t.Helper()
+		s := domain.Student{KindergartenID: kg, ClassID: cls, Name: "child", Status: status,
+			Birthday: start.AddDate(-4, 0, 0), EnrollDate: start.AddDate(-1, 0, 0)}
+		create(&s)
+		create(&domain.StudentParent{StudentID: s.ID, UserID: user, Relation: domain.RelationMother})
+		return s.ID
+	}
+	guardian := func(index int) uint64 {
+		t.Helper()
+		u := domain.User{Nickname: "guardian"}
+		create(&u)
+		create(&domain.UserRole{UserID: u.ID, Role: "parent", KindergartenID: &private.ID},
+			&domain.ParentProfile{UserID: u.ID, KindergartenID: private.ID, Status: 1},
+			&domain.DedicatedContact{UserID: u.ID, KindergartenID: private.ID, Role: "parent",
+				Phone: fmt.Sprintf("130000000%02d", index), AuthVersion: 1, Active: true, Confirmed: true})
+		return u.ID
+	}
+	var sibling, former domain.User
+	create(&sibling, &former)
+	a := child(shared.ID, one, sibling.ID, 1)
+	child(shared.ID, two, sibling.ID, 1)
+	child(shared.ID, two, former.ID, 3)
+	current, left := guardian(1), guardian(2)
+	b := child(private.ID, active, current, 1)
+	child(private.ID, active, left, 3)
+	child(private.ID, two, guardian(3), 1) // class belongs to the other garden
+	child(private.ID, inactive, guardian(4), 1)
+	child(private.ID, deleted, guardian(5), 1)
+
+	// Keep DATE inputs independent of the DSN zone. Notices use real instants.
+	leave := func(kg, cls, student, parent uint64, day, kind string, status domain.LeaveStatus) uint64 {
+		t.Helper()
+		require.NoError(t, tx.Exec(`INSERT INTO leave_requests
+			(kindergarten_id,class_id,student_id,applicant_id,start_date,end_date,days,leave_type,status,reason)
+			VALUES (?,?,?,?,?,?,1,?,?,'metrics')`, kg, cls, student, parent, day, day, kind, status).Error)
+		var id uint64
+		require.NoError(t, tx.Raw("SELECT LAST_INSERT_ID()").Scan(&id).Error)
+		return id
+	}
+	leave(shared.ID, one, a, sibling.ID, "2026-12-01", domain.LeaveTypeSick, domain.LeaveStatusApproved)
+	leave(shared.ID, one, a, sibling.ID, "2026-12-31", domain.LeaveTypeSick, domain.LeaveStatusApproved)
+	leave(private.ID, active, b, current, "2026-12-01", domain.LeaveTypeSick, domain.LeaveStatusApproved)
+	leave(shared.ID, one, a, sibling.ID, "2026-12-01", domain.LeaveTypePersonal, domain.LeaveStatusPending)
+	leave(shared.ID, one, a, sibling.ID, "2027-01-01", domain.LeaveTypeOther, domain.LeaveStatusApproved)
+	removed := leave(shared.ID, one, a, sibling.ID, "2026-12-05", domain.LeaveTypePersonal, domain.LeaveStatusApproved)
+	require.NoError(t, tx.Delete(&domain.LeaveRequest{}, removed).Error)
+
+	notice := func(kg uint64, at time.Time, status domain.NoticeStatus, targets ...uint64) uint64 {
+		t.Helper()
+		n := domain.Notice{KindergartenID: kg, ClassID: targets[0], CreatorID: sibling.ID, PublishedAt: &at,
+			Title: "metrics", Content: "metrics", Category: domain.NoticeCategoryOther, Status: status}
+		create(&n)
+		for _, cls := range targets {
+			create(&domain.NoticeTarget{NoticeID: n.ID, ClassID: cls, KindergartenID: kg})
 		}
-		repo := NewDashboardRepo(tx)
-		start := time.Date(2026, 12, 1, 0, 0, 0, 0, time.FixedZone("CST", 8*3600))
-		end := start.AddDate(0, 1, 0)
-		// 通知与应用一样以时间点写入，覆盖月初零点和下月零点。请假保持 DATE 字面量。
-		if err := tx.Exec("INSERT INTO notices VALUES(1,7,2,?,NULL),(2,7,2,?,NULL),(3,7,0,?,NULL),(4,8,2,?,NULL),(5,7,2,?,NULL)",
-			start, start.AddDate(0, 0, 1), start.AddDate(0, 0, 1), start.AddDate(0, 0, 2), end).Error; err != nil {
-			return err
-		}
-		ctx := context.Background()
-		leaves, err := repo.ApprovedLeaveTypes(ctx, 7, start, end)
-		require.NoError(t, err)
-		require.Equal(t, []LeaveTypeCount{{LeaveType: "sick", Total: 2}}, leaves)
-		utc := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
-		sameDates, err := repo.ApprovedLeaveTypes(ctx, 7, utc, utc.AddDate(0, 1, 0))
-		require.NoError(t, err)
-		require.Equal(t, leaves, sameDates)
-		// Shared garden 7 still counts user 11. Dedicated garden 8 excludes
-		// the departed child and classes in another garden, inactive or deleted.
-		totals, err := repo.PublishedNoticeReads(ctx, 7, start, end)
-		require.NoError(t, err)
-		require.Equal(t, NoticeReadTotals{ReadTotal: 1, TargetTotal: 3}, totals)
-		dedicated, err := repo.PublishedNoticeReads(ctx, 8, start, end)
-		require.NoError(t, err)
-		require.Equal(t, NoticeReadTotals{ReadTotal: 1, TargetTotal: 1}, dedicated)
-		empty, err := repo.PublishedNoticeReads(ctx, 9, start, end)
-		require.NoError(t, err)
-		require.Equal(t, NoticeReadTotals{}, empty)
-		return nil
-	})
+		return n.ID
+	}
+	first := notice(shared.ID, start, domain.NoticeStatusPublished, one)
+	second := notice(shared.ID, start.AddDate(0, 0, 1), domain.NoticeStatusPublished, one, two)
+	notice(shared.ID, start.AddDate(0, 0, 1), domain.NoticeStatusDraft, one)
+	own := notice(private.ID, start.AddDate(0, 0, 2), domain.NoticeStatusPublished, active, two, inactive, deleted)
+	notice(shared.ID, end, domain.NoticeStatusPublished, one)
+	create(&domain.NoticeTarget{NoticeID: first, KindergartenID: private.ID, ClassID: active})
+	read := func(n, u uint64) uint64 {
+		t.Helper()
+		log := domain.NoticeReadLog{NoticeID: n, UserID: u, ReadAt: start.AddDate(0, 0, 3)}
+		create(&log)
+		return log.ID
+	}
+	read(first, sibling.ID)
+	read(first, current)
+	require.NoError(t, tx.Delete(&domain.NoticeReadLog{}, read(second, former.ID)).Error)
+	read(own, current)
+	read(own, left)
+
+	repo := NewDashboardRepo(tx)
+	ctx := context.Background()
+	leaves, err := repo.ApprovedLeaveTypes(ctx, shared.ID, start, end)
 	require.NoError(t, err)
+	require.Equal(t, []LeaveTypeCount{{LeaveType: "sick", Total: 2}}, leaves)
+	utc := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	sameDates, err := repo.ApprovedLeaveTypes(ctx, shared.ID, utc, utc.AddDate(0, 1, 0))
+	require.NoError(t, err)
+	require.Equal(t, leaves, sameDates)
+	// Shared still counts the former student's parent. Dedicated excludes
+	// the departed child and classes in another garden, inactive or deleted.
+	totals, err := repo.PublishedNoticeReads(ctx, shared.ID, start, end)
+	require.NoError(t, err)
+	require.Equal(t, NoticeReadTotals{ReadTotal: 1, TargetTotal: 3}, totals)
+	dedicated, err := repo.PublishedNoticeReads(ctx, private.ID, start, end)
+	require.NoError(t, err)
+	require.Equal(t, NoticeReadTotals{ReadTotal: 1, TargetTotal: 1}, dedicated)
+	empty, err := repo.PublishedNoticeReads(ctx, blank.ID, start, end)
+	require.NoError(t, err)
+	require.Equal(t, NoticeReadTotals{}, empty)
+	require.NoError(t, tx.Model(&domain.DedicatedContact{}).Where("kindergarten_id = ? AND user_id = ?", private.ID, current).Update("confirmed", false).Error)
+	revoked, err := repo.PublishedNoticeReads(ctx, private.ID, start, end)
+	require.NoError(t, err)
+	require.Equal(t, NoticeReadTotals{}, revoked, "a revoked guardian no longer contributes a target or read")
 }
