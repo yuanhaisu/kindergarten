@@ -545,9 +545,9 @@ type AdminAlbumRow struct {
 	CreatorNickname string     `gorm:"column:creator_nickname"`
 }
 
-const adminAlbumSelect = `a.id, a.class_id, COALESCE(c.name, '') AS class_name,
+var adminAlbumSelect = `a.id, a.class_id, COALESCE(c.name, '') AS class_name,
 	a.title, a.category, a.album_date, a.photo_count, a.status, a.published_at,
-	a.creator_id, COALESCE(u.nickname, '') AS creator_nickname`
+	a.creator_id, ` + RosterNicknameSQL("u", "a.kindergarten_id", "") + ` AS creator_nickname`
 
 // adminAlbums 管理端共享查询骨架：园所收敛 + 未软删 + 班级/创建人展示字段。
 // classes/users 都是 BaseModel（无软删），LEFT JOIN 只为不因脏数据丢相册行。

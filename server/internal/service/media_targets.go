@@ -14,6 +14,105 @@ import (
 	"kindergarten-server/pkg/media"
 )
 
+// A family profile uses student_parents.id in each contact row. Recheck
+// the link for the selected child without exposing any extra IDs in JSON.
+func (r *mediaRead) prepareGuardians() error {
+	if r.route != "/api/v1/parent/student/profile" {
+		return nil
+	}
+	r.guardians = make(map[uint64]uint64)
+	if r.child == nil || r.role != domain.ClientRoleParent || r.child.ID != r.studentID {
+		return nil
+	}
+	var links []domain.StudentParent
+	if err := r.tx.Select("id", "user_id").Where("student_id=?", r.studentID).Find(&links).Error; err != nil {
+		return ErrAuthStorageUnavailable
+	}
+	for _, link := range links {
+		r.guardians[link.ID] = link.UserID
+	}
+	return nil
+}
+
+func (r *mediaRead) memberRef(ref media.Reference) media.Reference {
+	if ref.MemberAvatar && r.guardians != nil {
+		ref.ID = r.guardians[ref.ID]
+		if ref.ParentID != r.studentID {
+			ref.ID = 0
+		}
+	}
+	return ref
+}
+
+// The portal context keeps only the first class. A visible notice may
+// instead target another current class taught by this viewer. Restrict
+// member display to the intersection, including during final signing.
+func noticeMemberQuery(q *gorm.DB, noticeID, viewer uint64, role string) *gorm.DB {
+	const targets = `EXISTS (SELECT 1 FROM notice_targets nt
+		JOIN notices n ON n.id=nt.notice_id AND n.kindergarten_id=nt.kindergarten_id AND n.deleted_at IS NULL
+		JOIN classes cl ON cl.id=nt.class_id AND cl.kindergarten_id=nt.kindergarten_id AND cl.status=1 AND cl.deleted_at IS NULL
+		JOIN class_teachers viewer ON viewer.class_id=cl.id AND viewer.user_id=? AND viewer.status=1 AND viewer.deleted_at IS NULL
+		WHERE nt.notice_id=? AND nt.kindergarten_id=dp.kindergarten_id AND nt.deleted_at IS NULL
+		AND (n.status<>? OR n.creator_id=viewer.user_id) AND `
+	if role == domain.ClientRoleTeacher {
+		return q.Where(targets+`n.creator_id=dp.user_id AND EXISTS (SELECT 1 FROM class_teachers peer
+			WHERE peer.class_id=cl.id AND peer.user_id=dp.user_id AND peer.status=1 AND peer.deleted_at IS NULL))`,
+			viewer, noticeID, domain.NoticeStatusDraft)
+	}
+	return q.Where(targets+`EXISTS (SELECT 1 FROM student_parents sp
+		JOIN students st ON st.id=sp.student_id AND st.class_id=cl.id AND st.kindergarten_id=nt.kindergarten_id AND st.status=1 AND st.deleted_at IS NULL
+		WHERE sp.user_id=dp.user_id AND sp.deleted_at IS NULL))`, viewer, noticeID, domain.NoticeStatusDraft)
+}
+
+// Prime one query per represented role under the same lock used to sign.
+// A member profile is neither a global user image nor a student's photo.
+func (r *mediaRead) prepareMemberAvatars(ctx context.Context, mapped map[media.Reference]string) error {
+	if strings.HasPrefix(r.route, "/api/v1/common/") || !r.admin && r.classID == 0 {
+		return nil
+	}
+	if err := r.prepareGuardians(); err != nil {
+		return err
+	}
+	candidates := make(map[string][]uint64)
+	for ref, key := range mapped {
+		ref = r.memberRef(ref)
+		if !ref.MemberAvatar || ref.ID == 0 || ref.ID == r.uid {
+			continue
+		}
+		f, valid := r.sourceFor(ref, key)
+		if !valid || f.UserID != ref.ID || f.BizType != "avatar" || f.FileType != "image" {
+			continue
+		}
+		if f.SourceRole == domain.ClientRoleTeacher || f.SourceRole == domain.ClientRoleParent {
+			candidates[f.SourceRole] = append(candidates[f.SourceRole], ref.ID)
+		}
+	}
+	r.members = make(map[string]map[uint64]memberDisplay, len(candidates))
+	for role, ids := range candidates {
+		q, err := dedicatedDisplayQuery(ctx, r.tx, r.kg, role)
+		if err != nil {
+			return err
+		}
+		if r.role == domain.ClientRoleTeacher && r.peerNoticeID != 0 {
+			q = noticeMemberQuery(q, r.peerNoticeID, r.uid, role)
+		} else if !r.admin {
+			if role == domain.ClientRoleTeacher {
+				q = q.Where("EXISTS (SELECT 1 FROM class_teachers ct WHERE ct.class_id=? AND ct.user_id=dp.user_id AND ct.status=1 AND ct.deleted_at IS NULL)", r.classID)
+			} else {
+				q = q.Where(`EXISTS (SELECT 1 FROM student_parents sp JOIN students st ON st.id=sp.student_id
+					WHERE sp.user_id=dp.user_id AND sp.deleted_at IS NULL AND st.deleted_at IS NULL
+					AND st.status=1 AND st.class_id=? AND st.kindergarten_id=?)`, r.classID, r.kg)
+			}
+		}
+		profiles, err := readMemberDisplays(q, ids)
+		if err != nil {
+			return err
+		}
+		r.members[role] = profiles
+	}
+	return nil
+}
+
 func (r *mediaRead) avatar(ctx context.Context, ref media.Reference, f domain.File) (bool, error) {
 	if f.BizType == "pickup" {
 		if !strings.Contains(r.route, "/pickup") {
@@ -34,6 +133,10 @@ func (r *mediaRead) avatar(ctx context.Context, ref media.Reference, f domain.Fi
 	}
 	// Assignment-bound profile and temporary upload previews are separate:
 	// owning an uploaded image alone does not make it a current avatar.
+	ref = r.memberRef(ref)
+	if ref.MemberAvatar && (r.guardians != nil || ref.ID != 0) && ref.ID != f.UserID {
+		return false, nil
+	}
 	if f.UserID == r.uid && mediaFileAllowed(ctx, f, r.kg, r.uid, "avatar", false) {
 		profile, err := readDedicatedProfile(ctx, r.tx, r.uid)
 		if err != nil {
@@ -47,19 +150,14 @@ func (r *mediaRead) avatar(ctx context.Context, ref media.Reference, f domain.Fi
 	if strings.HasPrefix(r.route, "/api/v1/common/") {
 		return false, nil
 	}
-	if ref.ID != 0 && ref.ID == f.UserID {
-		q := r.tx.Table("users u").Joins("JOIN user_roles ur ON ur.user_id=u.id AND ur.deleted_at IS NULL").
-			Where("u.id=? AND u.avatar=? AND u.deleted_at IS NULL AND ur.kindergarten_id=? AND ur.role=?", f.UserID, f.FileURL, r.kg, f.SourceRole)
-		if !r.admin {
-			if f.SourceRole == domain.ClientRoleTeacher {
-				q = q.Where("EXISTS (SELECT 1 FROM class_teachers ct WHERE ct.class_id=? AND ct.user_id=u.id AND ct.status=1 AND ct.deleted_at IS NULL)", r.classID)
-			} else {
-				q = q.Where("EXISTS (SELECT 1 FROM student_parents sp JOIN students st ON st.id=sp.student_id WHERE sp.user_id=u.id AND sp.deleted_at IS NULL AND st.deleted_at IS NULL AND st.status=1 AND st.class_id=? AND st.kindergarten_id=?)", r.classID, r.kg)
-			}
+	if ref.MemberAvatar {
+		p, found := r.members[f.SourceRole][ref.ID]
+		if !found || ref.ID != f.UserID || p.IdentityID != f.SourceIdentityID ||
+			p.ContactID != f.SourceContactID || p.MemberVersion != f.SourceMemberVersion {
+			return false, nil
 		}
-		if ok, err := existsMedia(q); err != nil || ok {
-			return ok, err
-		}
+		key, ok := r.storage.ManagedKey(p.Avatar)
+		return ok && key == f.FileURL, nil
 	}
 	q := r.tx.Model(&domain.Student{}).Where("kindergarten_id=? AND status=1 AND avatar=?", r.kg, f.FileURL)
 	if ref.ID != 0 {
@@ -100,7 +198,16 @@ func (r *mediaRead) task(ctx context.Context, ref media.Reference, f domain.File
 		return q
 	}
 	if f.SourceRole == domain.ClientRoleParent {
-		q := base().Where("c.media_file_id=? AND c.media_url=? AND c.withdrawn_at IS NULL", f.ID, f.FileURL)
+		q := base().Where("c.media_file_id=? AND c.media_url=?", f.ID, f.FileURL)
+		// 撤回仍保留原图供当前孩子的家庭在详情里重交。仅 current_checkin
+		// 同时带任务、提交和文件三个编号。老师、公开墙和历史各走原有规则。
+		if r.role == domain.ClientRoleParent && r.child != nil && r.route == "/api/v1/parent/tasks/:id" &&
+			ref.Field == "media_url" && ref.ParentID != 0 && ref.ID != 0 && ref.FileID == f.ID && ref.CheckinID == 0 {
+			record := strings.ReplaceAll(c5RecordTaskPredicateSQL, "parent_tasks.", "t.")
+			q = q.Where("c.task_id=?", ref.ParentID).Where("(c.withdrawn_at IS NULL OR " + record + ")")
+		} else {
+			q = q.Where("c.withdrawn_at IS NULL")
+		}
 		if ref.ID != 0 {
 			q = q.Where("c.id=?", ref.ID)
 		}
@@ -150,12 +257,26 @@ func (r *mediaRead) task(ctx context.Context, ref media.Reference, f domain.File
 	return false, nil
 }
 
+func noticeAttachmentSource(tx *gorm.DB, kg uint64, key string) *gorm.DB {
+	return tx.Table("notice_attachments na").Joins("JOIN notices ON notices.id=na.notice_id AND notices.deleted_at IS NULL").
+		Where("na.deleted_at IS NULL AND notices.kindergarten_id=? AND na.file_url=?", kg, key)
+}
+
+func teacherNoticeAudience(q *gorm.DB, uid uint64) *gorm.DB {
+	// 老师上下文只选首个任教班。非草稿须命中当前任一有效任教班，创建者也不例外。
+	return q.Where(`((notices.status=? AND notices.creator_id=?) OR
+		(notices.status<>? AND EXISTS (SELECT 1 FROM notice_targets nt
+			JOIN classes c ON c.id=nt.class_id AND c.kindergarten_id=nt.kindergarten_id AND c.status=1 AND c.deleted_at IS NULL
+			JOIN class_teachers ct ON ct.class_id=c.id AND ct.user_id=? AND ct.status=1 AND ct.deleted_at IS NULL
+			WHERE nt.notice_id=notices.id AND nt.kindergarten_id=notices.kindergarten_id AND nt.deleted_at IS NULL)))`,
+		domain.NoticeStatusDraft, uid, domain.NoticeStatusDraft, uid)
+}
+
 func (r *mediaRead) notice(ref media.Reference, f domain.File) (bool, error) {
 	if !strings.Contains(r.route, "/notices") {
 		return false, nil
 	}
-	q := r.tx.Table("notice_attachments na").Joins("JOIN notices ON notices.id=na.notice_id AND notices.deleted_at IS NULL").
-		Where("na.deleted_at IS NULL AND notices.kindergarten_id=? AND na.file_url=?", r.kg, f.FileURL)
+	q := noticeAttachmentSource(r.tx, r.kg, f.FileURL)
 	if ref.ID != 0 {
 		q = q.Where("na.id=?", ref.ID)
 	}
@@ -168,13 +289,7 @@ func (r *mediaRead) notice(ref media.Reference, f domain.File) (bool, error) {
 		}
 		q = r.noticeFamily(q).Where("notices.status=?", domain.NoticeStatusPublished)
 	} else if !r.admin {
-		// 老师上下文只选首个任教班。非草稿须命中当前任一有效任教班，创建者也不例外。
-		q = q.Where(`((notices.status=? AND notices.creator_id=?) OR
-			(notices.status<>? AND EXISTS (SELECT 1 FROM notice_targets nt
-				JOIN classes c ON c.id=nt.class_id AND c.kindergarten_id=nt.kindergarten_id AND c.status=1 AND c.deleted_at IS NULL
-				JOIN class_teachers ct ON ct.class_id=c.id AND ct.user_id=? AND ct.status=1 AND ct.deleted_at IS NULL
-				WHERE nt.notice_id=notices.id AND nt.kindergarten_id=notices.kindergarten_id AND nt.deleted_at IS NULL)))`,
-			domain.NoticeStatusDraft, r.uid, domain.NoticeStatusDraft, r.uid)
+		q = teacherNoticeAudience(q, r.uid)
 	}
 	return existsMedia(q)
 }

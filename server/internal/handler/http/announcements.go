@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
@@ -26,7 +27,7 @@ func (h *Handler) ListAnnouncements(c *gin.Context) {
 	var q listAnnouncementsQuery
 	_ = c.ShouldBindQuery(&q)
 	pq := pagination.Query{Page: q.Page, PageSize: q.PageSize}
-	list, total, page, pageSize, err := h.announcementSvc.ListAnnouncements(
+	result, err := h.announcementSvc.ListAnnouncements(
 		c.Request.Context(), kgID, pq, q.Status,
 	)
 	if err != nil {
@@ -37,7 +38,7 @@ func (h *Handler) ListAnnouncements(c *gin.Context) {
 		response.ErrInternal(c, "获取公告列表失败")
 		return
 	}
-	response.OKList(c, list, total, page, pageSize)
+	response.OK(c, result)
 }
 
 func (h *Handler) GetAnnouncement(c *gin.Context) {
@@ -83,6 +84,10 @@ func (h *Handler) CreateAnnouncement(c *gin.Context) {
 		c.Request.Context(), kgID, uid, req, c.ClientIP(), c.GetHeader("User-Agent"),
 	)
 	if err != nil {
+		if errors.Is(err, service.ErrAuthStorageUnavailable) || errors.Is(err, service.ErrTokenRevoked) || errors.Is(err, service.ErrMediaForbidden) {
+			mediaFailure(c, err)
+			return
+		}
 		switch err.Error() {
 		case "NO_KINDERGARTEN":
 			response.ErrForbidden(c, "未绑定园所，请重新登录")
@@ -119,6 +124,10 @@ func (h *Handler) UpdateAnnouncement(c *gin.Context) {
 		c.Request.Context(), kgID, uid, id, req, c.ClientIP(), c.GetHeader("User-Agent"),
 	)
 	if err != nil {
+		if errors.Is(err, service.ErrAuthStorageUnavailable) || errors.Is(err, service.ErrTokenRevoked) || errors.Is(err, service.ErrMediaForbidden) {
+			mediaFailure(c, err)
+			return
+		}
 		switch err.Error() {
 		case "NO_KINDERGARTEN":
 			response.ErrForbidden(c, "未绑定园所，请重新登录")

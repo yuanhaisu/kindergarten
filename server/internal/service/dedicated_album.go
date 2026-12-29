@@ -37,15 +37,5 @@ func albumAccessTime(ctx context.Context) time.Time {
 // A future graduation timestamp or an unknown status is not proof of
 // eligibility. The inclusive upper bound is shared with the album service.
 func dedicatedAlbumAllowed(child *domain.Student, now time.Time) bool {
-	if child == nil {
-		return false
-	}
-	switch child.Status {
-	case 0, 1:
-		return true
-	case parentStudentStatusGraduated:
-		return child.StatusChangedAt != nil && !child.StatusChangedAt.After(now) && parentAlbumAccessAllowed(child, now)
-	default:
-		return false
-	}
+	return child != nil && (child.Status == 1 || child.RetainsClassAlbum(now))
 }

@@ -341,12 +341,21 @@ func (p *pairProcess) open(d *delivery, left, right string) {
 
 func pairMember(t *testing.T, h *authharness.Harness, id uint64, app, role string) {
 	t.Helper()
-	u := &domain.User{}
+	pairMemberForUser(t, h, id, app, role, nil)
+}
+
+func pairMemberForUser(t *testing.T, h *authharness.Harness, id uint64, app, role string, u *domain.User) {
+	t.Helper()
 	create := func(row any) {
 		require.NoError(t, h.DB.Create(row).Error)
 		t.Cleanup(func() { require.NoError(t, h.DB.Unscoped().Delete(row).Error) })
 	}
-	create(u)
+	if u == nil {
+		u = &domain.User{}
+	}
+	if u.ID == 0 {
+		create(u)
+	}
 	create(&domain.UserIdentity{UserID: u.ID, AppID: app, OpenID: "member-" + app})
 	if id == 0 {
 		return

@@ -34,7 +34,7 @@ func (r *AnnouncementRepo) ListAnnouncements(
 	}
 	var list []domain.Announcement
 	err := q.Session(&gorm.Session{}).
-		Preload("Creator").
+		Preload("Creator", businessCreator(kindergartenID)).
 		Order("is_top DESC, published_at DESC, created_at DESC, id DESC").
 		Offset(offset).Limit(limit).
 		Find(&list).Error
@@ -44,7 +44,7 @@ func (r *AnnouncementRepo) ListAnnouncements(
 func (r *AnnouncementRepo) FindAnnouncementByID(ctx context.Context, kindergartenID, id uint64) (*domain.Announcement, error) {
 	var a domain.Announcement
 	err := r.db.WithContext(ctx).
-		Preload("Creator").
+		Preload("Creator", businessCreator(kindergartenID)).
 		Where("kindergarten_id = ? AND id = ? AND deleted_at IS NULL", kindergartenID, id).
 		First(&a).Error
 	if err != nil {

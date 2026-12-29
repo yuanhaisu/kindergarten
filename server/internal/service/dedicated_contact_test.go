@@ -380,10 +380,10 @@ func TestDedicatedContactParentStatusAndRoster(t *testing.T) {
 	before, err := f.parents.GetParent(f.ctx, kg, uid)
 	require.NoError(t, err)
 	require.Len(t, before.Children, 2)
-	req := UpdateParentReq{Nickname: "cannot change another garden", StudentBindings: []studentBindingItem{{StudentID: one.ID, Relation: string(domain.RelationFather), IsPrimary: true}}}
+	req := UpdateParentReq{Nickname: rosterTestLabel("cannot change another garden"), StudentBindings: []studentBindingItem{{StudentID: one.ID, Relation: string(domain.RelationFather), IsPrimary: true}}}
 	_, err = f.parents.UpdateParent(f.ctx, kg, admin, uid, req, "", "")
 	require.ErrorIs(t, err, ErrDedicatedContactReview)
-	req.Nickname = before.Nickname
+	req.Nickname = &before.Nickname
 	_, err = f.parents.UpdateParent(f.ctx, kg, admin, uid, req, "", "")
 	require.NoError(t, err)
 	saved, err := f.parents.GetParent(f.ctx, kg, uid)
@@ -410,7 +410,12 @@ func TestDedicatedContactParentStatusAndRoster(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, other.Contact.Confirmed)
 	require.EqualValues(t, 1, other.Contact.AuthVersion)
-	require.Equal(t, before.Nickname, other.Nickname)
+	require.Equal(t, "Guardian", before.Nickname)
+	require.Empty(t, other.RealName)
+	require.Empty(t, other.Nickname, "a missing local archive name must not inherit the other garden's nickname")
+	var account domain.User
+	require.NoError(t, f.db.First(&account, uid).Error)
+	require.Equal(t, "Guardian", account.Nickname)
 }
 
 func TestDedicatedContactAssignmentRevisions(t *testing.T) {

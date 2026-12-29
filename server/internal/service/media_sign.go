@@ -82,11 +82,13 @@ func (s *AuthService) recheckMediaToken(ctx context.Context, scope *mediaScope, 
 
 type mediaRead struct {
 	*mediaScope
-	role   string
-	child  *domain.Student
-	tx     *gorm.DB
-	files  map[string]domain.File
-	photos map[string][]visiblePhoto
+	role      string
+	child     *domain.Student
+	tx        *gorm.DB
+	files     map[string]domain.File
+	photos    map[string][]visiblePhoto
+	members   map[string]map[uint64]memberDisplay
+	guardians map[uint64]uint64
 }
 
 func (r *mediaRead) lock(ctx context.Context) error {
@@ -305,6 +307,9 @@ func (r *mediaRead) allowedReferences(ctx context.Context, mapped map[media.Refe
 		return r.healthQueueAvatars(mapped)
 	}
 	out := map[media.Reference]string{}
+	if err := r.prepareMemberAvatars(ctx, mapped); err != nil {
+		return nil, err
+	}
 	if err := r.preparePhotos(ctx, mapped); err != nil {
 		return nil, err
 	}
@@ -330,7 +335,10 @@ func (r *mediaRead) canRead(ctx context.Context, ref media.Reference, f domain.F
 		return ref.ID == f.ID && f.UserID == r.uid && mediaFileAllowed(ctx, f, r.kg, r.uid, f.BizType, false), nil
 	case "/api/v1/teacher/notices/preview":
 		if f.BizType == "notice" {
-			return r.classID != 0 && mediaFileAllowed(ctx, f, r.kg, r.uid, "notice", false), nil
+			if r.classID == 0 {
+				return false, nil
+			}
+			return teacherNoticeFileAllowed(ctx, r.tx, r.kg, r.uid, r.previewNoticeID, f)
 		}
 	}
 	if avatarField(ref.Field) {
@@ -365,6 +373,10 @@ func (r *mediaRead) canRead(ctx context.Context, ref media.Reference, f domain.F
 	case "leave":
 		return r.leave(ref, f)
 	case "announcement":
+		if r.role == domain.ClientRoleParent && r.child != nil && r.route == "/api/v1/parent/home/announcements" &&
+			ref.Field == "cover_url" && f.SourceRole == auth.ClientScopeAdminWeb {
+			return existsMedia(publishedParentAnnouncements(r.tx, r.kg).Where("id=? AND cover_url=?", ref.ID, f.FileURL))
+		}
 		if r.admin && strings.Contains(r.route, "/announcements") {
 			return r.announcement(f, ref)
 		}

@@ -130,6 +130,10 @@ func (h *Handler) UpdateParent(c *gin.Context) {
 	uid := middleware.GetUserID(c)
 	data, err := h.parentSvc.UpdateParent(c.Request.Context(), kgID, uid, id, req, c.ClientIP(), c.GetHeader("User-Agent"))
 	if err != nil {
+		if err == service.ErrParentNicknameRequired {
+			response.ErrValidation(c, "请填写家长昵称")
+			return
+		}
 		if writeRosterError(c, err) {
 			return
 		}

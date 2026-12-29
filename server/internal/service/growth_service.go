@@ -32,7 +32,7 @@ type GrowthRepository interface {
 	StatsDailyTrend(ctx context.Context, kindergartenID uint64, start, end time.Time) ([]repository.GrowthDailyTrendRow, error)
 	CountLikesByLogID(ctx context.Context, logID uint64) (int64, error)
 	CountCommentsByLogID(ctx context.Context, logID uint64) (int64, error)
-	FindUserDisplay(ctx context.Context, userID uint64) (nickname, avatar string, ok bool)
+	FindUserDisplay(ctx context.Context, kindergartenID, userID uint64) (nickname, avatar string, ok bool)
 	ListLogsForExportDateRange(ctx context.Context, kindergartenID uint64, classID *uint64, start, end time.Time) ([]repository.GrowthLogExportRow, error)
 }
 
@@ -187,7 +187,7 @@ func (s *GrowthService) GetGrowthLogDetail(ctx context.Context, kindergartenID, 
 		"created_at":   log.CreatedAt.UTC().Format(time.RFC3339),
 	}
 	if ca != nil && ca.ReviewerID != nil && *ca.ReviewerID > 0 {
-		nick, av, ok := s.growth.FindUserDisplay(ctx, *ca.ReviewerID)
+		nick, av, ok := s.growth.FindUserDisplay(ctx, kindergartenID, *ca.ReviewerID)
 		if ok {
 			out["auditor"] = map[string]interface{}{
 				"id":       *ca.ReviewerID,

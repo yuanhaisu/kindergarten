@@ -90,12 +90,15 @@ func walkMedia(value any, parent media.Reference, visit func(media.Reference) st
 			row.StudentID = mediaRowID(item, "student_id")
 			row.ClassID = mediaRowID(item, "class_id")
 		}
+		_, hasNickname := item["nickname"]
+		_, hasParent := item["parent_name"]
 		for key, child := range item {
 			if !isMediaKey(key) {
 				walkMedia(child, row, visit)
 				continue
 			}
 			row.Field = strings.ToLower(key)
+			row.MemberAvatar = row.Field == "teacher_avatar" || row.Field == "avatar" && (hasNickname || hasParent)
 			item[key] = mediaField(child, row, visit)
 		}
 	}

@@ -23,6 +23,16 @@ func NewMessageService(msgRepo *repository.MessageRepo) *MessageService {
 	return &MessageService{msgRepo: msgRepo}
 }
 
+// 已解析作用域的在途请求仍须匹配原授权，不得借停用后重新核实的版本读取消息。
+func (s *MessageService) messages(ctx context.Context) *repository.MessageRepo {
+	if m, ok := sessionFrom(ctx); ok && m.proof.Role == domain.ClientRoleParent {
+		return s.msgRepo.WithGuardian(repository.MessageGuardianGrant{
+			ContactID: m.proof.ContactID, MemberVersion: m.proof.MemberVersion,
+		})
+	}
+	return s.msgRepo
+}
+
 type MessageContextInfo struct {
 	KindergartenID   uint64 `json:"kindergarten_id"`
 	CurrentStudentID uint64 `json:"current_student_id"`
@@ -120,7 +130,7 @@ func (s *MessageService) List(ctx context.Context, userID uint64, scope domain.M
 		pageSize = 20
 	}
 
-	msgs, total, err := s.msgRepo.List(ctx, userID, scope, msgType, isRead, page, pageSize)
+	msgs, total, err := s.messages(ctx).List(ctx, userID, scope, msgType, isRead, page, pageSize)
 	if err != nil {
 		return nil, err
 	}
@@ -148,7 +158,7 @@ func (s *MessageService) Get(ctx context.Context, msgID, userID uint64, scope do
 	if msgID == 0 {
 		return nil, ErrMessageType
 	}
-	msg, err := s.msgRepo.FindByID(ctx, msgID, userID, scope)
+	msg, err := s.messages(ctx).FindByID(ctx, msgID, userID, scope)
 	if err != nil || msg == nil {
 		return nil, err
 	}
@@ -173,7 +183,7 @@ func (s *MessageService) UnreadCount(ctx context.Context, userID uint64, scope d
 	if userID == 0 {
 		return nil, ErrMessageScope
 	}
-	counts, err := s.msgRepo.UnreadCounts(ctx, userID, scope)
+	counts, err := s.messages(ctx).UnreadCounts(ctx, userID, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -221,10 +231,11 @@ func (s *MessageService) MarkRead(ctx context.Context, msgID, userID uint64, sco
 		return nil, ErrMessageType
 	}
 	// 条件写入可能因已读、撤权或删除而没有命中。复查同一范围，只返回实际落库的首次已读时间。
-	if err := s.msgRepo.MarkRead(ctx, msgID, userID, scope); err != nil {
+	messages := s.messages(ctx)
+	if err := messages.MarkRead(ctx, msgID, userID, scope); err != nil {
 		return nil, err
 	}
-	msg, err := s.msgRepo.FindByID(ctx, msgID, userID, scope)
+	msg, err := messages.FindByID(ctx, msgID, userID, scope)
 	if err != nil || msg == nil || !msg.IsRead {
 		return nil, err
 	}
@@ -261,7 +272,7 @@ func (s *MessageService) MarkAllRead(ctx context.Context, userID uint64, scope d
 		return nil, ErrMessageReadScope
 	}
 
-	counts, err := s.msgRepo.MarkAllRead(ctx, userID, scope, msgType, readScope)
+	counts, err := s.messages(ctx).MarkAllRead(ctx, userID, scope, msgType, readScope)
 	if err != nil {
 		return nil, err
 	}

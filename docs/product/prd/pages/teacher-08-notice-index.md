@@ -20,7 +20,7 @@
 | 出口 | 待确认筛选下的卡 | `id=<notice>` | 打开详情 sheet，可进 08b 待确认 tab |
 | 出口 | 详情 sheet「查看全部回执」 | `id=<notice>&tab=unread` | → 08b 回执 overlay（同页，默认未读） |
 | 出口 | ＋发通知 / 空态「发通知」 | — | → `03-notice-create` |
-| 出口 | 草稿/定时卡「编辑」 | `id=<notice>&state=edit` | → `03-notice-create` |
+| 出口 | 草稿/定时卡 | `id=<notice>` | → 08a 获取详情，获准后可进入 03 |
 | 出口 | 返回键 | — | → `02-home-feed` |
 
 ## 3. 布局
@@ -76,7 +76,7 @@
 | 详情 sheet 内「查看全部回执」 | 打开回执 overlay（未读 tab） | 同页 08b；`tab=unread` |
 | 详情 sheet 内「N 位待确认」 | 打开回执 overlay（待确认 tab） | 同页 08b；`tab=unconfirmed` |
 | 点＋发通知 / 空态发通知 | 新建通知 | `03-notice-create` |
-| 点草稿/定时「编辑」 | 编辑通知 | `03?id=<notice>&state=edit` |
+| 点草稿/定时卡 | 每次重新获取详情。专属园仅原作者可从详情进入编辑 | `08a?id=<notice>` → `03?id=<notice>` |
 | 点返回 | 回工作台 | `02-home-feed` |
 
 > 提醒动作只出现在 08b 未读 tab；列表与详情不提供撤回/删除/重发/取消定时。
@@ -99,7 +99,7 @@
 | 能力 | 契约 | 关键字段 | 状态 |
 |---|---|---|---|
 | 通知列表 | `GET /teacher/notices?status&category&page&page_size` | `id,category,category_label,title,content,class_names,need_confirm,status,status_label,read_count,total_count,read_rate,attachments_count,published_at,created_at,confirmed_count,unconfirmed_count,stats` | 已有 |
-| 通知详情 | `GET /teacher/notices/:id` | 同上 + `read_stats`（含 `unconfirmed_count`）+ `creator` + `scheduled_at` | 08a 使用 |
+| 通知详情 | `GET /teacher/notices/:id` | 同上 + `read_stats`（含 `unconfirmed_count`）+ `creator` + `scheduled_at` + 专属园 `can_edit` | 08a 使用 |
 | 回执名单 | `GET /teacher/notices/:id/read-status?status=read\|unread\|unconfirmed\|confirmed&page&page_size` | `read_count,unread_count,confirmed_count,unconfirmed_count,list[]` | 08b 使用 |
 | 提醒 | `POST /teacher/notices/:id/remind` | `reminded_count/skipped_count/unread_count` | 已有；只在 08b 未读 tab 使用 |
 | 新建/编辑 | `POST /teacher/notices` / `PUT /teacher/notices/:id` | 通知字段 | 03 使用 |
@@ -111,7 +111,7 @@
 - **已关闭（#317 r2）**：概览聚合 — 列表响应新增 `stats.total_count` / `published_count` / `avg_read_rate`，基于完整通知集；撤回通知不进入平均已读。
 - `[TBC]` **分页**：设计 6 条无分页器；契约 page_size=20。生产是否加载更多/无限滚动未定义。
 - `[TBC]` **筛选计数**：chip 不带数字；若后续要显示计数，需服务端 stats。
-- `[TBC]` **附件/详情 sheet**：sheet 数据来自详情接口；生产是否每次点开都请求详情需定义。
+- **附件和编辑权限**取自本次打开的详情。专属园只有草稿、定时通知且 `can_edit === true` 才显示编辑。请求失败、缺值或已切换身份时均不沿用上次授权。共享园沿用原规则。
 
 ## 9. 验收标准
 
@@ -123,7 +123,7 @@
 - [ ] AC6：草稿/定时/已撤回状态文案与设计一致；已撤回保留撤回前已读数据。
 - [ ] AC7：不做发送失败态，不出现失败卡、失败提示或重试入口。
 - [ ] AC8：不提供撤回/删除/重发/取消定时动作；存量撤回通知只读展示。
-- [ ] AC9：＋发通知/空态发通知 → 03；草稿/定时编辑 → 03?id&state=edit；返回 → 02。
+- [ ] AC9：＋发通知/空态发通知 → 03；草稿/定时从 08a 授权后 → 03?id；同班非作者查看专属园定时卡时没有编辑入口；返回 → 02。
 - [ ] AC10：无截止/逾期；无星星/公开/积分/老师已阅。
 
 ## 10. 待决 / TBC
@@ -132,7 +132,7 @@
 |---|---|---|---|
 | Q4 | 概览聚合 | 头部数字 | **已关闭（#317 r2）**：列表 `stats` 提供完整通知集聚合 |
 | Q5 | 分页 | 列表完整性 | 明确加载更多/无限滚动 |
-| Q6 | 详情 sheet 请求策略 | 性能/一致性 | 点开请求详情或列表带详情 |
+| Q6 | 详情 sheet 请求策略 | 性能/一致性 | 已确定，每次点开请求详情，列表状态不能授予编辑权限 |
 
 ## 11. 证据
 

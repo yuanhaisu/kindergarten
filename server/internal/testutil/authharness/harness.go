@@ -437,7 +437,7 @@ func authOnlyHandler(h *Harness, adminSvc *service.AdminService, settingsSvc *se
 		nil, // pointSvc
 		nil, // achievementSvc
 		nil, // noticeSvc
-		nil, // announcementSvc
+		service.NewAnnouncementService(repository.NewAnnouncementRepo(h.DB), repository.NewOperationLogRepo(h.DB)),
 		nil, // auditSvc
 		oplogSvc,
 		nil, // exportSvc

@@ -20,6 +20,8 @@ type mediaScope struct {
 	route              string
 	db                 *gorm.DB
 	classID, studentID uint64
+	peerNoticeID       uint64
+	previewNoticeID    uint64
 	noticeFamily       func(*gorm.DB) *gorm.DB
 	admin              bool
 	requireConsent     bool
@@ -195,7 +197,27 @@ func checkTeacherTaskMedia(ctx context.Context, tx *gorm.DB, tc *TeacherPortalCo
 	return nil
 }
 
-func checkNoticeMedia(ctx context.Context, tx *gorm.DB, tc *TeacherPortalContext, atts []domain.NoticeAttachment) error {
+// Only the member version may differ for a retained image. The attachment
+// must still belong to this editable notice and this exact teacher identity.
+func teacherNoticeFileAllowed(ctx context.Context, tx *gorm.DB, kg, uid, editID uint64, f domain.File) (bool, error) {
+	if f.FileType != "image" {
+		return false, nil
+	}
+	if mediaFileAllowed(ctx, f, kg, uid, "notice", false) {
+		return true, nil
+	}
+	m, ok := sessionFrom(ctx)
+	if !ok || editID == 0 || !mediaFileAllowed(ctx, f, kg, uid, "notice", true) ||
+		f.UserID != uid || f.SourceIdentityID != m.proof.IdentityID || f.SourceContactID != m.proof.ContactID {
+		return false, nil
+	}
+	q := noticeAttachmentSource(tx, kg, f.FileURL).
+		Where("notices.id=? AND notices.creator_id=? AND notices.status IN ?", editID, uid,
+			[]domain.NoticeStatus{domain.NoticeStatusDraft, domain.NoticeStatusScheduled})
+	return existsMedia(teacherNoticeAudience(q, uid))
+}
+
+func checkNoticeMedia(ctx context.Context, tx *gorm.DB, tc *TeacherPortalContext, editID uint64, atts []domain.NoticeAttachment) error {
 	if len(atts) == 0 {
 		return nil
 	}
@@ -210,8 +232,18 @@ func checkNoticeMedia(ctx context.Context, tx *gorm.DB, tc *TeacherPortalContext
 			}
 			continue
 		}
-		f, err := mediaByReference(ctx, tx, tc.KindergartenID, tc.UserID, "notice", a.FileURL, "", false)
-		if err != nil || f.FileType != "image" {
+		f, err := mediaByReference(ctx, tx, tc.KindergartenID, tc.UserID, "notice", a.FileURL, "", editID != 0)
+		if err != nil {
+			if err == ErrAuthStorageUnavailable {
+				return err
+			}
+			return ErrTeacherInvalidParams
+		}
+		ok, err := teacherNoticeFileAllowed(ctx, tx, tc.KindergartenID, tc.UserID, editID, f)
+		if err != nil {
+			return err
+		}
+		if !ok {
 			return ErrTeacherInvalidParams
 		}
 		a.FileURL, a.FileName, a.FileSize = f.FileURL, f.FileName, f.FileSize
@@ -235,6 +267,11 @@ func (s *ParentPortalService) withParentMedia(ctx context.Context, pc *ParentPor
 // Administration has no miniapp identity. Its proof is the authenticated
 // garden on the admin_web session and the current local administrator role.
 func adminMediaReference(ctx context.Context, tx *gorm.DB, kg, uid uint64, biz, ref string) (string, error) {
+	return adminMediaReferenceForUpdate(ctx, tx, kg, uid, biz, ref, "")
+}
+
+// current must come from this record's persisted field, never the request.
+func adminMediaReferenceForUpdate(ctx context.Context, tx *gorm.DB, kg, uid uint64, biz, ref, current string) (string, error) {
 	ref = strings.TrimSpace(ref)
 	if ref == "" {
 		return "", nil
@@ -257,7 +294,11 @@ func adminMediaReference(ctx context.Context, tx *gorm.DB, kg, uid uint64, biz, 
 		if err := (&mediaRead{mediaScope: scope, tx: tx}).lock(ctx); err != nil {
 			return err
 		}
-		f, err := mediaByReference(ctx, tx, kg, uid, biz, ref, "", false)
+		candidate, ok := scope.storage.ManagedKey(ref)
+		if !ok {
+			return ErrMediaForbidden
+		}
+		f, err := mediaByReference(ctx, tx, kg, uid, biz, candidate, "", candidate == current)
 		if err != nil {
 			return err
 		}

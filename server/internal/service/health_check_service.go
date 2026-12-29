@@ -799,8 +799,8 @@ func (s *HealthCheckService) notifyAbnormalParents(ctx context.Context, check *d
 	if check.OverallStatus == domain.HealthOverallHealthy {
 		return 0, 0
 	}
-	parents := parentUserIDs(ctx, s.db, check.StudentID)
-	if len(parents) == 0 {
+	recipients := parentMessageRecipients(ctx, s.db, check.KindergartenID, check.StudentID, domain.MessageContextSourceHealthCheck)
+	if len(recipients) == 0 {
 		return 0, 0
 	}
 
@@ -822,16 +822,6 @@ func (s *HealthCheckService) notifyAbnormalParents(ctx context.Context, check *d
 	}
 	content += "请在「我的 → 幼儿档案」查看详情。"
 
-	recipients := make([]messageRecipient, 0, len(parents))
-	for _, parentID := range parents {
-		recipients = append(recipients, messageRecipient{
-			UserID:         parentID,
-			Context:        domain.MessageContextChild,
-			KindergartenID: check.KindergartenID,
-			StudentID:      check.StudentID,
-			ContextSource:  domain.MessageContextSourceHealthCheck,
-		})
-	}
 	return sendMessageToRecipients(ctx, s.msgRepo, recipients, domain.MessageTypeSystem, title, content, check.ID, true)
 }
 

@@ -44,7 +44,7 @@ func readReview(t *testing.T, ctx context.Context, f *contactFixture, role strin
 	return row.Phone, *row.Contact, row.Classes[0].Title
 }
 
-func changeReviewLink(t *testing.T, f *contactFixture, role string, uid uint64) {
+func changeReviewLink(t *testing.T, f *contactFixture, role string, uid uint64, shown string) {
 	t.Helper()
 	kg, admin := f.kgA.ID, f.actor.AdminUserID
 	if role == "teacher" {
@@ -56,10 +56,27 @@ func changeReviewLink(t *testing.T, f *contactFixture, role string, uid uint64) 
 	}
 	child := domain.Student{KindergartenID: kg, ClassID: f.classA.ID, Name: "other", Status: 1, Birthday: time.Now(), EnrollDate: time.Now(), StudentNo: "another"}
 	require.NoError(t, f.db.Create(&child).Error)
-	_, err := f.parents.UpdateParent(f.ctx, kg, admin, uid, UpdateParentReq{
-		Nickname: "legacy", StudentBindings: []studentBindingItem{{StudentID: child.ID, Relation: "mother"}},
-	}, "", "")
+	// Both the dedicated contact and its legacy counterpart must accept
+	// a change of binding with the exact value returned by GET.
+	row, err := f.parents.GetParent(f.ctx, kg, uid)
 	require.NoError(t, err)
+	require.Equal(t, shown, row.Nickname)
+	req := UpdateParentReq{
+		Nickname: rosterTestLabel("legacy"), StudentBindings: []studentBindingItem{{StudentID: child.ID, Relation: "mother"}},
+	}
+	if shown == "" {
+		_, err = f.parents.UpdateParent(f.ctx, kg, admin, uid, req, "", "")
+		require.ErrorIs(t, err, ErrDedicatedContactReview)
+	}
+	req.Nickname = &row.Nickname
+	_, err = f.parents.UpdateParent(f.ctx, kg, admin, uid, req, "", "")
+	require.NoError(t, err)
+	var account domain.User
+	require.NoError(t, f.db.First(&account, uid).Error)
+	require.Equal(t, "legacy", account.Nickname)
+	var link domain.StudentParent
+	require.NoError(t, f.db.Where("user_id=? AND student_id=?", uid, child.ID).First(&link).Error)
+	require.Equal(t, domain.RelationMother, link.Relation)
 }
 
 func requireStaleReview(t *testing.T, f *contactFixture, uid, version uint64) {
@@ -85,7 +102,7 @@ func TestDedicatedContactLegacyCurrentRead(t *testing.T) {
 			reader.kgA, reader.actor = kg, f.actor
 			_, previous, _ := readReview(t, reader.ctx, reader, "teacher", uid, false)
 			if scenario == "revision" {
-				changeReviewLink(t, f, "teacher", uid)
+				changeReviewLink(t, f, "teacher", uid, "")
 				requireStaleReview(t, reader, uid, previous.AuthVersion)
 			} else {
 				// An unconverted member with the same normalized number entered
@@ -180,7 +197,7 @@ func TestDedicatedContactReviewSnapshot(t *testing.T) {
 					pools = append(pools, tx.Statement.ConnPool)
 					if !changed && tx.Statement.Table == pause {
 						changed = true
-						changeReviewLink(t, f, role, uid)
+						changeReviewLink(t, f, role, uid, "legacy")
 					}
 				}))
 				t.Cleanup(func() { require.NoError(t, db.Callback().Query().Remove(hook)) })
@@ -219,7 +236,7 @@ func TestDedicatedContactLegacyReviewVersion(t *testing.T) {
 			want := uint64(1)
 			switch tc.change {
 			case "edit":
-				changeReviewLink(t, f, tc.role, uid)
+				changeReviewLink(t, f, tc.role, uid, "")
 			case "return":
 				want = 2
 				for _, status := range []int8{2, 1} {

@@ -120,41 +120,56 @@ func (s *TeacherPortalService) ListCheckinRevisionHistory(
 		return TaskCheckInHistoryPage{}, err
 	}
 
-	actorIDs := make([]uint64, 0, len(rows))
-	seen := make(map[uint64]struct{}, len(rows))
-	for _, row := range rows {
-		if _, ok := seen[row.ActorUserID]; ok {
-			continue
-		}
-		seen[row.ActorUserID] = struct{}{}
-		actorIDs = append(actorIDs, row.ActorUserID)
-	}
-	names, err := s.taskHistoryActorNames(ctx, s.db.WithContext(ctx), actorIDs)
-	if err != nil {
+	names := make(guardianNames, len(rows))
+	names.includeRevisions(rows)
+	if err := names.loadTaskActors(ctx, s.db, tc); err != nil {
 		return TaskCheckInHistoryPage{}, err
 	}
-	return taskCheckInHistoryPage(rows, total, query, func(actorID uint64) string {
-		if name := names[actorID]; name != "" {
+	return taskCheckInHistoryPage(rows, total, query, names.forStudent(checkin.StudentID)), nil
+}
+
+// 同一操作者可以给多名幼儿提交。即使同页另一名幼儿仍有绑定，也不能
+// 把那份授权用于已解绑的历史。摘要和分页详情共用相同的批量查询。
+func (names guardianNames) includeRevisions(rows []domain.TaskCheckInRevision) {
+	for _, r := range rows {
+		names[guardianKey{r.StudentID, r.ActorUserID}] = ""
+	}
+}
+
+func (names guardianNames) forStudent(student uint64) func(uint64) string {
+	return func(user uint64) string {
+		if name := names[guardianKey{student, user}]; name != "" {
 			return name
 		}
 		return "家长"
-	}), nil
+	}
 }
 
-// taskHistoryActorNames 一次解析历史操作者展示名，供分页历史与提交列表摘要共用。
-func (s *TeacherPortalService) taskHistoryActorNames(ctx context.Context, db *gorm.DB, actorIDs []uint64) (map[uint64]string, error) {
-	names := make(map[uint64]string, len(actorIDs))
-	if len(actorIDs) == 0 {
-		return names, nil
+func (names guardianNames) loadTaskActors(ctx context.Context, db *gorm.DB, tc *TeacherPortalContext) error {
+	if len(names) == 0 {
+		return nil
+	}
+	if _, dedicated := sessionFrom(ctx); dedicated {
+		return names.loadLocal(ctx, db, tc)
+	}
+
+	// 共享入口沿用账号昵称。
+	ids := make([]uint64, 0, len(names))
+	for k := range names {
+		ids = append(ids, k.user)
 	}
 	var users []domain.User
-	if err := db.WithContext(ctx).Select("id", "nickname").Where("id IN ?", actorIDs).Find(&users).Error; err != nil {
-		return nil, err
+	if err := db.WithContext(ctx).Select("id", "nickname").Where("id IN ?", ids).Find(&users).Error; err != nil {
+		return err
 	}
+	byID := make(map[uint64]string, len(users))
 	for _, user := range users {
-		names[user.ID] = user.Nickname
+		byID[user.ID] = user.Nickname
 	}
-	return names, nil
+	for k := range names {
+		names[k] = byID[k.user]
+	}
+	return nil
 }
 
 // captureTaskCheckInResponseSnapshot 在修改/撤回移出当前主回应前调用。
