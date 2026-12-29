@@ -27,7 +27,7 @@ func (h *Handler) ListAnnouncements(c *gin.Context) {
 	var q listAnnouncementsQuery
 	_ = c.ShouldBindQuery(&q)
 	pq := pagination.Query{Page: q.Page, PageSize: q.PageSize}
-	list, total, page, pageSize, err := h.announcementSvc.ListAnnouncements(
+	result, err := h.announcementSvc.ListAnnouncements(
 		c.Request.Context(), kgID, pq, q.Status,
 	)
 	if err != nil {
@@ -38,7 +38,7 @@ func (h *Handler) ListAnnouncements(c *gin.Context) {
 		response.ErrInternal(c, "获取公告列表失败")
 		return
 	}
-	response.OKList(c, list, total, page, pageSize)
+	response.OK(c, result)
 }
 
 func (h *Handler) GetAnnouncement(c *gin.Context) {

@@ -5660,28 +5660,37 @@ func parentDateOnly(t time.Time) string {
 
 // ==================== Home / Announcements / Feeds ====================
 
+// 园方公告没有班级字段。列表和私有封面签发都以当前园所、发布时间和明确的家长接收范围为准。
+// target_roles 是历史文本列，缺失或非法内容不能扩成全园，也不能导致整页读取失败。
+func publishedParentAnnouncements(db *gorm.DB, kg uint64) *gorm.DB {
+	return db.Model(&domain.Announcement{}).
+		Where("kindergarten_id = ? AND status = ? AND published_at <= ?", kg, domain.AnnouncementStatusPublished, db.NowFunc().UTC()).
+		Where(`CASE WHEN JSON_VALID(target_roles)
+			THEN JSON_TYPE(target_roles) = 'ARRAY' AND JSON_OVERLAPS(target_roles, JSON_ARRAY('parent'))
+			ELSE FALSE END`)
+}
+
 func (s *ParentPortalService) ListAnnouncements(ctx context.Context, pc *ParentPortalContext, page, pageSize int) (map[string]any, error) {
-	classIDs := make([]uint64, len(pc.Students))
-	for i, st := range pc.Students {
-		classIDs[i] = st.ClassID
-	}
-	if len(classIDs) == 0 {
+	if pc == nil || pc.CurrentStudent == nil || len(pc.Students) == 0 {
 		return map[string]any{"list": []any{}, "total": int64(0)}, nil
 	}
 	offset := (page - 1) * pageSize
-	db := s.db.WithContext(ctx).Model(&domain.Announcement{}).
-		Where("kindergarten_id = ? AND (class_id IN ? OR class_id = 0) AND status = ?", pc.KindergartenID, classIDs, 1)
+	db := publishedParentAnnouncements(s.db.WithContext(ctx), pc.KindergartenID)
 	var total int64
 	if err := db.Count(&total).Error; err != nil {
 		return nil, err
 	}
 	var rows []domain.Announcement
-	if err := db.Order("is_top DESC, published_at DESC").Offset(offset).Limit(pageSize).Find(&rows).Error; err != nil {
+	if err := db.Order("is_top DESC, published_at DESC, id DESC").Offset(offset).Limit(pageSize).Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	list := make([]map[string]any, len(rows))
 	for i, a := range rows {
-		list[i] = map[string]any{"id": a.ID, "title": a.Title, "content": a.Content, "is_top": a.IsTop, "published_at": a.PublishedAt.Format("2006-01-02"), "created_at": a.CreatedAt.UTC().Format(time.RFC3339)}
+		list[i] = map[string]any{
+			"id": a.ID, "title": a.Title, "content": a.Content, "is_top": a.IsTop,
+			"cover_url": a.CoverURL, "is_important": a.IsImportant,
+			"published_at": a.PublishedAt.UTC().Format(time.RFC3339), "created_at": a.CreatedAt.UTC().Format(time.RFC3339),
+		}
 	}
 	return map[string]any{"list": list, "total": total}, nil
 }

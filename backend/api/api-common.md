@@ -464,6 +464,8 @@
 
 ## 2. 文件上传
 
+园方公告封面、附件用 `biz_type=announcement`，通知附件用 `biz_type=notice`，两者不可互换。专属园引用文件须符合[专属园私有文件访问](dedicated-media.md)的来源与授权要求。
+
 > **授权写入门禁**：`biz_type=growth / album / diet / growth_report` 分别映射同名 premium 模块。
 > 服务端在写 OSS 与 `files` 前执行写授权校验；未开通或已过宽限期返回 **HTTP 403 / `code=40300`**，
 > 且不产生 OSS 对象或 `files` 记录。批量上传在首个文件写入前预检，拒绝时整批零写入。
@@ -476,7 +478,7 @@
 ```
 Content-Type: multipart/form-data
 字段: file       — 文件（必填）
-字段: biz_type   — 业务类型（必填）：notice / avatar / leave / task / health / face / pickup / logo / growth / album / diet / growth_report
+字段: biz_type   — 业务类型（必填）：notice / announcement / avatar / leave / task / health / face / pickup / logo / growth / album / diet / growth_report
 ```
 
 ```json

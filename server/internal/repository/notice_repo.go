@@ -45,17 +45,10 @@ func NewNoticeRepo(db *gorm.DB) *NoticeRepo {
 	return &NoticeRepo{db: db}
 }
 
-// Determine the business audience before counting or choosing a representative
-// child. Dedicated notices target enrolled children in active classes. A missing
-// nickname or a pending app binding does not remove the guardian relationship.
-const noticeGuardianJoins = `INNER JOIN kindergartens nk ON nk.id = s.kindergarten_id AND nk.deleted_at IS NULL
-	AND (BINARY nk.app_channel = 'shared' OR (BINARY nk.app_channel = 'dedicated' AND s.status = 1
-		AND EXISTS (SELECT 1 FROM classes nc WHERE nc.id = s.class_id
-			AND nc.kindergarten_id = s.kindergarten_id AND nc.status = 1 AND nc.deleted_at IS NULL)))
-INNER JOIN student_parents sp ON sp.student_id = s.id AND sp.deleted_at IS NULL`
-
-const noticeTargetFamilyJoins = `INNER JOIN students s ON s.class_id = t.class_id AND s.kindergarten_id = t.kindergarten_id AND s.deleted_at IS NULL
-` + noticeGuardianJoins
+// Filter current guardians before counting or picking a child. A reviewed
+// contact awaiting app binding still counts, but reminders require a binding.
+const noticeTargetFamilyJoins = `INNER JOIN students s ON s.class_id = t.class_id AND s.kindergarten_id = t.kindergarten_id
+` + MessageGuardianJoins
 
 // noticeRecipientJoins keeps dashboard and per-notice audiences aligned.
 const noticeRecipientJoins = noticeTargetFamilyJoins + `
@@ -574,8 +567,8 @@ func (r *NoticeRepo) CountNoticeRecipientsForClasses(ctx context.Context, kinder
 	var total int64
 	err := r.db.WithContext(ctx).Raw(`SELECT COUNT(DISTINCT sp.user_id)
 		FROM students s
-		`+noticeGuardianJoins+`
-		WHERE s.kindergarten_id = ? AND s.class_id IN ? AND s.deleted_at IS NULL`,
+		`+MessageGuardianJoins+`
+		WHERE s.kindergarten_id = ? AND s.class_id IN ?`,
 		kindergartenID, classIDs).Scan(&total).Error
 	return total, err
 }

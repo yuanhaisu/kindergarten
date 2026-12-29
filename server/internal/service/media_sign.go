@@ -373,6 +373,10 @@ func (r *mediaRead) canRead(ctx context.Context, ref media.Reference, f domain.F
 	case "leave":
 		return r.leave(ref, f)
 	case "announcement":
+		if r.role == domain.ClientRoleParent && r.child != nil && r.route == "/api/v1/parent/home/announcements" &&
+			ref.Field == "cover_url" && f.SourceRole == auth.ClientScopeAdminWeb {
+			return existsMedia(publishedParentAnnouncements(r.tx, r.kg).Where("id=? AND cover_url=?", ref.ID, f.FileURL))
+		}
 		if r.admin && strings.Contains(r.route, "/announcements") {
 			return r.announcement(f, ref)
 		}

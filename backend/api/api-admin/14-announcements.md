@@ -12,11 +12,14 @@
 
 > 全园公告列表（对应前端 `getAnnouncements`）
 
+专属园返回 `cover_upload_required=true`，包括列表为空时。共享园返回 `false`，可继续使用原有封面地址。该字段仅用于选择编辑方式，服务端仍按本次请求的园所和权限核验每个引用。
+
 ```json
 // Query: ?status=&page=1&page_size=20
 
 // Response
 {
+  "cover_upload_required": true, // 本园若使用封面，须先按 announcement 上传。无封面仍可发布
   "list": [
     {
       "id": 1,
@@ -68,6 +71,8 @@
 ```
 
 ---
+
+专属园新增封面或附件先由当前编辑者调用 `POST /common/upload`，传 `biz_type=announcement`，用返回的 `file_url` 填入对应字段。通知使用的 `notice` 不能替代该用途。有管理权限的其他编辑者可以原样保留同一公告的已有封面和附件，也可以清空。不得借此复制他人文件到另一条公告，或交换封面与附件。详见[专属园私有文件访问](../dedicated-media.md)。
 
 ## POST `/admin/announcements`
 

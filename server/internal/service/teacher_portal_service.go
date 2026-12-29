@@ -4356,7 +4356,7 @@ func (s *TeacherPortalService) notifyPickupParents(
 		suffix,
 	)
 
-	notifyStudentParents(ctx, s.db, s.msg, st.ID, title, content, row.ID)
+	notifyStudentParents(ctx, s.db, s.msg, row.KindergartenID, st.ID, title, content, row.ID)
 }
 
 func (s *TeacherPortalService) PickupRecords(ctx context.Context, tc *TeacherPortalContext, page, pageSize int, date string, studentID *uint64) (map[string]any, error) {
@@ -7068,7 +7068,7 @@ func (s *TeacherPortalService) NotifyOverdueParents(
 	content := fmt.Sprintf("%s 已超过放学时间（%s）仍未被接走，请尽快安排接回",
 		st.Name, ResolvePickupDeadline(deadline))
 
-	sent := notifyStudentParents(ctx, s.db, s.msg, studentID, title, content, studentID)
+	sent := notifyStudentParents(ctx, s.db, s.msg, tc.KindergartenID, studentID, title, content, studentID)
 	return map[string]any{
 		"student_id":  studentID,
 		"notified":    sent > 0,

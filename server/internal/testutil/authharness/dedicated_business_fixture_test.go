@@ -103,6 +103,7 @@ func newBusinessLab(t *testing.T) *businessLab {
 	v1.POST("/teacher/pickup/verify", api.TeacherPickupVerify)
 	v1.POST("/teacher/pickup/confirm", api.TeacherPickupConfirm)
 	v1.GET("/parent/students", api.ParentListStudents)
+	v1.GET("/parent/home/announcements", api.ParentAnnouncements)
 	v1.GET("/parent/tasks/:id", api.ParentGetTask)
 	v1.GET("/parent/tasks/public-wall", api.ParentTaskPublicWall)
 	v1.POST("/parent/tasks/:id/checkin", api.ParentCheckinTask)

@@ -259,6 +259,9 @@ func (h *Handler) ParentAnnouncements(c *gin.Context) {
 		return
 	}
 	page, ps := ppPage(c)
+	if limit, err := strconv.Atoi(c.Query("limit")); err == nil && limit > 0 && limit <= 50 && c.Query("page_size") == "" {
+		ps = limit
+	}
 	result, err := h.parentPortalSvc.ListAnnouncements(c.Request.Context(), pc, page, ps)
 	if err != nil {
 		response.ErrInternal(c, "获取公告失败")

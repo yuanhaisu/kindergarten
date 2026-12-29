@@ -23,7 +23,7 @@
         "hash": "dce09d2ae97dbbf772a06bb1ce8e8425a963aa1df410153ad465d976720d42d1"
       },
       "contracts": {
-        "backend/api/api-common.md": "67cd16fcf38391e5b22b1cf01c19d605b50cff181da5eaf3a7f6dc66e240caf9",
+        "backend/api/api-common.md": "55359f359770d44af944dca1c71f770f50876ef72f49da76e2c0218f880d4b39",
         "backend/api/api-parent/01-home.md": "f6abb04b7a0bf63b333c9933097b9f43700ecdd90af6f82bcf7cdb0d98c81fb0"
       },
       "states": [
@@ -34,8 +34,8 @@
         "phone-error",
         "child-required"
       ],
-      "reviewedAt": "2026-12-27",
-      "reason": "手机号绑定保留 40031 卡内重试，原身份失效须重新登录，限定同一身份和目标的幂等重试"
+      "reviewedAt": "2026-12-29",
+      "reason": "enable-dedicated-miniapp-pairs 补充园方公告上传用途。首页按手机号绑定和加载概览的契约未变。"
     },
     "parent/06-notice-index": {
       "scope": "v1",
@@ -777,14 +777,14 @@
         "hash": "c16617b4763f39ac8c2eee6cf40fc0c5ba7311b7026e2e7666351e3b5276baeb"
       },
       "contracts": {
-        "backend/api/api-common.md": "67cd16fcf38391e5b22b1cf01c19d605b50cff181da5eaf3a7f6dc66e240caf9"
+        "backend/api/api-common.md": "55359f359770d44af944dca1c71f770f50876ef72f49da76e2c0218f880d4b39"
       },
       "states": [
         "default",
         "need-consent"
       ],
-      "reviewedAt": "2026-12-27",
-      "reason": "微信登录遇 40900 提示人工核实，区分旧刷新凭证升级和解绑后失效"
+      "reviewedAt": "2026-12-29",
+      "reason": "enable-dedicated-miniapp-pairs 补充园方公告上传用途。登录和同意返回字段未变，不依赖园方公告上传。"
     },
     "parent/03-bind": {
       "scope": "v1",
@@ -803,7 +803,7 @@
         "hash": "1a6febce94c77bc4633b7ee13dc82e28ae9f5c5acd09f34dcdc033ed92dc7947"
       },
       "contracts": {
-        "backend/api/api-common.md": "67cd16fcf38391e5b22b1cf01c19d605b50cff181da5eaf3a7f6dc66e240caf9",
+        "backend/api/api-common.md": "55359f359770d44af944dca1c71f770f50876ef72f49da76e2c0218f880d4b39",
         "backend/api/api-parent/09-student.md": "c1a8bcfb0b453192a8e1c8911e91ca99372df032128034fcee2cf100e5faede5"
       },
       "states": [
@@ -816,7 +816,7 @@
         "network"
       ],
       "reviewedAt": "2026-12-29",
-      "reason": "DMP 核对学号绑定与角色前置，原头像保留规则只影响绑定后的孩子档案更新，未更改绑定请求或鉴权。"
+      "reason": "enable-dedicated-miniapp-pairs 补充园方公告上传用途。绑定仍校验登录身份与孩子关系，不使用公告用途。"
     },
     "parent/04-consent": {
       "scope": "v1",
@@ -835,7 +835,7 @@
         "hash": "7bc18f5da17e7d75dcc7efb9f54882376311707c98492d4631d8ece0bd955428"
       },
       "contracts": {
-        "backend/api/api-common.md": "67cd16fcf38391e5b22b1cf01c19d605b50cff181da5eaf3a7f6dc66e240caf9"
+        "backend/api/api-common.md": "55359f359770d44af944dca1c71f770f50876ef72f49da76e2c0218f880d4b39"
       },
       "states": [
         "default",
@@ -843,8 +843,8 @@
         "all",
         "decline"
       ],
-      "reviewedAt": "2026-12-27",
-      "reason": "核对同意优先分流及 GET 和 POST 版本校验均保留，身份冲突不视作已同意"
+      "reviewedAt": "2026-12-29",
+      "reason": "enable-dedicated-miniapp-pairs 补充园方公告上传用途。同意记录仍按当前身份和政策版本处理。"
     },
     "parent/05-policy": {
       "scope": "v1",
@@ -863,15 +863,15 @@
         "hash": "f576b267c69784be73a951fe23e72a0dc323a7bc24df909fa20cb6d8ad217afe"
       },
       "contracts": {
-        "backend/api/api-common.md": "67cd16fcf38391e5b22b1cf01c19d605b50cff181da5eaf3a7f6dc66e240caf9"
+        "backend/api/api-common.md": "55359f359770d44af944dca1c71f770f50876ef72f49da76e2c0218f880d4b39"
       },
       "states": [
         "default",
         "doc-minor",
         "doc-terms"
       ],
-      "reviewedAt": "2026-12-27",
-      "reason": "本页仅读取 v2 正文与政策版本，共用接口的绑定和续期变更不改变正文与生效日"
+      "reviewedAt": "2026-12-29",
+      "reason": "enable-dedicated-miniapp-pairs 补充园方公告上传用途。政策版本、阅读和返回路径均未改动。"
     },
     "parent/25-class": {
       "scope": "v1",
@@ -1004,7 +1004,7 @@
         "hash": "629a31066c1bd62c9b6245d441cdc7fb24997a5c5c285842326e35362055300a"
       },
       "contracts": {
-        "backend/api/api-common.md": "67cd16fcf38391e5b22b1cf01c19d605b50cff181da5eaf3a7f6dc66e240caf9",
+        "backend/api/api-common.md": "55359f359770d44af944dca1c71f770f50876ef72f49da76e2c0218f880d4b39",
         "backend/api/api-parent/01-home.md": "f6abb04b7a0bf63b333c9933097b9f43700ecdd90af6f82bcf7cdb0d98c81fb0"
       },
       "states": [
@@ -1015,8 +1015,8 @@
         "unknown-context",
         "consent-required"
       ],
-      "reviewedAt": "2026-12-27",
-      "reason": "详情、单条和全部已读的孩子范围未变，身份失效仍由通用鉴权层拦截"
+      "reviewedAt": "2026-12-29",
+      "reason": "enable-dedicated-miniapp-pairs 补充园方公告上传用途。家长消息读取和已读回传字段未改动，公告用途只用于园方文件。"
     },
     "parent/31-profile": {
       "scope": "v1",
@@ -1035,7 +1035,7 @@
         "hash": "9b3a8012c0297cf752db6e09e088b4a038f494a08ab73a45360954170c8ba512"
       },
       "contracts": {
-        "backend/api/api-common.md": "67cd16fcf38391e5b22b1cf01c19d605b50cff181da5eaf3a7f6dc66e240caf9",
+        "backend/api/api-common.md": "55359f359770d44af944dca1c71f770f50876ef72f49da76e2c0218f880d4b39",
         "backend/api/api-parent/01-home.md": "f6abb04b7a0bf63b333c9933097b9f43700ecdd90af6f82bcf7cdb0d98c81fb0",
         "backend/api/api-parent/09-student.md": "c1a8bcfb0b453192a8e1c8911e91ca99372df032128034fcee2cf100e5faede5"
       },
@@ -1045,7 +1045,7 @@
         "about"
       ],
       "reviewedAt": "2026-12-29",
-      "reason": "DMP 核对当前孩子、孩子列表与个人资料入口。孩子档案更新对原头像的处理未改变选孩、账号头像或本页所读字段。"
+      "reason": "enable-dedicated-miniapp-pairs 补充园方公告上传用途。资料仍以 avatar 上传本人头像，不能引用公告封面。"
     },
     "parent/32-unavailable": {
       "scope": "v1",

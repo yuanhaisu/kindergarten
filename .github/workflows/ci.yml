@@ -759,11 +759,11 @@ jobs:
             TestDedicatedPickupGuardianRetainsPhoto TestDedicatedWithdrawnTaskPhoto \
             TestDedicatedAlbumEditAfterUploaderRemoval TestDedicatedScheduledNoticeAuthorOnlyHTTP \
             TestDedicatedNoticeEditAfterAssignmentChange TestDedicatedMediaAdminRetainsNoticeFiles TestDedicatedMediaAdminNoticeTeacherFiles \
-            TestDedicatedMediaAdminCreateNoticeRejectsWrongPurpose TestDedicatedTaskReactionFamily \
+            TestDedicatedMediaAdminCreateNoticeRejectsWrongPurpose TestDedicatedTaskReactionFamily TestDedicatedNoticeParentStatus \
             TestDedicatedStudentAvatarRetainedByOtherGuardian TestDedicatedStudentAvatarRequiresCurrentChildAndGuardian \
             TestDedicatedStudentAvatarRechecksRetainedSource TestDedicatedStudentAvatarChecksLatestCommittedPhoto \
             TestDedicatedMediaAdminRetainsGardenLogo TestDedicatedMediaAdminRejectsInvalidGardenLogo \
-            TestDedicatedMediaAdminRetainsAnnouncementFiles \
+            TestDedicatedMediaAdminRetainsAnnouncementFiles TestDedicatedMediaAdminAnnouncementCoverPolicy TestDedicatedParentAnnouncementAudience \
             TestDedicatedMediaSigningBoundaryEvidence TestDedicatedMediaSigningBoundaryRetention \
             TestDedicatedMediaSigningBoundaryBatch TestDedicatedMediaSigningBoundaryRepeatedSources \
             TestDedicatedHealthAssignedQueue TestDedicatedFamilyNoticeMedia TestDedicatedTeacherNoticeMedia \
@@ -810,7 +810,7 @@ jobs:
         run: |
           set -euo pipefail
           go test -json ./internal/repository ./internal/service ./internal/handler/http ./internal/middleware ./pkg/response -count=1 -timeout=300s -p 1 \
-            -run '^Test(DedicatedContact|SharedRoster|DedicatedTeacherPhoneEditRequiresCurrentRosterPhone|MemberAvatarKeepsSeparateObjectScope|DedicatedMemberDisplaysParent|AdminRosterDisplay|DedicatedAdministratorNameIsolation|DedicatedPortalChannelMatch|DedicatedAlbumMessage|DedicatedTaskNotify)' | tee /tmp/dmp-contacts.json
+            -run '^Test(DedicatedContact|SharedRoster|DedicatedTeacherPhoneEditRequiresCurrentRosterPhone|MemberAvatarKeepsSeparateObjectScope|DedicatedMemberDisplaysParent|AdminRosterDisplay|DedicatedAdministratorNameIsolation|DedicatedPortalChannelMatch|DedicatedAlbumMessage|DedicatedTaskNotify|DedicatedPickupNotifyCurrentGuardian|DedicatedHealthNotify)' | tee /tmp/dmp-contacts.json
           ! grep -q '"Action":"skip"' /tmp/dmp-contacts.json || exit 1
           for suffix in ScopeAndRevocation TeacherRoster ParentsAndChildren AdminScope ReviewAfterRecycle \
             TeacherTurnover ParentStatusAndRoster AssignmentRevisions StudentChanges HistoricalScope \
@@ -826,7 +826,11 @@ jobs:
             TestDedicatedAlbumMessage TestDedicatedTaskNotifyPublishUsesEnrolledSibling \
             TestDedicatedTaskNotifyBatchUsesFirstStillEligibleCheckin TestDedicatedTaskNotifyIndividualResponseStaysWithTarget \
             TestDedicatedTaskNotifyAdminCountsZeroEligibleGuardians TestDedicatedTaskNotifyPreservesSharedFamilySelection \
-            TestDedicatedTaskNotifyRequiresNamedChild \
+            TestDedicatedTaskNotifyRequiresNamedChild TestDedicatedTaskNotifyParentStatus TestDedicatedTaskNotifyGuardianGrant \
+            TestDedicatedTaskNotifyRevokedMessageScope TestDedicatedTaskNotifyChangedDuringDelivery \
+            TestDedicatedTaskNotifyDeliveryDedupe TestDedicatedTaskNotifySenderGuard \
+            TestDedicatedTaskNotifyLocksGuardianAccountAndRoles TestDedicatedTaskNotifyTransferRenewsGrant \
+            TestDedicatedPickupNotifyCurrentGuardian TestDedicatedHealthNotifyCurrentGuardian TestDedicatedHealthNotifyDoesNotFollowTransfer \
             TestDedicatedAdministratorNameIsolation TestDedicatedPortalChannelMatch TestDedicatedContactDirectoryHTTP \
             TestSharedRosterRechecksPhoneAfterSnapshot TestDedicatedTeacherPhoneEditRequiresCurrentRosterPhone \
             TestSharedRosterSupportRestrictsOtherScopes TestSharedRosterUnbindTeacherInvitations TestSharedRosterCorrectionAudit; do

@@ -27,6 +27,7 @@ func mediaAdminRoutes(h *authharness.Harness) *authharness.Harness {
 	admin.Use(middleware.RequirePermission(service.NewAdminAuthzService(repository.NewAdminRepo(h.DB), repository.NewUserRoleRepo(h.DB))))
 	admin.GET("/kindergarten/info", h.Handler.GetKindergartenInfo)
 	admin.PUT("/kindergarten/info", h.Handler.UpdateKindergartenInfo)
+	admin.GET("/announcements", h.Handler.ListAnnouncements)
 	admin.POST("/announcements", h.Handler.CreateAnnouncement)
 	admin.GET("/announcements/:id", h.Handler.GetAnnouncement)
 	admin.PUT("/announcements/:id", h.Handler.UpdateAnnouncement)
@@ -164,6 +165,34 @@ func TestDedicatedMediaAdminRejectsInvalidGardenLogo(t *testing.T) {
 	})
 }
 
+func TestDedicatedMediaAdminAnnouncementCoverPolicy(t *testing.T) {
+	g := newDMPLab(t, authharness.New(t)).open()
+	api := mediaAdminRoutes(g.h)
+	shared := &dmpGarden{dmpLab: g.dmpLab, kg: seedKindergartenWithChannel(t, g.h, "shared", domain.AppChannelShared)}
+	for _, garden := range []*dmpGarden{g, shared} {
+		t.Run(garden.kg.AppChannel, func(t *testing.T) {
+			editor := mediaEditor(t, garden, "announcement:view", "announcement:manage")
+			res := api.Get(t, "/api/v1/admin/announcements?page=1&page_size=5", editor)
+			require.Equal(t, 200, res.Status)
+			var body struct {
+				CoverUploadRequired *bool `json:"cover_upload_required"`
+				List                []struct{ ID uint64 }
+				Total               int
+				Page                int
+				PageSize            int `json:"page_size"`
+			}
+			res.DecodeData(t, &body)
+			require.NotNil(t, body.List)
+			require.Empty(t, body.List)
+			require.Zero(t, body.Total)
+			require.Equal(t, 1, body.Page)
+			require.Equal(t, 5, body.PageSize)
+			require.NotNil(t, body.CoverUploadRequired)
+			require.Equal(t, garden == g, *body.CoverUploadRequired)
+		})
+	}
+}
+
 func TestDedicatedMediaAdminRetainsAnnouncementFiles(t *testing.T) {
 	g := newDMPLab(t, authharness.New(t)).open()
 	api := mediaAdminRoutes(g.h)
@@ -172,6 +201,15 @@ func TestDedicatedMediaAdminRetainsAnnouncementFiles(t *testing.T) {
 	cover := adminUpload(t, g, a, "announcement")
 	file := adminUpload(t, g, a, "announcement")
 	const path = "/api/v1/admin/announcements"
+	t.Run("notice upload cannot be used for announcements", func(t *testing.T) {
+		wrong := adminUpload(t, g, a, "notice")
+		for _, payload := range []gin.H{
+			{"title": "Wrong cover", "cover_url": wrong.FileURL},
+			{"title": "Wrong attachment", "attachments": []*service.UploadResult{wrong}},
+		} {
+			require.Equal(t, 403, api.PostJSONWithToken(t, path, a, payload).Status)
+		}
+	})
 	create := api.PostJSONWithToken(t, path, a, gin.H{
 		"title": "Initial", "cover_url": cover.FileURL, "attachments": []*service.UploadResult{file},
 	})

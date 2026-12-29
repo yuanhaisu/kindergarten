@@ -18,6 +18,10 @@ func setupTaskNotifyChannel(t *testing.T, channel string) *b3Fixture {
 	f := setupB3(t)
 	kg := testB3KG
 	require.NoError(t, f.db.Model(&domain.Kindergarten{}).Where("id = ?", kg).Update("app_channel", channel).Error)
+	if channel == domain.AppChannelDedicated {
+		seedMessageGuardians(t, f.db, kg, testB3ParentA, testB3CoParentA, testB3ParentB, testB3ParentOther)
+		return f
+	}
 	// 复用 B3 的同班手足和双监护人，补齐通过消息服务读取所需的家长角色。
 	role := domain.UserRole{UserID: testB3ParentA, Role: "parent", KindergartenID: &kg}
 	require.NoError(t, f.db.Create(&role).Error)
@@ -138,6 +142,7 @@ func TestDedicatedTaskNotifyIndividualResponseStaysWithTarget(t *testing.T) {
 
 func TestDedicatedTaskNotifyAdminCountsZeroEligibleGuardians(t *testing.T) {
 	f := setupC2(t)
+	seedMessageGuardians(t, f.db, testC2KG, testC2Parent, testC2ParentB)
 	require.NoError(t, f.db.Model(&domain.Kindergarten{}).Where("id = ?", testC2KG).
 		Update("app_channel", domain.AppChannelDedicated).Error)
 	require.NoError(t, f.db.Model(&domain.Student{}).Where("id = ?", testC2Student).Update("status", 0).Error)

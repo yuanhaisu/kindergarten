@@ -14,13 +14,14 @@ import (
 // delivered only in a currently usable child context in dedicated gardens.
 func TestDedicatedAlbumMessage(t *testing.T) {
 	for _, c := range []struct {
-		name, channel string
-		retireBoth    bool
-		want          uint64
+		name, channel       string
+		retireBoth, revoked bool
+		want                uint64
 	}{
-		{"enrolled sibling", domain.AppChannelDedicated, false, testTALStudentB},
-		{"retained only", domain.AppChannelDedicated, true, 0},
-		{"shared unchanged", domain.AppChannelShared, false, testTALStudentA},
+		{"enrolled sibling", domain.AppChannelDedicated, false, false, testTALStudentB},
+		{"retained only", domain.AppChannelDedicated, true, false, 0},
+		{"revoked parent", domain.AppChannelDedicated, false, true, 0},
+		{"shared unchanged", domain.AppChannelShared, false, false, testTALStudentA},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newTALFixture(t)
@@ -36,6 +37,13 @@ func TestDedicatedAlbumMessage(t *testing.T) {
 			require.NoError(t, err)
 			id := data["id"].(uint64)
 			require.NoError(t, f.db.Model(&domain.Kindergarten{}).Where("id = ?", testTALKG).Update("app_channel", c.channel).Error)
+			if c.channel == domain.AppChannelDedicated {
+				seedMessageGuardians(t, f.db, testTALKG, testTALParentA)
+			}
+			if c.revoked {
+				require.NoError(t, f.db.Model(&domain.DedicatedContact{}).Where("user_id = ?", testTALParentA).
+					Update("confirmed", false).Error)
+			}
 			graduate := []uint64{testTALStudentA}
 			if c.retireBoth {
 				graduate = append(graduate, testTALStudentB)

@@ -1,6 +1,7 @@
 package authharness_test
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -32,6 +33,75 @@ func (f *scheduledClass) withdraw(child uint64) {
 		Updates(map[string]any{"status": 3, "status_changed_at": time.Now()})
 	require.NoError(f.t, res.Error)
 	require.EqualValues(f.t, 1, res.RowsAffected)
+}
+
+// A status change leaves the child link and old receipts intact. Neither
+// can grant current membership, even after the profile alone is re-enabled.
+func TestDedicatedNoticeParentStatus(t *testing.T) {
+	lab := newHistoryLab(t)
+	g, other := lab.bindPair(uniqueOpenID("notice-status"))
+	f := g.scheduledClass(g.teacher, g.child, g.parentID)
+	f.cleanHistory()
+	confirmed, unread, queued := f.publishedForConfirmation(), f.publishedForConfirmation(), f.create()
+	path := fmt.Sprintf("/api/v1/parent/notices/%d/confirm", confirmed) + studentQuery(g.child.ID)
+	expectBusiness(t, g.h.PutJSONWithToken(t, path, g.parent.Token, nil), 200, nil)
+	assertRowCount(t, g.h, &domain.NoticeReadLog{}, 1, "notice_id=? AND user_id=? AND confirmed_at IS NOT NULL", confirmed, f.parentID)
+	stable := lab.unchanged(t,
+		businessRows{"student_parents", "user_id=?", f.parentID},
+		businessRows{"notice_read_logs", "notice_id=?", confirmed},
+	)
+	preview := func(want int) {
+		t.Helper()
+		row, err := f.portal.PreviewNotice(f.ctx, f.tc, service.TeacherNoticeInput{
+			Title: "synthetic", Content: "synthetic", ClassIDs: []uint64{f.tc.ClassID},
+		})
+		require.NoError(t, err)
+		assert.EqualValues(t, want, row["recipient_count"])
+	}
+	preview(1)
+	statusPath := fmt.Sprintf("/api/v1/admin/parents/%d/status", f.parentID)
+	admin := adminSupportToken(t, f.h, f.kg.ID)
+	for _, status := range []int{2, 1} {
+		expectBusiness(t, f.h.PutJSONWithToken(t, statusPath, admin, map[string]int{"status": status}), 200, nil)
+		preview(0)
+		page, err := f.portal.NoticeReadStatus(f.ctx, f.tc, confirmed, "confirmed", 1, 10)
+		require.NoError(t, err)
+		assert.Empty(t, page["list"])
+		assert.EqualValues(t, 0, page["total_count"])
+		assert.EqualValues(t, 0, page["confirmed_count"])
+		reminder, err := f.portal.RemindNotice(f.ctx, f.tc, unread)
+		require.NoError(t, err)
+		assert.EqualValues(t, 0, reminder["reminded_count"])
+		assert.EqualValues(t, 0, reminder["unread_count"])
+		assertRowCount(t, f.h, &domain.NoticeReminder{}, 0, "notice_id=?", unread)
+		assertRowCount(t, f.h, &domain.Message{}, 0, "reference_id=? AND type=?", unread, domain.MessageTypeNotice)
+		stable()
+	}
+	ok, err := f.repo.PublishScheduledNotice(f.ctx, queued, time.Now().Add(2*time.Hour))
+	require.NoError(t, err)
+	assert.False(t, ok)
+	f.checkDispatch(queued, "cancelled")
+	now := time.Now()
+	monthly, err := repository.NewDashboardRepo(f.h.DB).PublishedNoticeReads(f.ctx, f.kg.ID, now.Add(-time.Hour), now.Add(time.Hour))
+	require.NoError(t, err)
+	assert.Equal(t, repository.NoticeReadTotals{}, monthly)
+	count, err := f.repo.CountNoticeRecipientsForClasses(f.ctx, other.kg.ID, []uint64{other.child.ClassID})
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, count, "same phone in another garden")
+	stable()
+
+	// A reviewed guardian awaiting app binding still counts in this class,
+	// but cannot receive a reminder or consume a reminder window.
+	pending := f.roster("parent", uniquePhone())
+	require.NoError(t, f.h.DB.Model(&domain.Student{}).
+		Where("kindergarten_id=? AND id IN (SELECT student_id FROM student_parents WHERE user_id=?)", f.kg.ID, pending.ID).
+		Update("class_id", f.tc.ClassID).Error)
+	preview(1)
+	reminder, err := f.portal.RemindNotice(f.ctx, f.tc, unread)
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, reminder["unread_count"])
+	assert.EqualValues(t, 0, reminder["reminded_count"])
+	assertRowCount(t, f.h, &domain.NoticeReminder{}, 0, "notice_id=?", unread)
 }
 
 func TestDedicatedNoticeReceiptAudience(t *testing.T) {

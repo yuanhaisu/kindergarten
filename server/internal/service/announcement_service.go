@@ -101,14 +101,22 @@ func parseTargetRolesJSON(raw string) []string {
 	return arr
 }
 
+type AnnouncementPage struct {
+	List                []map[string]any `json:"list"`
+	Total               int64            `json:"total"`
+	Page                int              `json:"page"`
+	PageSize            int              `json:"page_size"`
+	CoverUploadRequired bool             `json:"cover_upload_required"`
+}
+
 func (s *AnnouncementService) ListAnnouncements(
 	ctx context.Context,
 	kindergartenID uint64,
 	pq pagination.Query,
 	status *int8,
-) ([]map[string]interface{}, int64, int, int, error) {
+) (*AnnouncementPage, error) {
 	if kindergartenID == 0 {
-		return nil, 0, 0, 0, errors.New("NO_KINDERGARTEN")
+		return nil, errors.New("NO_KINDERGARTEN")
 	}
 	pn := pq
 	pn.Normalize()
@@ -120,7 +128,7 @@ func (s *AnnouncementService) ListAnnouncements(
 	}
 	rows, total, err := s.ann.ListAnnouncements(ctx, kindergartenID, st, offset, pn.PageSize)
 	if err != nil {
-		return nil, 0, 0, 0, err
+		return nil, err
 	}
 	out := make([]map[string]interface{}, 0, len(rows))
 	for _, a := range rows {
@@ -147,7 +155,11 @@ func (s *AnnouncementService) ListAnnouncements(
 		}
 		out = append(out, item)
 	}
-	return out, total, pn.Page, pn.PageSize, nil
+	// 列表为空时发布者也要知道如何选图。复用本次请求的园方文件权限范围。
+	return &AnnouncementPage{
+		List: out, Total: total, Page: pn.Page, PageSize: pn.PageSize,
+		CoverUploadRequired: mediaFrom(ctx).admin,
+	}, nil
 }
 
 func (s *AnnouncementService) GetAnnouncementDetail(ctx context.Context, kindergartenID, id uint64) (map[string]interface{}, error) {
