@@ -27,6 +27,7 @@ export function createParentSession(app, storage, readMiniProgram) {
   const remembered = new Map()
   const NEEDS_CHOICE = "choose"
   const mediaViews = new Set()
+  const sessionViews = new Set()
   const cache = {
     getStorageSync: key => values.get(key),
     setStorageSync: (key, value) => values.set(key, value),
@@ -59,17 +60,20 @@ export function createParentSession(app, storage, readMiniProgram) {
     return prefix + ":" + credentials.user.id + ":student"
   }
 
-  function invalidate() {
+  function invalidate({ changingStudent = false } = {}) {
     version++
     authRedirect = null
     values.clear()
     clearEntitlementCache(cache)
     if (credentials) credentials.user = { ...credentials.user, avatar: "" }
     // 微信替换页面栈是异步的，先同步撤下尚在栈内的照片、视频和预览。
-    for (const clearView of mediaViews) {
-      try { clearView() } catch { /* 单页清理失败不能阻断凭证失效或其他页面清理 */ }
+    // 同一账号主动换孩子时，选择页仍须完成跳转或回退。身份失效时整栈失效。
+    for (const views of changingStudent ? [mediaViews] : [sessionViews, mediaViews]) {
+      for (const clearView of views) {
+        try { clearView() } catch { /* 单页清理失败不能阻断凭证失效或其他页面清理 */ }
+      }
+      views.clear()
     }
-    mediaViews.clear()
   }
 
   // 只保留本次会话的本地门禁目标。平台回调与 Promise 任选其一，
@@ -109,7 +113,7 @@ export function createParentSession(app, storage, readMiniProgram) {
   }
 
   function select(next, requireChoice = false) {
-    if (studentId !== next) invalidate()
+    if (studentId !== next) invalidate({ changingStudent: true })
     studentId = next
     if (!credentials) return
     const key = selectionKey()
@@ -239,6 +243,10 @@ export function createParentSession(app, storage, readMiniProgram) {
       credentials.user = user
     },
     canChoose(id) { return allowed.has(id) },
+    onSessionInvalidated(clearView) {
+      sessionViews.add(clearView)
+      return () => sessionViews.delete(clearView)
+    },
     onMediaInvalidated(clearView) {
       mediaViews.add(clearView)
       return () => mediaViews.delete(clearView)

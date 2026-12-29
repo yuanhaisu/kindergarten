@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { BuildError, check, regular, roles, root } from './config.mjs'
 import { configureDedicatedPages, entryTitles } from './routes.mjs'
+import { protectBusinessPages } from './page-guard.mjs'
 
 const sourcePaths = [
   'shared-ui', 'website/content/site.ts', 'scripts/sync-ui.js',
@@ -128,6 +129,7 @@ function prepare(project, config, image, sharedParent) {
   writeFileSync(join(src, 'manifest.json'), JSON.stringify(manifest))
   const pages = json(join(src, 'pages.json'))
   configureDedicatedPages(src, pages, config.role)
+  protectBusinessPages(src, pages, config.role)
   pages.globalStyle.navigationBarTitleText = entryTitles(config.role).window
   writeFileSync(join(src, 'pages.json'), JSON.stringify(pages))
   const entry = join(src, 'dedicated.js')
