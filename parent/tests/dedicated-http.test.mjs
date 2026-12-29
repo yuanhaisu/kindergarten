@@ -1,9 +1,8 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { readFileSync } from "node:fs"
 import { createParentSession } from "../src/utils/dedicatedSession.mjs"
 import { prepareParentRequest, checkParentResponse } from "../src/utils/dedicatedRequest.mjs"
-import { parentPageSession } from "./dedicated-fixture.mjs"
+import { parentHttp, parentPageSession } from "./dedicated-fixture.mjs"
 
 test("仅有相册资格及混合家庭只读孩子均限于本园选孩、班级相册、同意和退出", () => {
   const retained = { id: 7, album_read_only: true }
@@ -124,18 +123,7 @@ function connect(shared = false, storage) {
     reLaunch(options) { routes.push(options.url); options.complete?.() },
     showToast() {}
   }
-  const bindings = {
-    config: { baseURL: "/api", uploadURL: "/api/common/upload", dedicated: shared ? null : app },
-    uni, parentSession: session, prepareParentRequest, checkParentResponse,
-    getToken: () => session.token, getRefreshToken: () => session.refreshToken,
-    getSessionVersion: () => session.version, clearAuth: () => session.clear(),
-    getCurrentPages: () => [], rememberPendingRoute() {}
-  }
-  const source = readFileSync(new URL("../src/api/http.js", import.meta.url), "utf8")
-    .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
-    .replace(/^export /gm, "")
-  const create = new Function(...Object.keys(bindings), source + "\nreturn { requestWithAuth, rawRequest, switchKindergartenSession, uploadFile }")
-  return { ...create(...Object.values(bindings)), session, info, requests, routes, uni }
+  return { ...parentHttp(shared ? null : app, session, uni), session, info, requests, routes, uni }
 }
 
 test("专属门禁跳转失败仍返回原业务错误，仅恢复本次登录或同意页，不重放请求", async () => {

@@ -390,7 +390,8 @@ function request({ url, method = "GET", data, header = {}, auth = false, silent 
             if (url === "/parent/students" && parentSession.studentId && !parentSession.matchesSelection(body.data?.list)) {
               parentSession.forgetStudent()
               clearAuth()
-              redirectToLogin()
+              // 立即撤权，等 Vue 提交旧页面的清空结果后再跳登录。
+              parentSession.redirectToAuth(uni, false, { afterViewUpdate: true })
               return reject(sessionChanged())
             }
           }

@@ -21,6 +21,7 @@ export function createParentSession(app, storage, readMiniProgram) {
   let consented = false
   let automatic = false
   let authRedirect = null
+  let nextTick
   const entry = createParentEntry(app)
   const values = new Map()
   const remembered = new Map()
@@ -73,7 +74,7 @@ export function createParentSession(app, storage, readMiniProgram) {
 
   // 只保留本次会话的本地门禁目标。平台回调与 Promise 任选其一，
   // 失败后等下一次前台事件，不在失败回调中重跳或还原旧页面。
-  function redirectToAuth(platform, consent = false) {
+  function redirectToAuth(platform, consent = false, { afterViewUpdate = false } = {}) {
     if (authRedirect && !authRedirect.failed) return
     const attempt = { consent, failed: false }
     authRedirect = attempt
@@ -81,12 +82,18 @@ export function createParentSession(app, storage, readMiniProgram) {
     const complete = () => {
       if (authRedirect === attempt && !attempt.failed) authRedirect = null
     }
-    try {
-      const url = consent ? "/pages/auth/consent" : "/pages/auth/login"
-      platform.reLaunch({ url, fail, success: complete, complete })?.then?.(complete, fail)
-    } catch {
-      fail()
+    const launch = () => {
+      // 等待视图更新时也要让断网处理看到待跳转状态。会话换代时 invalidate 会撤销本次登记。
+      if (authRedirect !== attempt) return
+      try {
+        const url = consent ? "/pages/auth/consent" : "/pages/auth/login"
+        platform.reLaunch({ url, fail, success: complete, complete })?.then?.(complete, fail)
+      } catch {
+        fail()
+      }
     }
+    if (afterViewUpdate && nextTick) nextTick().then(launch, fail)
+    else launch()
   }
 
   function retryAuthRedirect(platform) {
@@ -193,6 +200,7 @@ export function createParentSession(app, storage, readMiniProgram) {
   return {
     loginIdentity, acceptLogin, restoreStudents, confirmStudent, studentChoices, clear, cache, entry,
     redirectToAuth, retryAuthRedirect,
+    setNextTick(fn) { nextTick = fn },
     get authRedirectPending() { return !!authRedirect },
     get version() { return version },
     get token() { return credentials?.token || "" },
