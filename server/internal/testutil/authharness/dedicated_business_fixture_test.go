@@ -92,6 +92,7 @@ func newBusinessLab(t *testing.T) *businessLab {
 	v1.POST("/teacher/albums", api.TeacherCreateAlbum)
 	v1.POST("/teacher/albums/:id/publish", api.TeacherPublishAlbum)
 	v1.GET("/teacher/albums/:id", api.TeacherGetAlbum)
+	v1.PUT("/teacher/albums/:id", api.TeacherUpdateAlbum)
 	v1.POST("/teacher/pickup/manual", api.TeacherPickupManual)
 	v1.POST("/teacher/pickup/verify", api.TeacherPickupVerify)
 	v1.POST("/teacher/pickup/confirm", api.TeacherPickupConfirm)
