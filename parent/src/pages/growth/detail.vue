@@ -491,7 +491,8 @@ onShow(() => {
   const wasUnavailable = unavailable.value
   loadEntitlements(true).finally(() => {
     syncEntitlementView()
-    if (wasUnavailable && !unavailable.value && logId.value) {
+    // 首次 onLoad 和 onShow 都会核验授权。已有读取在途或已经恢复时，不再重复读取详情和评论。
+    if (wasUnavailable && !unavailable.value && logId.value && !loading.value && !hasLoaded.value) {
       loadData(logId.value, { refreshEntitlements: false })
     }
   })

@@ -247,6 +247,68 @@ function createGrowthDetailHarness(t, overrides = {}) {
   }
 }
 
+for (const first of ["load", "show"]) {
+  test("成长详情未开通后重进，首屏两次授权交错只读一组内容 " + first, async t => {
+    const refresh = [deferred(), deferred()]
+    let state = "unpurchased"
+    let started = 0
+    const h = createGrowthDetailHarness(t, {
+      fetchers: {
+        parentSession: parentPageSession(),
+        getModuleAccess: () => ({ state }),
+        loadEntitlements: () => refresh[started++].promise
+      }
+    })
+    h.start()
+    h.show()
+    assert.equal(started, 2)
+    assert.equal(h.calls.length, 0)
+    state = "active"
+    refresh[first === "load" ? 0 : 1].resolve()
+    await flush()
+    refresh[first === "load" ? 1 : 0].resolve()
+    await flush()
+    assert.deepEqual(h.calls.map(([name]) => name), ["detail", "comments"])
+    assert.equal(h.api.hasLoaded.value, true)
+    assert.equal(h.api.loading.value, false)
+  })
+}
+
+test("成长详情未开通恢复时多个显示回调只发一次读取，重新停用后迟到结果不得还原", async t => {
+  const refresh = [deferred(), deferred()]
+  const result = deferred()
+  let state = "unpurchased"
+  let started = 0
+  let reads = 0
+  const h = createGrowthDetailHarness(t, {
+    fetchers: {
+      parentSession: parentPageSession(),
+      getModuleAccess: () => ({ state }),
+      loadEntitlements: () => refresh[started++]?.promise || Promise.resolve(),
+      fetchGrowthDetail: () => { reads++; return result.promise }
+    }
+  })
+  h.start()
+  refresh[0].resolve()
+  await flush()
+  h.show()
+  h.show()
+  state = "active"
+  await flush()
+  refresh[1].resolve()
+  await flush()
+  assert.equal(reads, 1)
+  assert.equal(h.calls.filter(([name]) => name === "comments").length, 1)
+  state = "unpurchased"
+  h.show()
+  await flush()
+  result.resolve({ data: baseDetail })
+  await flush()
+  assert.deepEqual(h.api.detail.value, {})
+  assert.deepEqual(h.api.comments.value, [])
+  assert.equal(h.api.hasLoaded.value, false)
+})
+
 test("专属断网清会话时立即撤下成长预览和评论，不等导航完成，迟到的换签不能恢复旧图", async t => {
   const parentSession = parentPageSession()
   const late = deferred()
