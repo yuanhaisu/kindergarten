@@ -1,5 +1,5 @@
 import test from "node:test"
-import { parentPageSession } from "./dedicated-fixture.mjs"
+import { parentForegroundSession, parentPageSession } from "./dedicated-fixture.mjs"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { parse, compileScript, compileTemplate } from "@vue/compiler-sfc"
@@ -38,7 +38,8 @@ function harness(t, overrides = {}) {
   const handlers = {
     ...bindings, onShow(cb) { show = cb }, onHide(cb) { hide = cb }, onUnload(cb) { unload = cb }, syncTabBar(index) { calls.push(index) },
     school: { name: "松树幼儿园", logo: "/static/dedicated/logo.png", color: "#173220", version: "2.0" },
-    parentSession: { version: 2, consented: true, studentId: 1, user, studentChoices: async rows => rows },
+    parentSession: { version: 2, consented: true, studentId: 1, user, studentChoices: async rows => rows,
+      redirectToAuth: platform => platform.reLaunch({ url: "/pages/auth/login" }) },
     fetchStudents: async () => ({ data: { list: pupils } }),
     getCurrentStudentId: () => 1, getUser: () => user, setUser() {},
     fetchCurrentUser: async () => ({ data: user }),
@@ -82,6 +83,25 @@ test("专属个人页呈现本园与当前孩子、服务入口和退出，没�
   assert.deepEqual(h.calls.at(-1), [2, "/pages/profile/index"])
   await h.api.signOut()
   assert.deepEqual(h.calls.slice(-3), ["logout", "clear", "/pages/auth/login"])
+})
+
+test("个人页退出后首次跳转失败可回前台恢复，迟到的失败不重开新会话", async t => {
+  const { parentSession, foreground } = parentForegroundSession([{ id: 1 }])
+  const h = harness(t, { parentSession, clearAuth: () => parentSession.clear() })
+  const attempts = []
+  uni.reLaunch = o => attempts.push(o)
+  await h.api.signOut()
+  assert.equal(parentSession.token, "")
+  attempts[0].fail?.()
+  await foreground()
+  assert.deepEqual(attempts.map(o => o.url), ["/pages/auth/login", "/pages/auth/login"])
+  assert.equal(parentSession.takeAutomaticLogin(), false)
+  parentSession.acceptLogin({ token: "new", refresh_token: "next", user: { id: 6, roles: [] } })
+  attempts[1].fail()
+  await foreground()
+  assert.equal(attempts.length, 2)
+  assert.equal(parentSession.token, "new")
+  assert.deepEqual(h.calls, ["logout"])
 })
 
 test("个人页拉取失败不显示上次孩子或头像", async t => {

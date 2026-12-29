@@ -107,7 +107,7 @@ async function signOut() {
   } finally {
     if (version === parentSession.version) {
       clearAuth()
-      uni.reLaunch({ url: "/pages/auth/login" })
+      parentSession.redirectToAuth(uni)
     }
     busy.value = false
   }

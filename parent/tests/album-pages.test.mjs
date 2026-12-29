@@ -8,7 +8,7 @@ import { compileScript, compileTemplate, parse } from "@vue/compiler-sfc"
 import * as vue from "vue"
 import { renderToString } from "@vue/server-renderer"
 import { parseRequestedStudentId, resolveMediaStudentId } from "../src/utils/mediaStudent.mjs"
-import { parentPageSession } from "./dedicated-fixture.mjs"
+import { parentForegroundSession, parentPageSession } from "./dedicated-fixture.mjs"
 
 const vueBindings = Object.fromEntries(
   Object.entries(vue).filter(([key]) => /^[A-Za-z_$][\w$]*$/.test(key))
@@ -227,7 +227,8 @@ test("只读家庭直接打开班级相册，不读取模块、普通首页或�
   assert.equal(other.calls.some(([name]) => name === "classAlbum"), false)
   assert.doesNotMatch(await other.render(), /cdn\.test/)
   other.api.chooseChild()
-  assert.deepEqual(other.navigations.at(-1), ["reLaunch", { url: "/pages/auth/login" }])
+  assert.equal(other.navigations.at(-1)[0], "reLaunch")
+  assert.equal(other.navigations.at(-1)[1].url, "/pages/auth/login")
   assert.equal(parentSession.studentId, null)
   assert.equal(parentSession.consented, false)
 })
@@ -246,7 +247,54 @@ test("只读空态可重试和退出，无普通业务入口，退出释放本�
   await h.api.signOut()
   assert.equal(h.calls.some(([name]) => name === "logout"), true)
   assert.equal(parentSession.token, "")
-  assert.deepEqual(h.navigations.at(-1), ["reLaunch", { url: "/pages/auth/login" }])
+  assert.equal(h.navigations.at(-1)[0], "reLaunch")
+  assert.equal(h.navigations.at(-1)[1].url, "/pages/auth/login")
+})
+
+for (const [name, page] of [["列表", albumIndexPage], ["详情", albumDetailPage]]) {
+  test(`混合家庭只读相册${name}重选孩子跳转失败，回前台只重试登录入口`, async t => {
+    const students = [{ id: 7, album_read_only: true }, { id: 8 }]
+    const { parentSession, foreground } = parentForegroundSession(students)
+    parentSession.choose(7, students[0])
+    const h = createHarness(t, page, { students, fetchers: { parentSession } })
+    await h.load({ student_id: "7", id: "20" })
+    h.api.chooseChild()
+    const first = h.navigations[0][1]
+    first.fail?.()
+    first.complete?.()
+    assert.equal(parentSession.studentId, null)
+    assert.equal(parentSession.consented, false)
+    assert.equal(h.navigations.length, 1)
+    await foreground()
+    assert.deepEqual(h.navigations.map(([, o]) => o.url), ["/pages/auth/login", "/pages/auth/login"])
+    h.navigations[1][1].success()
+    await foreground()
+    assert.equal(h.navigations.length, 2)
+    assert.equal(parentSession.takeAutomaticLogin(), true)
+  })
+
+  test(`共享相册${name}继续从个人页切换孩子`, async t => {
+    const h = createHarness(t, page)
+    h.api.chooseChild()
+    assert.deepEqual(h.navigations, [["switchTab", { url: "/pages/profile/index" }]])
+  })
+}
+
+test("只读相册主动退出后显式重试不重复退出，也不触发自动登录", async t => {
+  const students = [{ id: 7, album_read_only: true }]
+  const parentSession = parentPageSession(students, true)
+  const h = createHarness(t, albumIndexPage, { students, fetchers: { parentSession } })
+  await h.load({ student_id: "7" })
+  uni.showModal = o => o.success({ confirm: true })
+  await h.api.signOut()
+  h.navigations[0][1].fail?.()
+  assert.equal(parentSession.retryAuthRedirect(uni), true)
+  assert.equal(parentSession.retryAuthRedirect(uni), false)
+  h.navigations[1][1].success()
+  assert.equal(parentSession.retryAuthRedirect(uni), false)
+  assert.equal(parentSession.takeAutomaticLogin(), false)
+  assert.equal(parentSession.token, "")
+  assert.equal(h.calls.filter(([key]) => key === "logout").length, 1)
 })
 
 test("只读相册保存前重查失败立即撤下旧照片及大图，不发下载", async t => {
