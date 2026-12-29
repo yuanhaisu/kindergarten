@@ -442,6 +442,24 @@
         "parent/10-leave-detail": "核对当前孩子与会话变动，清除失效的请假内容和附件。",
         "parent/10-leave-detail:cancelled": "在两园模拟器核对已撤销详情的离线、迟到响应和恢复。"
       }
+    },
+    {
+      "version": "teacher-dmp-growth-session-1229",
+      "snapshot": "teacher-dmp-growth-session-1229",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "teacher/07-growth-detail": "专属评论的身份来源缺失时使用中性称呼。两园复核离线、预览、失效草稿及旧分页回调。"
+      }
+    },
+    {
+      "version": "parent-dmp-growth-session-1229",
+      "snapshot": "parent-dmp-growth-session-1229",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "parent/12-growth-detail": "无身份资料的评论与回复采用中性称呼。两园核对失效、离线和重试时的页面数据及分页响应。"
+      }
     }
   ]
 }
