@@ -763,7 +763,7 @@ jobs:
             TestDedicatedStudentAvatarRetainedByOtherGuardian TestDedicatedStudentAvatarRequiresCurrentChildAndGuardian \
             TestDedicatedStudentAvatarRechecksRetainedSource TestDedicatedStudentAvatarChecksLatestCommittedPhoto \
             TestDedicatedMediaAdminRetainsGardenLogo TestDedicatedMediaAdminRejectsInvalidGardenLogo \
-            TestDedicatedMediaAdminRetainsAnnouncementFiles TestDedicatedMediaAdminAnnouncementCoverPolicy TestDedicatedParentAnnouncementAudience \
+            TestDedicatedMediaAdminRetainsAnnouncementFiles TestDedicatedMediaAdminAnnouncementCoverPolicy TestDedicatedMediaAdminAnnouncementUploadPermission TestDedicatedParentStudentBindingHTTP TestDedicatedParentAnnouncementAudience \
             TestDedicatedMediaSigningBoundaryEvidence TestDedicatedMediaSigningBoundaryRetention \
             TestDedicatedMediaSigningBoundaryBatch TestDedicatedMediaSigningBoundaryRepeatedSources \
             TestDedicatedHealthAssignedQueue TestDedicatedFamilyNoticeMedia TestDedicatedTeacherNoticeMedia \
