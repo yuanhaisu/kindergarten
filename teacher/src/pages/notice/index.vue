@@ -268,6 +268,11 @@ const canReadStatus = computed(() => {
 })
 const isDraft = computed(() => Number(detail.value?.status) === 0)
 const isScheduled = computed(() => Number(detail.value?.status) === 1)
+// 同班可见定时通知。专属端需要本次详情明确确认作者权限，不能从列表行或状态推断。
+const canEditNotice = computed(() =>
+  !detailLoading.value && !detailError.value && (isDraft.value || isScheduled.value) &&
+  (!teacherSession || detail.value?.can_edit === true)
+)
 
 // ---- 08b 回执 overlay ----
 
@@ -658,7 +663,7 @@ function closeDetail() {
 
 function editNotice() {
   const id = detail.value?.id
-  if (!id) return
+  if (!id || !canEditNotice.value) return
   dismissDetail()
   uni.navigateTo({ url: `/pages/notice/create?id=${id}` })
 }
@@ -981,11 +986,11 @@ onReachBottom(loadMore)
           <text class="sheet-note">仅统计小程序内已读和确认，班级群转发不计数。</text>
         </view>
       </scroll-view>
-      <view v-if="!detailLoading && !detailError && (isDraft || isScheduled || canReadStatus || Number(detail?.status) === 2)" class="sheet-actions">
-        <view v-if="isDraft" class="sheet-btn is-primary" @click="editNotice">
+      <view v-if="!detailLoading && !detailError && (canEditNotice || canReadStatus || Number(detail?.status) === 2)" class="sheet-actions">
+        <view v-if="canEditNotice && isDraft" class="sheet-btn is-primary" @click="editNotice">
           <text>继续编辑</text>
         </view>
-        <view v-if="isScheduled" class="sheet-btn is-primary" @click="editNotice">
+        <view v-if="canEditNotice && isScheduled" class="sheet-btn is-primary" @click="editNotice">
           <text>编辑定时</text>
         </view>
         <view v-if="Number(detail?.status) === 2" class="sheet-btn is-primary" @click="openShare">

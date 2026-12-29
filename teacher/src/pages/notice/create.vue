@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from "vue"
 import { onLoad } from "@dcloudio/uni-app"
+import StateBlock from "@/components/StateBlock.vue"
 import { createTeacherNotice, fetchTeacherNotice, fetchTeacherNoticeTemplates, previewTeacherNotice, updateTeacherNotice, uploadNoticeAttachment } from "@/api/teacher-notices"
 import { requestWithAuth } from "@/api/http"
 import { NOTICE_CATEGORIES, noticeCategoryLabel } from "@/utils/notice"
@@ -31,6 +32,11 @@ const submitMode = ref<"draft" | "publish">("publish")
 const editingId = ref(0)
 const loadingNotice = ref(false)
 const isEditing = computed(() => editingId.value > 0)
+// 旧入口可能仍带着其他老师的定时通知编号。等本次详情确认权限后再开放表单。
+const editVerified = ref(false)
+const editProblem = ref("")
+const editRetryable = ref(false)
+const editBlocked = computed(() => Boolean(teacherSession && isEditing.value && !editVerified.value))
 const attempted = ref(false)
 const showClassSheet = ref(false)
 const showTemplateSheet = ref(false)
@@ -103,7 +109,7 @@ const uploadingCount = computed(() => form.value.attachments.filter((a) => a.sta
 const failedCount = computed(() => form.value.attachments.filter((a) => a.status === "failed").length)
 const attachmentBlocked = computed(() => uploadingCount.value > 0 || failedCount.value > 0)
 const canSubmit = computed(() => {
-  if (loadingNotice.value || classLoading.value || classError.value || attachmentBlocked.value) return false
+  if (editBlocked.value || loadingNotice.value || classLoading.value || classError.value || attachmentBlocked.value) return false
   if (!form.value.title.trim() || !form.value.content.trim()) return false
   if (form.value.class_ids.length === 0) return false
   if (form.value.scheduled_enabled && !form.value.scheduled_at) return false
@@ -111,7 +117,7 @@ const canSubmit = computed(() => {
 })
 // 草稿允许缺标题、缺正文、缺班级：只要标题或正文其一非空即可保存。
 const canSaveDraft = computed(() => {
-  if (loadingNotice.value || attachmentBlocked.value) return false
+  if (editBlocked.value || loadingNotice.value || attachmentBlocked.value) return false
   return Boolean(form.value.title.trim() || form.value.content.trim())
 })
 const dockSummary = computed(() => {
@@ -172,12 +178,24 @@ async function loadClassList() {
   }
 }
 
+function leaveEditor() {
+  if (getCurrentPages().length > 1) uni.navigateBack()
+  else uni.reLaunch({ url: "/pages/notice/index" })
+}
+
 async function loadNotice(id: number) {
   loadingNotice.value = true
+  editVerified.value = false
+  editProblem.value = ""
+  editRetryable.value = false
   try {
     const res: any = await fetchTeacherNotice(id)
     const notice = res.data || res
     const noticeStatus = Number(notice?.status)
+    if (teacherSession && (notice?.id !== id || notice?.can_edit !== true || ![0, 1].includes(noticeStatus))) {
+      editProblem.value = "这条通知暂时无法编辑，请返回通知列表查看"
+      return
+    }
     // 只有草稿（0）与定时（1）可编辑；已发布/已撤回必须走撤回
     if (noticeStatus !== 0 && noticeStatus !== 1) {
       uni.showToast({ title: "仅草稿或定时通知可编辑", icon: "none" })
@@ -213,11 +231,17 @@ async function loadNotice(id: number) {
       else missing.push(name)
     })
     form.value.class_ids = ids
+    editVerified.value = true
     if (missing.length) {
       uni.showToast({ title: "部分接收班级未匹配，请重新选择", icon: "none" })
     }
   } catch (e) {
-    uni.showToast({ title: e?.message || "通知加载失败", icon: "none" })
+    if (teacherSession) {
+      editProblem.value = "通知加载失败，请重试"
+      editRetryable.value = true
+    } else {
+      uni.showToast({ title: e?.message || "通知加载失败", icon: "none" })
+    }
   } finally {
     loadingNotice.value = false
   }
@@ -410,6 +434,7 @@ onMounted(async () => {
 
 // 发布/定时：标题、正文、接收班级齐全；定时还需未来时间。
 function validatePublish() {
+  if (editBlocked.value) return editProblem.value || "通知加载中，请稍候"
   if (loadingNotice.value) return "通知加载中，请稍候"
   if (classError.value) return "班级信息未加载，请先重试"
   if (uploadingCount.value > 0) return "图片上传中，请稍候"
@@ -426,6 +451,7 @@ function validatePublish() {
 
 // 存草稿：标题或正文其一即可，班级可空。
 function validateDraft() {
+  if (editBlocked.value) return editProblem.value || "通知加载中，请稍候"
   if (loadingNotice.value) return "通知加载中，请稍候"
   if (uploadingCount.value > 0) return "图片上传中，请稍候"
   if (failedCount.value > 0) return "有图片上传失败，请重试或删除"
@@ -537,7 +563,19 @@ async function submit(mode: "draft" | "publish") {
 </script>
 
 <template>
-  <view class="page">
+  <view v-if="editBlocked" class="page">
+    <StateBlock
+      :loading="!editProblem"
+      loading-text="正在核对通知…"
+      :error="editProblem"
+      :retryable="editRetryable"
+      @retry="loadNotice(editingId)"
+    />
+    <view v-if="editProblem" class="dock">
+      <button class="publish-btn" @click="leaveEditor">返回通知列表</button>
+    </view>
+  </view>
+  <view v-else class="page">
     <scroll-view v-show="!showPreview && !showTemplateSheet && !submitting" class="body" scroll-y>
       <view class="content">
         <!-- 快捷填写 -->

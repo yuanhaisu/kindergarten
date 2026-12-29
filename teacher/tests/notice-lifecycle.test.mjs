@@ -71,6 +71,7 @@ async function createHarness(t, overrides = {}) {
   const bindings = {
     teacherSession:null,
     ...vueBindings,
+    StateBlock: { render() { return null } },
     onLoad(handler) { loaded = handler },
     onMounted(handler) { mounted = handler },
     createTeacherNotice: async (payload) => {
@@ -1078,4 +1079,88 @@ test("老师端没有家长通知详情路由时不伪造跨小程序分享目�
   assert.doesNotMatch(source, /pages\/notice\/detail/)
   assert.doesNotMatch(source, /open-type="share"/)
   assert.match(source, /跨小程序分享尚未接入/)
+})
+
+test("08a 专属老师可看同班定时详情，只有服务端确认可编辑时才进入表单", async (t) => {
+  const current = { id: 204, status: 1, title: "定时通知", can_edit: false }
+  const { api, calls } = await receiptHarness(t, {
+    teacherSession: { version: 1 },
+    fetchTeacherNotice: async () => ({ data: { ...current } })
+  })
+  const open = () => api.openDetail({ id: 204, status: 1, can_edit: true })
+  for (const allowed of [false, undefined, "false"]) {
+    current.can_edit = allowed
+    await open()
+    assert.equal(api.detail.value.title, "定时通知")
+    api.editNotice()
+    assert.equal(calls.nav.length, 0)
+    assert.equal(api.detailVisible.value, true)
+    assert.equal(api.canEditNotice.value, false)
+  }
+  current.can_edit = true
+  await open()
+  assert.equal(api.canEditNotice.value, true)
+  api.editNotice()
+  assert.deepEqual(calls.nav, [{ url: "/pages/notice/create?id=204" }])
+})
+
+test("03 专属老师通过旧入口打开别人的定时通知时，不能代存草稿或预览发布", async (t) => {
+  const notice = { id: 204, status: 1, title: "同班通知", content: "原内容", class_names: ["小一班"] }
+  for (const data of [{...notice, can_edit: false}, notice, {...notice, id: 205, can_edit: true}]) {
+    const { api, calls, mount, load } = await createHarness(t, {
+      teacherSession: { version: 1 },
+      fetchTeacherNotice: async () => ({ data })
+    })
+    load({ id: "204" })
+    await mount()
+    assert.equal(api.form.value.title, "")
+    Object.assign(api.form.value, { title: "新的标题", content: "原内容", class_ids: [1] })
+    api.onSaveDraft()
+    await api.onPublishClick()
+    await flush()
+    assert.equal(api.canSaveDraft.value, false)
+    assert.equal(api.canSubmit.value, false)
+    assert.deepEqual(calls, { preview: [], create: [], update: [] })
+  }
+})
+
+test("03 专属入口读取失败不开放提交，重试取得本条编辑许可后可以发出本条存草稿请求", async (t) => {
+  let reads = 0
+  const { api, calls, mount, load } = await createHarness(t, {
+    teacherSession: { version: 1 },
+    fetchTeacherNotice: async () => {
+      if (++reads === 1) throw new Error("网络忙")
+      return { data: { id: 204, status: 1, can_edit: true, title: "我的通知", content: "原内容", class_names: ["小一班"] } }
+    },
+    // 模拟保存异常，保留当前页重试，避免发生真实的延时导航。
+    updateTeacherNotice: async (id, payload) => {
+      calls.update.push({ id, payload })
+      throw new Error("暂时不可用")
+    }
+  })
+  load({ id: "204" })
+  assert.equal(api.editBlocked.value, true)
+  await mount()
+  assert.equal(api.editBlocked.value, true)
+  assert.equal(api.editRetryable.value, true)
+  assert.equal(api.canSaveDraft.value, false)
+  await api.loadNotice(204)
+  assert.equal(api.editBlocked.value, false)
+  assert.equal(api.form.value.title, "我的通知")
+  assert.equal(api.canSaveDraft.value, true)
+  api.onSaveDraft()
+  await flush()
+  assert.equal(calls.update.length, 1)
+  assert.equal(calls.update[0].id, 204)
+  assert.equal(calls.update[0].payload.status, 0)
+  assert.equal(calls.create.length + calls.preview.length, 0)
+})
+
+test("08a 共享端仍可从旧版定时通知详情进入编辑", async (t) => {
+  const { api, calls } = await receiptHarness(t, {
+    fetchTeacherNotice: async () => ({ data: { id: 205, status: 1 } })
+  })
+  await api.openDetail({ id: 205 })
+  api.editNotice()
+  assert.deepEqual(calls.nav, [{ url: "/pages/notice/create?id=205" }])
 })
