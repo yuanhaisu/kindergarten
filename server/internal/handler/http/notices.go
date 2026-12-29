@@ -147,6 +147,10 @@ func (h *Handler) UpdateNotice(c *gin.Context) {
 	}
 	uid := middleware.GetUserID(c)
 	if err := h.noticeSvc.UpdateNotice(c.Request.Context(), kgID, uid, id, req, c.ClientIP(), c.GetHeader("User-Agent")); err != nil {
+		if errors.Is(err, service.ErrMediaForbidden) || errors.Is(err, service.ErrTokenRevoked) {
+			mediaFailure(c, err)
+			return
+		}
 		if writeNoticeAuthorityError(c, err, "发布权限或接收范围已变化，请刷新后重新提交") {
 			return
 		}
