@@ -40,10 +40,10 @@ func taskNotifyTargets(ctx context.Context, db *gorm.DB, task *domain.ParentTask
 		UserID    uint64 `gorm:"column:user_id"`
 		StudentID uint64 `gorm:"column:student_id"`
 	}
-	// 手写 Table 不走 GORM 软删，两处 deleted_at 必须自己补。
 	q := db.WithContext(ctx).Table("student_parents AS sp").
 		Select("sp.user_id AS user_id, MIN(sp.student_id) AS student_id").
-		Joins("INNER JOIN students AS st ON st.id = sp.student_id AND st.deleted_at IS NULL").
+		Joins("INNER JOIN students AS st ON st.id = sp.student_id").
+		Scopes(eligibleMessageStudents).
 		Where("sp.deleted_at IS NULL AND st.kindergarten_id = ?", task.KindergartenID)
 	if task.TargetStudentID > 0 {
 		q = q.Where("st.id = ?", task.TargetStudentID)
@@ -63,13 +63,13 @@ func taskNotifyTargets(ctx context.Context, db *gorm.DB, task *domain.ParentTask
 	return out, nil
 }
 
-// taskResponseNotifyTargets 取主回应要通知的家长：被回应覆盖的孩子 → 其全部家长。
-// 一次回应覆盖同一家长多个孩子时，深链固定取**第一个被覆盖的提交**所属的孩子
+// taskResponseNotifyTargets 取主回应要通知的家长：被回应覆盖且可收件的孩子 → 其全部家长。
+// 一次回应覆盖同一家长多个孩子时，深链固定取**第一个仍有收件资格的被覆盖提交**所属的孩子
 // （按提交 id 升序）——design D9「回应消息用覆盖提交中的第一个孩子」。
 func taskResponseNotifyTargets(
 	ctx context.Context,
 	db *gorm.DB,
-	kindergartenID uint64,
+	task *domain.ParentTask,
 	checkins []domain.TaskCheckIn,
 ) ([]taskNotifyTarget, error) {
 	if len(checkins) == 0 {
@@ -92,12 +92,18 @@ func taskResponseNotifyTargets(
 		StudentID uint64 `gorm:"column:student_id"`
 	}
 	var rows []row
-	err := db.WithContext(ctx).Table("student_parents AS sp").
+	q := db.WithContext(ctx).Table("student_parents AS sp").
 		Select("sp.user_id AS user_id, sp.student_id AS student_id").
-		Joins("INNER JOIN students AS st ON st.id = sp.student_id AND st.deleted_at IS NULL").
-		Where("sp.deleted_at IS NULL AND st.kindergarten_id = ? AND st.id IN ?", kindergartenID, studentIDs).
-		Order("sp.user_id ASC, sp.student_id ASC").Scan(&rows).Error
-	if err != nil {
+		Joins("INNER JOIN students AS st ON st.id = sp.student_id").
+		Scopes(eligibleMessageStudents).
+		Where("sp.deleted_at IS NULL AND st.kindergarten_id = ? AND st.id IN ?", task.KindergartenID, studentIDs)
+	// 与家长端 taskScopeWhere 对齐。转班后仍能打开个体任务，原班的班级任务已不可见。
+	if task.TargetStudentID == 0 {
+		q = q.Where("BINARY msg_kg.app_channel = 'shared' OR st.class_id = ?", task.ClassID)
+	} else {
+		q = q.Where("BINARY msg_kg.app_channel = 'shared' OR st.id = ?", task.TargetStudentID)
+	}
+	if err := q.Order("sp.user_id ASC, sp.student_id ASC").Scan(&rows).Error; err != nil {
 		return nil, err
 	}
 
@@ -214,7 +220,7 @@ func (s *TeacherPortalService) notifyTaskResponse(
 	responseID uint64,
 	checkins []domain.TaskCheckIn,
 ) (sent, failed int) {
-	targets, err := taskResponseNotifyTargets(ctx, s.db, task.KindergartenID, checkins)
+	targets, err := taskResponseNotifyTargets(ctx, s.db, task, checkins)
 	if err != nil {
 		log.L(ctx).Error("task response notify: load targets failed",
 			"task", task.ID, "response", responseID, "err", err)

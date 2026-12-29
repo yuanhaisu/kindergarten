@@ -4498,8 +4498,7 @@ func (s *ParentPortalService) PublicWall(ctx context.Context, pc *ParentPortalCo
 // 反馈按 (response_id, user_id) 唯一，所以同一条汇总回应可以被多个家庭分别反馈、
 // 同一家长可以改自己的那一行，互不覆盖。
 //
-// 权限：该回应下必须挂着**这个家长自己孩子**的提交——提交人本人算，
-// 与该孩子有绑定关系的另一位家长也算（规格：家长只能对「与自己孩子提交相关」的回应反馈）。
+// 权限：该回应下必须挂着这个家长自己孩子的提交。专属园按当前在读任务范围和绑定核验。
 // 不按 CurrentStudent 收窄，是因为一条 period 回应可能同时覆盖同一家长两个孩子的提交，
 // 限定到某个孩子会逼家长对同一条回应反馈两次。
 func (s *ParentPortalService) ReactToResponse(ctx context.Context, pc *ParentPortalContext, responseID uint64, reaction string) (map[string]any, error) {
@@ -4534,7 +4533,7 @@ func (s *ParentPortalService) ReactToResponse(ctx context.Context, pc *ParentPor
 			}
 			return err
 		}
-		mine, err := s.reactionAllowed(ctx, tx, responseID, pc.UserID)
+		mine, err := s.reactionAllowed(ctx, tx, responseID, pc.UserID, pc.KindergartenID, &task)
 		if err != nil {
 			return err
 		}
@@ -4571,8 +4570,31 @@ func (s *ParentPortalService) ReactToResponse(ctx context.Context, pc *ParentPor
 
 // reactionAllowed 判断该家长能否对这条回应反馈：
 // 主回应看提交的 response_id，补充回应看 task_response_supplements 关系；
-// 两条路径都接受「提交人本人」或「与该孩子有绑定关系的家长」。
-func (s *ParentPortalService) reactionAllowed(ctx context.Context, tx *gorm.DB, responseID, userID uint64) (bool, error) {
+// 共享园沿用「提交人本人」或「与该孩子有绑定关系的家长」。
+func (s *ParentPortalService) reactionAllowed(ctx context.Context, tx *gorm.DB, responseID, userID, kg uint64, task *domain.ParentTask) (bool, error) {
+	if _, dedicated := sessionFrom(ctx); dedicated {
+		if task.KindergartenID != kg {
+			return false, nil
+		}
+		// 反馈属于家长，可能覆盖同园多个孩子。锁定仍有任务资格的实际提交和
+		// 当前绑定，不能借另一个在读孩子的会话沿用已撤销的提交人身份。
+		var ids []uint64
+		err := tx.WithContext(ctx).Raw(`
+			SELECT c.id FROM task_check_ins c
+			JOIN students st ON st.id = c.student_id AND st.kindergarten_id = ?
+				AND st.deleted_at IS NULL AND st.status = 1
+			JOIN classes cl ON cl.id = st.class_id AND cl.kindergarten_id = st.kindergarten_id
+				AND cl.deleted_at IS NULL AND cl.status = 1
+			JOIN student_parents sp ON sp.student_id = st.id AND sp.user_id = ? AND sp.deleted_at IS NULL
+			LEFT JOIN task_response_supplements extra ON extra.check_in_id = c.id
+				AND extra.kindergarten_id = ? AND extra.response_id = ? AND extra.deleted_at IS NULL
+			WHERE c.task_id = ? AND c.deleted_at IS NULL
+				AND ((? = 0 AND st.class_id = ?) OR st.id = ?)
+				AND (c.response_id = ? OR extra.id IS NOT NULL)
+			LIMIT 1 FOR SHARE`, kg, userID, kg, responseID, task.ID,
+			task.TargetStudentID, task.ClassID, task.TargetStudentID, responseID).Scan(&ids).Error
+		return len(ids) > 0, err
+	}
 	var mine int64
 	if err := tx.Model(&domain.TaskCheckIn{}).
 		Where("response_id = ? AND user_id = ?", responseID, userID).Count(&mine).Error; err != nil {

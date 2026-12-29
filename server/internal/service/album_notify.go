@@ -18,7 +18,7 @@ const albumNotifyTitle = "班级相册已更新"
 // G1 起班内共享常开，收件人按「相册参与者 → 监护人」收敛：
 //   - 只通知参与者家庭，不向非参与者广播；
 //   - 旧 allow_class_share=false 不再拦截通知；
-//   - 同一家长关联多个参与孩子时只发一条，action_path 取第一个孩子。
+//   - 同一家长关联多个参与孩子时只发一条，action_path 取第一个仍有普通消息资格的孩子。
 func (s *TeacherPortalService) notifyAlbumPublished(
 	ctx context.Context,
 	tc *TeacherPortalContext,
@@ -52,8 +52,11 @@ func (s *TeacherPortalService) notifyAlbumPublished(
 
 	var links []domain.StudentParent
 	if err := s.db.WithContext(ctx).
-		Where("student_id IN ?", studentIDs).
-		Order("student_id ASC, user_id ASC").
+		Model(&domain.StudentParent{}).
+		Joins("JOIN students AS st ON st.id = student_parents.student_id AND st.kindergarten_id = ?", tc.KindergartenID).
+		Scopes(eligibleMessageStudents).
+		Where("student_parents.student_id IN ?", studentIDs).
+		Order("student_parents.student_id ASC, student_parents.user_id ASC").
 		Find(&links).Error; err != nil {
 		slog.Default().Error("album notify: load guardians failed",
 			"album_id", album.ID, "error", err)
