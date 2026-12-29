@@ -1117,10 +1117,6 @@ func (s *ParentPortalService) UpdateAuthorizedPerson(ctx context.Context, pc *Pa
 		}
 		updates["phone"] = phone
 	}
-	if req.Avatar != "" {
-		avatar := oss.NormalizeRef(req.Avatar)
-		updates["avatar"] = avatar
-	}
 	if req.Relation != "" {
 		relation, ok := normalizePickupRelation(req.Relation)
 		if !ok {
@@ -1154,7 +1150,7 @@ func (s *ParentPortalService) UpdateAuthorizedPerson(ctx context.Context, pc *Pa
 		updates["notify_on_pickup"] = *req.NotifyOnPickup
 	}
 
-	if len(updates) == 0 {
+	if len(updates) == 0 && req.Avatar == "" {
 		latest, err := s.pickup.FindAuthorizationByStudent(ctx, pc.CurrentStudent.ID, authID)
 		if err != nil {
 			return nil, err
@@ -1174,11 +1170,22 @@ func (s *ParentPortalService) UpdateAuthorizedPerson(ctx context.Context, pc *Pa
 	var updated *domain.PickupAuthorization
 	err = s.withParentMedia(ctx, pc, req.Avatar != "", func(tx *gorm.DB) error {
 		if req.Avatar != "" {
-			ref, err := imageReference(ctx, tx, pc.KindergartenID, pc.UserID, "pickup", req.Avatar)
-			if err != nil {
-				return ErrParentInvalidParams
+			// 同一孩子的其他监护人可以保留名单中已显示的照片。只校验来源，
+			// 不回写旧键，避免覆盖授权行锁等待期间的换图。
+			_, dedicated := sessionFrom(ctx)
+			key, managed := mediaFrom(ctx).storage.ManagedKey(req.Avatar)
+			if dedicated && managed && key == existing.Avatar {
+				file, err := mediaByReference(ctx, tx, pc.KindergartenID, pc.UserID, "pickup", req.Avatar, "", true)
+				if err != nil || file.FileType != "image" {
+					return ErrParentInvalidParams
+				}
+			} else {
+				ref, err := imageReference(ctx, tx, pc.KindergartenID, pc.UserID, "pickup", req.Avatar)
+				if err != nil {
+					return ErrParentInvalidParams
+				}
+				updates["avatar"] = ref
 			}
-			updates["avatar"] = ref
 		}
 		var err error
 		updated, err = repository.NewPickupRepo(tx).UpdateAuthorizationFieldsCascade(ctx, pc.CurrentStudent.ID, authID, updates, time.Now)

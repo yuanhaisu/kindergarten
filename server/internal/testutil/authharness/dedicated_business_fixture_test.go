@@ -106,6 +106,9 @@ func newBusinessLab(t *testing.T) *businessLab {
 	v1.GET("/parent/class-albums/:id", api.ParentGetClassAlbum)
 	v1.GET("/parent/pickup/qrcode", api.ParentPickupQRCode)
 	v1.POST("/parent/pickup/designate", api.ParentPickupDesignate)
+	v1.GET("/parent/pickup/authorized-persons", api.ParentAuthorizedPersons)
+	v1.POST("/parent/pickup/authorized-persons", api.ParentCreateAuthorizedPerson)
+	v1.PUT("/parent/pickup/authorized-persons/:id", api.ParentUpdateAuthorizedPerson)
 	v1.DELETE("/parent/pickup/authorized-persons/:id", api.ParentDeleteAuthorizedPerson)
 	return lab
 }
