@@ -146,6 +146,10 @@ func (h *Handler) UpdateKindergartenInfo(c *gin.Context) {
 	uid := middleware.GetUserID(c)
 	data, err := h.settingsSvc.UpdateKindergartenInfo(c.Request.Context(), kgID, uid, req, c.ClientIP(), c.GetHeader("User-Agent"))
 	if err != nil {
+		if errors.Is(err, service.ErrAuthStorageUnavailable) || errors.Is(err, service.ErrTokenRevoked) || errors.Is(err, service.ErrMediaForbidden) {
+			mediaFailure(c, err)
+			return
+		}
 		if err.Error() == "NO_KINDERGARTEN" {
 			response.ErrForbidden(c, "未绑定园所，请重新登录")
 			return
