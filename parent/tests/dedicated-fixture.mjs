@@ -1,4 +1,23 @@
+import { readFileSync } from "node:fs"
 import { createParentSession } from "../src/utils/dedicatedSession.mjs"
+import { prepareParentRequest, checkParentResponse } from "../src/utils/dedicatedRequest.mjs"
+
+export function parentHttp(dedicated, session, uni) {
+  const bindings = {
+    config: { baseURL: "/api", uploadURL: "/api/common/upload", dedicated },
+    uni, parentSession: session, prepareParentRequest, checkParentResponse,
+    getToken: () => session.token, getRefreshToken: () => session.refreshToken,
+    getSessionVersion: () => session.version, clearAuth: () => session.clear(),
+    getCurrentPages: () => [], rememberPendingRoute() {}
+  }
+  const source = ["http.js", "parent-student.js"].map(file =>
+    readFileSync(new URL("../src/api/" + file, import.meta.url), "utf8")
+      .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+      .replace(/^export /gm, "")
+  ).join("\n")
+  const create = new Function(...Object.keys(bindings), source + "\nreturn { requestWithAuth, rawRequest, switchKindergartenSession, uploadFile, fetchStudents }")
+  return create(...Object.values(bindings))
+}
 
 export function parentPageSession(list = [{ id: 7 }], readOnly = false) {
   const session = createParentSession({

@@ -1,8 +1,10 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
+import { nextTick, ref, watchPostEffect } from "vue"
 import { createParentSession } from "../src/utils/dedicatedSession.mjs"
 import { parentBrand } from "../src/utils/dedicatedBrand.mjs"
+import { parentHttp } from "./dedicated-fixture.mjs"
 
 const app = { name: "小松幼儿园", app_id: "demo", role: "parent", environment: "staging", release_version: "2.0", kindergarten_id: 17 }
 test("专属品牌只用本地包内 Logo 和七色点缀，文字与主要按钮保持 DNA 配色", () => {
@@ -25,6 +27,7 @@ function runtime({ fetchStudents = async () => ({ data: { list: [] } }), defer =
   const callbacks = {}
   const bindings = {
     parentSession: session,
+    App: {}, createSSRApp: () => ({ mixin() {} }), nextTick,
     onLaunch(fn) { callbacks.launch = fn },
     onShow(fn) { callbacks.show = fn },
     uni: {
@@ -48,19 +51,90 @@ function runtime({ fetchStudents = async () => ({ data: { list: [] } }), defer =
     .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
     .replace(/^export /gm, "")
   const main = readFileSync(new URL("../src/main.js", import.meta.url), "utf8")
-  assert.ok(main.includes("registerSchoolEntry(fetchStudents)"))
-  new Function(...Object.keys(bindings), scenes + "\nregisterSchoolEntry(fetchStudents)\n" + body)(...Object.values(bindings))
+    .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+    .replace(/^export /gm, "")
+  new Function(...Object.keys(bindings), scenes + "\n" + main + "\ncreateApp()\n" + body)(...Object.values(bindings))
   return { session, routes, callbacks, info, platform: bindings.uni }
 }
 
-function signIn(session, id = 7) {
+function signIn(session, id = 7, userId = 1) {
   session.acceptLogin({
     token: "demo", refresh_token: "next",
-    user: { id: 1, roles: [{ role: "parent", kindergarten_id: 17 }] }
+    user: { id: userId, roles: [{ role: "parent", kindergarten_id: 17 }] }
   })
   session.setConsent(true)
   session.restoreStudents([{ id }])
 }
+
+function foregroundRoster(launch) {
+  const requests = []
+  const state = runtime({ launch, fetchStudents: () => api.fetchStudents() })
+  const { session, callbacks, platform } = state
+  platform.request = options => requests.push(options)
+  const api = parentHttp(app, session, platform)
+  callbacks.launch({ path: "pages/auth/login" })
+  callbacks.show({})
+  signIn(session)
+  callbacks.show({})
+  assert.deepEqual(requests.map(r => r.url), ["/api/parent/students"])
+  const removeStudent = () => requests[0].success({
+    statusCode: 200, data: { code: 0, data: { list: [{ id: 8 }] } }
+  })
+  return { ...state, requests, removeStudent }
+}
+
+test("回前台名册移除孩子时立即撤权，视图更新后才跳登录，失败后只在再次回前台重试", async t => {
+  const draft = ref("未发送的回复")
+  let displayed
+  const atLaunch = []
+  // 区分已清空的响应式值与 Vue 更新完成后才反映出来的值。
+  t.after(watchPostEffect(() => { displayed = draft.value }))
+  await nextTick()
+  const { session, callbacks, routes, requests, removeStudent } = foregroundRoster(options => {
+    atLaunch.push(displayed)
+    if (atLaunch.length === 1) options.fail({ errMsg: "reLaunch:fail synthetic" })
+    else options.success()
+    options.complete()
+  })
+  session.onMediaInvalidated(() => { draft.value = "" })
+  removeStudent()
+  assert.equal(session.studentId, null)
+  assert.equal(session.token, "")
+  assert.equal(draft.value, "")
+  assert.equal(displayed, "未发送的回复")
+  await nextTick()
+  assert.deepEqual(atLaunch, [""])
+  callbacks.show({})
+  callbacks.show({})
+  await nextTick()
+  assert.deepEqual(atLaunch, ["", ""])
+  assert.deepEqual(routes, ["/pages/auth/login", "/pages/auth/login"])
+  assert.equal(requests.length, 1)
+})
+
+test("名册失效后的视图更新期间换了家长，旧跳转不能打断新身份", async () => {
+  const { session, routes, removeStudent } = foregroundRoster()
+  removeStudent()
+  signIn(session, 9, 2)
+  await nextTick()
+  assert.deepEqual(routes, [])
+  assert.equal(session.authRedirectPending, false)
+  assert.equal(session.user.id, 2)
+  assert.equal(session.studentId, 9)
+  assert.equal(session.consented, true)
+})
+
+test("名册失效后在视图更新前断网，复网只恢复登录页，不自动换码", async () => {
+  const { session, routes, callbacks, removeStudent } = foregroundRoster(options => options.success())
+  removeStudent()
+  callbacks.network({ isConnected: false })
+  await nextTick()
+  assert.deepEqual(routes, [])
+  callbacks.network({ isConnected: true })
+  callbacks.network({ isConnected: true })
+  assert.deepEqual(routes, ["/pages/auth/login"])
+  assert.equal(session.takeAutomaticLogin(), false)
+})
 
 test("断网跳登录失败时不回填旧媒体，复网失败后可回前台恢复，不循环重试", async () => {
   let attempt = 0

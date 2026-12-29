@@ -162,7 +162,7 @@ test("仅专属页面显式隐藏应用与朋友圈转发菜单，不提供分�
   const calls = []
   const { createApp } = load("main.js", {
     parentSession: auth(), App: {}, createSSRApp: () => ({ mixin(mixin) { mixin.onShow() } }),
-    registerSchoolEntry() {}, fetchStudents() {},
+    registerSchoolEntry() {}, fetchStudents() {}, nextTick: () => Promise.resolve(),
     wx: { hideShareMenu(options) { calls.push(options.menus) } }
   }, "createApp")
   createApp()
