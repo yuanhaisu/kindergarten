@@ -113,7 +113,29 @@ it('专属园首次发布可直接选图，只用公告权限上传，预览并�
   expect(formData.get('file').name).toBe('cover.jpg')
   expect(wrapper.get('img[alt="公告封面"]').attributes('src')).toBe(cover)
   await click(wrapper, '发布')
-  expect(http.post).toHaveBeenCalledWith(path, expect.objectContaining({ title: '新公告', cover_url: cover }))
+  expect(http.post).toHaveBeenCalledWith(path, expect.objectContaining({ title: '新公告', cover_url: cover, target_roles: ['parent', 'teacher'] }))
+})
+
+it.each([
+  [0, '草稿'], [1, '定时发布'], [2, '已发布'], [3, '已撤回'],
+] as const)('详情中的公告状态 %s 与园方发布状态一致', async (status, label) => {
+  const wrapper = await withAnnouncements()
+  http.get.mockResolvedValueOnce({ ...first, status })
+  await click(wrapper, '详情')
+  expect(wrapper.text()).toContain('状态：' + label)
+})
+
+it.each([true, false])('只编辑已展示的内容，不重写接收角色、定时和附件，专属模式 %s', async dedicated => {
+  http.get.mockResolvedValueOnce({ list: [first], total: 1, cover_upload_required: dedicated })
+  const wrapper = await openPage()
+  http.get.mockResolvedValueOnce({ ...first, target_roles: [], status: 1 })
+  await click(wrapper, '编辑')
+  await wrapper.get('.el-dialog input[type="text"]').setValue('更新标题')
+  await click(wrapper, '保存')
+  expect(http.put).toHaveBeenCalledWith(path + '/1', expect.objectContaining({ title: '更新标题' }))
+  for (const field of ['scheduled_at', 'target_roles', 'attachments', 'status', 'cover_url']) {
+    expect(http.put.mock.calls[0][1]).not.toHaveProperty(field)
+  }
 })
 
 it('换图期间不能保存，成功后只更新封面，保留原附件和接收人', async () => {
@@ -130,7 +152,7 @@ it('换图期间不能保存，成功后只更新封面，保留原附件和接�
   await flushPromises()
   expect(wrapper.get('img[alt="公告封面"]').attributes('src')).toBe(cover)
   await click(wrapper, '保存')
-  expect(http.put).toHaveBeenCalledWith(path + '/1', expect.objectContaining({ cover_url: cover, target_roles: ['parent'] }))
+  expect(http.put).toHaveBeenCalledWith(path + '/1', expect.objectContaining({ cover_url: cover }))
   expect(http.put.mock.calls[0][1]).not.toHaveProperty('attachments')
 })
 

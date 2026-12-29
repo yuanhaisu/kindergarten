@@ -37,7 +37,7 @@
       :key="dialogVersion"
       :title="editId ? '编辑公告' : '发布公告'"
       :before-close="closeDialog"
-      width="560px"
+      width="min(560px, calc(100% - 24px))"
       destroy-on-close
     >
       <el-form :model="form" label-width="100px">
@@ -45,7 +45,7 @@
         <el-form-item label="内容"><el-input v-model="form.content" type="textarea" :rows="6" /></el-form-item>
         <el-form-item v-if="coverUploadRequired" label="封面">
           <div class="space-y-1">
-            <div class="flex items-center gap-3">
+            <div class="flex flex-wrap items-center gap-3">
               <img
                 v-if="form.cover_url"
                 :src="form.cover_url"
@@ -91,7 +91,7 @@
         </el-button>
       </template>
     </el-dialog>
-    <el-dialog v-model="detailVisible" title="公告详情" width="640px" destroy-on-close :before-close="closeDialog">
+    <el-dialog v-model="detailVisible" title="公告详情" width="min(640px, calc(100% - 24px))" destroy-on-close :before-close="closeDialog">
       <div v-loading="detailLoading" class="space-y-3">
         <template v-if="detail">
           <div>
@@ -177,8 +177,6 @@ const emptyForm = () => ({
   cover_url: '',
   is_important: false,
   is_top: false,
-  target_roles: ['parent', 'teacher'] as string[],
-  attachments: [] as AnnouncementDetail['attachments'],
 })
 const form = reactive(emptyForm())
 
@@ -241,8 +239,6 @@ async function openEdit(id: number) {
       cover_url: originalCover,
       is_important: !!res.is_important,
       is_top: !!res.is_top,
-      target_roles: (res.target_roles?.length ? res.target_roles : ['parent', 'teacher']) as string[],
-      attachments: res.attachments ?? [],
     })
     visible.value = true
   } catch (e: unknown) {
@@ -251,9 +247,10 @@ async function openEdit(id: number) {
 }
 
 function getStatusLabel(status: number) {
+  if (status === 0) return '草稿'
+  if (status === 1) return '定时发布'
   if (status === 2) return '已发布'
-  if (status === 1) return '待审核'
-  if (status === 3) return '已驳回'
+  if (status === 3) return '已撤回'
   return `状态${status}`
 }
 
@@ -282,17 +279,14 @@ async function submit() {
   }
   const version = dialogVersion.value
   saving.value = true
-  const body: Record<string, unknown> = { ...form, title: form.title.trim(), scheduled_at: null }
+  const body: Record<string, unknown> = { ...form, title: form.title.trim() }
   try {
     if (editId.value) {
-      // 专属园的 PUT 省略未改字段，保留服务端原引用，避免回写旧签名或覆盖并发变更。
-      if (coverUploadRequired.value) {
-        delete body.attachments
-        if (form.cover_url === originalCover) delete body.cover_url
-      }
+      // 此页不编辑接收人、定时或附件。省略这些字段和未变的封面，保留服务端最新值。
+      if (form.cover_url === originalCover) delete body.cover_url
       await updateAnnouncement(editId.value, body)
     } else {
-      await createAnnouncement(body)
+      await createAnnouncement({ ...body, target_roles: ['parent', 'teacher'], attachments: [], scheduled_at: null })
     }
     if (version !== dialogVersion.value) return
     ElMessage.success(editId.value ? '已更新' : '已发布')
