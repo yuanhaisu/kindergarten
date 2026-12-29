@@ -24,10 +24,16 @@ function docker {
   default { throw 'Unexpected Docker call' }
  }
 }
-function Start-Process {
- if ($env:MYSQL_DSN -notmatch '\?charset=utf8mb4&parseTime=True&loc=Asia%2FShanghai$') {
-   throw 'Original local connection was not restored before starting the API'
+function Assert-LocalOptions([switch]$ReadCheck) {
+ $expected=@('charset=utf8mb4','parseTime=True','loc=Asia%2FShanghai')
+ if ($ReadCheck) {$expected+='interpolateParams=true'}
+ $actual=($env:MYSQL_DSN -split '\?',2)[1] -split '&'
+ if ((($actual | Sort-Object) -join '&') -cne (($expected | Sort-Object) -join '&')) {
+   throw 'Unexpected local connection options'
  }
+}
+function Start-Process {
+ Assert-LocalOptions
  throw 'sentinel before starting any process'
 }
 function go {
@@ -40,14 +46,7 @@ function go {
    'check' {
      if ($args -notcontains 'demo') {throw 'Missing rehearsal build tag'}
      $fixtureState.checks++
-     $options=($env:MYSQL_DSN -split '\?',2)[1] -split '&'
-     if ($fixtureState.mode -eq 'legacy') {
-       if ($options -match '^interpolateParams=') {throw 'Legacy connection changed'}
-     } elseif ($options -cnotcontains 'charset=utf8mb4' -or
-               @($options -match '^interpolateParams=').Count -ne 1 -or
-               $options -cnotcontains 'interpolateParams=true') {
-       throw 'Expected one driver option for V1 check'
-     }
+     Assert-LocalOptions -ReadCheck:($fixtureState.mode -ne 'legacy')
      if ($fixtureState.mode -eq 'check-failure') {$global:LASTEXITCODE=23}
    }
    './cmd/api' {
