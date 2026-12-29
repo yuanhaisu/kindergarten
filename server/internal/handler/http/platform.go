@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
 
 	"kindergarten-server/internal/auth"
 	"kindergarten-server/internal/domain"
@@ -152,14 +153,17 @@ func (h *Handler) PlatformGetKindergarten(c *gin.Context) {
 
 // PlatformOnboardKindergarten 开通园所并创建园长账号。
 func (h *Handler) PlatformOnboardKindergarten(c *gin.Context) {
-	var req service.OnboardRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
+	// Only omission keeps the original shared default. Never silently
+	// downgrade an ambiguous or malformed dedicated request to shared.
+	req := service.OnboardRequest{AppChannel: domain.AppChannelShared}
+	if c.Request.URL.RawQuery != "" || !readPairRequest(c, &req) ||
+		req.AppChannel == "" || binding.Validator.ValidateStruct(&req) != nil {
 		response.ErrValidation(c, "请求参数不合法")
 		return
 	}
-	// Registration is independent of provisioning. Keep the public creation
-	// path closed until dedicated membership and credentials are configured.
-	if req.AppChannel == domain.AppChannelDedicated {
+	// Provisioning only creates the tenant. Both applications stay closed
+	// until the registry verifies credentials and both release receipts.
+	if req.AppChannel == domain.AppChannelDedicated && !h.pairs.CanProvisionDedicated() {
 		response.ErrForbidden(c, "当前环境尚未启用专属园所开通")
 		return
 	}

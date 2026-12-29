@@ -79,10 +79,10 @@ func (r *LeaveRepo) List(
 	}
 	sel := base.Session(&gorm.Session{}).
 		Select(`lr.id, lr.student_id, s.name AS student_name, c.name AS class_name,
-			lr.applicant_id, u.nickname AS applicant_nick,
+			lr.applicant_id, ` + RosterNicknameSQL("u", "lr.kindergarten_id", "parent") + ` AS applicant_nick,
 			COALESCE(sp.relation, 'other') AS applicant_relation,
 			lr.reason, lr.start_date, lr.end_date, lr.days, lr.status,
-			lr.reviewer_id, COALESCE(rv.nickname, '') AS reviewer_nick, lr.reviewed_at, lr.created_at`).
+			lr.reviewer_id, ` + RosterNicknameSQL("rv", "lr.kindergarten_id", "") + ` AS reviewer_nick, lr.reviewed_at, lr.created_at`).
 		Order("lr.created_at DESC, lr.id DESC").
 		Offset(offset).Limit(limit)
 	var rows []LeaveListRow

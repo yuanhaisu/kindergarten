@@ -23,6 +23,7 @@ func InjectEngine(cfg *config.Config) (*gin.Engine, error) {
 		ProvideRedis,
 		ProvideWeChatClient,
 		ProvidePairService,
+		wire.Bind(new(repository.NoticeGuard), new(*service.PairService)),
 		ProvideJWTSecret,
 		ProvidePlatformJWTSecret,
 		ProvideAccessTTL,

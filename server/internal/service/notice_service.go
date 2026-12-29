@@ -7,9 +7,10 @@ import (
 	"strings"
 	"time"
 
+	"gorm.io/gorm/clause"
+
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
-	"kindergarten-server/internal/storage/oss"
 	"kindergarten-server/pkg/pagination"
 )
 
@@ -206,7 +207,7 @@ func (s *NoticeService) GetNoticeDetail(ctx context.Context, kindergartenID, not
 		out["published_at"] = n.PublishedAt.UTC().Format(time.RFC3339)
 	}
 	if ca != nil && ca.ReviewerID != nil && *ca.ReviewerID > 0 {
-		nick, av, ok := s.notices.FindUserDisplay(ctx, *ca.ReviewerID)
+		nick, av, ok := s.notices.FindUserDisplay(ctx, kindergartenID, *ca.ReviewerID)
 		if ok {
 			out["auditor"] = map[string]interface{}{
 				"id":       *ca.ReviewerID,
@@ -449,7 +450,7 @@ func (s *NoticeService) CreateNotice(
 		PublishedAt:    publishedAt,
 		Status:         status,
 	}
-	_, err = submitNotice(ctx, s.notices, n, nil, func(tx *repository.NoticeRepo) error {
+	_, err = submitNotice(withNoticeAdmin(ctx, adminUserID), s.notices, n, nil, func(tx *repository.NoticeRepo) error {
 		if err := tx.CreateNotice(ctx, n); err != nil {
 			return err
 		}
@@ -458,7 +459,10 @@ func (s *NoticeService) CreateNotice(
 		}
 		var attRows []domain.NoticeAttachment
 		for i, a := range req.Attachments {
-			url := oss.NormalizeRef(strings.TrimSpace(a.FileURL))
+			url, err := adminMediaReference(ctx, tx.SubmissionDB(), kindergartenID, adminUserID, "notice", a.FileURL)
+			if err != nil {
+				return err
+			}
 			if url == "" {
 				continue
 			}
@@ -599,7 +603,7 @@ func (s *NoticeService) UpdateNotice(
 	if len(patch) == 0 && req.Attachments == nil && newTargets == nil {
 		return errors.New("EMPTY_UPDATE")
 	}
-	_, err = submitNotice(ctx, s.notices, n, patch, func(tx *repository.NoticeRepo) error {
+	_, err = submitNotice(withNoticeAdmin(ctx, adminUserID), s.notices, n, patch, func(tx *repository.NoticeRepo) error {
 		if len(patch) > 0 {
 			if _, err := tx.UpdateNoticeFields(ctx, kindergartenID, noticeID, patch); err != nil {
 				return err
@@ -612,12 +616,34 @@ func (s *NoticeService) UpdateNotice(
 			}
 		}
 		if req.Attachments != nil {
-			if err := tx.DeleteAttachmentsByNoticeID(ctx, noticeID); err != nil {
-				return err
+			// Submission 已锁定本园和本通知。只按当前有效关联的次数保留，
+			// 超出的副本和新文件仍须由本次管理员上传。
+			scope := mediaFrom(ctx)
+			remaining := make(map[string]int)
+			if scope.admin && len(*req.Attachments) > 0 {
+				var keys []string
+				if err := tx.SubmissionDB().Model(&domain.NoticeAttachment{}).
+					Clauses(clause.Locking{Strength: "UPDATE"}).
+					Where("notice_id = ?", noticeID).Pluck("file_url", &keys).Error; err != nil {
+					return ErrAuthStorageUnavailable
+				}
+				for _, key := range keys {
+					remaining[key]++
+				}
 			}
 			var attRows []domain.NoticeAttachment
 			for i, a := range *req.Attachments {
-				url := oss.NormalizeRef(strings.TrimSpace(a.FileURL))
+				var current string
+				if scope.admin {
+					if key, ok := scope.storage.ManagedKey(a.FileURL); ok && remaining[key] > 0 {
+						current = key
+						remaining[key]--
+					}
+				}
+				url, err := adminMediaReferenceForUpdate(ctx, tx.SubmissionDB(), kindergartenID, adminUserID, "notice", a.FileURL, current)
+				if err != nil {
+					return err
+				}
 				if url == "" {
 					continue
 				}
@@ -632,6 +658,9 @@ func (s *NoticeService) UpdateNotice(
 					FileName: strings.TrimSpace(a.FileName),
 					SortNum:  i,
 				})
+			}
+			if err := tx.DeleteAttachmentsByNoticeID(ctx, noticeID); err != nil {
+				return err
 			}
 			if len(attRows) > 0 {
 				if err := tx.CreateAttachments(ctx, attRows); err != nil {

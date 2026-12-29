@@ -704,7 +704,7 @@ func TestMessageDedupeDistinguishesTaskAndResponseIDs(t *testing.T) {
 // （正向生成需要真实微信接口，不在单测范围内——凭据与 envVersion 由 auth 包测试覆盖。）
 func TestTaskShareCardRejectsForeignOrDeletedTask(t *testing.T) {
 	f := setupB3(t)
-	svc := NewTeacherService(f.db, nil, nil, nil, nil, nil, nil, nil, nil)
+	svc := NewTeacherService(f.db, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	out := f.createTask(t, 0, "B3 分享码归属")
 	task := f.taskFor(t, out["id"].(uint64))
 

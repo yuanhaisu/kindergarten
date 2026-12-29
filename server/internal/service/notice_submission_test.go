@@ -39,6 +39,7 @@ func TestNoticeReviewGate(t *testing.T) {
 				t.Fatal(err)
 			}
 			mock.ExpectBegin()
+			mock.ExpectQuery("SELECT .*kindergartens.*FOR UPDATE").WithArgs(12, 1).WillReturnRows(sqlmock.NewRows([]string{"id", "app_channel"}).AddRow(12, domain.AppChannelShared))
 			if tc.requested != 0 {
 				mock.ExpectQuery("SELECT .*kindergarten_app_settings").WillReturnRows(sqlmock.NewRows([]string{"extra_config"}).AddRow(tc.config))
 			}

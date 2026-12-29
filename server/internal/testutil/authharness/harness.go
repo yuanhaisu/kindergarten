@@ -56,8 +56,12 @@ type Harness struct {
 	Redis       *fakeredis.Server
 	RedisClient *redis.Client
 
-	WeChat *FakeWeChat
-	Auth   *service.AuthService
+	WeChat        *FakeWeChat
+	Auth          *service.AuthService
+	Pairs         *service.PairService
+	mediaStorage  *oss.Storage
+	ParentPortal  *service.ParentPortalService
+	Authenticated *gin.RouterGroup
 	// Handler 暴露给后续票在 Engine 上追加路由（如 teacher/parent 业务组）。
 	Handler *handler.Handler
 	Engine  *gin.Engine
@@ -170,6 +174,7 @@ func New(t testing.TB) *Harness {
 	if err != nil {
 		t.Fatalf("authharness: 构造 logo 签名 Storage 失败：%v", err)
 	}
+	h.mediaStorage = brandStorage
 	publicBrandSvc := service.NewPublicBrandService(
 		repository.NewKindergartenRepo(setup.db),
 		service.LogoSignerFunc(func(ref string) (string, error) {
@@ -190,10 +195,13 @@ func New(t testing.TB) *Harness {
 	)
 
 	// 家长端园所二维码（#176）：与生产同一套 service 装配，微信走假客户端。
+	h.Pairs = service.NewPairService(h.DB)
+	h.Auth.SetDedicatedPairs(h.Pairs)
 	parentEntryQRSvc := service.NewParentEntryQRService(
 		service.NewKindergartenEntryService(kindergartenRepo),
 		clientSvc,
 		fakeWx,
+		h.Pairs,
 	)
 
 	engine, hnd, enforcer, err := buildEngine(h, setup.repoRoot, kgStatus, settingsSvc, publicBrandSvc, bindInviteSvc, parentEntryQRSvc)
@@ -258,8 +266,9 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 		h.Auth.TenantEpochStore(),
 	)
 
+	h.ParentPortal = buildParentPortalService(h)
 	hnd := authOnlyHandler(h, adminSvc, settingsSvc, publicBrandSvc, bindInviteSvc,
-		parentEntryQRSvc, buildSupportService(h), buildParentPortalService(h),
+		parentEntryQRSvc, buildSupportService(h), h.ParentPortal,
 		// 会话建立审计（#160 L205）落在 HTTP 边界，必须给 handler 真实的
 		// oplog 服务，否则登录/绑定/切换的审计在测试里无处可查。
 		service.NewOperationLogService(repository.NewOperationLogRepo(h.DB)), pairPlatformService(h))
@@ -270,7 +279,9 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 	r.Use(middleware.RequestID())
 
 	v1 := r.Group("/api/v1")
+	v1.POST("/platform/auth/login", middleware.RateLimit(h.RedisClient, "platform_login", 10, time.Minute), hnd.PlatformLogin)
 	// 公开园所品牌（#170）：未登录可访问，限流与 router.go 保持一致（失败开放）。
+	v1.GET("/public/miniapps/parent-target", middleware.RateLimit(h.RedisClient, "miniapp_target", 60, time.Minute), hnd.PublicParentTarget)
 	v1.GET("/public/kindergartens/:public_code",
 		middleware.RateLimitFailOpen(h.RedisClient, "public_brand", publicBrandRateLimit, time.Minute),
 		hnd.GetPublicKindergartenBrand)
@@ -305,6 +316,7 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 
 	authed := v1.Group("")
 	authed.Use(middleware.AuthJWT(h.Secret, h.Auth.TokenRevoker(), h.Auth.TenantEpochStore()))
+	authed.Use(hnd.RequireDedicatedSession)
 	// 首登强制改密（#198）：与 router.go 同源装配，只作用于 admin_web 凭证。
 	authed.Use(middleware.RequirePasswordChange(h.Auth))
 	authed.Use(middleware.RequireActiveKindergarten(kgStatus))
@@ -312,11 +324,14 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 	authed.Use(middleware.RequireBoundAccount())
 	authed.Use(middleware.CasbinRBAC(enforcer))
 	authed.Use(middleware.ModuleGate(nil))
+	authed.Use(hnd.ScopePrivateMedia)
+	h.Authenticated = authed
 	{
 		authed.POST("/auth/logout", hnd.Logout)
 		authed.POST("/auth/switch-kindergarten", hnd.SwitchKindergarten)
 		authed.GET("/common/user/profile", hnd.GetProfile)
 		authed.PUT("/common/user/profile", hnd.UpdateProfile)
+		authed.PUT("/common/user/avatar", hnd.UpdateAvatar)
 		// 首登/自助改密（#198/#182）：门禁豁免端点；改密后旧 access / refresh 立即失效。
 		authed.PUT("/common/user/password", hnd.ChangePassword)
 		authed.GET("/common/user/kindergartens", hnd.GetMyKindergartens)
@@ -371,6 +386,7 @@ func buildEngine(h *Harness, repoRoot string, kgStatus service.KindergartenStatu
 		})
 		// 家长首页（#172）：真实服务，用来验证「正确家长重新绑定后能看到孩子」。
 		authed.GET("/parent/home/overview", hnd.ParentHomeOverview)
+		authed.DELETE("/parent/students/:id", hnd.ParentUnbindStudent)
 	}
 
 	return r, hnd, enforcer, nil
@@ -396,13 +412,13 @@ func (teacherFormPermissions) ResolveAdminCodes(_ context.Context, kg, uid uint6
 func authOnlyHandler(h *Harness, adminSvc *service.AdminService, settingsSvc *service.SettingsService, publicBrandSvc *service.PublicBrandService, bindInviteSvc *service.BindInviteService, parentEntryQRSvc *service.ParentEntryQRService, supportSvc *service.IdentitySupportService, parentPortalSvc *service.ParentPortalService, oplogSvc *service.OperationLogService, platformSvc *service.PlatformService) *handler.Handler {
 	teachers := service.NewTeacherService(h.DB, repository.NewTeacherRepo(h.DB), repository.NewClassRepo(h.DB),
 		repository.NewUserRepo(h.DB), repository.NewUserRoleRepo(h.DB), repository.NewKindergartenRepo(h.DB),
-		repository.NewOperationLogRepo(h.DB), repository.NewTeacherInvitationRepo(h.DB), h.WeChat)
+		repository.NewOperationLogRepo(h.DB), repository.NewTeacherInvitationRepo(h.DB), h.WeChat, h.Pairs)
 	parents := service.NewParentService(h.DB, repository.NewParentRepo(h.DB), repository.NewStudentRepo(h.DB),
 		repository.NewUserRepo(h.DB), repository.NewUserRoleRepo(h.DB), repository.NewKindergartenRepo(h.DB),
 		repository.NewOperationLogRepo(h.DB))
 	return handler.NewHandler(
 		h.Auth,
-		nil, // fileSvc
+		service.NewFileService(repository.NewFileRepo(h.DB), h.mediaStorage, nil), // Local signing only.
 		nil, // msgSvc
 		nil, // systemSvc
 		nil, // dashSvc
@@ -421,14 +437,14 @@ func authOnlyHandler(h *Harness, adminSvc *service.AdminService, settingsSvc *se
 		nil, // pointSvc
 		nil, // achievementSvc
 		nil, // noticeSvc
-		nil, // announcementSvc
+		service.NewAnnouncementService(repository.NewAnnouncementRepo(h.DB), repository.NewOperationLogRepo(h.DB)),
 		nil, // auditSvc
 		oplogSvc,
 		nil, // exportSvc
 		nil, // teacherPortalSvc
 		parentPortalSvc,
 		nil, // dictSvc
-		nil, // healthCheckSvc
+		service.NewHealthCheckService(h.DB, repository.NewHealthCheckRepo(h.DB), repository.NewMessageRepo(h.DB), repository.NewFileRepo(h.DB), settingsSvc),
 		nil, // faceSvc
 		nil, // gardenCalendarSvc
 		nil, // timetableSvc
@@ -446,7 +462,7 @@ func authOnlyHandler(h *Harness, adminSvc *service.AdminService, settingsSvc *se
 		bindInviteSvc,
 		parentEntryQRSvc,
 		supportSvc,
-		service.NewPairService(h.DB),
+		h.Pairs,
 	)
 }
 
@@ -454,8 +470,8 @@ func authOnlyHandler(h *Harness, adminSvc *service.AdminService, settingsSvc *se
 func pairPlatformService(h *Harness) *service.PlatformService {
 	return service.NewPlatformService(h.DB, repository.NewPlatformAdminRepo(h.DB),
 		repository.NewKindergartenRepo(h.DB), repository.NewEntitlementRepo(h.DB),
-		repository.NewOrderRepo(h.DB), nil, nil, nil, nil, nil, nil, repository.NewPlatformLogRepo(h.DB),
-		nil, nil, nil, auth.NewPlatformEpochStore(h.RedisClient, auth.PlatformEpochTTLFor(24*time.Hour, time.Hour)),
+		repository.NewOrderRepo(h.DB), repository.NewUserRepo(h.DB), repository.NewUserRoleRepo(h.DB), nil, nil, nil, nil, repository.NewPlatformLogRepo(h.DB),
+		nil, nil, service.NewKindergartenEntryService(repository.NewKindergartenRepo(h.DB)), auth.NewPlatformEpochStore(h.RedisClient, auth.PlatformEpochTTLFor(24*time.Hour, time.Hour)),
 		h.Auth.TokenRevoker(), h.RedisClient, h.PlatformSecret, time.Hour, 24*time.Hour)
 }
 

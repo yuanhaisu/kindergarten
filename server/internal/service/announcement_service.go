@@ -5,13 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"gorm.io/gorm"
+
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
-	"kindergarten-server/internal/storage/oss"
 	"kindergarten-server/pkg/pagination"
 )
 
@@ -99,14 +101,22 @@ func parseTargetRolesJSON(raw string) []string {
 	return arr
 }
 
+type AnnouncementPage struct {
+	List                []map[string]any `json:"list"`
+	Total               int64            `json:"total"`
+	Page                int              `json:"page"`
+	PageSize            int              `json:"page_size"`
+	CoverUploadRequired bool             `json:"cover_upload_required"`
+}
+
 func (s *AnnouncementService) ListAnnouncements(
 	ctx context.Context,
 	kindergartenID uint64,
 	pq pagination.Query,
 	status *int8,
-) ([]map[string]interface{}, int64, int, int, error) {
+) (*AnnouncementPage, error) {
 	if kindergartenID == 0 {
-		return nil, 0, 0, 0, errors.New("NO_KINDERGARTEN")
+		return nil, errors.New("NO_KINDERGARTEN")
 	}
 	pn := pq
 	pn.Normalize()
@@ -118,7 +128,7 @@ func (s *AnnouncementService) ListAnnouncements(
 	}
 	rows, total, err := s.ann.ListAnnouncements(ctx, kindergartenID, st, offset, pn.PageSize)
 	if err != nil {
-		return nil, 0, 0, 0, err
+		return nil, err
 	}
 	out := make([]map[string]interface{}, 0, len(rows))
 	for _, a := range rows {
@@ -145,7 +155,11 @@ func (s *AnnouncementService) ListAnnouncements(
 		}
 		out = append(out, item)
 	}
-	return out, total, pn.Page, pn.PageSize, nil
+	// 列表为空时发布者也要知道如何选图。复用本次请求的园方文件权限范围。
+	return &AnnouncementPage{
+		List: out, Total: total, Page: pn.Page, PageSize: pn.PageSize,
+		CoverUploadRequired: mediaFrom(ctx).admin,
+	}, nil
 }
 
 func (s *AnnouncementService) GetAnnouncementDetail(ctx context.Context, kindergartenID, id uint64) (map[string]interface{}, error) {
@@ -256,12 +270,16 @@ func (s *AnnouncementService) CreateAnnouncement(
 		st = domain.AnnouncementStatusPublished
 		pubAt = &now
 	}
+	cover, err := adminMediaReference(ctx, nil, kindergartenID, adminUserID, "announcement", req.CoverURL)
+	if err != nil {
+		return nil, err
+	}
 	a := &domain.Announcement{
 		KindergartenID: kindergartenID,
 		CreatorID:      adminUserID,
 		Title:          title,
 		Content:        req.Content,
-		CoverURL:       oss.NormalizeRef(strings.TrimSpace(req.CoverURL)),
+		CoverURL:       cover,
 		IsImportant:    req.IsImportant,
 		IsTop:          req.IsTop,
 		TargetRoles:    string(rolesJSON),
@@ -271,7 +289,10 @@ func (s *AnnouncementService) CreateAnnouncement(
 	}
 	var attRows []domain.AnnouncementAttachment
 	for i, x := range req.Attachments {
-		u := oss.NormalizeRef(strings.TrimSpace(x.FileURL))
+		u, err := adminMediaReference(ctx, nil, kindergartenID, adminUserID, "announcement", x.FileURL)
+		if err != nil {
+			return nil, err
+		}
 		if u == "" {
 			continue
 		}
@@ -327,6 +348,32 @@ func (s *AnnouncementService) UpdateAnnouncement(
 	if kindergartenID == 0 {
 		return nil, errors.New("NO_KINDERGARTEN")
 	}
+	scope := mediaFrom(ctx)
+	if !scope.admin || req.CoverURL == nil && req.Attachments == nil {
+		return s.updateAnnouncement(ctx, nil, kindergartenID, adminUserID, announcementID, req, ip, ua)
+	}
+	if scope.kg != kindergartenID || scope.uid != adminUserID {
+		return nil, ErrMediaForbidden
+	}
+	// Check the existing links and replace them under the same garden lock.
+	// A concurrent edit cannot revive an attachment that was just removed.
+	var result map[string]any
+	err := scope.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := (&mediaRead{mediaScope: scope, tx: tx}).lock(ctx); err != nil {
+			return err
+		}
+		svc := NewAnnouncementService(repository.NewAnnouncementRepo(tx), repository.NewOperationLogRepo(tx))
+		var err error
+		result, err = svc.updateAnnouncement(ctx, tx, kindergartenID, adminUserID, announcementID, req, ip, ua)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+func (s *AnnouncementService) updateAnnouncement(ctx context.Context, tx *gorm.DB, kindergartenID, adminUserID, announcementID uint64, req UpdateAnnouncementReq, ip, ua string) (map[string]any, error) {
 	a, err := s.ann.FindAnnouncementByID(ctx, kindergartenID, announcementID)
 	if err != nil {
 		return nil, err
@@ -346,7 +393,13 @@ func (s *AnnouncementService) UpdateAnnouncement(
 		patch["content"] = *req.Content
 	}
 	if req.CoverURL != nil {
-		patch["cover_url"] = oss.NormalizeRef(strings.TrimSpace(*req.CoverURL))
+		cover, err := adminMediaReferenceForUpdate(ctx, tx, kindergartenID, adminUserID, "announcement", *req.CoverURL, a.CoverURL)
+		if err != nil {
+			return nil, err
+		}
+		if tx == nil || cover != a.CoverURL {
+			patch["cover_url"] = cover
+		}
 	}
 	if req.IsImportant != nil {
 		patch["is_important"] = *req.IsImportant
@@ -378,18 +431,37 @@ func (s *AnnouncementService) UpdateAnnouncement(
 			patch["scheduled_at"] = &tu
 		}
 	}
-	if len(patch) == 0 && req.Attachments == nil {
+	if len(patch) == 0 && req.Attachments == nil && req.CoverURL == nil {
 		return nil, errors.New("EMPTY_UPDATE")
 	}
-	if len(patch) > 0 {
-		if _, err := s.ann.UpdateColumns(ctx, kindergartenID, announcementID, patch); err != nil {
-			return nil, err
+	var attRows []domain.AnnouncementAttachment
+	replace := req.Attachments != nil
+	if replace {
+		var existing []domain.AnnouncementAttachment
+		remaining := make(map[string]int)
+		if tx != nil {
+			existing, err = s.ann.ListAttachmentsByAnnouncementID(ctx, a.ID)
+			if err != nil {
+				return nil, err
+			}
+			for _, row := range existing {
+				remaining[row.FileURL]++
+			}
 		}
-	}
-	if req.Attachments != nil {
-		var attRows []domain.AnnouncementAttachment
 		for i, x := range *req.Attachments {
-			u := oss.NormalizeRef(strings.TrimSpace(x.FileURL))
+			// A retained item can account for only one entry, never a copy
+			// or a reference borrowed from the cover or another announcement.
+			var current string
+			if len(remaining) > 0 {
+				if key, ok := mediaFrom(ctx).storage.ManagedKey(x.FileURL); ok && remaining[key] > 0 {
+					remaining[key]--
+					current = key
+				}
+			}
+			u, err := adminMediaReferenceForUpdate(ctx, tx, kindergartenID, adminUserID, "announcement", x.FileURL, current)
+			if err != nil {
+				return nil, err
+			}
 			if u == "" {
 				continue
 			}
@@ -400,6 +472,18 @@ func (s *AnnouncementService) UpdateAnnouncement(
 				SortNum:  i,
 			})
 		}
+		if tx != nil {
+			replace = !slices.EqualFunc(existing, attRows, func(a, b domain.AnnouncementAttachment) bool {
+				return a.FileURL == b.FileURL && a.FileName == b.FileName && a.FileSize == b.FileSize
+			})
+		}
+	}
+	if len(patch) > 0 {
+		if _, err := s.ann.UpdateColumns(ctx, kindergartenID, announcementID, patch); err != nil {
+			return nil, err
+		}
+	}
+	if replace {
 		if err := s.ann.ReplaceAttachments(ctx, announcementID, attRows); err != nil {
 			return nil, err
 		}

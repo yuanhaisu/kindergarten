@@ -39,6 +39,7 @@ func RequireConsent(checker service.ConsentChecker) gin.HandlerFunc {
 			c.Abort()
 			return
 		}
+		service.RequireMediaConsent(c.Request.Context())
 		c.Next()
 	}
 }

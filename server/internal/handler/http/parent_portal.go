@@ -259,6 +259,9 @@ func (h *Handler) ParentAnnouncements(c *gin.Context) {
 		return
 	}
 	page, ps := ppPage(c)
+	if limit, err := strconv.Atoi(c.Query("limit")); err == nil && limit > 0 && limit <= 50 && c.Query("page_size") == "" {
+		ps = limit
+	}
 	result, err := h.parentPortalSvc.ListAnnouncements(c.Request.Context(), pc, page, ps)
 	if err != nil {
 		response.ErrInternal(c, "获取公告失败")
@@ -1288,6 +1291,9 @@ func (h *Handler) ParentClassInfo(c *gin.Context) {
 		return
 	}
 	data, err := h.parentPortalSvc.ClassInfo(c.Request.Context(), pc)
+	if writeDirectoryError(c, err) {
+		return
+	}
 	if err != nil {
 		response.ErrInternal(c, "获取班级信息失败")
 		return
@@ -1541,7 +1547,12 @@ func (h *Handler) ParentListStudents(c *gin.Context) {
 		return
 	}
 	out := make([]gin.H, 0, len(pc.Students))
+	claims := middleware.GetClaims(c)
 	for _, s := range pc.Students {
+		if claims != nil && claims.Dedicated != nil && s.Status != 1 {
+			out = append(out, gin.H{"id": s.ID, "name": s.Name, "album_read_only": true, "is_current": pc.CurrentStudent != nil && s.ID == pc.CurrentStudent.ID})
+			continue
+		}
 		cn := ""
 		if s.Class != nil {
 			cn = s.Class.Name
@@ -1609,6 +1620,10 @@ func (h *Handler) ParentUnbindStudent(c *gin.Context) {
 	switch {
 	case err == nil:
 		response.OK(c, gin.H{})
+	case errors.Is(err, service.ErrTokenRevoked):
+		response.ErrUnauthorized(c, "当前身份已变更，请重新登录")
+	case errors.Is(err, service.ErrAuthStorageUnavailable):
+		response.ErrUnavailable(c, "暂时无法核实成员关系，请稍后再试")
 	case errors.Is(err, service.ErrParentNotFound):
 		response.ErrNotFound(c, "绑定记录不存在")
 	case errors.Is(err, service.ErrParentContext):

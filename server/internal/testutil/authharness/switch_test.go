@@ -149,18 +149,19 @@ func TestSwitchSharedClientCannotEnterDedicatedKindergarten(t *testing.T) {
 // 专属客户端（test-only）锁定自己的园：列表只有它，切换到其它成员园被拒。
 func TestSwitchDedicatedClientLockedToItsKindergarten(t *testing.T) {
 	h := authharness.New(t)
-	appID := uniqueAppID("switch-dedicated")
-	kgDedicated := seedKindergartenWithChannel(t, h, "专属客户端园", domain.AppChannelDedicated)
+	g := newDMPLab(t, h).open()
+	appID := g.app("parent")
+	kgDedicated := g.kg
 	kgShared := seedKindergartenWithChannel(t, h, "专属客户端无关园", domain.AppChannelShared)
-	seedDedicatedClient(t, h, appID, domain.ClientRoleParent, kgDedicated.ID)
 
 	openID := uniqueOpenID("switch-dedicated")
-	seedMember(t, h, appID, openID,
+	u := seedMember(t, h, appID, openID,
 		memberRole{role: domain.ClientRoleParent, kg: kgDedicated},
 		memberRole{role: domain.ClientRoleParent, kg: kgShared},
 	)
 
-	login := loginWithClient(t, h, appID, openID)
+	g.member(u.ID, "parent", "13900000001")
+	login := g.login("parent", openID)
 	claims, err := auth.ParseAccess(h.Secret, login.Token)
 	require.NoError(t, err)
 	require.Equal(t, kgDedicated.ID, claims.KindergartenID)
@@ -169,6 +170,8 @@ func TestSwitchDedicatedClientLockedToItsKindergarten(t *testing.T) {
 	require.Len(t, items, 1, "专属客户端只能看到 scope 内的园")
 	assert.Equal(t, kgDedicated.ID, items[0].KindergartenID)
 
+	same := switchRequest(t, h, login.Token, kgDedicated.ID, login.RefreshToken)
+	require.Equal(t, 403, same.Status)
 	resp := switchRequest(t, h, login.Token, kgShared.ID, login.RefreshToken)
 	require.Equal(t, 403, resp.Status, string(resp.Body))
 }

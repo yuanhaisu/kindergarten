@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
@@ -10,6 +11,26 @@ import (
 	"kindergarten-server/pkg/pagination"
 	"kindergarten-server/pkg/response"
 )
+
+func writeNoticeAuthorityError(c *gin.Context, err error, changed string) bool {
+	switch {
+	case errors.Is(err, service.ErrPairUnavailable), errors.Is(err, service.ErrAuthStorageUnavailable):
+		response.ErrUnavailable(c, "暂时无法核验通知权限，请稍后再试")
+	case service.IsNoticeAuthorityChanged(err):
+		response.ErrConflict(c, changed)
+	default:
+		return false
+	}
+	return true
+}
+
+func writeAdminNoticeSaveError(c *gin.Context, err error) bool {
+	if errors.Is(err, service.ErrMediaForbidden) || errors.Is(err, service.ErrTokenRevoked) {
+		mediaFailure(c, err)
+		return true
+	}
+	return writeNoticeAuthorityError(c, err, "发布权限或接收范围已变化，请刷新后重新提交")
+}
 
 type listNoticesQuery struct {
 	Page     int    `form:"page"`
@@ -88,6 +109,9 @@ func (h *Handler) CreateNotice(c *gin.Context) {
 	uid := middleware.GetUserID(c)
 	data, err := h.noticeSvc.CreateNotice(c.Request.Context(), kgID, uid, req, c.ClientIP(), c.GetHeader("User-Agent"))
 	if err != nil {
+		if writeAdminNoticeSaveError(c, err) {
+			return
+		}
 		switch err.Error() {
 		case "NO_KINDERGARTEN":
 			response.ErrForbidden(c, "未绑定园所，请重新登录")
@@ -131,6 +155,9 @@ func (h *Handler) UpdateNotice(c *gin.Context) {
 	}
 	uid := middleware.GetUserID(c)
 	if err := h.noticeSvc.UpdateNotice(c.Request.Context(), kgID, uid, id, req, c.ClientIP(), c.GetHeader("User-Agent")); err != nil {
+		if writeAdminNoticeSaveError(c, err) {
+			return
+		}
 		switch err.Error() {
 		case "NO_KINDERGARTEN":
 			response.ErrForbidden(c, "未绑定园所，请重新登录")
@@ -215,6 +242,9 @@ func (h *Handler) AuditNotice(c *gin.Context) {
 		}
 		if service.IsNoticeNotFound(err) {
 			response.ErrNotFound(c, "通知不存在")
+			return
+		}
+		if writeNoticeAuthorityError(c, err, "发布权限或接收范围已变化，请驳回后重新提交") {
 			return
 		}
 		response.ErrInternal(c, "审核通知失败")

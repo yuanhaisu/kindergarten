@@ -74,7 +74,7 @@ func (r *OperationLogRepo) ListForKindergarten(
 	var rows []OperationLogListRow
 	listQ := r.db.WithContext(ctx).
 		Table("operation_logs AS ol").
-		Select("ol.*, COALESCE(u.nickname, '') AS operator_nickname").
+		Select("ol.*, "+RosterNicknameSQL("u", "ol.kindergarten_id", "")+" AS operator_nickname").
 		Joins("LEFT JOIN users u ON u.id = ol.user_id").
 		Where("ol.kindergarten_id = ?", kindergartenID)
 	if len(dbModules) > 0 {

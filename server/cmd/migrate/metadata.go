@@ -21,10 +21,14 @@ var triggerTargets = map[int64][]string{
 	26: {"miniapp_pairs", "miniapp_endpoints"},
 	27: {"dedicated_contacts", "dedicated_contact_history", "dedicated_member_revisions"},
 	28: {"miniapp_verifications", "miniapp_releases"},
+	29: {"miniapp_bindings", "miniapp_consents"},
+	30: {"miniapp_notice_dispatches"},
+	31: {"files"},
+	32: {"dedicated_user_profiles"},
 }
 
 func checkForwardMetadata(ctx context.Context, db *sql.DB, command string, args []string) error {
-	target := int64(28)
+	target := int64(32)
 	switch command {
 	case "up", "up-by-one":
 	case "up-to":
@@ -113,7 +117,7 @@ func migrationVersions(ctx context.Context, db *sql.DB) (current, highest int64,
 }
 
 // SHOW GRANTS uses the session's identifier quoting. Match whole privileges,
-// ignoring column lists such as UPDATE (fingerprint) on a mixed table grant.
+// ignoring column lists such as UPDATE (file_url) on a mixed table grant.
 const identifier = "(?:`(?:``|[^`])+`|\"(?:\"\"|[^\"])+\"|[a-zA-Z0-9_$]+)"
 const columnList = " \\(" + identifier + "(?:, " + identifier + ")*\\)"
 

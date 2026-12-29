@@ -97,10 +97,10 @@ func (r *AlbumRepo) List(
 	return list, total, err
 }
 
-// studentAlbumScope 家长媒体的相册可见集合：当前班级的全部已发布相册，加上同园内
+// StudentAlbumQuery 家长媒体的相册可见集合：当前班级的全部已发布相册，加上同园内
 // 通过相册级或照片级参与关联明确包含当前孩子的历史相册。转班后旧班级资源因此保留，
 // 未关联的其它班级相册仍不可见。EXISTS 不产生重复行，Count 与分页口径一致。
-func (r *AlbumRepo) studentAlbumScope(
+func (r *AlbumRepo) StudentAlbumQuery(
 	ctx context.Context,
 	kindergartenID, classID, studentID uint64,
 ) *gorm.DB {
@@ -121,7 +121,7 @@ func (r *AlbumRepo) ListForStudent(
 	kindergartenID, classID, studentID uint64,
 	offset, limit int,
 ) ([]domain.Album, int64, error) {
-	base := r.studentAlbumScope(ctx, kindergartenID, classID, studentID)
+	base := r.StudentAlbumQuery(ctx, kindergartenID, classID, studentID)
 	var total int64
 	if err := base.Session(&gorm.Session{}).Count(&total).Error; err != nil {
 		return nil, 0, err
@@ -140,7 +140,7 @@ func (r *AlbumRepo) ListAllForStudent(
 	kindergartenID, classID, studentID uint64,
 ) ([]domain.Album, error) {
 	var list []domain.Album
-	err := r.studentAlbumScope(ctx, kindergartenID, classID, studentID).
+	err := r.StudentAlbumQuery(ctx, kindergartenID, classID, studentID).
 		Order("album_date DESC, id DESC").
 		Find(&list).Error
 	return list, err
@@ -153,7 +153,7 @@ func (r *AlbumRepo) FindByIDForStudent(
 	kindergartenID, classID, studentID, albumID uint64,
 ) (*domain.Album, error) {
 	var album domain.Album
-	err := r.studentAlbumScope(ctx, kindergartenID, classID, studentID).
+	err := r.StudentAlbumQuery(ctx, kindergartenID, classID, studentID).
 		Where("id = ?", albumID).
 		First(&album).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -545,9 +545,9 @@ type AdminAlbumRow struct {
 	CreatorNickname string     `gorm:"column:creator_nickname"`
 }
 
-const adminAlbumSelect = `a.id, a.class_id, COALESCE(c.name, '') AS class_name,
+var adminAlbumSelect = `a.id, a.class_id, COALESCE(c.name, '') AS class_name,
 	a.title, a.category, a.album_date, a.photo_count, a.status, a.published_at,
-	a.creator_id, COALESCE(u.nickname, '') AS creator_nickname`
+	a.creator_id, ` + RosterNicknameSQL("u", "a.kindergarten_id", "") + ` AS creator_nickname`
 
 // adminAlbums 管理端共享查询骨架：园所收敛 + 未软删 + 班级/创建人展示字段。
 // classes/users 都是 BaseModel（无软删），LEFT JOIN 只为不因脏数据丢相册行。
@@ -610,7 +610,7 @@ func (r *AlbumRepo) AdminFindByID(ctx context.Context, kindergartenID, id uint64
 }
 
 // FindFilesUnderKindergartenTeachers 校验 file_id 的园所归属：
-// files 表本身没有 kindergarten_id，只能经上传者的老师角色判断「属于本园」。
+// 过滤明确的跨园来源。旧空来源仅供共享路径，专属写入另验上传授权。
 // 只认识本园 teacher 角色的上传者；管理员/家长上传的文件不能挂进班级相册。
 func (r *AlbumRepo) FindFilesUnderKindergartenTeachers(
 	ctx context.Context,
@@ -624,6 +624,7 @@ func (r *AlbumRepo) FindFilesUnderKindergartenTeachers(
 	var rows []domain.File
 	err := r.db.WithContext(ctx).Table("files AS f").
 		Select("f.*").
+		Where("(f.kindergarten_id IS NULL OR f.kindergarten_id=?)", kindergartenID).
 		Where("f.id IN ? AND f.deleted_at IS NULL", ids).
 		Where(`EXISTS (SELECT 1 FROM user_roles ur
 			WHERE ur.user_id = f.user_id AND ur.role = 'teacher'
@@ -653,6 +654,7 @@ func (r *AlbumRepo) FindFilesByURLUnderKindergartenTeachers(
 	var rows []domain.File
 	err := r.db.WithContext(ctx).Table("files AS f").
 		Select("f.*").
+		Where("(f.kindergarten_id IS NULL OR f.kindergarten_id=?)", kindergartenID).
 		Where("f.file_url IN ? AND f.deleted_at IS NULL", urls).
 		Where(`EXISTS (SELECT 1 FROM user_roles ur
 			WHERE ur.user_id = f.user_id AND ur.role = 'teacher'

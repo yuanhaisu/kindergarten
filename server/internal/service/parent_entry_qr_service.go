@@ -43,14 +43,16 @@ type ParentEntryQRService struct {
 	entry   *KindergartenEntryService
 	clients ParentClientResolver
 	wx      WeChatAPI
+	pairs   *PairService
 }
 
 func NewParentEntryQRService(
 	entry *KindergartenEntryService,
 	clients ParentClientResolver,
 	wx WeChatAPI,
+	pairs *PairService,
 ) *ParentEntryQRService {
-	return &ParentEntryQRService{entry: entry, clients: clients, wx: wx}
+	return &ParentEntryQRService{entry: entry, clients: clients, wx: wx, pairs: pairs}
 }
 
 // ParentEntryQRCode 是生成结果。PNG 以 base64 返回，沿用任务分享码的返回形状，
@@ -73,7 +75,7 @@ func (s *ParentEntryQRService) GenerateParentEntryQRCode(
 	kindergartenID uint64,
 	envVersion string,
 ) (*ParentEntryQRCode, error) {
-	if s.entry == nil || s.entry.kg == nil || s.clients == nil || s.wx == nil {
+	if s.entry == nil || s.entry.kg == nil || s.wx == nil {
 		return nil, fmt.Errorf("%w: 家长端二维码依赖未配置", ErrEntryClientUnavailable)
 	}
 
@@ -85,15 +87,34 @@ func (s *ParentEntryQRService) GenerateParentEntryQRCode(
 		return nil, ErrEntryKindergartenNotFound
 	}
 
-	client, err := s.clients.FindEnabledForRole(ctx, domain.ClientRoleParent)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrEntryClientUnavailable, err)
-	}
-	// 通道矩阵是唯一判定：shared client 只能为 shared 园发码，
-	// 专属/集团通道必须用各自的客户端（v1 尚不存在）。
-	if !client.ServesKindergarten(kg) {
-		return nil, fmt.Errorf("%w: 园所 %d（通道 %q）不由客户端 %s 服务",
-			ErrEntryChannelMismatch, kg.ID, kg.AppChannel, client.AppID)
+	var dedicated LiveMiniapp
+	callCtx := ctx
+	if kg.AppChannel == domain.AppChannelDedicated {
+		if envVersion != "" && envVersion != s.wx.CodeEnvVersion() {
+			return nil, auth.ErrInvalidCodeEnvVersion
+		}
+		dedicated, err = s.pairs.entryApp(ctx, kg.ID, domain.ClientRoleParent, s.wx.CodeEnvVersion())
+		if errors.Is(err, ErrEntryChannelMismatch) {
+			return nil, ErrEntryChannelMismatch
+		}
+		if err != nil {
+			return nil, ErrEntryClientUnavailable
+		}
+		callCtx = auth.WithWeChatTarget(ctx, dedicated.Target)
+	} else {
+		if s.clients == nil {
+			return nil, ErrEntryClientUnavailable
+		}
+		client, err := s.clients.FindEnabledForRole(ctx, domain.ClientRoleParent)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", ErrEntryClientUnavailable, err)
+		}
+		// 通道矩阵是唯一判定：shared client 只能为 shared 园发码，
+		// 未登记的其他通道不能回退共享应用。
+		if client == nil || !client.ServesKindergarten(kg) {
+			return nil, fmt.Errorf("%w: 园所 %d（通道 %q）不由该客户端服务",
+				ErrEntryChannelMismatch, kg.ID, kg.AppChannel)
+		}
 	}
 
 	if kg.PublicCode == "" {
@@ -125,11 +146,20 @@ func (s *ParentEntryQRService) GenerateParentEntryQRCode(
 		return nil, fmt.Errorf("%w: %q (want release|trial|develop)", auth.ErrInvalidCodeEnvVersion, envVersion)
 	}
 
-	png, err := s.wx.GetParentWXACodeUnlimit(ctx, scene, ParentEntryQRPage, envVersion)
+	png, err := s.wx.GetParentWXACodeUnlimit(callCtx, scene, ParentEntryQRPage, envVersion)
 	if err != nil {
 		return nil, fmt.Errorf("生成家长端园所二维码失败：%w", err)
 	}
 
+	if len(png) == 0 {
+		return nil, ErrEntryClientUnavailable
+	}
+	if dedicated.KindergartenID != 0 {
+		current, e := s.pairs.entryApp(ctx, kindergartenID, domain.ClientRoleParent, envVersion)
+		if e != nil || current != dedicated {
+			return nil, ErrEntryClientUnavailable
+		}
+	}
 	return &ParentEntryQRCode{
 		PublicCode:  kg.PublicCode,
 		Scene:       scene,

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 
 	"kindergarten-server/internal/domain"
+	"kindergarten-server/internal/repository"
 )
 
 // albumNotifyTitle 固定标题是幂等键的一部分：老师修改相册标题后重发，
@@ -18,7 +19,7 @@ const albumNotifyTitle = "班级相册已更新"
 // G1 起班内共享常开，收件人按「相册参与者 → 监护人」收敛：
 //   - 只通知参与者家庭，不向非参与者广播；
 //   - 旧 allow_class_share=false 不再拦截通知；
-//   - 同一家长关联多个参与孩子时只发一条，action_path 取第一个孩子。
+//   - 同一家长关联多个参与孩子时只发一条，action_path 取第一个仍有普通消息资格的孩子。
 func (s *TeacherPortalService) notifyAlbumPublished(
 	ctx context.Context,
 	tc *TeacherPortalContext,
@@ -50,11 +51,13 @@ func (s *TeacherPortalService) notifyAlbumPublished(
 		return
 	}
 
-	var links []domain.StudentParent
-	if err := s.db.WithContext(ctx).
-		Where("student_id IN ?", studentIDs).
-		Order("student_id ASC, user_id ASC").
-		Find(&links).Error; err != nil {
+	var links []messageRecipient
+	if err := s.db.WithContext(ctx).Table("students AS s").
+		Select(guardianMessageColumns).
+		Scopes(repository.EligibleMessageGuardians).
+		Where("s.kindergarten_id = ? AND s.id IN ?", tc.KindergartenID, studentIDs).
+		Order("sp.student_id ASC, sp.user_id ASC").
+		Scan(&links).Error; err != nil {
 		slog.Default().Error("album notify: load guardians failed",
 			"album_id", album.ID, "error", err)
 		return
@@ -64,32 +67,18 @@ func (s *TeacherPortalService) notifyAlbumPublished(
 	}
 
 	// 一个家长可能关联多个参与孩子：只保留第一个，避免一次发布收多条。
-	childOf := make(map[uint64]uint64, len(links))
-	userIDs := make([]uint64, 0, len(links))
+	seen := make(map[uint64]bool, len(links))
+	recipients := make([]messageRecipient, 0, len(links))
 	for _, l := range links {
-		if l.UserID == 0 {
+		if l.UserID == 0 || seen[l.UserID] {
 			continue
 		}
-		if _, ok := childOf[l.UserID]; ok {
-			continue
-		}
-		childOf[l.UserID] = l.StudentID
-		userIDs = append(userIDs, l.UserID)
-	}
-	if len(userIDs) == 0 {
-		return
-	}
-
-	recipients := make([]messageRecipient, 0, len(userIDs))
-	for _, uid := range userIDs {
-		recipients = append(recipients, messageRecipient{
-			UserID:         uid,
-			ActionPath:     fmt.Sprintf("/pages/album/detail?id=%d&student_id=%d", album.ID, childOf[uid]),
-			Context:        domain.MessageContextChild,
-			KindergartenID: album.KindergartenID,
-			StudentID:      childOf[uid],
-			ContextSource:  domain.MessageContextSourceAlbum,
-		})
+		seen[l.UserID] = true
+		l.ActionPath = fmt.Sprintf("/pages/album/detail?id=%d&student_id=%d", album.ID, l.StudentID)
+		l.Context = domain.MessageContextChild
+		l.KindergartenID = album.KindergartenID
+		l.ContextSource = domain.MessageContextSourceAlbum
+		recipients = append(recipients, l)
 	}
 	if len(recipients) == 0 {
 		return

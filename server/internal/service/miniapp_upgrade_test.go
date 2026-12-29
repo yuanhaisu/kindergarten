@@ -1,6 +1,7 @@
 package service_test
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -133,4 +134,47 @@ func TestPairUnopenedReleaseIsExplicitlyUnserved(t *testing.T) {
 	require.Equal(t, 2, inserts)
 	require.Empty(t, d.pair.Teacher.RollbackVersion)
 	require.ErrorIs(t, d.act("rollback", "teacher", "1"), service.ErrPairConflict)
+}
+
+func TestPairClosedRollbackConsumesTargetWithoutPromotingCandidate(t *testing.T) {
+	for _, role := range []string{"teacher", "parent"} {
+		t.Run(role, func(t *testing.T) {
+			d := prepareDelivery(t, authharness.New(t))
+			d.open()
+			d.must("close", "", "")
+
+			teacher, parent := d.receipts["teacher1"], d.receipts["parent1"]
+			next := d.publish(role, "2", "c")
+			plan := issuance.Upgrade{KindergartenID: d.kg.ID, Environment: "staging",
+				TeacherBefore: teacher.BuildSHA256, ParentBefore: parent.BuildSHA256}
+			if role == "teacher" {
+				teacher = next
+			} else {
+				parent = next
+			}
+			plan.TeacherAfter, plan.ParentAfter = teacher.BuildSHA256, parent.BuildSHA256
+			d.compatible(teacher, parent)
+			d.write("upgrade-"+next.BuildSHA256, plan)
+			d.must("release", role, "2")
+			d.must("rollback", role, "1")
+			require.False(t, d.pair.BusinessOpen)
+			require.Empty(t, d.pair.Teacher.RollbackVersion)
+			require.Empty(t, d.pair.Parent.RollbackVersion)
+			require.Equal(t, d.pair, d.refreshDetail())
+			_, err := d.live(role)
+			require.ErrorIs(t, err, service.ErrPairForbidden)
+
+			d.registry = d.restart()
+			d.must("open", "", "")
+			for _, side := range []string{"teacher", "parent"} {
+				live, err := d.live(side)
+				require.NoError(t, err)
+				require.Equal(t, "1", live.ReleaseVersion)
+			}
+			_, err = d.registry.Resolve(context.Background(), d.kg.ID, next.AppID, role, "2")
+			require.ErrorIs(t, err, service.ErrPairForbidden)
+			require.ErrorIs(t, d.act("rollback", role, "2"), service.ErrPairConflict)
+			require.Equal(t, d.pair, d.refreshDetail())
+		})
+	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 	"time"
@@ -64,7 +65,11 @@ type KindergartenMembershipRepository interface {
 //
 // 小程序登录（#175）持有微信 API 与客户端注册表：app_id → 客户端角色/作用域，
 // 再用该角色对应的微信凭据换 openid。邀请码绑定仍由 #168 接管。
+// SetDedicatedPairs is only called during assembly, before serving requests.
+func (s *AuthService) SetDedicatedPairs(p *PairService) { s.pairs = p }
+
 type AuthService struct {
+	pairs          *PairService
 	userRepo       AuthUserRepository
 	userRoleRepo   AuthRoleRepository
 	wx             WeChatAPI
@@ -132,10 +137,11 @@ func NewAuthService(
 }
 
 type LoginResult struct {
-	Token        string    `json:"token"`
-	RefreshToken string    `json:"refresh_token"`
-	ExpiresAt    time.Time `json:"expires_at"`
-	User         *UserInfo `json:"user"`
+	Token         string    `json:"token"`
+	RefreshToken  string    `json:"refresh_token"`
+	ExpiresAt     time.Time `json:"expires_at"`
+	User          *UserInfo `json:"user"`
+	AlbumReadOnly bool      `json:"album_read_only,omitempty"`
 	// 增量字段：旧客户端忽略即可；新版客户端据此进入隐私政策阻断页。
 	ConsentRequired      bool   `json:"consent_required"`
 	CurrentPolicyVersion string `json:"current_policy_version"`
@@ -243,11 +249,24 @@ func (s *AuthService) buildUserInfo(ctx context.Context, user *domain.User, scop
 		})
 	}
 
+	user, err = displayProfile(ctx, user)
+	if err != nil {
+		return nil, err
+	}
+	// Login and token exchanges have no authorized business response scope.
+	// The protected profile endpoint can resolve the private avatar afterwards.
+	avatar := user.Avatar
+	if _, scoped := profileDatabase(ctx); scoped && !oss.TrustedAvatar(avatar) {
+		avatar = ""
+	}
+	if oss.ReservedPrivateRef(avatar) {
+		avatar = ""
+	}
 	return &UserInfo{
 		ID:       user.ID,
-		Phone:    maskPhone(user.Phone),
+		Phone:    visiblePhone(ctx, user),
 		Nickname: user.Nickname,
-		Avatar:   user.Avatar,
+		Avatar:   avatar,
 		Gender:   user.Gender,
 		// 改密流程只存在于管理端（#166）；小程序客户端登录必须忽略该标记，
 		// 否则家长/老师会被卡在一个小程序里无法完成的流程上。
@@ -344,7 +363,8 @@ func (s *AuthService) issueClientTokens(ctx context.Context, user *domain.User, 
 	if client == nil || expected == nil || expected.ID == 0 || expected.AppID != client.AppID || expected.OpenID == "" {
 		return nil, ErrIdentityUnbound
 	}
-	return s.issueTokensFor(ctx, user, roles, client, expected)
+	login, err := s.issueTokensFor(ctx, user, roles, client, expected)
+	return login, sessionSourceError(client.ScopeKind, err)
 }
 
 func (s *AuthService) clientIdentity(ctx context.Context, userID uint64, appID string) (*domain.UserIdentity, error) {
@@ -374,6 +394,16 @@ func (s *AuthService) issueLogin(ctx context.Context, user *domain.User, roles [
 ) (*LoginResult, error) {
 	roleNames := roleNamesFromUserRoles(roles)
 	kgID := kindergartenIDFromUserRoles(roles)
+	m, hasSession := sessionFrom(ctx)
+	var proof *auth.DedicatedSession
+	if client != nil && client.ScopeKind == domain.ClientScopeKindergarten {
+		if !hasSession || !m.matches(user.ID, kgID, roleNames, client, identity) {
+			return nil, ErrTokenRevoked
+		}
+		proof = &m.proof
+	} else if hasSession {
+		return nil, ErrTokenRevoked
+	}
 
 	// 停用园所不签发新凭证：登录与刷新都会走到这里。
 	if kgID > 0 && s.kgStatus != nil {
@@ -405,9 +435,26 @@ func (s *AuthService) issueLogin(ctx context.Context, user *domain.User, roles [
 	if client != nil {
 		scope = clientRoleScope(roleNames, kgID)
 	}
-	userInfo, err := s.buildUserInfo(ctx, user, scope)
-	if err != nil {
-		return nil, err
+	if client == nil && hasAdminRole(roles) && s.pairs != nil && s.pairs.db != nil {
+		var kg domain.Kindergarten
+		if err := s.pairs.db.WithContext(ctx).Select("id", "app_channel").First(&kg, kgID).Error; err != nil {
+			return nil, ErrAuthStorageUnavailable
+		}
+		if kg.AppChannel == domain.AppChannelDedicated {
+			ctx = context.WithValue(ctx, mediaScopeKey{}, &mediaScope{admin: true, uid: user.ID, kg: kgID, db: s.pairs.db})
+		}
+	}
+	var userInfo *UserInfo
+	albumReadOnly := proof != nil && proof.AlbumReadOnly
+	if albumReadOnly {
+		// The client needs only the authenticated user and garden to enter
+		// the selector. Do not load the rest of the family profile.
+		userInfo = &UserInfo{ID: user.ID, Roles: []RoleInfo{{Role: domain.ClientRoleParent, KindergartenID: &kgID}}}
+	} else {
+		userInfo, err = s.buildUserInfo(ctx, user, scope)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if binding != nil && len(userInfo.Roles) == 0 {
 		return nil, binding.targetMissing()
@@ -428,6 +475,7 @@ func (s *AuthService) issueLogin(ctx context.Context, user *domain.User, roles [
 			return nil, ErrIdentityUnbound
 		}
 		accessToken, err = auth.SignClientAccess(s.secret, uid, roleNames, kgID, auth.ClientScope{
+			Dedicated:  proof,
 			IdentityID: identity.ID,
 			AppID:      client.AppID,
 			Kind:       client.ScopeKind,
@@ -447,6 +495,7 @@ func (s *AuthService) issueLogin(ctx context.Context, user *domain.User, roles [
 	// refresh 存储带上完整作用域（#169）：刷新/切换时按同一客户端与园所续签。
 	refreshScope := auth.RefreshScope{UID: user.ID, KindergartenID: kgID, IssuedAt: time.Now().Unix()}
 	if client != nil {
+		refreshScope.Dedicated = proof
 		refreshScope.IdentityID = identity.ID
 		refreshScope.OpenIDFingerprint = auth.OpenIDFingerprint(identity.OpenID)
 		refreshScope.AppID = client.AppID
@@ -464,15 +513,37 @@ func (s *AuthService) issueLogin(ctx context.Context, user *domain.User, roles [
 		return nil, err
 	}
 	jti := uuid.NewString()
-	if err := auth.SaveRefresh(ctx, s.rdb, jti, payload, s.rtTTL); err != nil {
+	if s.rdb == nil {
+		return nil, ErrAuthStorageUnavailable
+	}
+	err = auth.SaveRefresh(ctx, s.rdb, jti, payload, s.rtTTL)
+	if proof != nil {
+		// A missing SET reply does not prove that the write failed. Discard
+		// only this new, undelivered refresh on either failure path.
+		if err != nil {
+			err = ErrAuthStorageUnavailable
+		} else {
+			_, err = s.pairs.checkGrant(ctx, user.ID, client.ScopeID, client.AppID, identity.OpenID, proof)
+		}
+		if err != nil {
+			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+			defer cancel()
+			if _, cleanupErr := auth.ConsumeRefresh(cleanup, s.rdb, jti); cleanupErr != nil && !errors.Is(cleanupErr, redis.Nil) {
+				// Keep the original failure. Neither the request logger's identity
+				// fields nor a Redis diagnostic containing the key may be logged.
+				slog.Warn("undelivered refresh cleanup failed")
+			}
+		}
+	}
+	if err != nil {
 		return nil, err
 	}
-
 	return &LoginResult{
 		Token:                accessToken,
 		RefreshToken:         jti,
 		ExpiresAt:            time.Now().Add(s.atTTL),
 		User:                 userInfo,
+		AlbumReadOnly:        albumReadOnly,
 		ConsentRequired:      consentRequired,
 		CurrentPolicyVersion: CurrentPrivacyPolicyVersion,
 	}, nil
@@ -546,35 +617,71 @@ func (s *AuthService) PasswordLogin(ctx context.Context, phone, password string)
 // Role 仅用于客户端一致性校验：角色与凭据一律取自 app_id 对应的客户端注册表，
 // 请求体里的 role 不能改变授权范围。
 type WeChatLoginRequest struct {
-	AppID      string
-	Code       string
-	InviteCode string
-	Role       string
+	KindergartenID uint64
+	ReleaseVersion string
+	AppID          string
+	Code           string
+	InviteCode     string
+	Role           string
+	// 只传字段检查结果，未知字段及其值不进入服务层。
+	InvalidDedicatedFields bool
+}
+
+// An unavailable registry cannot establish the client's scope. Do not infer
+// it from request fields or expose repository diagnostics to the caller.
+func (s *AuthService) resolveSessionClient(ctx context.Context, appID string) (*domain.Client, error) {
+	if s.clients == nil {
+		return nil, ErrAuthStorageUnavailable
+	}
+	client, err := s.clients.ResolveEnabledByAppID(ctx, appID)
+	switch {
+	case errors.Is(err, ErrClientDisabled):
+		return nil, ErrClientDisabled
+	case errors.Is(err, ErrClientNotFound), errors.Is(err, repository.ErrOpaqueIdentifierConflict):
+		return nil, ErrClientNotFound
+	case err != nil:
+		return nil, ErrAuthStorageUnavailable
+	case client == nil || client.AppID != appID:
+		return nil, ErrClientNotFound
+	}
+	return client, nil
 }
 
 // WeChatLogin 小程序登录（#175）：app_id → 客户端 → 用该角色凭据换 openid。
 func (s *AuthService) WeChatLogin(ctx context.Context, req WeChatLoginRequest) (*LoginResult, error) {
-	if s.clients == nil || s.wx == nil || s.identities == nil {
+	if strings.TrimSpace(req.AppID) == "" || strings.TrimSpace(req.Code) == "" {
+		return nil, ErrInvalidWeChatLogin
+	}
+	if s.wx == nil || s.identities == nil {
 		return nil, fmt.Errorf("wechat login not configured")
 	}
 
-	client, err := s.clients.ResolveEnabledByAppID(ctx, req.AppID)
+	client, err := s.resolveSessionClient(ctx, req.AppID)
+	if errors.Is(err, ErrClientNotFound) || errors.Is(err, ErrClientDisabled) {
+		return nil, ErrClientUnavailable
+	}
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrClientUnavailable, err)
+		return nil, err
 	}
 
 	// body 里的 role 只做一致性校验：授权角色永远来自客户端注册表。
-	if req.Role != "" && req.Role != client.Role {
-		return nil, fmt.Errorf("%w: body role=%q client role=%q", ErrClientRoleMismatch, req.Role, client.Role)
+	if client.ScopeKind != domain.ClientScopeKindergarten && req.Role != "" && req.Role != client.Role {
+		return nil, ErrClientRoleMismatch
 	}
 	// 邀请码是老师端绑定通道；家长端携带视为客户端行为异常。
 	if req.InviteCode != "" && client.Role != domain.ClientRoleTeacher {
-		return nil, fmt.Errorf("%w: role=%q", ErrInviteCodeNotAllowed, client.Role)
+		return nil, ErrInviteCodeNotAllowed
 	}
 
+	if client.ScopeKind == domain.ClientScopeKindergarten {
+		return s.loginDedicated(ctx, client, req)
+	}
+	if client.ScopeKind != domain.ClientScopeShared || client.ScopeID != 0 || req.KindergartenID != 0 || req.ReleaseVersion != "" {
+		return nil, ErrClientUnavailable
+	}
 	sess, err := s.wx.Code2Session(ctx, req.Code, client.Role)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrWeChatLoginFailed, err)
+		return nil, ErrWeChatLoginFailed
 	}
 	if sess == nil || sess.OpenID == "" {
 		return nil, fmt.Errorf("%w: empty openid", ErrWeChatLoginFailed)
@@ -744,6 +851,9 @@ func (s *AuthService) SwitchKindergarten(ctx context.Context, userID uint64, cla
 	if claims == nil || claims.AppID == "" {
 		return nil, ErrClientScopeRequired
 	}
+	if claims.ClientScopeKind == domain.ClientScopeKindergarten || claims.Dedicated != nil {
+		return nil, ErrKindergartenNotMember
+	}
 	if s.revoker == nil || s.clients == nil || s.rdb == nil {
 		return nil, fmt.Errorf("%w: auth dependencies not configured", ErrAuthStorageUnavailable)
 	}
@@ -836,8 +946,8 @@ func hasAdminRole(roles []domain.UserRole) bool {
 	return false
 }
 
-// ErrTokenRevoked 表示 token 已被登出吊销；ErrAuthStorageUnavailable 表示吊销存储
-// （Redis）不可用。两者由 handler 映射成 401 / 503，不能混进「token 无效」。
+// ErrTokenRevoked 表示会话已失效。ErrAuthStorageUnavailable 表示授权源或
+// 会话存储暂不可用。两者由 handler 分别映射成 401 / 503。
 var (
 	ErrTokenRevoked           = errors.New("TOKEN_REVOKED")
 	ErrAuthStorageUnavailable = errors.New("AUTH_STORAGE_UNAVAILABLE")
@@ -845,6 +955,8 @@ var (
 	ErrKindergartenSuspended = errors.New("KINDERGARTEN_SUSPENDED")
 	// ErrClientUnavailable 客户端未注册或已停用：不得换取 token，也不得建号。
 	ErrClientUnavailable = errors.New("CLIENT_UNAVAILABLE")
+	// ErrInvalidWeChatLogin 表示登录参数缺失或不合规，不携带请求原文。
+	ErrInvalidWeChatLogin = errors.New("INVALID_WECHAT_LOGIN")
 	// ErrClientRoleMismatch 请求体自报角色与客户端注册的角色不一致。
 	ErrClientRoleMismatch = errors.New("CLIENT_ROLE_MISMATCH")
 	// ErrInviteCodeNotAllowed 非老师端客户端携带 invite_code。
@@ -862,23 +974,36 @@ var (
 	ErrIdentityUnbound = errors.New("IDENTITY_UNBOUND")
 )
 
+// Scope comes from the stored refresh or the verified client. Keep existing
+// shared/admin semantics, and distinguish missing identity from a failed read.
+func sessionSourceError(kind string, err error) error {
+	if err == nil || kind != domain.ClientScopeKindergarten ||
+		errors.Is(err, ErrIdentityUnbound) || errors.Is(err, ErrTokenRevoked) || errors.Is(err, ErrKindergartenSuspended) {
+		return err
+	}
+	return authSourceError(err)
+}
+
 // RefreshToken 刷新令牌。
 //
 // 刷新不是「重新登录」：必须沿用签发时的客户端与园所，只换新 access + refresh。
 // 旧版本存的裸 userID 会在这里被拒绝（#169）。
 func (s *AuthService) RefreshToken(ctx context.Context, refreshToken string) (*LoginResult, error) {
-	if s.revoker == nil {
-		return nil, fmt.Errorf("%w: token revoker not configured", ErrAuthStorageUnavailable)
+	if s.revoker == nil || s.rdb == nil {
+		return nil, ErrAuthStorageUnavailable
 	}
 	revoked, err := s.revoker.Revoked(ctx, refreshToken)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrAuthStorageUnavailable, err)
+		return nil, ErrAuthStorageUnavailable
 	}
 	if revoked {
 		return nil, ErrTokenRevoked
 	}
 
 	value, err := auth.ConsumeRefresh(ctx, s.rdb, refreshToken)
+	if err != nil && !errors.Is(err, redis.Nil) {
+		return nil, ErrAuthStorageUnavailable
+	}
 	if err != nil {
 		return nil, fmt.Errorf("invalid refresh token")
 	}
@@ -894,7 +1019,7 @@ func (s *AuthService) RefreshToken(ctx context.Context, refreshToken string) (*L
 
 	user, err := s.userRepo.FindByID(ctx, scope.UID)
 	if err != nil {
-		return nil, err
+		return nil, sessionSourceError(scope.ScopeKind, err)
 	}
 	if user == nil {
 		return nil, fmt.Errorf("user not found")
@@ -902,7 +1027,7 @@ func (s *AuthService) RefreshToken(ctx context.Context, refreshToken string) (*L
 
 	roles, err := s.userRoleRepo.FindByUserID(ctx, user.ID)
 	if err != nil {
-		return nil, err
+		return nil, sessionSourceError(scope.ScopeKind, err)
 	}
 
 	// 管理端（admin_web）：沿用 #169 的 JSON 作用域，但续期时必须复核
@@ -924,12 +1049,9 @@ func (s *AuthService) RefreshToken(ctx context.Context, refreshToken string) (*L
 		return s.issueTokensFor(ctx, user, adminRoles, nil, nil)
 	}
 
-	if s.clients == nil {
-		return nil, fmt.Errorf("invalid refresh token: client resolver not configured")
-	}
-	client, err := s.clients.ResolveEnabledByAppID(ctx, scope.AppID)
+	client, err := s.resolveSessionClient(ctx, scope.AppID)
 	if err != nil {
-		return nil, fmt.Errorf("invalid refresh token: %w", err)
+		return nil, err
 	}
 	// 客户端作用域变了（如 AppID 行被另一条替换），旧 refresh 不能滑过去。
 	if client.ScopeKind != scope.ScopeKind || client.ScopeID != scope.ScopeID {
@@ -939,12 +1061,12 @@ func (s *AuthService) RefreshToken(ctx context.Context, refreshToken string) (*L
 	// user_identities 行，若这里不复核，被解绑的微信还能拿旧 refresh 续出新 access。
 	identity, err := s.sessionIdentity(ctx, scope)
 	if err != nil {
-		return nil, err
+		return nil, sessionSourceError(scope.ScopeKind, err)
 	}
 
 	roles, _, err = s.resolveClientMemberRoles(ctx, roles, client)
 	if err != nil {
-		return nil, err
+		return nil, sessionSourceError(scope.ScopeKind, err)
 	}
 	scopedRoles := filterRolesByKindergarten(roles, scope.KindergartenID)
 	// 已绑定用户必须有且只续签签发时的那个园；待绑定用户必须仍然没有成员关系。
@@ -952,6 +1074,15 @@ func (s *AuthService) RefreshToken(ctx context.Context, refreshToken string) (*L
 		return nil, fmt.Errorf("invalid refresh token: membership changed")
 	}
 
+	if client.ScopeKind == domain.ClientScopeKindergarten {
+		m, e := s.pairs.checkGrant(ctx, user.ID, client.ScopeID, client.AppID, identity.OpenID, scope.Dedicated)
+		if e != nil {
+			return nil, e
+		}
+		ctx = m.context(ctx)
+	} else if scope.Dedicated != nil {
+		return nil, ErrTokenRevoked
+	}
 	return s.issueClientTokens(ctx, user, scopedRoles, client, identity)
 }
 
@@ -1071,7 +1202,7 @@ func (s *AuthService) ensureTenantEpochCurrent(ctx context.Context, userID uint6
 	}
 	epoch, err := s.tenantEpochs.TenantEpoch(ctx, fmt.Sprintf("%d", userID))
 	if err != nil {
-		return fmt.Errorf("%w: %v", ErrAuthStorageUnavailable, err)
+		return ErrAuthStorageUnavailable
 	}
 	if time.Unix(issuedAt, 0).Before(epoch) {
 		return ErrTokenRevoked
@@ -1103,7 +1234,7 @@ func (s *AuthService) GetUserInfo(ctx context.Context, userID uint64, scope Role
 	if err != nil {
 		return nil, err
 	}
-	info.Phone = maskPhone(user.Phone)
+	info.Phone = visiblePhone(ctx, user)
 	return info, nil
 }
 
@@ -1153,9 +1284,13 @@ func (s *AuthService) GetProfile(ctx context.Context, userID uint64, scope RoleS
 		return nil, err
 	}
 
+	user, err = displayProfile(ctx, user)
+	if err != nil {
+		return nil, err
+	}
 	return &ProfileInfo{
 		ID:        user.ID,
-		Phone:     maskPhone(user.Phone),
+		Phone:     visiblePhone(ctx, user),
 		Nickname:  user.Nickname,
 		Avatar:    user.Avatar,
 		Gender:    user.Gender,
@@ -1187,6 +1322,12 @@ func (s *AuthService) fillAdminPermissions(ctx context.Context, userID uint64, i
 }
 
 func (s *AuthService) UpdateProfile(ctx context.Context, userID uint64, nickname string, gender int, scope RoleScope) (*UserInfo, error) {
+	if db, scoped := profileDatabase(ctx); scoped {
+		if _, err := writeDedicatedProfile(ctx, db, userID, nickname, gender, nil); err != nil {
+			return nil, err
+		}
+		return s.GetUserInfo(ctx, userID, scope)
+	}
 	fields := map[string]any{}
 	if nickname != "" {
 		fields["nickname"] = nickname
@@ -1203,6 +1344,12 @@ func (s *AuthService) UpdateProfile(ctx context.Context, userID uint64, nickname
 }
 
 func (s *AuthService) UpdateAvatar(ctx context.Context, userID uint64, avatar string) (string, error) {
+	if db, scoped := profileDatabase(ctx); scoped {
+		return writeDedicatedProfile(ctx, db, userID, "", -1, &avatar)
+	}
+	if oss.ReservedPrivateRef(avatar) {
+		return "", ErrMediaForbidden
+	}
 	avatar = oss.NormalizeRef(avatar)
 	if err := s.userRepo.UpdateFields(ctx, userID, map[string]any{"avatar": avatar}); err != nil {
 		return "", err

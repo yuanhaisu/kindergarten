@@ -15,16 +15,43 @@ import (
 )
 
 type NoticeRepo struct {
-	db *gorm.DB
+	guard  NoticeGuard
+	db     *gorm.DB
+	family *noticeFamily
 }
+
+type noticeFamily struct {
+	userID   uint64
+	children [][]any
+}
+
+// WithBoundFamily narrows this request's candidate classes to the children
+// still linked to this parent in their original classes. Never change the
+// repository shared by other users, the teacher portal or the scheduler.
+func (r *NoticeRepo) WithBoundFamily(userID uint64, students []domain.Student) *NoticeRepo {
+	family := &noticeFamily{userID: userID, children: make([][]any, 0, len(students))}
+	for _, child := range students {
+		family.children = append(family.children, []any{child.ID, child.ClassID})
+	}
+	scoped := *r
+	scoped.family = family
+	return &scoped
+}
+
+// SubmissionDB exposes the active transaction to the attachment validator.
+func (r *NoticeRepo) SubmissionDB() *gorm.DB { return r.db }
 
 func NewNoticeRepo(db *gorm.DB) *NoticeRepo {
 	return &NoticeRepo{db: db}
 }
 
+// Filter current guardians before counting or picking a child. A reviewed
+// contact awaiting app binding still counts, but reminders require a binding.
+const noticeTargetFamilyJoins = `INNER JOIN students s ON s.class_id = t.class_id AND s.kindergarten_id = t.kindergarten_id
+` + MessageGuardianJoins
+
 // noticeRecipientJoins keeps dashboard and per-notice audiences aligned.
-const noticeRecipientJoins = `INNER JOIN students s ON s.class_id = t.class_id AND s.kindergarten_id = t.kindergarten_id AND s.deleted_at IS NULL
-INNER JOIN student_parents sp ON sp.student_id = s.id AND sp.deleted_at IS NULL
+const noticeRecipientJoins = noticeTargetFamilyJoins + `
 LEFT JOIN notice_read_logs rl ON rl.notice_id = t.notice_id AND rl.user_id = sp.user_id AND rl.deleted_at IS NULL`
 
 // NoticeListRow 管理端通知列表行。
@@ -46,15 +73,35 @@ type NoticeListRow struct {
 // noticeTargetParentTotalSQL 目标范围去重家长数——分母的唯一实现，两端统计共用。
 // 同一家长有多个孩子在目标范围内只计一人（COUNT(DISTINCT sp.user_id)）。
 const noticeTargetParentTotalSQL = `(SELECT COUNT(DISTINCT sp.user_id) FROM notice_targets t
-	 INNER JOIN students s ON s.class_id = t.class_id AND s.kindergarten_id = t.kindergarten_id AND s.deleted_at IS NULL
-	 INNER JOIN student_parents sp ON sp.student_id = s.id AND sp.deleted_at IS NULL
-	 WHERE t.notice_id = n.id AND t.deleted_at IS NULL)`
+	 ` + noticeTargetFamilyJoins + `
+	 WHERE t.notice_id = n.id AND t.kindergarten_id = n.kindergarten_id AND t.deleted_at IS NULL)`
 
 // FilterByTargetHit 把「目标集命中任一给定班级」的 EXISTS 条件挂到 notices 查询上。
 // 家长端传孩子班级集、老师端传任教班级集：命中即可见，一条通知只出一行（多孩合并免费获得）。
 func (r *NoticeRepo) FilterByTargetHit(q *gorm.DB, classIDs []uint64) *gorm.DB {
+	return r.filterByTargetHit(q, classIDs, false)
+}
+
+func (r *NoticeRepo) filterByTargetHit(q *gorm.DB, classIDs []uint64, lock bool) *gorm.DB {
 	if len(classIDs) == 0 {
 		return q.Where("1 = 0")
+	}
+	if f := r.family; f != nil {
+		if f.userID == 0 || len(f.children) == 0 {
+			return q.Where("1 = 0")
+		}
+		// Bind the relation to the same query that selects the notice. The
+		// outer FOR UPDATE does not lock rows in a nested query in MySQL.
+		condition := `EXISTS (SELECT 1 FROM notice_targets t
+			JOIN classes c ON c.id=t.class_id AND c.kindergarten_id=t.kindergarten_id AND c.status=1 AND c.deleted_at IS NULL
+			JOIN students st ON st.kindergarten_id=t.kindergarten_id AND st.class_id=c.id AND st.status=1 AND st.deleted_at IS NULL
+			JOIN student_parents sp ON sp.student_id=st.id AND sp.user_id=? AND sp.deleted_at IS NULL
+			WHERE t.notice_id=notices.id AND t.kindergarten_id=notices.kindergarten_id AND t.deleted_at IS NULL
+			AND t.class_id IN ? AND (st.id,st.class_id) IN ?`
+		if lock {
+			condition += " FOR SHARE"
+		}
+		return q.Where(condition+")", f.userID, classIDs, f.children)
 	}
 	return q.Where(`EXISTS (SELECT 1 FROM notice_targets t
 		WHERE t.notice_id = notices.id AND t.deleted_at IS NULL AND t.class_id IN ?)`, classIDs)
@@ -200,6 +247,7 @@ func (r *NoticeRepo) baseNoticeListQuery(
 	keyword string,
 ) *gorm.DB {
 	q := r.db.Table("notices AS n").
+		Joins("INNER JOIN kindergartens AS k ON k.id = n.kindergarten_id AND k.deleted_at IS NULL").
 		Joins("INNER JOIN users AS u ON u.id = n.creator_id AND u.deleted_at IS NULL").
 		Where("n.kindergarten_id = ? AND n.deleted_at IS NULL", kindergartenID)
 	if classID != nil && *classID > 0 {
@@ -233,16 +281,20 @@ func (r *NoticeRepo) ListNotices(
 	if err := base.Session(&gorm.Session{}).Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
+	// Shared lists historically count all logged readers. Dedicated lists
+	// must use the same live audience as the detail and teacher overview.
 	sel := base.Session(&gorm.Session{}).
 		Select(`n.id,
 			n.category,
 			n.title,
 			n.creator_id,
-			u.nickname AS creator_nick,
+			` + RosterNicknameSQL("u", "n.kindergarten_id", "") + ` AS creator_nick,
 			n.status,
 			n.published_at,
 			n.created_at,
-			(SELECT COUNT(DISTINCT rl.user_id) FROM notice_read_logs rl WHERE rl.notice_id = n.id) AS read_users,
+			CASE WHEN BINARY k.app_channel = 'shared' THEN
+				(SELECT COUNT(DISTINCT rl.user_id) FROM notice_read_logs rl WHERE rl.notice_id = n.id)
+				ELSE ` + noticeReadUsersSQL + ` END AS read_users,
 			` + noticeTargetParentTotalSQL + ` AS parent_total`).
 		Order("CASE WHEN n.status=2 THEN COALESCE(n.published_at,n.created_at) ELSE n.created_at END DESC, n.id DESC").
 		Offset(offset).Limit(limit)
@@ -269,7 +321,7 @@ func (r *NoticeRepo) FindNoticeByID(ctx context.Context, kindergartenID, noticeI
 	var n domain.Notice
 	err := r.db.WithContext(ctx).
 		Preload("Class").
-		Preload("Creator").
+		Preload("Creator", businessCreator(kindergartenID)).
 		Where("kindergarten_id = ? AND id = ? AND deleted_at IS NULL", kindergartenID, noticeID).
 		First(&n).Error
 	if err != nil {
@@ -352,15 +404,8 @@ func (r *NoticeRepo) SaveContentAudit(ctx context.Context, ca *domain.ContentAud
 }
 
 // FindUserDisplay 取用户昵称与头像（未删用户）。
-func (r *NoticeRepo) FindUserDisplay(ctx context.Context, userID uint64) (nickname, avatar string, ok bool) {
-	var u domain.User
-	err := r.db.WithContext(ctx).Select("id", "nickname", "avatar").
-		Where("id = ? AND deleted_at IS NULL", userID).
-		First(&u).Error
-	if err != nil {
-		return "", "", false
-	}
-	return u.Nickname, u.Avatar, true
+func (r *NoticeRepo) FindUserDisplay(ctx context.Context, kindergartenID, userID uint64) (nickname, avatar string, ok bool) {
+	return businessReviewer(ctx, r.db, kindergartenID, userID)
 }
 
 // NoticeReadStatsRow 某一批通知的已读 / 已确认 / 目标范围去重家长数。
@@ -414,16 +459,15 @@ type NoticeOverviewStats struct {
 // noticeReadUsersSQL 与 NoticeReadStatsBatch 同口径，限定在本园目标班家长内。
 const noticeReadUsersSQL = `(SELECT COUNT(DISTINCT rl.user_id)
 	FROM notice_targets t
-	INNER JOIN students s ON s.class_id = t.class_id AND s.kindergarten_id = t.kindergarten_id AND s.deleted_at IS NULL
-	INNER JOIN student_parents sp ON sp.student_id = s.id AND sp.deleted_at IS NULL
+	` + noticeTargetFamilyJoins + `
 	INNER JOIN notice_read_logs rl ON rl.notice_id = t.notice_id AND rl.user_id = sp.user_id AND rl.deleted_at IS NULL
-	WHERE t.notice_id = n.id AND t.kindergarten_id = ? AND t.deleted_at IS NULL)`
+	WHERE t.notice_id = n.id AND t.kindergarten_id = n.kindergarten_id AND t.deleted_at IS NULL)`
 
 // NoticeOverviewStatsForClasses 基于完整可见通知集聚合，不受列表 status/category/page 影响。
 func (r *NoticeRepo) NoticeOverviewStatsForClasses(ctx context.Context, kindergartenID uint64, classIDs []uint64, userID uint64) (NoticeOverviewStats, error) {
 	var out NoticeOverviewStats
 	visibility := "(n.status = ? AND n.creator_id = ?)"
-	args := []any{domain.NoticeStatusPublished, domain.NoticeStatusPublished, kindergartenID, kindergartenID}
+	args := []any{domain.NoticeStatusPublished, domain.NoticeStatusPublished, kindergartenID}
 	if len(classIDs) > 0 {
 		visibility = `((EXISTS (SELECT 1 FROM notice_targets t
 			WHERE t.notice_id = n.id AND t.deleted_at IS NULL AND t.class_id IN ?)
@@ -452,8 +496,7 @@ FROM (
 // 外层查询使用 notices AS n；通知是否可见由调用方再叠加目标班条件。
 const noticeHasUnreadParentSQL = `EXISTS (
 	SELECT 1 FROM notice_targets t
-	INNER JOIN students s ON s.class_id = t.class_id AND s.kindergarten_id = t.kindergarten_id AND s.deleted_at IS NULL
-	INNER JOIN student_parents sp ON sp.student_id = s.id AND sp.deleted_at IS NULL
+	` + noticeTargetFamilyJoins + `
 	WHERE t.notice_id = n.id AND t.kindergarten_id = ? AND t.deleted_at IS NULL
 	  AND NOT EXISTS (
 		SELECT 1 FROM notice_read_logs rl
@@ -463,8 +506,7 @@ const noticeHasUnreadParentSQL = `EXISTS (
 
 const noticeUnreadParentCountSQL = `(SELECT COUNT(DISTINCT sp.user_id)
 	FROM notice_targets t
-	INNER JOIN students s ON s.class_id = t.class_id AND s.kindergarten_id = t.kindergarten_id AND s.deleted_at IS NULL
-	INNER JOIN student_parents sp ON sp.student_id = s.id AND sp.deleted_at IS NULL
+	` + noticeTargetFamilyJoins + `
 	WHERE t.notice_id = n.id AND t.kindergarten_id = ? AND t.deleted_at IS NULL
 	  AND NOT EXISTS (
 		SELECT 1 FROM notice_read_logs rl
@@ -525,8 +567,8 @@ func (r *NoticeRepo) CountNoticeRecipientsForClasses(ctx context.Context, kinder
 	var total int64
 	err := r.db.WithContext(ctx).Raw(`SELECT COUNT(DISTINCT sp.user_id)
 		FROM students s
-		INNER JOIN student_parents sp ON sp.student_id = s.id AND sp.deleted_at IS NULL
-		WHERE s.kindergarten_id = ? AND s.class_id IN ? AND s.deleted_at IS NULL`,
+		`+MessageGuardianJoins+`
+		WHERE s.kindergarten_id = ? AND s.class_id IN ?`,
 		kindergartenID, classIDs).Scan(&total).Error
 	return total, err
 }
@@ -545,8 +587,7 @@ func (r *NoticeRepo) ListNoticeRecipientChildren(ctx context.Context, db *gorm.D
 	var rows []NoticeRecipientChild
 	err := db.WithContext(ctx).Raw(`SELECT DISTINCT sp.user_id, s.id AS student_id
 		FROM notice_targets t
-		INNER JOIN students s ON s.class_id = t.class_id AND s.kindergarten_id = t.kindergarten_id AND s.deleted_at IS NULL
-		INNER JOIN student_parents sp ON sp.student_id = s.id AND sp.deleted_at IS NULL
+		`+noticeTargetFamilyJoins+`
 		WHERE t.notice_id = ? AND t.kindergarten_id = ? AND t.deleted_at IS NULL
 		ORDER BY sp.user_id ASC, s.id ASC`, noticeID, kindergartenID).Scan(&rows).Error
 	return rows, err
@@ -573,9 +614,9 @@ func (r *NoticeRepo) FilterHasUnconfirmedReaders(q *gorm.DB, kindergartenID uint
 			WHERE rl.notice_id = notices.id AND rl.deleted_at IS NULL AND rl.confirmed_at IS NULL
 			  AND EXISTS (
 				SELECT 1 FROM notice_targets t
-				INNER JOIN students s ON s.class_id = t.class_id AND s.kindergarten_id = t.kindergarten_id AND s.deleted_at IS NULL
-				INNER JOIN student_parents sp ON sp.student_id = s.id AND sp.user_id = rl.user_id AND sp.deleted_at IS NULL
+				`+noticeTargetFamilyJoins+`
 				WHERE t.notice_id = rl.notice_id AND t.kindergarten_id = ? AND t.deleted_at IS NULL
+					AND sp.user_id = rl.user_id
 			  )
 		)`, domain.NoticeStatusPublished, true, kindergartenID)
 }
@@ -654,46 +695,48 @@ func (r *NoticeRepo) CreateAttachments(ctx context.Context, list []domain.Notice
 // ListDueScheduledNotices 到期待发布的定时通知（status=1 且 scheduled_at<=now），
 // 按预定时间升序供后台 worker 逐条发布；软删通知不参与。
 func (r *NoticeRepo) ListDueScheduledNotices(ctx context.Context, now time.Time, limit int) ([]domain.Notice, error) {
-	if limit <= 0 {
-		limit = 100
-	}
 	var list []domain.Notice
-	err := r.db.WithContext(ctx).
-		Where("status = ? AND scheduled_at <= ? AND deleted_at IS NULL", domain.NoticeStatusScheduled, now).
-		Order("scheduled_at ASC, id ASC").
-		Limit(limit).
-		Find(&list).Error
+	err := r.dueScheduledNotices(ctx, now, limit).Find(&list).Error
 	return list, err
 }
 
-// PublishScheduledNotice 条件发布：只有仍处于定时状态且已到点的通知才会被置为已发布。
-// 返回 true 表示本次调用真正发布了该通知；false 表示 0 行受影响——已被其它实例/轮次
-// 发布，或状态在扫描后变化，调用方直接跳过即可（幂等与多实例安全靠这个条件更新）。
-func (r *NoticeRepo) PublishScheduledNotice(ctx context.Context, noticeID uint64, now time.Time) (bool, error) {
-	res := r.db.WithContext(ctx).Model(&domain.Notice{}).
-		Where("id = ? AND status = ? AND scheduled_at <= ? AND deleted_at IS NULL",
-			noticeID, domain.NoticeStatusScheduled, now).
-		Updates(map[string]interface{}{
-			"status":       domain.NoticeStatusPublished,
-			"published_at": now,
-		})
-	if res.Error != nil {
-		return false, res.Error
+func (r *NoticeRepo) dueScheduledNotices(ctx context.Context, now time.Time, limit int) *gorm.DB {
+	if limit <= 0 {
+		limit = 100
 	}
-	return res.RowsAffected == 1, nil
+	return r.db.WithContext(ctx).Model(&domain.Notice{}).
+		Where("status = ? AND scheduled_at <= ? AND deleted_at IS NULL", domain.NoticeStatusScheduled, now).
+		Order("scheduled_at ASC, id ASC").
+		Limit(limit)
+}
+
+// NoticeScanCursor 只记录扫描位置，发布时仍须在事务中重读通知和授权。
+type NoticeScanCursor struct {
+	ScheduledAt time.Time
+	ID          uint64
+	UpperID     uint64
+}
+
+// ScanDueScheduledNotices 按预定时间和编号续扫，前页发布或删除不会改变下一页起点。
+func (r *NoticeRepo) ScanDueScheduledNotices(ctx context.Context, now time.Time, limit int, after *NoticeScanCursor) ([]NoticeScanCursor, error) {
+	q := r.dueScheduledNotices(ctx, now, limit)
+	if after == nil {
+		// 同一条查询固定本次轮转的自增编号上界，持续新增的通知不能挤掉队首重试。
+		q = q.Select("id, scheduled_at, (SELECT MAX(id) FROM notices) AS upper_id")
+	} else {
+		q = q.Select("id, scheduled_at, ? AS upper_id", after.UpperID).
+			Where("id <= ?", after.UpperID).
+			Where("scheduled_at > ? OR (scheduled_at = ? AND id > ?)", after.ScheduledAt, after.ScheduledAt, after.ID)
+	}
+	var rows []NoticeScanCursor
+	err := q.Find(&rows).Error
+	return rows, err
 }
 
 func (r *NoticeRepo) UpdateNoticeFields(ctx context.Context, kindergartenID, noticeID uint64, patch map[string]interface{}) (int64, error) {
 	res := r.db.WithContext(ctx).Model(&domain.Notice{}).
 		Where("kindergarten_id = ? AND id = ? AND deleted_at IS NULL", kindergartenID, noticeID).
 		Updates(patch)
-	return res.RowsAffected, res.Error
-}
-
-func (r *NoticeRepo) SoftDeleteNotice(ctx context.Context, kindergartenID, noticeID uint64) (int64, error) {
-	res := r.db.WithContext(ctx).
-		Where("kindergarten_id = ? AND id = ? AND deleted_at IS NULL", kindergartenID, noticeID).
-		Delete(&domain.Notice{})
 	return res.RowsAffected, res.Error
 }
 
@@ -716,8 +759,8 @@ func (r *NoticeRepo) LockVisibleNoticeForParent(tx *gorm.DB, kindergartenID, not
 		return nil, gorm.ErrRecordNotFound
 	}
 	var notice domain.Notice
-	q := r.FilterByTargetHit(tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-		Where("id = ? AND kindergarten_id = ? AND deleted_at IS NULL", noticeID, kindergartenID), classIDs)
+	q := r.filterByTargetHit(tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("id = ? AND kindergarten_id = ? AND deleted_at IS NULL", noticeID, kindergartenID), classIDs, true)
 	if err := q.First(&notice).Error; err != nil {
 		return nil, err
 	}
@@ -853,14 +896,13 @@ type NoticeReadRosterRow struct {
 const noticeReadRosterFromSQL = `FROM (
 		SELECT sp.user_id, MIN(s.id) AS student_id
 		FROM notice_targets t
-		INNER JOIN students s ON s.class_id = t.class_id AND s.kindergarten_id = t.kindergarten_id AND s.deleted_at IS NULL
-		INNER JOIN student_parents sp ON sp.student_id = s.id AND sp.deleted_at IS NULL
+		` + noticeTargetFamilyJoins + `
 		WHERE t.notice_id = ? AND t.kindergarten_id = ? AND t.deleted_at IS NULL
 		GROUP BY sp.user_id
 	) pick
 	INNER JOIN students st ON st.id = pick.student_id
 	INNER JOIN student_parents sp2 ON sp2.student_id = pick.student_id AND sp2.user_id = pick.user_id AND sp2.deleted_at IS NULL
-	LEFT JOIN users u ON u.id = pick.user_id AND u.deleted_at IS NULL
+	LEFT JOIN (?) AS u ON u.id = pick.user_id
 	LEFT JOIN notice_read_logs rl ON rl.notice_id = ? AND rl.user_id = pick.user_id AND rl.deleted_at IS NULL`
 
 // noticeReadRosterWhere 回执状态过滤：unread 无读日志；unconfirmed 已读未确认；
@@ -883,18 +925,23 @@ func noticeReadRosterWhere(status string) (string, bool) {
 
 // ListNoticeReadRoster 分页取回执名单（每家长一行）与筛选后的行数。
 // keyword 同时匹配家长昵称与代表幼儿姓名；offset/limit 由服务层按统一分页规则算好，
-// 排序按 user_id 升序，保证翻页稳定。
+// 排序按 user_id 升序，保证翻页稳定。名单和总数都必须使用相同的展示范围。
+// 先按可见姓名筛选，再分页，避免用已隐藏的跨园昵称查到家长。
 func (r *NoticeRepo) ListNoticeReadRoster(
 	ctx context.Context,
 	kindergartenID, noticeID uint64,
 	status, keyword string,
 	offset, limit int,
+	display *gorm.DB,
 ) ([]NoticeReadRosterRow, int64, error) {
 	where, ok := noticeReadRosterWhere(status)
 	if !ok {
 		return nil, 0, fmt.Errorf("INVALID_NOTICE_READ_STATUS: %s", status)
 	}
-	args := []any{noticeID, kindergartenID, noticeID}
+	if display == nil {
+		return nil, 0, fmt.Errorf("missing read roster display scope")
+	}
+	args := []any{noticeID, kindergartenID, display, noticeID}
 	if kw := strings.TrimSpace(keyword); kw != "" {
 		if where == "" {
 			where = " WHERE "

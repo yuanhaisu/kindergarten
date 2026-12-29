@@ -10,6 +10,7 @@ import (
 
 // WeChatCall 记录一次假微信调用，供测试断言「服务端确实按客户端角色取凭据」。
 type WeChatCall struct {
+	AppID  string
 	Method string
 	Code   string
 	Role   string
@@ -24,11 +25,18 @@ type WeChatCall struct {
 // 行为是白名单式：只有测试显式 Stub 过的 code/scene 才能成功；未登记一律报错。
 // 这样「配置缺凭据 → 回退真实网络 → 测试意外通过」不可能发生。
 type FakeWeChat struct {
-	mu         sync.Mutex
-	envVersion string
-	sessions   map[string]*auth.Code2SessionResp
-	phones     map[string]string
-	wxaCodes   map[string][]byte
+	BeforeCodeResponse    func()
+	BeforePhoneResponse   func()
+	BeforeSessionResponse func() // Optional, install before the request.
+	mu                    sync.Mutex
+	envVersion            string
+	PhoneFailure          error
+	SessionFailure        error // Optional test-only upstream error. Configure before a request.
+	appSessions           map[[2]string]*auth.Code2SessionResp
+	appPhones             map[[2]string]string
+	sessions              map[string]*auth.Code2SessionResp
+	phones                map[string]string
+	wxaCodes              map[string][]byte
 	// anyWXACode 只在测试显式 StubAnyWXACode 后生效，用于 scene 值由被测代码
 	// 生成（如存量园自动补 public_code）而无法预先登记的场景。
 	anyWXACode []byte
@@ -37,11 +45,25 @@ type FakeWeChat struct {
 
 func NewFakeWeChat() *FakeWeChat {
 	return &FakeWeChat{
-		envVersion: "release",
-		sessions:   map[string]*auth.Code2SessionResp{},
-		phones:     map[string]string{},
-		wxaCodes:   map[string][]byte{},
+		envVersion:  "release",
+		appSessions: map[[2]string]*auth.Code2SessionResp{},
+		appPhones:   map[[2]string]string{},
+		sessions:    map[string]*auth.Code2SessionResp{},
+		phones:      map[string]string{},
+		wxaCodes:    map[string][]byte{},
 	}
+}
+
+func (f *FakeWeChat) StubAppSession(id, code, openID string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.appSessions[[2]string{id, code}] = &auth.Code2SessionResp{OpenID: openID}
+}
+
+func (f *FakeWeChat) StubAppPhone(id, code, phone string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.appPhones[[2]string{id, code}] = phone
 }
 
 // StubCode2Session 让 code 换取指定的 openid/unionid。
@@ -95,27 +117,47 @@ func (f *FakeWeChat) record(call WeChatCall) {
 	f.calls = append(f.calls, call)
 }
 
-func (f *FakeWeChat) Code2Session(_ context.Context, code, role string) (*auth.Code2SessionResp, error) {
+func (f *FakeWeChat) Code2Session(ctx context.Context, code, role string) (*auth.Code2SessionResp, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.record(WeChatCall{Method: "Code2Session", Code: code, Role: role})
+	id := auth.WeChatApplicationID(ctx)
+	f.record(WeChatCall{AppID: id, Method: "Code2Session", Code: code, Role: role})
 
+	if f.SessionFailure != nil {
+		return nil, f.SessionFailure
+	}
 	sess, ok := f.sessions[code]
+	if id != "" {
+		sess, ok = f.appSessions[[2]string{id, code}]
+	}
 	if !ok {
-		return nil, fmt.Errorf("fake wechat: code2session code %q 未登记（测试必须先 StubCode2Session）", code)
+		return nil, auth.ErrInvalidLoginCode
+	}
+	if f.BeforeSessionResponse != nil {
+		f.BeforeSessionResponse()
 	}
 	copied := *sess
 	return &copied, nil
 }
 
-func (f *FakeWeChat) GetPhoneNumber(_ context.Context, code string) (*auth.PhoneNumberResp, error) {
+func (f *FakeWeChat) GetPhoneNumber(ctx context.Context, code string) (*auth.PhoneNumberResp, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.record(WeChatCall{Method: "GetPhoneNumber", Code: code})
+	id := auth.WeChatApplicationID(ctx)
+	f.record(WeChatCall{AppID: id, Method: "GetPhoneNumber", Code: code})
 
+	if f.PhoneFailure != nil {
+		return nil, f.PhoneFailure
+	}
 	phone, ok := f.phones[code]
+	if id != "" {
+		phone, ok = f.appPhones[[2]string{id, code}]
+	}
 	if !ok {
-		return nil, fmt.Errorf("fake wechat: getPhoneNumber code %q 未登记（测试必须先 StubPhoneNumber）", code)
+		return nil, auth.ErrInvalidLoginCode
+	}
+	if f.BeforePhoneResponse != nil {
+		f.BeforePhoneResponse()
 	}
 	resp := &auth.PhoneNumberResp{ErrCode: 0}
 	resp.PhoneInfo.PurePhoneNumber = phone
@@ -123,18 +165,22 @@ func (f *FakeWeChat) GetPhoneNumber(_ context.Context, code string) (*auth.Phone
 	return resp, nil
 }
 
-func (f *FakeWeChat) GetWXACodeUnlimit(_ context.Context, scene, page string) ([]byte, error) {
-	return f.wxaCode("GetWXACodeUnlimit", scene, page, "release")
+func (f *FakeWeChat) GetWXACodeUnlimit(ctx context.Context, scene, page string) ([]byte, error) {
+	env := "release"
+	if auth.WeChatApplicationID(ctx) != "" {
+		env = f.CodeEnvVersion()
+	}
+	return f.wxaCode(ctx, "GetWXACodeUnlimit", scene, page, env)
 }
 
-func (f *FakeWeChat) GetParentWXACodeUnlimit(_ context.Context, scene, page, envVersion string) ([]byte, error) {
-	return f.wxaCode("GetParentWXACodeUnlimit", scene, page, envVersion)
+func (f *FakeWeChat) GetParentWXACodeUnlimit(ctx context.Context, scene, page, envVersion string) ([]byte, error) {
+	return f.wxaCode(ctx, "GetParentWXACodeUnlimit", scene, page, envVersion)
 }
 
-func (f *FakeWeChat) wxaCode(method, scene, page, envVersion string) ([]byte, error) {
+func (f *FakeWeChat) wxaCode(ctx context.Context, method, scene, page, envVersion string) ([]byte, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.record(WeChatCall{Method: method, Code: scene, Page: page, EnvVersion: envVersion})
+	f.record(WeChatCall{AppID: auth.WeChatApplicationID(ctx), Method: method, Code: scene, Page: page, EnvVersion: envVersion})
 
 	png, ok := f.wxaCodes[scene]
 	if !ok {
@@ -142,6 +188,9 @@ func (f *FakeWeChat) wxaCode(method, scene, page, envVersion string) ([]byte, er
 			return nil, fmt.Errorf("fake wechat: wxacode scene %q 未登记（测试必须先 StubWXACode）", scene)
 		}
 		png = f.anyWXACode
+	}
+	if f.BeforeCodeResponse != nil {
+		f.BeforeCodeResponse()
 	}
 	return append([]byte(nil), png...), nil
 }

@@ -15,6 +15,20 @@ type consentReq struct {
 	PolicyVersion string `json:"policy_version" binding:"required"`
 }
 
+func consentFailure(c *gin.Context, err error, fallback string) {
+	if claims := middleware.GetClaims(c); claims != nil && claims.Dedicated != nil {
+		switch {
+		case errors.Is(err, service.ErrTokenRevoked):
+			response.ErrUnauthorized(c, "当前身份或版本已失效，请重新登录")
+			return
+		case errors.Is(err, service.ErrAuthStorageUnavailable):
+			response.ErrUnavailable(c, "授权服务暂不可用，请稍后再试")
+			return
+		}
+	}
+	response.ErrInternal(c, fallback)
+}
+
 // GetConsent 返回当前政策版本与本人同意状态。未同意时也返回 200，
 // 客户端据此决定是否进入阻断页。
 func (h *Handler) GetConsent(c *gin.Context) {
@@ -25,7 +39,7 @@ func (h *Handler) GetConsent(c *gin.Context) {
 	}
 	status, err := h.authSvc.ConsentStatus(c.Request.Context(), uid)
 	if err != nil {
-		response.ErrInternal(c, "读取同意状态失败")
+		consentFailure(c, err, "读取同意状态失败")
 		return
 	}
 	response.OK(c, status)
@@ -76,7 +90,7 @@ func (h *Handler) PostConsent(c *gin.Context) {
 		case errors.Is(err, service.ErrConsentSourceInvalid):
 			response.ErrBadRequest(c, 40031, "无法识别账号来源端")
 		default:
-			response.ErrInternal(c, "记录同意失败")
+			consentFailure(c, err, "记录同意失败")
 		}
 		return
 	}

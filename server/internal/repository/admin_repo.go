@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"kindergarten-server/internal/domain"
 )
@@ -37,12 +38,13 @@ func (r *AdminRepo) ListAdmins(
 	keyword string,
 	offset, limit int,
 ) ([]AdminListRow, int64, error) {
+	name := RosterNicknameSQL("u", "ur.kindergarten_id", "admin")
 	qCount := r.db.WithContext(ctx).Table("user_roles AS ur").
 		Joins("INNER JOIN users AS u ON u.id = ur.user_id AND u.deleted_at IS NULL").
 		Where("ur.role = ? AND ur.kindergarten_id = ? AND ur.deleted_at IS NULL", "admin", kindergartenID)
 	if keyword != "" {
 		kw := "%" + keyword + "%"
-		qCount = qCount.Where("u.nickname LIKE ? OR u.phone LIKE ?", kw, kw)
+		qCount = qCount.Where(name+" LIKE ? OR u.phone LIKE ?", kw, kw)
 	}
 	var total int64
 	if err := qCount.Count(&total).Error; err != nil {
@@ -50,20 +52,45 @@ func (r *AdminRepo) ListAdmins(
 	}
 	var rows []AdminListRow
 	q := r.db.WithContext(ctx).Table("user_roles AS ur").
-		Select(`u.id AS user_id, u.nickname, u.avatar, u.phone, u.created_at AS created_at,
+		Select(`u.id AS user_id, `+name+` AS nickname,
+			CASE WHEN BINARY k.app_channel='shared' THEN u.avatar ELSE '' END AS avatar,
+			u.phone, u.created_at AS created_at,
 			ur.admin_role AS admin_role_tag,
 			ar.id AS arole_id, ar.name AS arole_name,
 			(SELECT COUNT(*) FROM admin_role_permissions arp WHERE arp.role_id = ar.id AND arp.deleted_at IS NULL) AS perm_count`).
 		Joins("INNER JOIN users AS u ON u.id = ur.user_id AND u.deleted_at IS NULL").
+		Joins("LEFT JOIN kindergartens k ON k.id=ur.kindergarten_id AND k.deleted_at IS NULL").
 		Joins("LEFT JOIN user_admin_roles AS uar ON uar.user_id = u.id AND uar.kindergarten_id = ? AND uar.deleted_at IS NULL", kindergartenID).
 		Joins("LEFT JOIN admin_roles AS ar ON ar.id = uar.admin_role_id AND ar.deleted_at IS NULL AND ar.kindergarten_id = ?", kindergartenID).
 		Where("ur.role = ? AND ur.kindergarten_id = ? AND ur.deleted_at IS NULL", "admin", kindergartenID)
 	if keyword != "" {
 		kw := "%" + keyword + "%"
-		q = q.Where("u.nickname LIKE ? OR u.phone LIKE ?", kw, kw)
+		q = q.Where(name+" LIKE ? OR u.phone LIKE ?", kw, kw)
 	}
 	err := q.Order("u.id ASC").Offset(offset).Limit(limit).Scan(&rows).Error
 	return rows, total, err
+}
+
+// LockAdminNameScope uses the same ownership evidence as ListAdmins. A
+// hidden nickname and a locally editable empty nickname are different cases.
+// This query runs inside the role change transaction, before any local edits.
+func (r *AdminRepo) LockAdminNameScope(tx *gorm.DB, kg, user, roleID uint64) (bool, error) {
+	var state struct {
+		Writable bool
+	}
+	result := tx.Raw(`SELECT (BINARY rd_k.app_channel='shared' OR
+ (BINARY rd_k.app_channel='dedicated' AND (`+rosterOwnership("u", true)+`))) AS writable
+ FROM users u
+ JOIN user_roles ar ON ar.user_id=u.id AND ar.id=? AND BINARY ar.role='admin' AND ar.deleted_at IS NULL
+ JOIN kindergartens rd_k ON rd_k.id=ar.kindergarten_id AND rd_k.deleted_at IS NULL`+rosterDisplayJoins("u", "admin")+`
+ WHERE u.id=? AND rd_k.id=? AND u.deleted_at IS NULL AND (rd_r.id IS NULL OR rd_r.id=ar.id) FOR UPDATE`, roleID, user, kg).Scan(&state)
+	if result.Error != nil {
+		return false, result.Error
+	}
+	if result.RowsAffected != 1 {
+		return false, gorm.ErrRecordNotFound
+	}
+	return state.Writable, nil
 }
 
 func (r *AdminRepo) CountAdminRoles(ctx context.Context, kindergartenID uint64) (int64, error) {
@@ -130,10 +157,20 @@ func (r *AdminRepo) FindUserAdminRole(ctx context.Context, userID, kindergartenI
 	return &row, err
 }
 
+// The same row can be reassigned and restored in one millisecond. Advance
+// its DATETIME(3) only on a real change, even under concurrent updates.
+func reassignAdminRole(query *gorm.DB, roleID uint64) error {
+	return query.Where("admin_role_id <> ?", roleID).Updates(map[string]any{
+		"admin_role_id": roleID,
+		"updated_at": gorm.Expr(`GREATEST(CURRENT_TIMESTAMP(3),
+ COALESCE(TIMESTAMPADD(MICROSECOND, 1000, updated_at), CURRENT_TIMESTAMP(3)))`),
+	}).Error
+}
+
 func (r *AdminRepo) UpdateUserAdminRole(ctx context.Context, userID, kindergartenID, newRoleID uint64) error {
-	return r.db.WithContext(ctx).Model(&domain.UserAdminRole{}).
-		Where("user_id = ? AND kindergarten_id = ?", userID, kindergartenID).
-		Update("admin_role_id", newRoleID).Error
+	q := r.db.WithContext(ctx).Model(&domain.UserAdminRole{}).
+		Where("user_id = ? AND kindergarten_id = ?", userID, kindergartenID)
+	return reassignAdminRole(q, newRoleID)
 }
 
 func (r *AdminRepo) UpsertUserAdminRoleTx(tx *gorm.DB, userID, kindergartenID, roleID uint64) error {
@@ -149,7 +186,7 @@ func (r *AdminRepo) UpsertUserAdminRoleTx(tx *gorm.DB, userID, kindergartenID, r
 	if err != nil {
 		return err
 	}
-	return tx.Model(&domain.UserAdminRole{}).Where("id = ?", row.ID).Update("admin_role_id", roleID).Error
+	return reassignAdminRole(tx.Model(&domain.UserAdminRole{}).Where("id = ?", row.ID), roleID)
 }
 
 // GetOrCreatePrimaryAdminRole 返回园所内第一条后台角色 ID；若不存在则创建「园所管理员」。
@@ -225,16 +262,39 @@ func (r *AdminRepo) FindPermissionIDsByCodes(ctx context.Context, codes []string
 
 func (r *AdminRepo) ReplaceRolePermissionLinks(ctx context.Context, roleID uint64, permissionIDs []uint64) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Unscoped().Where("role_id = ?", roleID).Delete(&domain.AdminRolePermission{}).Error; err != nil {
+		// Keep the identity of an uninterrupted grant. Rebuilding every row
+		// would invalidate queued notices on an unrelated permission edit.
+		desired := make(map[uint64]bool, len(permissionIDs))
+		for _, pid := range permissionIDs {
+			if desired[pid] {
+				return gorm.ErrDuplicatedKey
+			}
+			desired[pid] = true
+		}
+		var rows []domain.AdminRolePermission
+		err := tx.Unscoped().Clauses(clause.Locking{Strength: "UPDATE"}).Where("role_id = ?", roleID).Find(&rows).Error
+		if err != nil {
 			return err
 		}
-		for _, pid := range permissionIDs {
-			row := domain.AdminRolePermission{
-				RoleID:       roleID,
-				PermissionID: pid,
+		var remove []uint64
+		for _, row := range rows {
+			if !row.DeletedAt.Valid && desired[row.PermissionID] {
+				delete(desired, row.PermissionID)
+			} else {
+				remove = append(remove, row.ID)
 			}
-			if err := tx.Create(&row).Error; err != nil {
+		}
+		if len(remove) > 0 {
+			if err := tx.Unscoped().Where("role_id = ? AND id IN ?", roleID, remove).Delete(&domain.AdminRolePermission{}).Error; err != nil {
 				return err
+			}
+		}
+		for _, pid := range permissionIDs {
+			if desired[pid] {
+				row := domain.AdminRolePermission{RoleID: roleID, PermissionID: pid}
+				if err := tx.Create(&row).Error; err != nil {
+					return err
+				}
 			}
 		}
 		return nil

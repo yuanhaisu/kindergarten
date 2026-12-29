@@ -64,7 +64,7 @@
 
 1. **状态标签**：待审批 / 已同意 / 已拒绝 / 已取消；撤回后详情与列表一致，返回列表通过 `onShow` 刷新。
 2. **筛选**：全部/待审批/已同意/已拒绝；没有「已取消」筛选 chip，已取消只在全部里出现。
-3. **统计**：顶部两格使用 `stats.all` 与 `stats.approved`，不随状态筛选变化。
+3. 顶部两格使用 `stats.all` 与 `stats.approved`，不随筛选或分页变化。专属端仅统计本人为本园当前在读孩子提交的申请，切换孩子须重新获取列表和统计。共享端沿用本园申请人范围。
 4. **日期/天数**：显示开始–结束与天数；单日只显示一个日期。
 5. **v1 不做园长审批**：审批人只到班级老师；不展示园长节点。
 6. **A 页面不出现公开/积分/星星/排行**；不出现「老师已阅」。
@@ -73,14 +73,14 @@
 
 | 能力 | 契约 | 关键字段 | 状态 |
 |---|---|---|---|
-| 请假列表 | `GET /parent/leaves?status&page&page_size` | `id,leave_type,leave_type_label,reason,start_date,end_date,days,status,status_label,reviewer,created_at` | 已有 |
+| 请假列表 | `GET /parent/leaves?student_id&status&page&page_size` | `id,leave_type,leave_type_label,reason,start_date,end_date,days,status,status_label,reviewer,created_at` | 已有 |
 | 统计 | `GET /parent/leaves` → `stats` | `all,approved` | 已有 |
 | 详情 | `GET /parent/leaves/:id` | 详情 | 10 使用 |
 
 **已收口**：
 
 - 卡片标题直接使用 `reason`，不新增 `title` 字段。
-- 统计使用 `stats.all` 与 `stats.approved` 两格，切换筛选不改变统计。
+- 统计使用 `stats.all` 与 `stats.approved` 两格，切换筛选不改变统计。两名在读孩子各有一单时，专属端切换前后总数都为 1，列表只展示对应申请。
 - 已取消记录只在「全部」中出现，不新增已取消 chip。
 - 生产导航使用真实请假 `id`，不使用原型内容 key。
 - 首屏请求 `page_size=50`，在已加载记录内做状态筛选。

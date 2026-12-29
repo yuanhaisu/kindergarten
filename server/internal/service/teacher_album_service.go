@@ -9,8 +9,11 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"gorm.io/gorm"
+
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
+	"kindergarten-server/internal/storage/oss"
 	"kindergarten-server/pkg/log"
 )
 
@@ -269,6 +272,33 @@ func (s *TeacherPortalService) CreateAlbum(
 	tc *TeacherPortalContext,
 	req TeacherAlbumInput,
 ) (map[string]any, error) {
+	return s.withAlbumWrite(ctx, tc, func(s *TeacherPortalService) (map[string]any, error) {
+		return s.createAlbum(ctx, tc, req)
+	})
+}
+
+func (s *TeacherPortalService) withAlbumWrite(ctx context.Context, tc *TeacherPortalContext, write func(*TeacherPortalService) (map[string]any, error)) (map[string]any, error) {
+	if _, ok := sessionFrom(ctx); !ok {
+		return write(s)
+	}
+	var result map[string]any
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockTeacherMedia(ctx, tx, tc); err != nil {
+			return err
+		}
+		bound := *s
+		bound.db = tx
+		var err error
+		result, err = write(&bound)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+func (s *TeacherPortalService) createAlbum(ctx context.Context, tc *TeacherPortalContext, req TeacherAlbumInput) (map[string]any, error) {
 	build, err := s.buildTeacherAlbum(ctx, tc, req, nil)
 	if err != nil {
 		return nil, err
@@ -287,6 +317,10 @@ func (s *TeacherPortalService) UpdateAlbum(
 	id uint64,
 	req TeacherAlbumInput,
 ) (map[string]any, error) {
+	return s.withAlbumWrite(ctx, tc, func(s *TeacherPortalService) (map[string]any, error) { return s.updateAlbum(ctx, tc, id, req) })
+}
+
+func (s *TeacherPortalService) updateAlbum(ctx context.Context, tc *TeacherPortalContext, id uint64, req TeacherAlbumInput) (map[string]any, error) {
 	repo := s.albumRepo()
 	album, err := repo.FindByIDAnyStatus(ctx, tc.KindergartenID, tc.ClassID, id)
 	if err != nil {
@@ -346,9 +380,27 @@ func (s *TeacherPortalService) PublishAlbum(
 
 	from := album.Status
 	at := time.Now()
-	ok, err := repo.UpdateStatus(ctx, tc.KindergartenID, tc.ClassID, album.ID,
-		[]string{domain.AlbumStatusDraft, domain.AlbumStatusUnpublished},
-		domain.AlbumStatusPublished, &at, tc.UserID)
+	var ok bool
+	_, err = s.withAlbumWrite(ctx, tc, func(bound *TeacherPortalService) (map[string]any, error) {
+		if _, scoped := sessionFrom(ctx); scoped {
+			var err error
+			photos, err = bound.albumRepo().ListPhotos(ctx, album.ID)
+			if err != nil {
+				return nil, err
+			}
+			if !albumPublishable(album, len(photos)) {
+				return nil, ErrTeacherInvalidParams
+			}
+			if err := checkAlbumSources(ctx, bound.db, tc, photos); err != nil {
+				return nil, err
+			}
+		}
+		var err error
+		ok, err = bound.albumRepo().UpdateStatus(ctx, tc.KindergartenID, tc.ClassID, album.ID,
+			[]string{domain.AlbumStatusDraft, domain.AlbumStatusUnpublished},
+			domain.AlbumStatusPublished, &at, tc.UserID)
+		return nil, err
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -560,8 +612,11 @@ func (s *TeacherPortalService) buildTeacherAlbum(
 
 	repo := s.albumRepo()
 	existingSet := make(map[uint64]bool, len(existing))
+	existingPhotos := make(map[uint64]domain.AlbumPhoto, len(existing))
+	_, dedicated := sessionFrom(ctx)
 	for _, p := range existing {
 		existingSet[p.ID] = true
+		existingPhotos[p.ID] = p
 	}
 	usedIDs := make(map[uint64]bool, len(req.Photos))
 
@@ -569,11 +624,27 @@ func (s *TeacherPortalService) buildTeacherAlbum(
 	explicitStudents := make([]uint64, 0, len(participants))
 	explicitStudents = append(explicitStudents, participants...)
 
-	// file_id 归属一次批量校验：最多 50 张照片，逐张查会退化成 50 条 SQL。
+	// 专属园编辑原图时，上传者可能已被移出本园。只有本相册原有的
+	// 照片和文件配对才按发布规则核验来源，其余 file_id 仍查上传者角色。
+	retainsFile := func(in TeacherAlbumPhotoInput) bool {
+		old := existingPhotos[in.ID]
+		return dedicated && in.FileID != 0 && old.FileID != nil && *old.FileID == in.FileID
+	}
+	var retained []domain.AlbumPhoto
 	fileIDs := make([]uint64, 0, len(req.Photos))
 	for _, in := range req.Photos {
-		if in.SourceMediaID == 0 && in.FileID > 0 {
+		if in.SourceMediaID != 0 || in.FileID == 0 {
+			continue
+		}
+		if retainsFile(in) {
+			retained = append(retained, existingPhotos[in.ID])
+		} else {
 			fileIDs = append(fileIDs, in.FileID)
+		}
+	}
+	if len(retained) > 0 {
+		if err := checkAlbumSources(ctx, s.db, tc, retained); err != nil {
+			return nil, err
 		}
 	}
 	filesByID := map[uint64]domain.File{}
@@ -615,15 +686,34 @@ func (s *TeacherPortalService) buildTeacherAlbum(
 			if media == nil || media.FileType != "image" {
 				return nil, ErrTeacherInvalidParams
 			}
+			if dedicated {
+				f, err := mediaByReference(ctx, s.db, tc.KindergartenID, tc.UserID, "growth", media.FileURL, media.ThumbURL, true)
+				if err != nil || f.UserID != media.UploaderID || f.FileType != "image" || media.LogID == nil {
+					return nil, ErrTeacherInvalidParams
+				}
+				var n int64
+				if err := s.db.WithContext(ctx).Model(&domain.GrowthDailyLog{}).Where("id=? AND kindergarten_id=? AND class_id=?", *media.LogID, tc.KindergartenID, tc.ClassID).Count(&n).Error; err != nil || n != 1 {
+					return nil, ErrTeacherInvalidParams
+				}
+				media.FileURL, media.ThumbURL = f.FileURL, f.ThumbURL
+				photo.FileID = &f.ID
+			} else if oss.ReservedPrivateRef(media.FileURL) || oss.ReservedPrivateRef(media.ThumbURL) {
+				return nil, ErrTeacherInvalidParams
+			}
 			photo.FileURL = media.FileURL
 			photo.ThumbURL = media.ThumbURL
-			pendingFileURL[i] = media.FileURL
+			if !dedicated {
+				pendingFileURL[i] = media.FileURL
+			}
 			if media.LogID != nil {
 				pendingLogID[i] = *media.LogID
 			}
+		case retainsFile(in):
+			old := existingPhotos[in.ID]
+			photo.FileID, photo.FileURL, photo.ThumbURL = old.FileID, old.FileURL, old.ThumbURL
 		case in.FileID > 0:
 			f, ok := filesByID[in.FileID]
-			if !ok || f.FileType != "image" {
+			if !ok || f.FileType != "image" || !mediaFileAllowed(ctx, f, tc.KindergartenID, tc.UserID, "album", false) {
 				return nil, ErrTeacherInvalidParams
 			}
 			fid := in.FileID
@@ -632,7 +722,18 @@ func (s *TeacherPortalService) buildTeacherAlbum(
 			photo.ThumbURL = f.ThumbURL
 		default:
 			fileURL := strings.TrimSpace(in.FileURL)
-			if !isHTTPURL(fileURL) {
+			if dedicated {
+				old := existingPhotos[in.ID]
+				key, valid := mediaFrom(ctx).storage.ManagedKey(fileURL)
+				retain := valid && old.FileURL == key && old.FileID != nil
+				f, err := mediaByReference(ctx, s.db, tc.KindergartenID, tc.UserID, "album", fileURL, in.ThumbURL, retain)
+				if err != nil || f.FileType != "image" || (retain && f.ID != *old.FileID) {
+					return nil, ErrTeacherInvalidParams
+				}
+				photo.FileID, photo.FileURL, photo.ThumbURL = &f.ID, f.FileURL, f.ThumbURL
+				break
+			}
+			if oss.ReservedPrivateRef(fileURL) || oss.ReservedPrivateRef(in.ThumbURL) || !isHTTPURL(fileURL) {
 				return nil, ErrTeacherInvalidParams
 			}
 			thumbURL := strings.TrimSpace(in.ThumbURL)

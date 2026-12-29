@@ -416,7 +416,7 @@ func TestPreCreatedAccountsHaveNoUsablePassword(t *testing.T) {
 	studentSvc := service.NewStudentService(h.DB, students, classes, users, roles, kgRepo, oplog)
 	parentSvc := service.NewParentService(h.DB, repository.NewParentRepo(h.DB), students, users, roles, kgRepo, oplog)
 	teacherSvc := service.NewTeacherService(h.DB, repository.NewTeacherRepo(h.DB), classes, users, roles, kgRepo, oplog,
-		repository.NewTeacherInvitationRepo(h.DB), nil)
+		repository.NewTeacherInvitationRepo(h.DB), nil, nil)
 
 	// 1) 新建学生：家长账号由 FindOrCreateByPhone 创建。
 	studentPhone := f.track(uniquePhone())

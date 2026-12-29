@@ -105,21 +105,25 @@ func (r *ClassRepo) ListTeachersByClassIDs(ctx context.Context, classIDs []uint6
 	}
 	var list []domain.ClassTeacher
 	err := r.db.WithContext(ctx).
-		Preload("User", func(q *gorm.DB) *gorm.DB { return q.Omit("phone") }).
+		Preload("User", func(q *gorm.DB) *gorm.DB { return q.Select("id") }).
 		Where("class_id IN ?", classIDs).
 		Order("class_id ASC, id ASC").
 		Find(&list).Error
 	if err != nil || len(list) == 0 {
 		return list, err
 	}
-	// Class details mask this number in the service. Resolve it per assignment,
-	// since a legacy teacher can have an unrelated number in another garden.
-	var rows []struct {
-		ClassID, UserID uint64
-		Phone           string
+	// Scope each assignment separately: a legacy teacher may work at
+	// several gardens with unrelated names and contact numbers.
+	type assignment struct {
+		ClassID, UserID         uint64
+		Phone, Nickname, Avatar string
 	}
+	var rows []assignment
+	name := RosterNicknameSQL("u", "k.id", domain.ClientRoleTeacher)
 	err = r.db.WithContext(ctx).Table("class_teachers ct").
-		Select(`ct.class_id, ct.user_id, CASE WHEN k.app_channel='shared' THEN u.phone
+		Select(`ct.class_id, ct.user_id, `+name+` AS nickname,
+			CASE WHEN BINARY k.app_channel='shared' THEN u.avatar ELSE '' END AS avatar,
+			CASE WHEN k.app_channel='shared' THEN u.phone
 			WHEN k.app_channel='dedicated' AND dc.active=1 AND dc.confirmed=1 THEN dc.phone ELSE '' END AS phone`).
 		Joins("JOIN classes cl ON cl.id=ct.class_id AND cl.deleted_at IS NULL").
 		Joins("JOIN kindergartens k ON k.id=cl.kindergarten_id AND k.deleted_at IS NULL").
@@ -129,14 +133,15 @@ func (r *ClassRepo) ListTeachersByClassIDs(ctx context.Context, classIDs []uint6
 	if err != nil {
 		return nil, err
 	}
-	byAssignment := make(map[[2]uint64]string, len(rows))
+	byAssignment := make(map[[2]uint64]assignment, len(rows))
 	for _, row := range rows {
-		byAssignment[[2]uint64{row.ClassID, row.UserID}] = row.Phone
+		byAssignment[[2]uint64{row.ClassID, row.UserID}] = row
 	}
 	for i, row := range list {
 		if row.User != nil {
 			u := *row.User // Preload may reuse a single User across multiple classes.
-			u.Phone = byAssignment[[2]uint64{row.ClassID, row.UserID}]
+			a := byAssignment[[2]uint64{row.ClassID, row.UserID}]
+			u.Phone, u.Nickname, u.Avatar = a.Phone, a.Nickname, a.Avatar
 			list[i].User = &u
 		}
 	}
@@ -298,14 +303,29 @@ func (r *ClassRepo) DeleteClassWithTeachers(ctx context.Context, kindergartenID,
 		if err != nil {
 			return err
 		}
-		var students []uint64
-		if err := tx.Model(&domain.Student{}).Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("kindergarten_id=? AND class_id=? AND status=1", kg.ID, classID).
-			Limit(1).Pluck("id", &students).Error; err != nil {
+		// A deleted class cannot prove a retained child's garden. Keep the
+		// class and assignments intact until the same window used at login
+		// closes. Check locked rows, not the list's active student count.
+		q := tx.Model(&domain.Student{}).Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("kindergarten_id=? AND class_id=?", kg.ID, classID)
+		if kg.AppChannel == domain.AppChannelDedicated {
+			q = q.Where("status IN (0,1,2)")
+		} else {
+			q = q.Where("status=1").Limit(1)
+		}
+		var students []domain.Student
+		if err := q.Select("status", "status_changed_at").Order("id").Find(&students).Error; err != nil {
 			return err
 		}
-		if len(students) != 0 {
-			return errors.New("CLASS_NOT_EMPTY")
+		now, retained := tx.NowFunc(), false
+		for i := range students {
+			if students[i].Status == 1 {
+				return errors.New("CLASS_NOT_EMPTY")
+			}
+			retained = retained || students[i].RetainsClassAlbum(now)
+		}
+		if retained {
+			return errors.New("CLASS_ALBUM_RETAINED")
 		}
 		if err := r.replaceClassTeachersTx(tx, kg, classID, nil); err != nil {
 			return err

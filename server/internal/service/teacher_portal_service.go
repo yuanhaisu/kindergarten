@@ -136,17 +136,26 @@ func (s *TeacherPortalService) ResolveContext(ctx context.Context, userID, kinde
 
 	out := &TeacherPortalContext{
 		UserID: userID, KindergartenID: *role.KindergartenID,
-		TeacherName: strings.TrimSpace(user.Nickname), TeacherAvatar: user.Avatar,
 		Title: role.Title, TitleLabel: role.TitleLabel,
 	}
-	if out.TeacherName == "" {
-		out.TeacherName = "老师"
+	// Dedicated portals only carry the garden's real name. The home page
+	// resolves the current assignment's display profile if it needs one.
+	_, dedicated := sessionFrom(ctx)
+	if !dedicated {
+		out.TeacherName, out.TeacherAvatar = strings.TrimSpace(user.Nickname), user.Avatar
+		if out.TeacherName == "" {
+			out.TeacherName = "老师"
+		}
 	}
 
 	var profile domain.TeacherProfile
 	if err := s.db.WithContext(ctx).
 		Where("user_id = ? AND kindergarten_id = ?", userID, out.KindergartenID).
-		First(&profile).Error; err == nil && strings.TrimSpace(profile.RealName) != "" {
+		First(&profile).Error; err != nil && dedicated {
+		// Only an actual empty name permits the current membership's nickname.
+		// A missing or unavailable roster row is not proof of that choice.
+		return nil, ErrAuthStorageUnavailable
+	} else if err == nil && strings.TrimSpace(profile.RealName) != "" {
 		out.TeacherName = profile.RealName
 	}
 
@@ -169,6 +178,9 @@ func (s *TeacherPortalService) ResolveContext(ctx context.Context, userID, kinde
 			out.ClassName = ct.Class.Name
 		}
 	}
+	if dedicated && (ct.ID == 0 || ct.Class == nil || ct.Class.Status != 1) {
+		return nil, ErrTeacherContext
+	}
 	if out.ClassID == 0 && role.ClassID != nil {
 		out.ClassID = *role.ClassID
 		out.ClassName = role.ClassName
@@ -182,6 +194,10 @@ func (s *TeacherPortalService) ResolveContext(ctx context.Context, userID, kinde
 			out.ClassName = class.Name
 		}
 	}
+	if err := selectWriteTarget(ctx, out.UserID, out.KindergartenID, out.ClassID, 0, domain.ClientRoleTeacher); err != nil {
+		return nil, ErrTeacherForbidden
+	}
+	mediaFrom(ctx).classID = out.ClassID
 	return out, nil
 }
 
@@ -270,6 +286,20 @@ func parseTeacherPortalPage(page, pageSize int) pagination.Query {
 }
 
 func (s *TeacherPortalService) HomeOverview(ctx context.Context, tc *TeacherPortalContext) (map[string]any, error) {
+	name, avatar := tc.TeacherName, tc.TeacherAvatar
+	if _, dedicated := sessionFrom(ctx); dedicated {
+		view, err := displayProfile(ctx, &domain.User{BaseModel: domain.BaseModel{ID: tc.UserID}})
+		if err != nil {
+			return nil, err
+		}
+		avatar = view.Avatar
+		if name == "" {
+			name = strings.TrimSpace(view.Nickname)
+			if name == "" {
+				name = "老师"
+			}
+		}
+	}
 	today := teacherPortalDay(time.Now())
 	var totalStudents int64
 	var present int64
@@ -310,7 +340,7 @@ func (s *TeacherPortalService) HomeOverview(ctx context.Context, tc *TeacherPort
 	}
 	return map[string]any{
 		"date": teacherPortalDateString(today), "weekday": today.Format("Monday"),
-		"teacher_name": tc.TeacherName, "teacher_avatar": tc.TeacherAvatar,
+		"teacher_name": name, "teacher_avatar": avatar,
 		"class_name": tc.ClassName, "student_count": totalStudents, "attendance_rate": rate,
 		"class_info":        map[string]any{"id": tc.ClassID, "name": tc.ClassName, "title": tc.Title, "title_label": tc.TitleLabel},
 		"attendance":        map[string]any{"present": present, "leave": leaveCount},
@@ -333,6 +363,9 @@ func (s *TeacherPortalService) HomeTodos(ctx context.Context, tc *TeacherPortalC
 		Where("kindergarten_id = ? AND class_id = ? AND status = ?", tc.KindergartenID, tc.ClassID, domain.LeaveStatusPending).
 		Order("created_at DESC").Limit(q.PageSize).Offset(q.Offset()).Find(&leaves).Error
 	if err != nil {
+		return nil, err
+	}
+	if err := s.scopeLeaveApplicants(ctx, tc, leaves); err != nil {
 		return nil, err
 	}
 	for _, lr := range leaves {
@@ -421,6 +454,7 @@ type TeacherNoticeAttachmentInput struct {
 }
 
 type TeacherNoticeInput struct {
+	NoticeID        uint64                         `json:"notice_id"` // 仅专属编辑预览。创建忽略，更新只取路径中的 ID。
 	Category        string                         `json:"category"`
 	Title           string                         `json:"title"`
 	Content         string                         `json:"content"`
@@ -727,6 +761,25 @@ func (s *TeacherPortalService) PreviewNotice(ctx context.Context, tc *TeacherPor
 	if err != nil {
 		return nil, err
 	}
+	var editID uint64
+	if _, dedicated := sessionFrom(ctx); dedicated && req.NoticeID != 0 {
+		n, err := s.getVisibleNotice(ctx, tc, req.NoticeID)
+		if err != nil {
+			return nil, err
+		}
+		if err := checkTeacherNoticeEdit(n, tc.UserID, true); err != nil {
+			return nil, err
+		}
+		editID = n.ID
+	}
+	if len(attachments) > 0 {
+		if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			return checkNoticeMedia(ctx, tx, tc, editID, attachments)
+		}); err != nil {
+			return nil, err
+		}
+		mediaFrom(ctx).previewNoticeID = editID
+	}
 	classIDs := make([]uint64, 0, len(req.ClassIDs))
 	seen := make(map[uint64]struct{}, len(req.ClassIDs))
 	for _, id := range req.ClassIDs {
@@ -804,6 +857,9 @@ func (s *TeacherPortalService) CreateNotice(ctx context.Context, tc *TeacherPort
 		notice.Category = domain.NoticeCategoryOther
 	}
 	_, err = submitNotice(ctx, s.notices, notice, nil, func(tx *repository.NoticeRepo) error {
+		if err := checkNoticeMedia(ctx, tx.SubmissionDB(), tc, 0, attachments); err != nil {
+			return err
+		}
 		if err := tx.CreateNotice(ctx, notice); err != nil {
 			return err
 		}
@@ -892,14 +948,29 @@ func (s *TeacherPortalService) GetNotice(ctx context.Context, tc *TeacherPortalC
 		return nil, err
 	}
 	var creator domain.User
-	if err := s.db.WithContext(ctx).Select("id", "nickname", "avatar").
+	_, dedicated := sessionFrom(ctx)
+	if dedicated {
+		mediaFrom(ctx).peerNoticeID = n.ID
+		profiles, err := dedicatedDisplayQuery(ctx, s.db, tc.KindergartenID, domain.ClientRoleTeacher)
+		if err != nil {
+			return nil, err
+		}
+		if n.CreatorID != tc.UserID {
+			profiles = noticeMemberQuery(profiles, n.ID, tc.UserID, domain.ClientRoleTeacher)
+		}
+		people, err := readMemberDisplays(profiles, []uint64{n.CreatorID})
+		if err != nil {
+			return nil, err
+		}
+		creator.Nickname, creator.Avatar = people[n.CreatorID].Name, people[n.CreatorID].Avatar
+	} else if err := s.db.WithContext(ctx).Select("id", "nickname", "avatar").
 		Where("id = ? AND deleted_at IS NULL", n.CreatorID).First(&creator).Error; err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, err
 	}
 	creatorView := map[string]any{
 		"id": n.CreatorID, "nickname": creator.Nickname, "avatar": creator.Avatar,
 	}
-	return map[string]any{
+	detail := map[string]any{
 		"id": n.ID, "category": n.Category, "category_label": teacherPortalNoticeCategoryLabel(n.Category),
 		"title": n.Title, "content": n.Content, "class_names": namesByNotice[n.ID], "need_confirm": n.NeedConfirm,
 		"status": n.Status, "status_label": teacherPortalNoticeStatusLabel(n.Status),
@@ -913,7 +984,11 @@ func (s *TeacherPortalService) GetNotice(ctx context.Context, tc *TeacherPortalC
 		"creator":      creatorView,
 		"scheduled_at": formatOptionalTime(n.ScheduledAt),
 		"published_at": formatOptionalTime(n.PublishedAt), "created_at": n.CreatedAt.UTC().Format(time.RFC3339),
-	}, nil
+	}
+	if dedicated {
+		detail["can_edit"] = checkTeacherNoticeEdit(n, tc.UserID, dedicated) == nil
+	}
+	return detail, nil
 }
 
 func noticePercent(readUsers, parentTotal int64) string {
@@ -923,14 +998,25 @@ func noticePercent(readUsers, parentTotal int64) string {
 	return fmt.Sprintf("%d%%", readUsers*100/parentTotal)
 }
 
+func checkTeacherNoticeEdit(n *domain.Notice, teacherID uint64, dedicated bool) error {
+	if n.Status != domain.NoticeStatusDraft && n.Status != domain.NoticeStatusScheduled {
+		return ErrTeacherNoticeState
+	}
+	// 退回草稿会取消原投递，不会经过发布时的作者校验。
+	if dedicated && n.CreatorID != teacherID {
+		return ErrTeacherForbidden
+	}
+	return nil
+}
+
 func (s *TeacherPortalService) UpdateNotice(ctx context.Context, tc *TeacherPortalContext, id uint64, req TeacherNoticeInput) (map[string]any, error) {
 	n, err := s.getVisibleNotice(ctx, tc, id)
 	if err != nil {
 		return nil, err
 	}
-	// 状态机 D6：已发布/已撤回不可再改，必须走撤回。
-	if n.Status != domain.NoticeStatusDraft && n.Status != domain.NoticeStatusScheduled {
-		return nil, ErrTeacherNoticeState
+	_, dedicated := sessionFrom(ctx)
+	if err := checkTeacherNoticeEdit(n, tc.UserID, dedicated); err != nil {
+		return nil, err
 	}
 	title := strings.TrimSpace(req.Title)
 	content := strings.TrimSpace(req.Content)
@@ -998,6 +1084,9 @@ func (s *TeacherPortalService) UpdateNotice(ctx context.Context, tc *TeacherPort
 		updates["scheduled_at"] = nil
 	}
 	status, err = submitNotice(ctx, s.notices, n, updates, func(tx *repository.NoticeRepo) error {
+		if err := checkNoticeMedia(ctx, tx.SubmissionDB(), tc, id, attachments); err != nil {
+			return err
+		}
 		if _, err := tx.UpdateNoticeFields(ctx, tc.KindergartenID, id, updates); err != nil {
 			return err
 		}
@@ -1028,6 +1117,26 @@ func (s *TeacherPortalService) UpdateNotice(ctx context.Context, tc *TeacherPort
 	}, nil
 }
 
+// 删除本人草稿只需老师端授权，不依赖家长端开放。
+func lockTeacherDraftGarden(ctx context.Context, tx *gorm.DB, tc *TeacherPortalContext) error {
+	if m, dedicated := sessionFrom(ctx); dedicated {
+		err := m.lockGrant(tx, tc.UserID, tc.KindergartenID, domain.ClientRoleTeacher)
+		if errors.Is(err, ErrTokenRevoked) {
+			return ErrTeacherForbidden
+		}
+		return err
+	}
+	var kg domain.Kindergarten
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("app_channel").
+		Where("id = ?", tc.KindergartenID).Take(&kg).Error; err != nil {
+		return err
+	}
+	if kg.AppChannel != domain.AppChannelShared {
+		return ErrTeacherForbidden
+	}
+	return nil
+}
+
 func (s *TeacherPortalService) DeleteNotice(ctx context.Context, tc *TeacherPortalContext, id uint64) error {
 	n, err := s.getVisibleNotice(ctx, tc, id)
 	if err != nil {
@@ -1036,18 +1145,38 @@ func (s *TeacherPortalService) DeleteNotice(ctx context.Context, tc *TeacherPort
 	if n.Status != domain.NoticeStatusDraft {
 		return ErrTeacherNoticeState
 	}
-	res := s.db.WithContext(ctx).Where("id = ? AND kindergarten_id = ?", id, tc.KindergartenID).Delete(&domain.Notice{})
-	if res.Error != nil {
-		return res.Error
-	}
-	if res.RowsAffected == 0 {
-		return ErrTeacherNotFound
-	}
-	// 通知是软删，附件表与目标表都没有软删列，不清理会留下永远读不到的孤儿行
-	if err := s.notices.DeleteAttachmentsByNoticeID(ctx, id); err != nil {
-		return err
-	}
-	return s.notices.ClearNoticeTargets(ctx, id)
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 与提交、审批同序锁园和通知，避免按旧草稿快照删除已入队的通知。
+		if err := lockTeacherDraftGarden(ctx, tx, tc); err != nil {
+			return err
+		}
+		var current domain.Notice
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "status").
+			Where("id = ? AND kindergarten_id = ? AND creator_id = ?", id, tc.KindergartenID, tc.UserID).
+			Take(&current).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrTeacherNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if current.Status != domain.NoticeStatusDraft {
+			return ErrTeacherNoticeState
+		}
+		res := tx.Where("kindergarten_id = ? AND creator_id = ? AND status = ?",
+			tc.KindergartenID, tc.UserID, domain.NoticeStatusDraft).Delete(&current)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return ErrTeacherNotFound
+		}
+		repo := repository.NewNoticeRepo(tx)
+		if err := repo.DeleteAttachmentsByNoticeID(ctx, id); err != nil {
+			return err
+		}
+		return repo.ClearNoticeTargets(ctx, id)
+	})
 }
 
 func (s *TeacherPortalService) RevokeNotice(ctx context.Context, tc *TeacherPortalContext, id uint64) error {
@@ -1109,6 +1238,10 @@ func (s *TeacherPortalService) RemindNotice(ctx context.Context, tc *TeacherPort
 	}
 	var reminded, skipped int64
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		proof, e := lockReminder(ctx, tx, tc, id)
+		if e != nil {
+			return e
+		}
 		var locked domain.Notice
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where("id = ? AND kindergarten_id = ?", id, tc.KindergartenID).
@@ -1122,13 +1255,20 @@ func (s *TeacherPortalService) RemindNotice(ctx context.Context, tc *TeacherPort
 			return ErrTeacherNoticeState
 		}
 		n = &locked
-		recipients, err := s.notices.ListNoticeRecipientChildren(ctx, tx, tc.KindergartenID, id)
+		var recipients []repository.NoticeRecipientChild
+		var err error
+		if proof != nil {
+			recipients, err = proof.reminderRecipients(tx)
+		} else {
+			recipients, err = s.notices.ListNoticeRecipientChildren(ctx, tx, tc.KindergartenID, id)
+		}
 		if err != nil {
 			return err
 		}
 		recipientOrder, childrenByUser := groupNoticeRecipientChildren(recipients)
 		var readUserIDs []uint64
-		if err := tx.Model(&domain.NoticeReadLog{}).
+		// 授权检查可能在取得通知锁前已建立一致性读快照。用当前读看见先提交的回执。
+		if err := tx.Model(&domain.NoticeReadLog{}).Clauses(clause.Locking{Strength: "SHARE"}).
 			Where("notice_id = ? AND deleted_at IS NULL", id).
 			Pluck("user_id", &readUserIDs).Error; err != nil {
 			return err
@@ -1170,6 +1310,9 @@ func (s *TeacherPortalService) RemindNotice(ctx context.Context, tc *TeacherPort
 				}
 			}
 			reminded++
+		}
+		if proof != nil {
+			return proof.confirm()
 		}
 		return nil
 	})
@@ -1232,7 +1375,18 @@ func (s *TeacherPortalService) NoticeReadStatus(ctx context.Context, tc *Teacher
 	list := make([]map[string]any, 0)
 	var total int64
 	if n.NeedConfirm || (status != "confirmed" && status != "unconfirmed") {
-		rows, filtered, err := s.notices.ListNoticeReadRoster(ctx, tc.KindergartenID, id, status, keyword, q.Offset(), q.PageSize)
+		display := s.db.WithContext(ctx).Model(&domain.User{}).Select("id, nickname, avatar")
+		if _, dedicated := sessionFrom(ctx); dedicated {
+			members, err := dedicatedDisplayQuery(ctx, s.db, tc.KindergartenID, domain.ClientRoleParent)
+			if err != nil {
+				return nil, err
+			}
+			mediaFrom(ctx).peerNoticeID = n.ID
+			members = noticeMemberQuery(members, n.ID, tc.UserID, domain.ClientRoleParent)
+			display = members.Select("dp.user_id AS id, MAX(dp.nickname) AS nickname, MAX(dp.avatar) AS avatar").
+				Group("dp.user_id").Having("COUNT(*) = 1")
+		}
+		rows, filtered, err := s.notices.ListNoticeReadRoster(ctx, tc.KindergartenID, id, status, keyword, q.Offset(), q.PageSize, display)
 		if err != nil {
 			return nil, err
 		}
@@ -1313,6 +1467,9 @@ func (s *TeacherPortalService) ListLeaves(ctx context.Context, tc *TeacherPortal
 	if err := db.Preload("Student").Preload("Applicant").Order("created_at DESC").Limit(q.PageSize).Offset(q.Offset()).Find(&rows).Error; err != nil {
 		return nil, err
 	}
+	if err := s.scopeLeaveApplicants(ctx, tc, rows); err != nil {
+		return nil, err
+	}
 	list := make([]map[string]any, 0, len(rows))
 	for _, lr := range rows {
 		list = append(list, teacherPortalLeaveMap(lr))
@@ -1374,7 +1531,11 @@ func (s *TeacherPortalService) GetLeave(ctx context.Context, tc *TeacherPortalCo
 		}
 		return nil, err
 	}
-	return teacherPortalLeaveMap(lr), nil
+	rows := []domain.LeaveRequest{lr}
+	if err := s.scopeLeaveApplicants(ctx, tc, rows); err != nil {
+		return nil, err
+	}
+	return teacherPortalLeaveMap(rows[0]), nil
 }
 
 func (s *TeacherPortalService) AuditLeave(ctx context.Context, tc *TeacherPortalContext, id uint64, approve bool, remark string) error {
@@ -1518,7 +1679,7 @@ func (s *TeacherPortalService) ListGrowthLogs(ctx context.Context, tc *TeacherPo
 	for _, r := range rows {
 		list = append(list, teacherPortalGrowthMap(r))
 	}
-	if err := s.enrichGrowthLogsBatch(ctx, rows, list); err != nil {
+	if err := s.enrichGrowthLogsBatch(ctx, tc.ClassID, rows, list); err != nil {
 		return nil, err
 	}
 	return map[string]any{"list": list, "total": total, "page": q.Page, "page_size": q.PageSize}, nil
@@ -1530,7 +1691,7 @@ func teacherPortalGrowthMap(r domain.GrowthDailyLog) map[string]any {
 
 // enrichGrowthLogsBatch 为列表页记录批量补齐卡片渲染所需字段（发布者/照片预览/互动统计/相关孩子数）。
 // 先收集本页 logIDs 再分批查询，避免逐条 N+1。
-func (s *TeacherPortalService) enrichGrowthLogsBatch(ctx context.Context, rows []domain.GrowthDailyLog, list []map[string]any) error {
+func (s *TeacherPortalService) enrichGrowthLogsBatch(ctx context.Context, class uint64, rows []domain.GrowthDailyLog, list []map[string]any) error {
 	if len(rows) == 0 {
 		return nil
 	}
@@ -1544,7 +1705,7 @@ func (s *TeacherPortalService) enrichGrowthLogsBatch(ctx context.Context, rows [
 			targetLogIDs = append(targetLogIDs, r.ID)
 		}
 	}
-	creatorByID, err := s.growthCreatorMap(ctx, creatorIDs)
+	creatorByID, err := s.growthCreatorMap(ctx, class, creatorIDs)
 	if err != nil {
 		return err
 	}
@@ -1621,9 +1782,19 @@ func (s *TeacherPortalService) enrichGrowthLogsBatch(ctx context.Context, rows [
 }
 
 // growthCreatorMap 批量取发布者展示信息。
-func (s *TeacherPortalService) growthCreatorMap(ctx context.Context, creatorIDs []uint64) (map[uint64]map[string]any, error) {
+func (s *TeacherPortalService) growthCreatorMap(ctx context.Context, class uint64, creatorIDs []uint64) (map[uint64]map[string]any, error) {
 	out := make(map[uint64]map[string]any)
 	if len(creatorIDs) == 0 {
+		return out, nil
+	}
+	if m, dedicated := sessionFrom(ctx); dedicated {
+		people, err := s.growthClassTeachers(ctx, m.app.KindergartenID, class, creatorIDs)
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range creatorIDs {
+			out[id] = map[string]any{"id": id, "nickname": people[id].Name, "avatar": people[id].Avatar}
+		}
 		return out, nil
 	}
 	var users []domain.User
@@ -1683,6 +1854,9 @@ func (s *TeacherPortalService) CreateGrowthLog(ctx context.Context, tc *TeacherP
 		return nil, err
 	}
 	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockTeacherMedia(ctx, tx, tc); err != nil {
+			return err
+		}
 		if err := tx.Create(log).Error; err != nil {
 			return err
 		}
@@ -1788,7 +1962,7 @@ func (s *TeacherPortalService) GetGrowthLog(ctx context.Context, tc *TeacherPort
 	m["related_students"] = related
 	m["related_students_count"] = len(related)
 	// 发布者
-	creators, err := s.growthCreatorMap(ctx, []uint64{r.CreatorID})
+	creators, err := s.growthCreatorMap(ctx, r.ClassID, []uint64{r.CreatorID})
 	if err != nil {
 		return nil, err
 	}
@@ -2232,6 +2406,9 @@ func (s *TeacherPortalService) createGrowthMediaForFiles(ctx context.Context, db
 		if !ok {
 			continue // 该校验已在前置完成；防御性跳过
 		}
+		if !mediaFileAllowed(ctx, f, tc.KindergartenID, tc.UserID, "growth", false) {
+			return ErrTeacherInvalidParams
+		}
 		row := &domain.GrowthMedia{
 			KindergartenID: tc.KindergartenID, ClassID: tc.ClassID, LogID: &logID,
 			UploaderID: tc.UserID, FileURL: f.FileURL, ThumbURL: f.ThumbURL,
@@ -2308,6 +2485,22 @@ func (s *TeacherPortalService) validateGrowthMediaInput(ctx context.Context, db 
 // updateGrowthMediaForLog 编辑态「全量替换」：未提交的既有媒体解除绑定（log_id=NULL，
 // 不删文件行——基线 §4 解除绑定与删除分离）；保留项更新 ref_desc/sort_num；新素材建行。
 func (s *TeacherPortalService) updateGrowthMediaForLog(ctx context.Context, db *gorm.DB, tc *TeacherPortalContext, logID uint64, items []MediaInput, mine []domain.GrowthMedia, filesByID map[uint64]domain.File) error {
+	if _, ok := sessionFrom(ctx); ok {
+		for _, item := range items {
+			if item.ID == 0 {
+				continue
+			}
+			for _, existing := range mine {
+				if existing.ID != item.ID {
+					continue
+				}
+				file, err := mediaByReference(ctx, db, tc.KindergartenID, tc.UserID, "growth", existing.FileURL, existing.ThumbURL, true)
+				if err != nil || existing.KindergartenID != tc.KindergartenID || existing.ClassID != tc.ClassID || existing.UploaderID != file.UserID || item.FileID != 0 && item.FileID != file.ID {
+					return ErrTeacherInvalidParams
+				}
+			}
+		}
+	}
 	keep := make(map[uint64]bool, len(items))
 	for _, it := range items {
 		if it.ID != 0 {
@@ -2346,6 +2539,9 @@ func (s *TeacherPortalService) updateGrowthMediaForLog(ctx context.Context, db *
 		if !ok {
 			continue // 前置校验已保证存在；防御性跳过
 		}
+		if !mediaFileAllowed(ctx, f, tc.KindergartenID, tc.UserID, "growth", false) {
+			return ErrTeacherInvalidParams
+		}
 		row := &domain.GrowthMedia{
 			KindergartenID: tc.KindergartenID, ClassID: tc.ClassID, LogID: &logID,
 			UploaderID: tc.UserID, FileURL: f.FileURL, ThumbURL: f.ThumbURL,
@@ -2371,6 +2567,9 @@ func (s *TeacherPortalService) UpdateGrowthLog(ctx context.Context, tc *TeacherP
 	}
 	// 主表更新与目标学生关联重建必须同成败：否则会出现「记录已改为个体但关联为空」或反之。
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockTeacherMedia(ctx, tx, tc); err != nil {
+			return err
+		}
 		updates := map[string]any{"content": req.Content, "performance_tags": strings.Join(req.PerformanceTags, ","), "target_type": req.TargetType, "breakfast_rating": req.BreakfastRating, "lunch_rating": req.LunchRating, "dinner_rating": req.DinnerRating, "nap_duration": req.NapDuration, "sleep_quality": req.SleepQuality, "morning_mood": req.MorningMood, "afternoon_mood": req.AfternoonMood}
 		if req.SyncToFeed != nil {
 			updates["sync_to_feed"] = *req.SyncToFeed
@@ -2518,7 +2717,7 @@ func (s *TeacherPortalService) GrowthComments(ctx context.Context, tc *TeacherPo
 		return nil, err
 	}
 	var rows []domain.GrowthComment
-	if err := s.db.WithContext(ctx).Preload("User").Where("log_id = ?", id).
+	if err := preloadSharedUsers(ctx, s.db.WithContext(ctx), "User").Where("log_id = ?", id).
 		Order("created_at ASC, id ASC").Find(&rows).Error; err != nil {
 		return nil, err
 	}
@@ -2533,7 +2732,12 @@ func (s *TeacherPortalService) GrowthComments(ctx context.Context, tc *TeacherPo
 			userIDs = append(userIDs, r.UserID)
 		}
 	}
-	extras, err := commentAuthorExtras(ctx, s.db, tc.KindergartenID, log, userIDs)
+	var extras map[uint64]commentAuthor
+	if _, dedicated := sessionFrom(ctx); dedicated {
+		extras, err = s.teacherCommentAuthors(ctx, log, rows, userIDs)
+	} else {
+		extras, err = commentAuthorExtras(ctx, s.db, tc.KindergartenID, log, userIDs)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -2743,8 +2947,28 @@ func (s *TeacherPortalService) CreateGrowthMedia(ctx context.Context, tc *Teache
 	if m.FileType == "" {
 		m.FileType = "image"
 	}
-	if err := s.db.WithContext(ctx).Create(m).Error; err != nil {
-		return nil, err
+	if _, ok := sessionFrom(ctx); ok {
+		err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			if err := lockTeacherMedia(ctx, tx, tc); err != nil {
+				return err
+			}
+			f, err := mediaByReference(ctx, tx, tc.KindergartenID, tc.UserID, "growth", req.FileURL, req.ThumbURL, false)
+			if err != nil {
+				return ErrTeacherInvalidParams
+			}
+			m.FileURL, m.ThumbURL, m.FileName, m.FileSize, m.FileType = f.FileURL, f.ThumbURL, f.FileName, f.FileSize, f.FileType
+			return tx.Create(m).Error
+		})
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		if oss.ReservedPrivateRef(req.FileURL) || oss.ReservedPrivateRef(req.ThumbURL) {
+			return nil, ErrTeacherInvalidParams
+		}
+		if err := s.db.WithContext(ctx).Create(m).Error; err != nil {
+			return nil, err
+		}
 	}
 	return map[string]any{"id": m.ID, "file_url": m.FileURL}, nil
 }
@@ -4132,7 +4356,7 @@ func (s *TeacherPortalService) notifyPickupParents(
 		suffix,
 	)
 
-	notifyStudentParents(ctx, s.db, s.msg, st.ID, title, content, row.ID)
+	notifyStudentParents(ctx, s.db, s.msg, row.KindergartenID, st.ID, title, content, row.ID)
 }
 
 func (s *TeacherPortalService) PickupRecords(ctx context.Context, tc *TeacherPortalContext, page, pageSize int, date string, studentID *uint64) (map[string]any, error) {
@@ -4513,6 +4737,19 @@ func (s *TeacherPortalService) ClassStudents(ctx context.Context, tc *TeacherPor
 		Scan(&parents).Error; err != nil {
 		return nil, err
 	}
+	if _, dedicated := sessionFrom(ctx); dedicated {
+		users := make([]uint64, len(parents))
+		for i := range parents {
+			users[i] = parents[i].UserID
+		}
+		profiles, err := loadDedicatedMemberDisplays(ctx, s.db, tc.KindergartenID, domain.ClientRoleParent, users)
+		if err != nil {
+			return nil, err
+		}
+		for i := range parents {
+			parents[i].Name = profiles[parents[i].UserID].Name
+		}
+	}
 	counts := make(map[uint64]int)
 	primaryByID := make(map[uint64]map[string]any)
 	for _, parent := range parents {
@@ -4598,6 +4835,16 @@ func (s *TeacherPortalService) classStudentParents(ctx context.Context, kinderga
 		return nil, err
 	}
 
+	if roster != nil {
+		profiles, err := loadDedicatedMemberDisplays(ctx, s.db, kindergartenID, domain.ClientRoleParent, userIDs)
+		if err != nil {
+			return nil, err
+		}
+		for id, u := range userByID {
+			u.Nickname = profiles[id].Name
+			userByID[id] = u
+		}
+	}
 	for _, b := range binds {
 		u, ok := userByID[b.UserID]
 		if !ok {
@@ -6009,18 +6256,11 @@ func (s *TeacherPortalService) taskCheckins(ctx context.Context, db *gorm.DB, tc
 		log.L(ctx).Error("task checkins load history failed", "task", id, "err", err)
 		return nil, err
 	}
-	actorSet := make(map[uint64]struct{})
+	actorNames := make(guardianNames, len(rows))
 	for _, revisions := range historyByCheckin {
-		for _, revision := range revisions {
-			actorSet[revision.ActorUserID] = struct{}{}
-		}
+		actorNames.includeRevisions(revisions)
 	}
-	actorIDs := make([]uint64, 0, len(actorSet))
-	for actorID := range actorSet {
-		actorIDs = append(actorIDs, actorID)
-	}
-	actorNames, err := s.taskHistoryActorNames(ctx, db, actorIDs)
-	if err != nil {
+	if err := actorNames.loadTaskActors(ctx, db, tc); err != nil {
 		log.L(ctx).Error("task checkins load history actors failed", "task", id, "err", err)
 		return nil, err
 	}
@@ -6055,12 +6295,7 @@ func (s *TeacherPortalService) taskCheckins(ctx context.Context, db *gorm.DB, tc
 			"date": r.Date.Format("2006-01-02"),
 		}
 		history := taskCheckInHistoryPage(historyByCheckin[r.ID], historyTotals[r.ID],
-			pagination.Query{Page: 1, PageSize: 3}, func(actorID uint64) string {
-				if name := actorNames[actorID]; name != "" {
-					return name
-				}
-				return "家长"
-			})
+			pagination.Query{Page: 1, PageSize: 3}, actorNames.forStudent(r.StudentID))
 		item["history_summary"] = history.Items
 		item["history_total"] = history.Total
 		// 补充回应：始终给数组（空数组而不是 null），客户端少一层判空。
@@ -6123,9 +6358,12 @@ func (s *TeacherPortalService) RespondTask(ctx context.Context, tc *TeacherPorta
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// 先锁任务行，与 DeleteTask 的级联同序：否则「锁 checkin → 插 response」会与
 		// 「锁 response → 软删 checkin」形成反序死锁（实测 1213）。
+		if err := checkTeacherTaskMedia(ctx, tx, tc, mediaFileID, mediaURL); err != nil {
+			return err
+		}
 		var lockedTask domain.ParentTask
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("id = ? AND deleted_at IS NULL", taskID).First(&lockedTask).Error; err != nil {
+			Where("id = ? AND kindergarten_id = ? AND class_id = ? AND deleted_at IS NULL", taskID, tc.KindergartenID, tc.ClassID).First(&lockedTask).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return ErrTeacherNotFound
 			}
@@ -6226,9 +6464,12 @@ func (s *TeacherPortalService) BatchRespondTask(ctx context.Context, tc *Teacher
 	responded := 0
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// 同 RespondTask：先锁任务行，保证与 DeleteTask 的级联加锁顺序一致。
+		if err := checkTeacherTaskMedia(ctx, tx, tc, mediaFileID, mediaURL); err != nil {
+			return err
+		}
 		var lockedTask domain.ParentTask
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("id = ? AND deleted_at IS NULL", taskID).First(&lockedTask).Error; err != nil {
+			Where("id = ? AND kindergarten_id = ? AND class_id = ? AND deleted_at IS NULL", taskID, tc.KindergartenID, tc.ClassID).First(&lockedTask).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return ErrTeacherNotFound
 			}
@@ -6349,9 +6590,12 @@ func (s *TeacherPortalService) SupplementResponse(ctx context.Context, tc *Teach
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// 先锁任务行：与 DeleteTask 的级联删除串行，避免「任务正在删」与「追加补充」
 		// 交错，留下指向已软删回应的孤儿关系行（SQL 审查 F1）。
+		if err := checkTeacherTaskMedia(ctx, tx, tc, mediaFileID, mediaURL); err != nil {
+			return err
+		}
 		var lockedTask domain.ParentTask
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("id = ? AND deleted_at IS NULL", taskID).First(&lockedTask).Error; err != nil {
+			Where("id = ? AND kindergarten_id = ? AND class_id = ? AND deleted_at IS NULL", taskID, tc.KindergartenID, tc.ClassID).First(&lockedTask).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return ErrTeacherNotFound
 			}
@@ -6584,6 +6828,9 @@ func (s *TeacherPortalService) collectTeacherMessages(ctx context.Context, tc *T
 		if err := db.Preload("Student").Preload("Applicant").
 			Where("kindergarten_id = ? AND class_id = ?", tc.KindergartenID, tc.ClassID).
 			Order("created_at DESC").Find(&leaves).Error; err != nil {
+			return nil, err
+		}
+		if err := s.scopeLeaveApplicants(ctx, tc, leaves); err != nil {
 			return nil, err
 		}
 		for _, lr := range leaves {
@@ -6821,7 +7068,7 @@ func (s *TeacherPortalService) NotifyOverdueParents(
 	content := fmt.Sprintf("%s 已超过放学时间（%s）仍未被接走，请尽快安排接回",
 		st.Name, ResolvePickupDeadline(deadline))
 
-	sent := notifyStudentParents(ctx, s.db, s.msg, studentID, title, content, studentID)
+	sent := notifyStudentParents(ctx, s.db, s.msg, tc.KindergartenID, studentID, title, content, studentID)
 	return map[string]any{
 		"student_id":  studentID,
 		"notified":    sent > 0,

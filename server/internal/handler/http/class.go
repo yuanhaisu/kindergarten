@@ -144,6 +144,8 @@ func (h *Handler) DeleteClass(c *gin.Context) {
 			response.ErrNotFound(c, "班级不存在")
 		case "CLASS_NOT_EMPTY":
 			response.ErrBadRequest(c, 40021, "班级内仍有学生，无法删除")
+		case "CLASS_ALBUM_RETAINED":
+			response.ErrBadRequest(c, 40021, "班级有待入学幼儿或仍在毕业相册保留期内的幼儿，暂不能删除")
 		default:
 			response.ErrInternal(c, "删除班级失败")
 		}
@@ -174,7 +176,7 @@ func (h *Handler) AdjustClassStudents(c *gin.Context) {
 		switch err.Error() {
 		case "NO_KINDERGARTEN":
 			response.ErrForbidden(c, "未绑定园所，请重新登录")
-		case "NOT_FOUND", "FROM_CLASS_NOT_FOUND":
+		case "NOT_FOUND", "FROM_CLASS_NOT_FOUND", "CLASS_NOT_FOUND":
 			response.ErrNotFound(c, "班级不存在")
 		case "FROM_CLASS_REQUIRED", "PARTIAL_MOVE", "INVALID_ACTION":
 			response.ErrBadRequest(c, 40022, err.Error())

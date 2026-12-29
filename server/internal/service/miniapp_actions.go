@@ -98,8 +98,16 @@ func (s *PairService) Apply(ctx context.Context, id uint64, r PairAction, operat
 		if state.Revision != r.Revision || state.Revision == 0 {
 			return ErrPairConflict
 		}
+		previousTeacher := state.teacher.AuthVersion
 		if err = s.change(tx, &state, r, key); err != nil {
 			return err
+		}
+		// A pending invitation issued under a retired application version
+		// must not become usable after resume or rollback.
+		if state.teacher.AuthVersion != previousTeacher {
+			if err = expireGardenInvitations(tx, id); err != nil {
+				return ErrPairUnavailable
+			}
 		}
 		if err = s.savePair(tx, &state); err != nil {
 			return err
@@ -269,6 +277,9 @@ func (s *PairService) install(tx *gorm.DB, p *pairState, a *pairedApp, r PairAct
 	// An unserved candidate is never a rollback target.
 	if a.Served {
 		a.RollbackVersion = a.ReleaseVersion
+	} else if r.Action == "rollback" {
+		// Returning from an unserved candidate consumes the last served target.
+		a.RollbackVersion = ""
 	}
 	a.ReleaseVersion = next.ReleaseVersion
 	a.BrandVersion = next.BrandVersion

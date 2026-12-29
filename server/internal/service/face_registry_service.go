@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
 
 	"gorm.io/gorm"
@@ -11,6 +10,7 @@ import (
 	"kindergarten-server/internal/ai/face"
 	"kindergarten-server/internal/config"
 	"kindergarten-server/internal/domain"
+	"kindergarten-server/internal/storage/oss"
 	"kindergarten-server/pkg/log"
 )
 
@@ -94,6 +94,9 @@ func (s *FaceRegistryService) ListStudentFaces(ctx context.Context, kgID, studen
 	if err := s.checkStudent(ctx, kgID, studentID); err != nil {
 		return nil, err
 	}
+	if scope := mediaFrom(ctx); scope.admin {
+		scope.studentID = studentID
+	}
 	var rows []domain.StudentFace
 	if err := s.db.WithContext(ctx).Where("student_id = ?", studentID).Order("id ASC").Find(&rows).Error; err != nil {
 		return nil, err
@@ -139,31 +142,46 @@ func (s *FaceRegistryService) AddStudentFaces(ctx context.Context, kgID, student
 	if len(ids) == 0 {
 		return nil, errors.New("INVALID_FILE")
 	}
-	var existing int64
-	if err := s.db.WithContext(ctx).Model(&domain.StudentFace{}).Where("student_id = ?", studentID).Count(&existing).Error; err != nil {
-		return nil, err
-	}
-	if int(existing)+len(ids) > maxFacesPerStudent {
-		return nil, fmt.Errorf("FACE_LIMIT_EXCEEDED")
-	}
-	var files []domain.File
-	if err := s.db.WithContext(ctx).Where("id IN ?", ids).Find(&files).Error; err != nil {
-		return nil, err
-	}
-	byID := make(map[uint64]domain.File, len(files))
-	for _, f := range files {
-		byID[f.ID] = f
-	}
-	// 按提交顺序建行（材料必须在场且为图片）
-	for _, fid := range ids {
-		f, ok := byID[fid]
-		if !ok || f.FileType != "image" {
-			return nil, errors.New("INVALID_FILE")
+	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		scope := mediaFrom(ctx)
+		if scope.admin {
+			if err := (&mediaRead{mediaScope: scope, tx: tx}).lock(ctx); err != nil {
+				return err
+			}
+			bound := *s
+			bound.db = tx
+			if err := bound.checkStudent(ctx, kgID, studentID); err != nil {
+				return err
+			}
 		}
-		row := &domain.StudentFace{StudentID: studentID, FaceURL: f.FileURL, Provider: s.provider.Name(), Status: domain.FaceStatusPending}
-		if err := s.db.WithContext(ctx).Create(row).Error; err != nil {
-			return nil, err
+		var existing int64
+		if err := tx.Model(&domain.StudentFace{}).Where("student_id=?", studentID).Count(&existing).Error; err != nil {
+			return err
 		}
+		if int(existing)+len(ids) > maxFacesPerStudent {
+			return errors.New("FACE_LIMIT_EXCEEDED")
+		}
+		var files []domain.File
+		if err := tx.Where("id IN ?", ids).Find(&files).Error; err != nil {
+			return err
+		}
+		byID := make(map[uint64]domain.File, len(files))
+		for _, f := range files {
+			byID[f.ID] = f
+		}
+		for _, fid := range ids {
+			f, ok := byID[fid]
+			if !ok || f.FileType != "image" || !mediaFileAllowed(ctx, f, kgID, scope.uid, "face", false) {
+				return errors.New("INVALID_FILE")
+			}
+			row := &domain.StudentFace{StudentID: studentID, FaceURL: f.FileURL, Provider: s.provider.Name(), Status: domain.FaceStatusPending}
+			if err := tx.Create(row).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 	s.syncStudentFaces(ctx, kgID, studentID, "register")
 	return s.ListStudentFaces(ctx, kgID, studentID)
@@ -225,8 +243,16 @@ func (s *FaceRegistryService) syncStudentFaces(ctx context.Context, kgID, studen
 	}
 	personRef := ""
 	for _, f := range rows {
+		if !s.canFetchFace(ctx, kgID, studentID, f) {
+			s.markFace(ctx, f.ID, domain.FaceStatusFailed, ErrMediaForbidden.Error(), "")
+			continue
+		}
 		img, err := s.fetch(ctx, f.FaceURL)
 		if err != nil {
+			if mediaFrom(ctx).admin {
+				// HTTP errors may contain object keys or signed URLs.
+				err = ErrAuthStorageUnavailable
+			}
 			s.markFace(ctx, f.ID, domain.FaceStatusFailed, truncateFaceErr(err), "")
 			continue
 		}
@@ -264,4 +290,31 @@ func truncateFaceErr(err error) string {
 		msg = msg[:250]
 	}
 	return msg
+}
+
+// Retrying an old registration cannot turn an arbitrary stored URL into a
+// trusted private image. Do not hold database locks across provider I/O.
+func (s *FaceRegistryService) canFetchFace(ctx context.Context, kgID, studentID uint64, row domain.StudentFace) bool {
+	scope := mediaFrom(ctx)
+	if !scope.admin {
+		return !oss.ReservedPrivateRef(row.FaceURL)
+	}
+	if scope.kg != kgID || row.StudentID != studentID {
+		return false
+	}
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := (&mediaRead{mediaScope: scope, tx: tx}).lock(ctx); err != nil {
+			return err
+		}
+		f, err := mediaByReference(ctx, tx, kgID, scope.uid, "face", row.FaceURL, "", true)
+		if err != nil || f.FileType != "image" || f.FileURL != row.FaceURL {
+			return ErrMediaForbidden
+		}
+		present, err := existsMedia(tx.Table("student_faces sf").Joins("JOIN students st ON st.id=sf.student_id AND st.deleted_at IS NULL").
+			Where("sf.id=? AND sf.student_id=? AND sf.face_url=? AND sf.deleted_at IS NULL AND st.kindergarten_id=?", row.ID, studentID, f.FileURL, kgID))
+		if err != nil || !present {
+			return ErrMediaForbidden
+		}
+		return nil
+	}) == nil
 }

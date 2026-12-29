@@ -11,6 +11,10 @@ import (
 
 func (r *NoticeRepo) Submission(ctx context.Context, n *domain.Notice, fn func(*NoticeRepo, *KindergartenAppSettingRepo) error) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		dedicated, err := lockNoticeGarden(tx, n.KindergartenID, r.guard)
+		if err != nil {
+			return err
+		}
 		if n.ID != 0 {
 			var current domain.Notice
 			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("kindergarten_id = ? AND id = ?", n.KindergartenID, n.ID).First(&current).Error; err != nil {
@@ -20,7 +24,13 @@ func (r *NoticeRepo) Submission(ctx context.Context, n *domain.Notice, fn func(*
 				return gorm.ErrInvalidTransaction
 			}
 		}
-		return fn(NewNoticeRepo(tx), NewKindergartenAppSettingRepo(tx))
+		if err := fn(NewScopedNoticeRepo(tx, r.guard), NewKindergartenAppSettingRepo(tx)); err != nil {
+			return err
+		}
+		if !dedicated {
+			return nil
+		}
+		return captureDispatch(ctx, tx, r.guard, n)
 	})
 }
 
@@ -33,10 +43,36 @@ func approvedNoticeState(scheduled *time.Time, now time.Time) (domain.NoticeStat
 
 // Both review endpoints lock the notice before the audit and commit together.
 func (r *AuditRepo) DecideNotice(ctx context.Context, decision *domain.ContentAudit) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	stale := false
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		dedicated, err := lockNoticeGarden(tx, decision.KindergartenID, r.guard)
+		if err != nil {
+			return err
+		}
 		var n domain.Notice
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("kindergarten_id = ? AND id = ? AND status = ?", decision.KindergartenID, decision.TargetID, domain.NoticeStatusPending).First(&n).Error; err != nil {
 			return err
+		}
+		if decision.ReviewedAt == nil {
+			return gorm.ErrInvalidData
+		}
+		var permit *NoticePermit
+		if dedicated {
+			if decision.Status == domain.AuditStatusApproved {
+				status, _ := approvedNoticeState(n.ScheduledAt, *decision.ReviewedAt)
+				permit, err = checkDispatch(ctx, tx, r.guard, &n, status == domain.NoticeStatusPublished)
+				if err != nil {
+					return err
+				}
+				// A stale approval cannot silently become an approval or a rejection.
+				// Leave the review pending for an explicit rejection and resubmission.
+				if permit == nil {
+					stale = true
+					return nil
+				}
+			} else if err := closeDispatch(tx, &n, "cancelled", "rejected"); err != nil {
+				return err
+			}
 		}
 		q := tx.Model(&domain.ContentAudit{}).Where("kindergarten_id = ? AND target_type = ? AND target_id = ? AND status = ?", n.KindergartenID, domain.AuditTargetNotice, n.ID, domain.AuditStatusPending)
 		if decision.ID != 0 {
@@ -54,12 +90,22 @@ func (r *AuditRepo) DecideNotice(ctx context.Context, decision *domain.ContentAu
 			patch["status"], patch["published_at"] = approvedNoticeState(n.ScheduledAt, *decision.ReviewedAt)
 			delete(patch, "scheduled_at")
 		}
-		return tx.Model(&n).Updates(patch).Error
+		if err := tx.Model(&n).Updates(patch).Error; err != nil {
+			return err
+		}
+		if permit != nil {
+			return permit.confirm()
+		}
+		return nil
 	})
+	if err == nil && stale {
+		return ErrNoticeAuthorityChanged
+	}
+	return err
 }
 
 func (r *NoticeRepo) DecideNotice(ctx context.Context, decision *domain.ContentAudit) error {
-	return NewAuditRepo(r.db).DecideNotice(ctx, decision)
+	return NewScopedAuditRepo(r.db, r.guard).DecideNotice(ctx, decision)
 }
 
 func (r *NoticeRepo) AppSettings() *KindergartenAppSettingRepo {

@@ -68,6 +68,9 @@ func resolveC5TaskCheckinMedia(
 ) (uint64, string, error) {
 	if requested == nil {
 		if current.MediaFileID == 0 {
+			if _, ok := sessionFrom(ctx); ok && current.MediaURL != "" {
+				return 0, "", ErrParentInvalidParams
+			}
 			return 0, current.MediaURL, nil
 		}
 		// 省略媒体表示保留，但仍须防止 legacy 音频/已删除文件被带入 C5 当前版本。
@@ -85,6 +88,16 @@ func resolveC5TaskCheckinMedia(
 		if file.FileType != "image" {
 			return 0, "", ErrParentInvalidParams
 		}
+		if !mediaFileAllowed(ctx, file, pc.KindergartenID, pc.UserID, "task", true) {
+			return 0, "", ErrParentInvalidParams
+		}
+		if _, ok := sessionFrom(ctx); ok {
+			key, valid := mediaFrom(ctx).storage.ManagedKey(current.MediaURL)
+			if !valid || key != file.FileURL {
+				return 0, "", ErrParentInvalidParams
+			}
+			return file.ID, file.FileURL, nil
+		}
 		return current.MediaFileID, current.MediaURL, nil
 	}
 	if *requested == 0 {
@@ -101,6 +114,9 @@ func resolveC5TaskCheckinMedia(
 		return 0, "", err
 	}
 	if file.FileType != "image" {
+		return 0, "", ErrParentInvalidParams
+	}
+	if !mediaFileAllowed(ctx, file, pc.KindergartenID, pc.UserID, "task", false) {
 		return 0, "", ErrParentInvalidParams
 	}
 	return file.ID, file.FileURL, nil
@@ -162,6 +178,9 @@ func (s *ParentPortalService) UpdateTaskCheckin(
 	}
 	var out map[string]any
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockParentMedia(ctx, tx, pc); err != nil {
+			return err
+		}
 		task, checkin, err := s.lockC5TaskCheckin(ctx, tx, pc, checkinID)
 		if err != nil {
 			return err
@@ -247,6 +266,9 @@ func (s *ParentPortalService) WithdrawTaskCheckin(
 	}
 	var out map[string]any
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockParentMedia(ctx, tx, pc); err != nil {
+			return err
+		}
 		task, checkin, err := s.lockC5TaskCheckin(ctx, tx, pc, checkinID)
 		if err != nil {
 			return err
@@ -343,6 +365,9 @@ func (s *ParentPortalService) ResubmitTaskCheckin(
 	}
 	var out map[string]any
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockParentMedia(ctx, tx, pc); err != nil {
+			return err
+		}
 		task, checkin, err := s.lockC5TaskCheckin(ctx, tx, pc, checkinID)
 		if err != nil {
 			return err

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -102,7 +103,7 @@ func TestDedicatedContactTeacherView(t *testing.T) {
 	require.NoError(t, tx.Create(&profile).Error)
 	contact := domain.DedicatedContact{KindergartenID: kg.ID, UserID: teacher.ID, Phone: "13000000132", Role: "teacher", Active: true, Confirmed: true}
 	require.NoError(t, repository.NewDedicatedContactRepo(tx).Store(context.Background(), &contact))
-	svc := service.NewTeacherService(tx, repository.NewTeacherRepo(tx), repository.NewClassRepo(tx), repository.NewUserRepo(tx), repository.NewUserRoleRepo(tx), repository.NewKindergartenRepo(tx), repository.NewOperationLogRepo(tx), repository.NewTeacherInvitationRepo(tx), contactImageStub{})
+	svc := service.NewTeacherService(tx, repository.NewTeacherRepo(tx), repository.NewClassRepo(tx), repository.NewUserRepo(tx), repository.NewUserRoleRepo(tx), repository.NewKindergartenRepo(tx), repository.NewOperationLogRepo(tx), repository.NewTeacherInvitationRepo(tx), contactImageStub{}, nil)
 	h := Handler{teacherSvc: svc}
 	perms := &teacherContactPermissions{codes: []string{"teacher:view", "parent:manage"}}
 	r := gin.New()
@@ -127,25 +128,39 @@ func TestDedicatedContactTeacherView(t *testing.T) {
 	}
 	for _, suffix := range []string{"", path} {
 		body := get(suffix, http.StatusOK)
-		require.Contains(t, body, "staff")
+		require.Contains(t, body, `"nickname":"teacher-name"`)
+		require.NotContains(t, body, teacher.Nickname)
 		require.Contains(t, body, "130****0132")
 		for _, hidden := range []string{contact.Phone, teacher.Phone, "synthetic-id", "synthetic-certificate", "auth_version"} {
 			require.NotContains(t, body, hidden)
 		}
 	}
-	checkManager := func() {
+	checkManager := func(local bool) {
 		t.Helper()
 		full := get(path, http.StatusOK)
-		for _, shown := range []string{contact.Phone, "synthetic-id", "synthetic-certificate", "auth_version"} {
+		if local {
+			require.Contains(t, full, `"nickname":"staff"`)
+			require.Contains(t, full, "synthetic-id")
+		} else {
+			require.Contains(t, full, `"nickname":"teacher-name"`)
+			require.NotContains(t, full, teacher.Nickname)
+			require.NotContains(t, full, "synthetic-id")
+		}
+		for _, shown := range []string{contact.Phone, "synthetic-certificate", "auth_version"} {
 			require.Contains(t, full, shown)
 		}
 		require.NotContains(t, full, teacher.Phone)
 	}
 	perms.codes = append(perms.codes, "teacher:manage")
-	checkManager()
+	checkManager(false)
 	perms.codes = nil
 	perms.wildcard = true
-	checkManager()
+	checkManager(false)
+	// A new dedicated enrollment has no global login. Keep the positive
+	// checks for a locally recorded ID and nickname alongside the legacy case.
+	require.NoError(t, tx.Model(&domain.User{}).Where("id = ?", teacher.ID).UpdateColumn("phone", "").Error)
+	checkManager(true)
+	require.NoError(t, tx.Model(&domain.User{}).Where("id = ?", teacher.ID).UpdateColumn("phone", teacher.Phone).Error)
 	// Same visible phone in each channel. Neither list membership nor total
 	// may let a viewer distinguish teachers by the masked digits.
 	other := domain.User{Nickname: "colleague", Phone: "13071230131"}
@@ -179,13 +194,22 @@ func TestDedicatedContactTeacherView(t *testing.T) {
 			}
 			perms.wildcard = false
 			perms.codes = []string{"teacher:view", "parent:manage"}
-			search("staff", teacher.ID)
+			checkNames := func() {
+				if channel == domain.AppChannelDedicated {
+					search("staff")
+					search("teacher-name", teacher.ID)
+				} else {
+					search("staff", teacher.ID)
+				}
+			}
+			checkNames()
 			search(phone[7:], teacher.ID, other.ID)
 			search(phone[3:7])
 			search(phone)
 			perms.codes = append(perms.codes, "teacher:manage")
 			search(phone, other.ID)
 			search(unrelated)
+			checkNames()
 		})
 	}
 	// Use the shared image adapter with a synthetic response. Even here a
@@ -204,4 +228,51 @@ func TestDedicatedContactTeacherView(t *testing.T) {
 	perms.codes = []string{"teacher:view"}
 	get(path+"/invitation", http.StatusForbidden)
 	get(path+"/invitation/qrcode", http.StatusForbidden)
+}
+
+func TestDedicatedContactMoveAfterClassDeletion(t *testing.T) {
+	db := testdb.Open(t)
+	kg := domain.Kindergarten{Name: "adjust-snapshot", AppChannel: domain.AppChannelDedicated}
+	require.NoError(t, db.Create(&kg).Error)
+	t.Cleanup(func() { require.NoError(t, db.Unscoped().Delete(&kg).Error) })
+	dst := domain.Class{KindergartenID: kg.ID, Name: "destination"}
+	require.NoError(t, db.Create(&dst).Error)
+	t.Cleanup(func() { require.NoError(t, db.Unscoped().Delete(&dst).Error) })
+
+	// Preflight sees the old snapshot, but the current read inside the move
+	// transaction must see the removal and report a missing class.
+	tx := db.Begin()
+	require.NoError(t, tx.Error)
+	t.Cleanup(func() { require.NoError(t, tx.Rollback().Error) })
+	var snapshot domain.Class
+	require.NoError(t, tx.First(&snapshot, dst.ID).Error)
+	require.NoError(t, db.Delete(&dst).Error)
+	require.NoError(t, tx.First(&snapshot, dst.ID).Error)
+	src := domain.Class{KindergartenID: kg.ID, Name: "source"}
+	require.NoError(t, tx.Create(&src).Error)
+	child := domain.Student{KindergartenID: kg.ID, ClassID: src.ID, Name: "child", Status: 1,
+		Birthday: time.Date(2022, 2, 2, 0, 0, 0, 0, time.UTC), EnrollDate: time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)}
+	require.NoError(t, tx.Create(&child).Error)
+	h := Handler{classSvc: service.NewClassService(repository.NewClassRepo(tx), repository.NewUserRoleRepo(tx), repository.NewOperationLogRepo(tx))}
+	r := gin.New()
+	r.POST("/classes/:id", func(c *gin.Context) {
+		c.Set(middleware.CtxClaimsKey, &auth.AccessClaims{UserID: "999", KindergartenID: kg.ID, Roles: []string{"admin"}})
+		h.AdjustClassStudents(c)
+	})
+	for _, mode := range []string{"move_in", "move_out"} {
+		id, from := dst.ID, src.ID
+		if mode == "move_out" {
+			id, from = src.ID, dst.ID
+		}
+		body := fmt.Sprintf(`{"action":%q,"from_class_id":%d,"student_ids":[%d]}`, mode, from, child.ID)
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/classes/%d", id), strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		r.ServeHTTP(w, req)
+		require.Equal(t, http.StatusNotFound, w.Code, mode)
+		require.JSONEq(t, `{"code":40400,"message":"班级不存在","data":null}`, w.Body.String())
+		var saved domain.Student
+		require.NoError(t, tx.First(&saved, child.ID).Error)
+		require.Equal(t, src.ID, saved.ClassID)
+	}
 }

@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"testing"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"kindergarten-server/internal/repository"
 	"kindergarten-server/internal/service"
 )
 
@@ -27,6 +29,11 @@ func TestTeacherNoticeErrorMapsInvalidParamsTo400(t *testing.T) {
 	}{
 		{"invalid params", service.ErrTeacherInvalidParams, 400, 40014},
 		{"notice state", service.ErrTeacherNoticeState, 400, 40012},
+		{"changed audience", repository.ErrNoticeAuthorityChanged, 409, 40900},
+		{"parent app suspended", fmt.Errorf("reminder: %w", service.ErrPairForbidden), 403, 40300},
+		{"target class outside grant", fmt.Errorf("assignment: %w", service.ErrTokenRevoked), 403, 40300},
+		{"pair evidence", service.ErrPairUnavailable, 503, 50300},
+		{"authorization source", service.ErrAuthStorageUnavailable, 503, 50300},
 		{"not found", service.ErrTeacherNotFound, 404, 40400},
 	}
 	for _, tc := range cases {
@@ -136,4 +143,30 @@ func TestTeacherNoticeListQueryUnconfirmedAndCategory(t *testing.T) {
 	require.True(t, ok)
 	assert.Nil(t, filter.Status)
 	assert.False(t, filter.Unconfirmed)
+}
+
+func TestDedicatedContactDirectoryHTTP(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, tc := range []struct {
+		name   string
+		source error
+		status int
+	}{
+		{"session", service.ErrTokenRevoked, 401},
+		{"directory", service.ErrAuthStorageUnavailable, 503},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, render := range []func(*gin.Context, error){
+				func(c *gin.Context, err error) { teacherPortalErr(c, err, "fallback") },
+				teacherTaskCheckinHistoryErr,
+			} {
+				w := httptest.NewRecorder()
+				c, _ := gin.CreateTestContext(w)
+				c.Request = httptest.NewRequest("GET", "/", nil)
+				render(c, fmt.Errorf("internal member detail: %w", tc.source))
+				assert.Equal(t, tc.status, w.Code)
+				assert.NotContains(t, w.Body.String(), "internal member detail")
+			}
+		})
+	}
 }

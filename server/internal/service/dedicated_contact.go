@@ -62,7 +62,38 @@ func (r contactRoster) forUser(u *domain.User) (string, *ContactState) {
 	return c.Phone, &ContactState{Confirmed: c.Active && c.Confirmed, AuthVersion: c.AuthVersion}
 }
 
-func loadRoster(ctx context.Context, db *gorm.DB, kgID uint64, role string, ids []uint64) (contactRoster, error) {
+// Admin reads must scope display fields as well as the roster phone.
+// The portal uses its own authorization and contact rules below.
+type adminRoster struct {
+	contacts contactRoster
+	displays map[uint64]repository.RosterDisplay
+}
+
+func (r adminRoster) forUser(u *domain.User) (repository.RosterDisplay, string, *ContactState) {
+	phone, state := r.contacts.forUser(u)
+	return r.displays[u.ID], phone, state
+}
+
+// Older editors echo the complete form. Compare that echo with the garden
+// label, and require current, unique local ownership for any account change.
+func rosterEditDisplay(ctx context.Context, tx *gorm.DB, actor SupportActor, uid uint64) (repository.RosterDisplay, bool, error) {
+	display, writable, err := repository.LockRosterEdit(ctx, tx, actor.KindergartenID, uid, actor.memberRole())
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return repository.RosterDisplay{}, false, ErrDedicatedContactReview
+	}
+	return display, writable, err
+}
+
+func loadRoster(ctx context.Context, db *gorm.DB, kgID uint64, role string, ids []uint64) (adminRoster, error) {
+	contacts, err := loadRosterContacts(ctx, db, kgID, role, ids)
+	if err != nil {
+		return adminRoster{}, err
+	}
+	displays, err := repository.LoadRosterDisplays(ctx, db, kgID, role, ids)
+	return adminRoster{contacts: contacts, displays: displays}, err
+}
+
+func loadRosterContacts(ctx context.Context, db *gorm.DB, kgID uint64, role string, ids []uint64) (contactRoster, error) {
 	kg, err := contactGarden(db.WithContext(ctx), kgID, false)
 	if err != nil || kg.AppChannel == domain.AppChannelShared {
 		return nil, err
@@ -93,8 +124,14 @@ func loadRoster(ctx context.Context, db *gorm.DB, kgID uint64, role string, ids 
 // unreviewed legacy accounts, disabled profiles or removed roles.
 func loadPortalRoster(ctx context.Context, db *gorm.DB, kgID uint64, role string, ids []uint64) (contactRoster, error) {
 	kg, err := contactGarden(db.WithContext(ctx), kgID, false)
-	if err != nil || kg.AppChannel == domain.AppChannelShared {
+	if err != nil {
 		return nil, err
+	}
+	if m, dedicated := sessionFrom(ctx); dedicated && (m.app.KindergartenID != kgID || kg.AppChannel != domain.AppChannelDedicated) {
+		return nil, ErrTokenRevoked
+	}
+	if kg.AppChannel == domain.AppChannelShared {
+		return nil, nil
 	}
 	roster := make(contactRoster, len(ids))
 	if len(ids) == 0 {

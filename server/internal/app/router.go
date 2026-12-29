@@ -61,6 +61,7 @@ func NewRouter(h *AppHandler, e *casbin.Enforcer, secret JWTSecret, platformSecr
 		// 启动打成 503；公开只读数据没有暴力破解面（见 RateLimitFailOpen）。
 		publicBrandLimit := middleware.RateLimitFailOpen(h.rdb, "public_brand", 300, time.Minute)
 		v1.GET("/public/kindergartens/:public_code", publicBrandLimit, h.inner.GetPublicKindergartenBrand)
+		v1.GET("/public/miniapps/parent-target", middleware.RateLimit(h.rdb, "miniapp_target", 60, time.Minute), h.inner.PublicParentTarget)
 
 		// 平台方：独立信任域，凭证 scope=platform（ADR-0014）。
 		// 登录与续期是唯一不需要平台凭证的两个端点；登录额外挂
@@ -119,6 +120,7 @@ func NewRouter(h *AppHandler, e *casbin.Enforcer, secret JWTSecret, platformSecr
 		if h.dedicatedOnly {
 			authed.Use(middleware.RequireDedicatedMiniapp)
 		}
+		authed.Use(h.inner.RequireDedicatedSession)
 		// 首登强制改密（#198）：必须在 Casbin/ModuleGate 之前，未改密的管理端
 		// 会话连权限判定都不该走到。只作用于 admin_web 凭证。
 		authed.Use(middleware.RequirePasswordChange(h.passwordChange))
@@ -129,6 +131,7 @@ func NewRouter(h *AppHandler, e *casbin.Enforcer, secret JWTSecret, platformSecr
 		authed.Use(middleware.CasbinRBAC(e))
 		// 功能授权裁剪：只对 premium 模块生效，base 路由直接放行（ADR-0012）。
 		authed.Use(middleware.ModuleGate(moduleAuthz))
+		authed.Use(h.inner.ScopePrivateMedia)
 		{
 			// 退出登录
 			authed.POST("/auth/logout", h.inner.Logout)

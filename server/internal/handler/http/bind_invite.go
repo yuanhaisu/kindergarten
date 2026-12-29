@@ -48,6 +48,12 @@ func (h *Handler) BindInvite(c *gin.Context) {
 	})
 	if err != nil {
 		switch {
+		case errors.Is(err, service.ErrTokenRevoked):
+			response.ErrUnauthorized(c, "当前身份已变更，请重新登录")
+		case errors.Is(err, service.ErrAuthStorageUnavailable):
+			response.ErrUnavailable(c, "暂时无法核实成员身份，请稍后再试")
+		case errors.Is(err, service.ErrClientIdentityConflict):
+			response.ErrConflict(c, "当前绑定需要由园所核实，请联系园所管理员")
 		case errors.Is(err, service.ErrClientUnavailable):
 			log.L(c.Request.Context()).Warn("bind invite rejected: client unavailable", "app_id", claims.AppID)
 			response.ErrForbidden(c, "小程序客户端未注册或已停用，请更新小程序后重试")
@@ -78,6 +84,8 @@ func (h *Handler) BindInvite(c *gin.Context) {
 		return
 	}
 
-	h.recordAuthAudit(c, "bind_invite", claims.AppID, result)
+	if claims.Dedicated == nil {
+		h.recordAuthAudit(c, "bind_invite", claims.AppID, result)
+	}
 	response.OK(c, result)
 }

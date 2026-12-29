@@ -12,7 +12,8 @@ import (
 )
 
 type AuditRepo struct {
-	db *gorm.DB
+	guard NoticeGuard
+	db    *gorm.DB
 }
 
 func NewAuditRepo(db *gorm.DB) *AuditRepo {
@@ -82,7 +83,7 @@ func (r *AuditRepo) ListAudits(
 			ca.target_id,
 			ca.status,
 			ca.submitter_id,
-			COALESCE(u.nickname, '') AS submitter_nick,
+			` + RosterNicknameSQL("u", "ca.kindergarten_id", "") + ` AS submitter_nick,
 			COALESCE(c.name, '') AS class_name,
 			COALESCE(n.title, '') AS notice_title,
 			COALESCE(n.content, '') AS notice_content,

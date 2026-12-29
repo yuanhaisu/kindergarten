@@ -2,6 +2,26 @@ package domain
 
 import "time"
 
+// ClassAlbumRetentionWindow includes the instant exactly 90 days after graduation.
+const ClassAlbumRetentionWindow = 90 * 24 * time.Hour
+
+// RetainsClassAlbum is a dedicated child's eligibility outside active enrollment.
+// The caller must still verify the class, garden and current guardian relationship.
+func (s *Student) RetainsClassAlbum(now time.Time) bool {
+	if s == nil {
+		return false
+	}
+	switch s.Status {
+	case 0: // pending enrollment
+		return true
+	case 2: // graduated
+		return s.StatusChangedAt != nil && !s.StatusChangedAt.After(now) &&
+			now.Sub(*s.StatusChangedAt) <= ClassAlbumRetentionWindow
+	default:
+		return false
+	}
+}
+
 // Student 学生
 type Student struct {
 	SoftDeleteModel

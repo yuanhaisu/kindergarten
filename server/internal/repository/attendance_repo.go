@@ -123,7 +123,7 @@ func (r *AttendanceRepo) effectiveRecords(ctx context.Context, kg uint64, classI
 	if err := query("attendances").
 		Joins("LEFT JOIN attendance_resolutions ar ON ar.kindergarten_id=a.kindergarten_id AND ar.student_id=a.student_id AND ar.day=a.date AND ar.attendance_id=a.id").
 		Joins("LEFT JOIN users reviewer ON reviewer.id=ar.reviewer_id").
-		Select(identity+"a.id,a.date,a.status,a.check_in_time,a.remark,ar.decision,ar.created_at AS resolved_at,ar.reviewer_id,reviewer.nickname AS reviewer_name").Where("a.date >= ? AND a.date < ?", from, to).Scan(&rows).Error; err != nil {
+		Select(identity+"a.id,a.date,a.status,a.check_in_time,a.remark,ar.decision,ar.created_at AS resolved_at,ar.reviewer_id,"+RosterNicknameSQL("reviewer", "a.kindergarten_id", "")+" AS reviewer_name").Where("a.date >= ? AND a.date < ?", from, to).Scan(&rows).Error; err != nil {
 		return nil, err
 	}
 	if err := query("leave_requests").Select(identity+"a.start_date,a.end_date").Where("a.status=? AND a.start_date < ? AND a.end_date >= ?", domain.LeaveStatusApproved, to, from).Scan(&leaves).Error; err != nil {

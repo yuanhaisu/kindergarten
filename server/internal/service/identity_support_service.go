@@ -133,6 +133,36 @@ func NewIdentitySupportService(
 	}
 }
 
+// The initial platform lookup is a lock-order hint, never an authorization.
+// Rebuild the scope from the locked identity and client before any mutation.
+type unbindScope struct {
+	appID, kind, role  string
+	clientID, gardenID uint64
+}
+
+func identityUnbindScope(appID string, client *domain.Client) unbindScope {
+	if client == nil {
+		return unbindScope{appID: appID}
+	}
+	return unbindScope{appID: appID, clientID: client.ID, kind: client.ScopeKind, gardenID: client.ScopeID, role: client.Role}
+}
+
+func (s *IdentitySupportService) platformUnbindScope(ctx context.Context, uid, identityID uint64) (unbindScope, error) {
+	var identity domain.UserIdentity
+	err := s.db.WithContext(ctx).Select("app_id").Where("id=? AND user_id=?", identityID, uid).Take(&identity).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return unbindScope{}, ErrSupportIdentityNotFound
+	}
+	if err != nil {
+		return unbindScope{}, err
+	}
+	client, err := repository.NewClientRepo(s.db).FindByAppID(ctx, identity.AppID)
+	if err != nil {
+		return unbindScope{}, err
+	}
+	return identityUnbindScope(identity.AppID, client), nil
+}
+
 // UnbindIdentity 把指定身份从账号上解绑。
 //
 // 保留任职和历史记录。身份删除、对应授权撤销与审计在同一事务内。
@@ -155,6 +185,15 @@ func (s *IdentitySupportService) UnbindIdentity(
 		return nil, err
 	}
 
+	// Do not start a repeatable-read snapshot before taking the garden lock.
+	// Media signing and sensitive writes take this same lock before the user.
+	var target unbindScope
+	if actor.Kind == SupportActorPlatform {
+		target, err = s.platformUnbindScope(ctx, userID, identityID)
+		if err != nil {
+			return nil, err
+		}
+	}
 	var unbound domain.UserIdentity
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if actor.Kind == SupportActorAdmin {
@@ -170,9 +209,16 @@ func (s *IdentitySupportService) UnbindIdentity(
 					return err
 				}
 			}
-		} else if _, err := lockUser(tx, userID, ErrSupportUserNotFound); err != nil {
+		} else {
+			if target.kind == domain.ClientScopeKindergarten {
+				if _, err := contactGarden(tx, target.gardenID, true); err != nil {
+					return err
+				}
+			}
 			// Serialize platform unbinds with invitation rotation and binding.
-			return err
+			if _, err := lockUser(tx, userID, ErrSupportUserNotFound); err != nil {
+				return err
+			}
 		}
 		// A row scoped to another app is indistinguishable from a missing identity.
 		var row domain.UserIdentity
@@ -186,11 +232,14 @@ func (s *IdentitySupportService) UnbindIdentity(
 		if row.UserID != userID {
 			return ErrSupportIdentityNotFound
 		}
-		if err := tx.Delete(&domain.UserIdentity{}, row.ID).Error; err != nil {
-			return err
-		}
 		client, err := repository.NewClientRepo(tx.Clauses(clause.Locking{Strength: "UPDATE"})).FindByAppID(ctx, row.AppID)
 		if err != nil {
+			return err
+		}
+		if actor.Kind == SupportActorPlatform && target != identityUnbindScope(row.AppID, client) {
+			return ErrSupportIdentityNotFound
+		}
+		if err := tx.Delete(&domain.UserIdentity{}, row.ID).Error; err != nil {
 			return err
 		}
 		if client != nil && client.AppID == row.AppID {
@@ -275,7 +324,8 @@ func (s *IdentitySupportService) ViewUser(
 		if err != nil {
 			return nil, err
 		}
-		user.Phone, _ = roster.forUser(user)
+		display, phone, _ := roster.forUser(user)
+		user.Nickname, user.Phone = display.Nickname, phone
 	}
 	return &SupportUserView{
 		UserID:      user.ID,
