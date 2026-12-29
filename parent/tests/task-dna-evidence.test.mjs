@@ -13,8 +13,7 @@ function sha256(path) {
   return createHash("sha256").update(readFileSync(path).toString("utf8").replace(/\r\n/g, "\n")).digest("hex")
 }
 
-// 历次复核都保留旧版脚本，模板和样式必须与各自原文一致。只允许候选中的这一组变化。
-// 按降序恢复原行，各个摘要再用 LF 全文核对，避免候选更新给旧证据重新指定输入。
+// 逐版恢复原文，各个摘要再用 LF 全文核对，避免候选更新给旧证据重新指定输入。
 const indexPath = "parent/src/pages/tasks/index.vue"
 const expectedSources = {
   [indexPath]: ["fcd06b0bde5ff8efc5ef73c4530e6fe3fc140061243d9da295238e7b11d647c5", "a2bc2c98a4b36d869e97a1fb8d3a27a3762c2892861b06276f9380a904f274e0"],
@@ -26,7 +25,43 @@ const resume = JSON.parse(readFileSync(join(ROOT, "docs/design/history/parent-in
 const detailResume = "8dbdcba75d228a7371e6e7c68a0119e1cf29067a6df630bd2ba35145ff557dd7"
 const readPage = path => readFileSync(join(ROOT, path), "utf8").replace(/\r\n/g, "\n")
 
-// 仅还原任务快照移动的那一段。当前候选、移动前、续期守卫和原始验收分别验全文。
+// 2d793e3c 只在脚本三处和模板一处加入原照片选择保护，未改样式。
+// 核验独立候选后，按此次差异从下往上恢复 0336b26d，再接入原来的校验。
+const photoSnapshot = JSON.parse(readFileSync(join(ROOT, "docs/design/history/parent-dmp-task-photo-1229.json"), "utf8"))
+const photoDetail = "19079cb4fbeecd58a4294acac86f1e167fcc87c862d95a4ae4d1c70dfdbd9544"
+function restorePhotoChoice(source, snapshot = photoSnapshot) {
+  assert.equal(snapshot.app, "parent")
+  assert.equal(snapshot.pages[detailPath], photoDetail)
+  assert.equal(createHash("sha256").update(source).digest("hex"), photoDetail)
+  const lines = source.split("\n")
+  function restore(section, line, added, original = []) {
+    const start = line - 1
+    const end = start + added.length
+    const open = lines.indexOf(section === "script" ? "<script setup>" : "<template>")
+    assert.ok(open >= 0 && open < start && end <= lines.indexOf(`</${section}>`))
+    assert.deepEqual(lines.slice(start, end), added)
+    lines.splice(start, added.length, ...original)
+  }
+  restore("template", 936, [
+    '          <view v-if="needsMediaChoice" class="media-copy">',
+    '            <text class="media-title" role="alert">原照片暂时无法显示</text>',
+    '            <text class="media-note">请添加新照片，或移除原照片后再提交</text>',
+    '            <DnaButton type="ghost" size="md" :block="false" :disabled="uploading || submitting" @click="removeMedia">移除原照片</DnaButton>',
+    '          </view>',
+    '          <view v-else class="media-copy">'
+  ], ['          <view class="media-copy">'])
+  restore("script", 331, ["      dedicated: Boolean(config.dedicated),"])
+  restore("script", 250, ["    dedicated: Boolean(config.dedicated),"])
+  restore("script", 163, [
+    "const needsMediaChoice = computed(() => !mediaChanged.value && !formMediaPreview.value && originalMediaId.value > 0)",
+    "const canSubmit = computed(() => !submitting.value && !uploading.value && !needsMediaChoice.value && !submissionError({"
+  ], ["const canSubmit = computed(() => !submitting.value && !uploading.value && !submissionError({"])
+  const previous = lines.join("\n")
+  assert.equal(createHash("sha256").update(previous).digest("hex"), runtimeDetail)
+  return previous
+}
+
+// 仅还原任务快照移动的那一段。移动前后、续期守卫和原始验收分别验全文。
 const runtime = JSON.parse(readFileSync(join(ROOT, "docs/design/history/parent-dmp-runtime-1228.json"), "utf8"))
 const runtimeDetail = "5f572464a06e7816fde3318f7d410d77fbf60ab331ad9de8fa5f8d4e43dae259"
 function restoreAsyncDetail(source, snapshot = runtime.pages[detailPath]) {
@@ -57,9 +92,9 @@ function recoverTask(path, source, record = recovery[path]) {
   assert.equal(record.previous, previous)
   assert.equal(lifetime.pages[path], current)
   if (path === detailPath) {
-    // 只允许这次回调参数变化。还原后仍须逐字节通过前两次候选与原验收校验。
+    // 先逐版撤销照片选择和快照移动，再核验续期守卫及更早的候选。
     assert.equal(resume.pages[path], detailResume)
-    source = restoreAsyncDetail(source)
+    source = restoreAsyncDetail(restorePhotoChoice(source))
     assert.equal(digest(source), detailResume)
     const changed = "markTaskRead(id, scoped.sid, active).catch("
     assert.equal(source.split(changed).length, 2)
@@ -194,12 +229,37 @@ test("任务详情双重核对拒绝脚本、模板、旧证据和候选摘要�
   assert.throws(() => checkDetailRevision(entry, source, detailOriginal))
 })
 
+test("原照片选择候选只允许指定的脚本和模板变化，不能调换新旧输入或重写历史", () => {
+  const source = readPage(detailPath)
+  const previous = restorePhotoChoice(source)
+  assert.notEqual(photoDetail, runtimeDetail)
+  assert.equal(previous.slice(previous.indexOf("\n</template>")), source.slice(source.indexOf("\n</template>")))
+  assert.throws(() => restorePhotoChoice(previous))
+  assert.throws(() => restorePhotoChoice(source, runtime))
+  assert.throws(() => restorePhotoChoice(source, { ...photoSnapshot, app: "teacher" }))
+  assert.throws(() => restoreAsyncDetail(source))
+  assert.throws(() => restoreAsyncDetail(previous, photoDetail))
+  for (const part of ["!needsMediaChoice.value", "原照片暂时无法显示", "照片（可选）", "</style>"]) {
+    assert.ok(source.includes(part))
+    const changed = source.replace(part, part + " ")
+    assert.throws(() => restorePhotoChoice(changed))
+    const pages = { ...photoSnapshot.pages, [detailPath]: createHash("sha256").update(changed).digest("hex") }
+    assert.throws(() => restorePhotoChoice(changed, { ...photoSnapshot, pages }))
+  }
+  for (const part of ["const canSubmit =", '<view class="media-copy">', "</style>"]) {
+    assert.ok(previous.includes(part))
+    assert.throws(() => restoreAsyncDetail(previous.replace(part, part + " ")))
+  }
+})
+
 test("微信异步加载候选只接受指定的快照位置，不接受旧版冒充现行输入", () => {
   const source = readPage(detailPath)
-  const before = restoreAsyncDetail(source)
+  const asyncSource = restorePhotoChoice(source)
+  const before = restoreAsyncDetail(asyncSource)
   assert.equal(createHash("sha256").update(before).digest("hex"), detailResume)
-  assert.equal(before.slice(before.indexOf("</script>")), source.slice(source.indexOf("</script>")))
-  assert.throws(() => restoreAsyncDetail(source, detailResume))
+  assert.equal(before.slice(before.indexOf("</script>")), asyncSource.slice(asyncSource.indexOf("</script>")))
+  assert.throws(() => restoreAsyncDetail(asyncSource, detailResume))
+  assert.throws(() => restoreAsyncDetail(before))
   assert.throws(() => recoverTask(detailPath, before))
   assert.throws(() => recoverTask(detailPath, source.replace("getToken() && taskSelectionKey()", "null")))
   assert.throws(() => recoverTask(detailPath, source + "\n"))
