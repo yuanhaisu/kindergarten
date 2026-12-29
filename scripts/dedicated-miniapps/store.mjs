@@ -13,7 +13,7 @@ function archived(store, directory) {
   const path = join(store, directory)
   check(lstatSync(path).isDirectory() && readdirSync(path).sort().join() === 'candidate.json,parent,teacher',
     '候选目录含非发行文件、链接或缺少一端')
-  const row = record(join(path, 'candidate.json'), fields)
+  const row = record(join(path, 'candidate.json'), fields, '历史候选清单')
   check(directory === folder(row) && /^[a-f0-9]{40}$/.test(row.source_commit) && /^v\d+\.\d+\.\d+$/.test(row.node_version) &&
     Number.isSafeInteger(row.revision) && row.revision > 0 &&
     version(row.teacher_version) && version(row.parent_version) && version(row.brand_version) &&

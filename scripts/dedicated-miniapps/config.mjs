@@ -16,9 +16,17 @@ export function regular(file, limit) {
 }
 
 // 配置只允许扁平标量。JSON.parse 会吞掉重名键，逐个计算键和值的字符串字面量数。
-export function record(file, keys) {
-  const text = new TextDecoder('utf-8', { fatal: true }).decode(regular(file, 8192))
-  const row = JSON.parse(text)
+export function record(file, keys, label = '发行记录') {
+  // 保留 BOM 交给 JSON.parse 拒绝。Go 发行目录使用无符号整数，不能让
+  // JS 先把小数、指数或精度溢出的编号转换成看似合法的整数。
+  const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(regular(file, 8192))
+  const row = JSON.parse(text, (key, value, context) => {
+    if (typeof value === 'number') {
+      check(Number.isSafeInteger(value) && value >= 0 && context?.source === String(value),
+        label + '中的数字须为安全范围内的无符号十进制整数')
+    }
+    return value
+  })
   check(row && Object.getPrototypeOf(row) === Object.prototype &&
     Object.keys(row).length === keys.length && keys.every(key => Object.hasOwn(row, key)) &&
     Object.values(row).every(v => ['string', 'boolean', 'number'].includes(typeof v)) &&
