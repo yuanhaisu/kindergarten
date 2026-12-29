@@ -63,8 +63,8 @@
 
 | 动作 | 结果 | 目标 / 参数 |
 |---|---|---|
-| 点「撤回申请」 | 打开确认 sheet；确认后状态变已取消 | `PUT /parent/leaves/:id/cancel` |
-| 撤回成功 | 本地状态变「已取消」；返回 08 后刷新为同一状态 | `PUT /parent/leaves/:id/cancel` |
+| 点「撤回申请」 | 打开确认 sheet；确认后状态变已取消 | `PUT /parent/leaves/:id/cancel?student_id` |
+| 撤回成功 | 本地状态变「已取消」；返回 08 后刷新为同一状态 | `PUT /parent/leaves/:id/cancel?student_id` |
 | 点「重新提交」 | 打开新建请假，预填原事由 | `09?from=10&reason=...` |
 | 点返回 | 回 08；无历史时回到请假列表 | `08-leave-index` |
 | 点凭证 | 打开真实附件大图 | `attachments[].file_url` |
@@ -72,6 +72,8 @@
 | 已同意/已拒绝 | 只读，无动作 | — |
 
 ## 7. 业务规则
+
+专属端查看和撤销都带当前在读孩子的 `student_id` 查询参数。申请人即使有两名在读孩子，也不能在一个孩子的上下文内查看、修改或撤销另一个孩子的申请。跨孩子的申请按不存在处理，不显示原事由和凭证。
 
 1. **状态机**：待审批 → 已同意 / 已拒绝 / 已取消；只有待审批可撤回。
 2. **撤回即终态**：撤回后状态变 `cancelled`；不得再审批；需重新提交。
@@ -86,10 +88,10 @@
 
 | 能力 | 契约 | 关键字段 | 状态 |
 |---|---|---|---|
-| 请假详情 | `GET /parent/leaves/:id` | `leave_type,leave_type_label,reason,start_date,end_date,days,attachments,status,status_label,reviewer,reviewed_at,review_remark,created_at` | 已有 |
-| 撤回 | `PUT /parent/leaves/:id/cancel` | 响应 `status=3,status_label=已取消` | 已有 |
-| 修改 | `PUT /parent/leaves/:id` | 仅待审批可改 | 设计未接 |
-| 新建 | `POST /parent/leaves` | 重新提交 | 09 使用 |
+| 请假详情 | `GET /parent/leaves/:id?student_id` | `leave_type,leave_type_label,reason,start_date,end_date,days,attachments,status,status_label,reviewer,reviewed_at,review_remark,created_at` | 已有 |
+| 撤回 | `PUT /parent/leaves/:id/cancel?student_id` | 响应 `status=3,status_label=已取消` | 已有 |
+| 修改 | `PUT /parent/leaves/:id?student_id` | 仅待审批可改 | 设计未接 |
+| 新建 | `POST /parent/leaves?student_id` | 重新提交 | 09 使用 |
 
 **已收口**：
 

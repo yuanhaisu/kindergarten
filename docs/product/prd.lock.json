@@ -136,7 +136,7 @@
         "hash": "65bc692c66153857a0581c2136d689d804c7d5c8d0c9ebbc0a146be5985f3042"
       },
       "contracts": {
-        "backend/api/api-teacher/04-notices.md": "43ad0ae1a48410be003c9f73551b79631913eadde6dfba9b2bd772d0b1425271"
+        "backend/api/api-teacher/04-notices.md": "227de07a8ca06f79e4e8ebaafd2d4cf87c2aca16bd4e493d19aa0d8c2f87f1ab"
       },
       "states": [
         "default",
@@ -147,7 +147,7 @@
         "error"
       ],
       "reviewedAt": "2026-12-29",
-      "reason": "DMP ea1d2439，核对列表与详情入口，每次按 ID 取详情，列表状态不授予编辑权限。"
+      "reason": "DMP 通知列表只打开目标详情，新增原件预览字段仅由编辑页使用。核对列表入口与作者权限后确认无需变更。"
     },
     "teacher/08a-notice-detail": {
       "scope": "v1",
@@ -163,10 +163,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-08a-notice-detail.md",
-        "hash": "2b8bb9e010bcb060bea6052ac4ade736ddea3dbab4f76955595ae184d6325611"
+        "hash": "38232f0b48b187b112e09824732ff258b85ee05a1eeebfe88161bee1846655b6"
       },
       "contracts": {
-        "backend/api/api-teacher/04-notices.md": "43ad0ae1a48410be003c9f73551b79631913eadde6dfba9b2bd772d0b1425271"
+        "backend/api/api-teacher/04-notices.md": "227de07a8ca06f79e4e8ebaafd2d4cf87c2aca16bd4e493d19aa0d8c2f87f1ab"
       },
       "states": [
         "published",
@@ -178,7 +178,7 @@
         "error"
       ],
       "reviewedAt": "2026-12-29",
-      "reason": "DMP ea1d2439，核对定时作者、同班只读与他人草稿，PUT 拒绝时保留原投递，直达 03 再核验。"
+      "reason": "DMP 核对原作者无目标草稿和定时通知的编辑、审核与签发前移除原图。补充详情 ID 与编辑预览的关联约束。"
     },
     "teacher/08b-notice-receipts": {
       "scope": "v1",
@@ -197,7 +197,7 @@
         "hash": "30cc8455463e21f2d2b1092a884e304daa40128aa6b37997aa1807bb03680a30"
       },
       "contracts": {
-        "backend/api/api-teacher/04-notices.md": "43ad0ae1a48410be003c9f73551b79631913eadde6dfba9b2bd772d0b1425271"
+        "backend/api/api-teacher/04-notices.md": "227de07a8ca06f79e4e8ebaafd2d4cf87c2aca16bd4e493d19aa0d8c2f87f1ab"
       },
       "states": [
         "unread",
@@ -211,7 +211,7 @@
         "error"
       ],
       "reviewedAt": "2026-12-29",
-      "reason": "DMP ea1d2439，复核 08b 只读状态和名单。编辑权限不改变回执，草稿及定时仍不请求名单。"
+      "reason": "DMP 编辑预览不创建通知与回执。核对本页按已发布通知编号读取回执和催读，接口字段及分母不变。"
     },
     "teacher/09-tasks-index": {
       "scope": "v1",
@@ -694,17 +694,17 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-08-leave-index.md",
-        "hash": "596440f9386e6752039221581515ca1415aeff6b74ced8b168b582eb225c4d91"
+        "hash": "08c2ae15f5885389e74270f599229545198ac30f8222691d0b22ea6c7c852ed6"
       },
       "contracts": {
-        "backend/api/api-parent/03-leave.md": "dbefce3920891c22850ad44604587b3226573cd36378a48e6820dec992a5f8f7"
+        "backend/api/api-parent/03-leave.md": "670dd2d756f299ee8c5efbd3437b8adebbd1f5c2dc6ca40c44133c03497468a0"
       },
       "states": [
         "default",
         "empty"
       ],
-      "reviewedAt": "2026-12-11",
-      "reason": "A06/#310 请假列表 DNA B 实现与 PRD 收口；runtime evidence pending"
+      "reviewedAt": "2026-12-29",
+      "reason": "DMP 两个在读同胞分别发起申请，核对列表仅含已选孩子，状态筛选不改变统计。共享园沿用本园申请人统计。"
     },
     "parent/09-leave-create": {
       "scope": "v1",
@@ -720,17 +720,17 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-09-leave-create.md",
-        "hash": "d7ea6f54a854661460817d43500d0f3d64a4b429125e79a251f21b5c0f589aa9"
+        "hash": "5eea08e414f12b9dd4f7752cc6a5a2b24d28e44d6025816594c74266c25efca8"
       },
       "contracts": {
-        "backend/api/api-parent/03-leave.md": "dbefce3920891c22850ad44604587b3226573cd36378a48e6820dec992a5f8f7"
+        "backend/api/api-parent/03-leave.md": "670dd2d756f299ee8c5efbd3437b8adebbd1f5c2dc6ca40c44133c03497468a0"
       },
       "states": [
         "default",
         "error"
       ],
-      "reviewedAt": "2026-12-05",
-      "reason": "Head 1a5e44da；parent/09-leave-create PRD 行为真实点击验收 PASS。"
+      "reviewedAt": "2026-12-29",
+      "reason": "DMP 合成 HTTP 已核对创建时显式选择孩子，查询参数和请求体必须一致。仅传请求体和跨孩请求均拒绝。"
     },
     "parent/10-leave-detail": {
       "scope": "v1",
@@ -746,10 +746,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-10-leave-detail.md",
-        "hash": "0a708b465f5485d52a3ab8581293d9b93a725f5a2657d254afce564499fb8a13"
+        "hash": "8a487c5dd731935cce936231d72102a0f1cebb973f4ebd091d352562c9e04db9"
       },
       "contracts": {
-        "backend/api/api-parent/03-leave.md": "dbefce3920891c22850ad44604587b3226573cd36378a48e6820dec992a5f8f7"
+        "backend/api/api-parent/03-leave.md": "670dd2d756f299ee8c5efbd3437b8adebbd1f5c2dc6ca40c44133c03497468a0"
       },
       "states": [
         "default",
@@ -757,8 +757,8 @@
         "approved",
         "rejected"
       ],
-      "reviewedAt": "2026-12-17",
-      "reason": "377e62b8 复核共享 review-states 条件入口，未指定 state 时不改变默认流程，状态脚本仅用于原型"
+      "reviewedAt": "2026-12-29",
+      "reason": "DMP 已核对同胞之间的查看、修改和撤销被拒绝。本人已选孩子可改撤，详情附件不随修改替换。"
     },
     "parent/02-login": {
       "scope": "v1",
@@ -804,7 +804,7 @@
       },
       "contracts": {
         "backend/api/api-common.md": "67cd16fcf38391e5b22b1cf01c19d605b50cff181da5eaf3a7f6dc66e240caf9",
-        "backend/api/api-parent/09-student.md": "c803930bf7d3a1fa71524e0f3d24098362e0a1af1d53edece23b762748409306"
+        "backend/api/api-parent/09-student.md": "c1a8bcfb0b453192a8e1c8911e91ca99372df032128034fcee2cf100e5faede5"
       },
       "states": [
         "default",
@@ -815,8 +815,8 @@
         "notfound",
         "network"
       ],
-      "reviewedAt": "2026-12-27",
-      "reason": "学号加绑仍使用学生接口，重复加绑的 409 与本次微信身份冲突分开处理"
+      "reviewedAt": "2026-12-29",
+      "reason": "DMP 核对学号绑定与角色前置，原头像保留规则只影响绑定后的孩子档案更新，未更改绑定请求或鉴权。"
     },
     "parent/04-consent": {
       "scope": "v1",
@@ -945,18 +945,18 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-27-student.md",
-        "hash": "b15190be15d4d984ad04ad0acf73c855286e653f2ad1133ca4bca138c2217594"
+        "hash": "bf11c453ef0afd36f8dacf402bd44e06e690ea491052339bbb8d1eae5606f3a6"
       },
       "contracts": {
-        "backend/api/api-parent/09-student.md": "c803930bf7d3a1fa71524e0f3d24098362e0a1af1d53edece23b762748409306"
+        "backend/api/api-parent/09-student.md": "c1a8bcfb0b453192a8e1c8911e91ca99372df032128034fcee2cf100e5faede5"
       },
       "states": [
         "default",
         "edit-sheet",
         "saved"
       ],
-      "reviewedAt": "2026-12-17",
-      "reason": "377e62b8 复核共享 review-states 条件入口，未指定 state 时不改变默认流程，状态脚本仅用于原型。9386b0bf 核对园内幼儿 ID、学号冲突、切园与旧会话隔离"
+      "reviewedAt": "2026-12-29",
+      "reason": "DMP 已核对有效监护人原样保留同一孩子头像及并发换图。档案页只改健康备注，未新增改头像入口。"
     },
     "parent/29-settings": {
       "scope": "v1",
@@ -1037,15 +1037,15 @@
       "contracts": {
         "backend/api/api-common.md": "67cd16fcf38391e5b22b1cf01c19d605b50cff181da5eaf3a7f6dc66e240caf9",
         "backend/api/api-parent/01-home.md": "f6abb04b7a0bf63b333c9933097b9f43700ecdd90af6f82bcf7cdb0d98c81fb0",
-        "backend/api/api-parent/09-student.md": "c803930bf7d3a1fa71524e0f3d24098362e0a1af1d53edece23b762748409306"
+        "backend/api/api-parent/09-student.md": "c1a8bcfb0b453192a8e1c8911e91ca99372df032128034fcee2cf100e5faede5"
       },
       "states": [
         "default",
         "switch",
         "about"
       ],
-      "reviewedAt": "2026-12-27",
-      "reason": "切园核对原微信身份，区分身份失效和园所资格校验拒绝，不消费身份不符的刷新凭证"
+      "reviewedAt": "2026-12-29",
+      "reason": "DMP 核对当前孩子、孩子列表与个人资料入口。孩子档案更新对原头像的处理未改变选孩、账号头像或本页所读字段。"
     },
     "parent/32-unavailable": {
       "scope": "v1",

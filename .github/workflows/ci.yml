@@ -757,6 +757,9 @@ jobs:
             TestDedicatedHealthBatchLateEnrollment \
             TestDedicatedPickupGuardianRetainsPhoto TestDedicatedWithdrawnTaskPhoto \
             TestDedicatedAlbumEditAfterUploaderRemoval TestDedicatedScheduledNoticeAuthorOnlyHTTP \
+            TestDedicatedNoticeEditAfterAssignmentChange TestDedicatedMediaAdminRetainsNoticeFiles TestDedicatedMediaAdminNoticeTeacherFiles \
+            TestDedicatedStudentAvatarRetainedByOtherGuardian TestDedicatedStudentAvatarRequiresCurrentChildAndGuardian \
+            TestDedicatedStudentAvatarRechecksRetainedSource TestDedicatedStudentAvatarChecksLatestCommittedPhoto \
             TestDedicatedMediaAdminRetainsGardenLogo TestDedicatedMediaAdminRejectsInvalidGardenLogo \
             TestDedicatedMediaAdminRetainsAnnouncementFiles \
             TestDedicatedMediaSigningBoundaryEvidence TestDedicatedMediaSigningBoundaryRetention \
