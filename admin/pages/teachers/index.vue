@@ -325,23 +325,26 @@ async function submit() {
       class_assignments: form.class_assignments.filter((a) => a.class_id > 0),
     }
     if (id) {
-      const { nickname, phone, gender, education, class_assignments } = payload
+      const { nickname, phone, gender, class_assignments } = payload
       const changed = phoneEdited && phone !== currentPhone.value
       const reopenDetail = changed && !!editingContact.value
       // 换号等普通编辑不应撤回其他管理员刚刚完成的调班。
-      const replaceClasses = !assignmentsLocked.value && (!editingContact.value ||
+      const replaceClasses = !assignmentsLocked.value && (
         class_assignments.length !== originalClasses.value.length ||
         class_assignments.some(({ class_id, title }, i) =>
           class_id !== originalClasses.value[i].class_id || title !== originalClasses.value[i].title))
-      const profile = editingContact.value ? {
+      const updates = {
         ...(nickname !== original.value?.nickname ? { nickname } : {}),
         ...(gender && gender !== original.value?.gender ? { gender } : {}),
-      } : { nickname, gender, education }
-      await updateTeacher(id, {
-        ...profile,
         ...(replaceClasses ? { class_assignments } : {}),
         ...(changed ? { phone, original_phone: currentPhone.value } : {}),
-      })
+      }
+      if (!Object.keys(updates).length) {
+        visible.value = false
+        editingId.value = null
+        return reloadRoster()
+      }
+      await updateTeacher(id, updates)
       if (!current()) return reloadRoster()
       if (reopenDetail) detailId.value = id
       ElMessage.success('已更新')

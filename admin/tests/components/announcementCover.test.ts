@@ -9,6 +9,10 @@ import Page from '~/pages/announcements/index.vue'
 const http = { get: vi.fn(), post: vi.fn(), put: vi.fn(), raw: { post: vi.fn() } }
 const message = { error: vi.fn(), success: vi.fn(), warning: vi.fn() }
 const auth = reactive({ sessionVersion: 1, user: { id: 10, roles: [{ role: 'admin', kindergarten_id: 1 }] } })
+const permissions = reactive({
+  loaded: true, manage: true,
+  can: (code: string): boolean => code === 'announcement:view' || (code === 'announcement:manage' && permissions.manage),
+})
 const path = '/admin/announcements'
 const cover = 'https://example.invalid/cover.jpg?signature=new'
 const oldCover = 'https://example.invalid/previous.jpg?signature=old'
@@ -22,7 +26,7 @@ beforeAll(async () => {
   stubResizeObserver()
   const stubs = {
     ref, reactive, computed, nextTick, watch, onMounted, onUnmounted, usePagination,
-    useHttp: () => http, useAuthStore: () => auth, ElMessage: message,
+    useHttp: () => http, useAuthStore: () => auth, usePermissionStore: () => permissions, ElMessage: message,
   }
   Object.entries(stubs).forEach(([k, v]) => vi.stubGlobal(k, v))
   ElementPlus = (await import('element-plus')).default
@@ -30,6 +34,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  permissions.loaded = permissions.manage = true
   http.get.mockResolvedValue({ list: [], total: 0, cover_upload_required: true })
   http.raw.post.mockResolvedValue({ data: { file_url: cover, file_type: 'image' } })
 })
@@ -132,7 +137,7 @@ it.each([true, false])('只编辑已展示的内容，不重写接收角色、�
   await click(wrapper, '编辑')
   await wrapper.get('.el-dialog input[type="text"]').setValue('更新标题')
   await click(wrapper, '保存')
-  expect(http.put).toHaveBeenCalledWith(path + '/1', expect.objectContaining({ title: '更新标题' }))
+  expect(http.put).toHaveBeenCalledWith(path + '/1', { title: '更新标题' })
   for (const field of ['scheduled_at', 'target_roles', 'attachments', 'status', 'cover_url']) {
     expect(http.put.mock.calls[0][1]).not.toHaveProperty(field)
   }
@@ -152,7 +157,7 @@ it('换图期间不能保存，成功后只更新封面，保留原附件和接�
   await flushPromises()
   expect(wrapper.get('img[alt="公告封面"]').attributes('src')).toBe(cover)
   await click(wrapper, '保存')
-  expect(http.put).toHaveBeenCalledWith(path + '/1', expect.objectContaining({ cover_url: cover }))
+  expect(http.put).toHaveBeenCalledWith(path + '/1', { cover_url: cover })
   expect(http.put.mock.calls[0][1]).not.toHaveProperty('attachments')
 })
 
@@ -174,7 +179,7 @@ it('错误格式和超限文件不上传，换图失败时仍可保存正文而�
   await wrapper.get('textarea').setValue('集合时间有变')
   await click(wrapper, '保存')
   const body = http.put.mock.calls[0][1]
-  expect(body.content).toBe('集合时间有变')
+  expect(body).toEqual({ content: '集合时间有变' })
   expect(body).not.toHaveProperty('cover_url')
   expect(body).not.toHaveProperty('attachments')
 })
@@ -185,7 +190,7 @@ it('主动移除封面时发送空串，保留原附件', async () => {
   await click(wrapper, '移除封面')
   expect(wrapper.find('img[alt="公告封面"]').exists()).toBe(false)
   await click(wrapper, '保存')
-  expect(http.put).toHaveBeenCalledWith(path + '/1', expect.objectContaining({ cover_url: '' }))
+  expect(http.put).toHaveBeenCalledWith(path + '/1', { cover_url: '' })
   expect(http.put.mock.calls[0][1]).not.toHaveProperty('attachments')
 })
 
@@ -199,8 +204,9 @@ it('先点第一条再点第二条，第一条的迟到详情不会覆盖第二�
   await flushPromises()
   expect(wrapper.get<HTMLInputElement>('.el-dialog input[type="text"]').element.value).toBe(second.title)
   expect(wrapper.find('img[alt="公告封面"]').exists()).toBe(false)
+  await wrapper.get('.el-dialog input[type="text"]').setValue('第二条新标题')
   await click(wrapper, '保存')
-  expect(http.put).toHaveBeenCalledWith(path + '/2', expect.objectContaining({ title: second.title }))
+  expect(http.put).toHaveBeenCalledWith(path + '/2', { title: '第二条新标题' })
 })
 
 it('取消后重新编辑同一公告，旧上传既不能写回也不能提前解锁保存', async () => {
@@ -229,7 +235,9 @@ it('先前的保存完成时不关闭新表单或沿用旧图', async () => {
   const pending = deferred<unknown>()
   http.put.mockReturnValueOnce(pending.promise)
   await click(wrapper, '编辑')
+  await wrapper.get('textarea').setValue('保存中的内容')
   await click(wrapper, '保存')
+  expect(http.put).toHaveBeenCalledTimes(1)
   await click(wrapper, '取消')
   await click(wrapper, '发布公告')
   await wrapper.get('.el-dialog input[type="text"]').setValue('新公告')
@@ -271,4 +279,72 @@ it('重新登录立即撤下旧公告及封面，迟到上传不能污染当前�
   await wrapper.get('.el-dialog input[type="text"]').setValue('另一园新公告')
   await click(wrapper, '发布')
   expect(http.post).toHaveBeenCalledWith(path, expect.objectContaining({ title: '另一园新公告', cover_url: '' }))
+})
+
+it.each(['view', 'loading'])('只有查看权或权限还在加载时只允许查看公告（%s）', async mode => {
+  permissions.manage = mode === 'loading'
+  permissions.loaded = mode !== 'loading'
+  const wrapper = await withAnnouncements()
+  for (const action of ['发布公告', '编辑', '置顶', '删除']) {
+    expect(wrapper.text()).not.toContain(action)
+  }
+  await click(wrapper, '详情')
+  expect(wrapper.text()).toContain(first.title)
+  expect(wrapper.find('input[type="file"]').exists()).toBe(false)
+  expect(http.raw.post).not.toHaveBeenCalled()
+  expect(http.put).not.toHaveBeenCalled()
+})
+
+it('编辑加载过程中失去管理权限再恢复，旧详情不能打开编辑器', async () => {
+  const wrapper = await withAnnouncements()
+  const pending = deferred<typeof first>()
+  http.get.mockReturnValueOnce(pending.promise)
+  await click(wrapper, '编辑')
+  permissions.manage = false
+  permissions.manage = true
+  pending.resolve(first)
+  await flushPromises()
+  expect(wrapper.find('input[type="file"]').exists()).toBe(false)
+})
+
+it('上传中失去管理权限收起编辑器，迟到图片不能回填', async () => {
+  const wrapper = await withAnnouncements()
+  const pending = deferred<unknown>()
+  await click(wrapper, '编辑')
+  http.raw.post.mockReturnValueOnce(pending.promise)
+  await choose(wrapper)
+  permissions.manage = false
+  await flushPromises()
+  expect(wrapper.find('input[type="file"]').exists()).toBe(false)
+  expect(wrapper.text()).not.toContain('编辑')
+  expect(wrapper.text()).toContain('详情')
+  permissions.manage = true
+  await flushPromises()
+  await click(wrapper, '编辑', 1)
+  pending.resolve({ data: { file_url: cover } })
+  await flushPromises()
+  expect(wrapper.find('img[alt="公告封面"]').exists()).toBe(false)
+  expect(http.put).not.toHaveBeenCalled()
+})
+
+it('未更改或还原输入不产生更新请求，不宣称已更新', async () => {
+  const wrapper = await withAnnouncements()
+  await click(wrapper, '编辑')
+  await wrapper.get('textarea').setValue('临时输入')
+  await wrapper.get('textarea').setValue('')
+  await click(wrapper, '保存')
+  expect(http.put).not.toHaveBeenCalled()
+  expect(message.success).not.toHaveBeenCalled()
+})
+
+it('明确清空内容、关闭重要并开启置顶时保留空值与布尔差异，不带出原始标题', async () => {
+  const wrapper = await withAnnouncements()
+  http.get.mockResolvedValueOnce({ ...first, title: '  春游  ', content: '集合', is_important: true, is_top: false })
+  await click(wrapper, '编辑')
+  await wrapper.get('textarea').setValue('')
+  const flags = wrapper.findAll('.el-dialog .el-switch')
+  expect(flags).toHaveLength(2)
+  for (const flag of flags) await flag.trigger('click')
+  await click(wrapper, '保存')
+  expect(http.put).toHaveBeenCalledWith(path + '/1', { content: '', is_important: false, is_top: true })
 })

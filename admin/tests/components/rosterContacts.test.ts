@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { stubResizeObserver } from '../helpers/stubs'
 import { usePagination } from '~/composables/usePagination'
 import DataTable from '~/components/common/DataTable.vue'
@@ -16,6 +16,8 @@ const http = {
 }
 const confirm = vi.fn()
 const message = { error: vi.fn(), success: vi.fn(), warning: vi.fn() }
+const createAuth = () => reactive({ sessionVersion: 1, user: { id: 10, roles: [{ role: 'admin', kindergarten_id: 1 }] } })
+let auth: ReturnType<typeof createAuth>
 const permissions = reactive({ loaded: true, manage: true, classList: true, can(code: string) {
   if (code === 'student:view') return this.classList
   return code.endsWith(':view') || this.manage
@@ -35,7 +37,7 @@ enableAutoUnmount(afterEach)
 beforeAll(async () => {
   stubResizeObserver()
   const stubs = {
-    ref, reactive, watch, onMounted, onUnmounted, computed, usePagination,
+    ref, reactive, watch, nextTick, onMounted, onUnmounted, computed, usePagination,
     useRoute: () => ({ query: {} }),
     useHttp: () => http,
     ElMessage: message, ElMessageBox: { confirm },
@@ -47,6 +49,8 @@ beforeAll(async () => {
 beforeEach(() => {
   vi.resetAllMocks()
   document.body.innerHTML = ''
+  auth = createAuth()
+  vi.stubGlobal('useAuthStore', () => auth)
   permissions.loaded = permissions.manage = permissions.classList = true
   vi.stubGlobal('usePermissionStore', () => permissions)
   confirm.mockResolvedValue('confirm')
@@ -78,7 +82,6 @@ async function click(wrapper: VueWrapper, label: string) {
 
 function mountTopbar() {
   vi.stubGlobal('useAppStore', () => ({ toggleSidebar: vi.fn() }))
-  vi.stubGlobal('useAuthStore', () => ({}))
   vi.stubGlobal('useAdminLogout', () => vi.fn())
   return mount(Topbar, { global: { plugins: [ElementPlus], stubs: { Breadcrumb: true } } })
 }
@@ -395,7 +398,9 @@ describe('园内预录复核', () => {
     await click(wrapper, '编辑')
     expect(wrapper.text()).toContain('请在详情中首次登记')
     expect(wrapper.find('input[aria-label="老师手机号"]').exists()).toBe(false)
+    await wrapper.get('input[aria-label="老师昵称"]').setValue('新昵称')
     await click(wrapper, '保存')
+    expect(http.put.mock.calls[0][1]).toEqual({ nickname: '新昵称' })
     expect(http.put.mock.calls[0][1]).not.toHaveProperty('phone')
     expect(http.put.mock.calls[0][1]).not.toHaveProperty('original_phone')
   })
@@ -582,11 +587,20 @@ describe('园内预录复核', () => {
     expect(http.put.mock.calls[1][1]).toEqual({ nickname: '编辑中的昵称' })
   })
 
+  it('未编辑的老师资料不会发送空的更新', async () => {
+    const wrapper = await openPage(Teachers)
+    await click(wrapper, '编辑')
+    await click(wrapper, '保存')
+    expect(http.put).not.toHaveBeenCalled()
+  })
+
   it('老师普通编辑不重写未修改的号码，明确换号后重新打开详情', async () => {
     const wrapper = await openPage(Teachers)
     await click(wrapper, '编辑')
     expect(wrapper.text()).not.toContain('兼任家长')
+    await wrapper.get('input[aria-label="老师昵称"]').setValue('新昵称')
     await click(wrapper, '保存')
+    expect(http.put.mock.calls[0][1]).toEqual({ nickname: '新昵称' })
     expect(http.put.mock.calls[0][1]).not.toHaveProperty('phone')
     expect(http.put.mock.calls[0][1]).not.toHaveProperty('original_phone')
     await click(wrapper, '编辑')
@@ -597,17 +611,197 @@ describe('园内预录复核', () => {
     expect(wrapper.text()).toContain('确认复核')
   })
 
+  it('缺少查看学生权限时停用添加家长，仍可进入家长详情更正号码和复核', async () => {
+    permissions.classList = false
+    const wrapper = await openPage(Parents)
+    const add = wrapper.findAll('button').find(button => button.text().trim() === '添加家长')
+    expect(add?.attributes('disabled')).toBeDefined()
+    expect(wrapper.text()).toContain('查看学生')
+    await click(wrapper, '添加家长')
+    expect(http.get.mock.calls.map(([path]) => path)).not.toContain('/admin/classes')
+    await click(wrapper, '详情')
+    expect(wrapper.text()).toContain('更正手机号')
+    expect(wrapper.text()).toContain('确认复核')
+  })
+
+  async function selectParentClass(wrapper: VueWrapper, id: number) {
+    const menus = wrapper.findComponent({ name: 'ElDialog' }).findAllComponents({ name: 'ElSelect' })
+    menus[0].vm.$emit('update:modelValue', id)
+    menus[0].vm.$emit('change', id)
+    await flushPromises()
+    return menus[1]
+  }
+
+  async function fillParent(wrapper: VueWrapper, name: string, number: string) {
+    await wrapper.get('input[aria-label="家长姓名"]').setValue(name)
+    await wrapper.get('input[aria-label="家长昵称"]').setValue(name)
+    await wrapper.get('input[aria-label="家长手机号"]').setValue(number)
+    const students = await selectParentClass(wrapper, 1)
+    students.vm.$emit('update:modelValue', 9)
+  }
+
+  async function pendingParent(outcome: string, withSearch = false) {
+    data['/admin/students'] = { list: [{ id: 9, name: '合成学生', student_no: 'A' }] }
+    let finish!: () => void
+    http.post.mockReturnValueOnce(new Promise((resolve, reject) => {
+      finish = () => outcome === 'success' ? resolve({ id: 8 }) : reject({ status: 409 })
+    }))
+    if (withSearch) data['/admin/parents'].total = 21
+    const wrapper = await openPage(Parents)
+    if (withSearch) {
+      await wrapper.get('input[placeholder="关键词"]').setValue('旧园条件')
+      await click(wrapper, '查询')
+      await wrapper.get('button.btn-next').trigger('click')
+      await flushPromises()
+      expect(http.get).toHaveBeenLastCalledWith('/admin/parents', { params: { page: 2, page_size: 20, keyword: '旧园条件' } })
+    }
+    await click(wrapper, '添加家长')
+    await fillParent(wrapper, '家长甲', phone)
+    await click(wrapper, '保存')
+    expect(http.post).toHaveBeenCalledWith('/admin/parents', expect.objectContaining({ nickname: '家长甲' }))
+    return { wrapper, finish }
+  }
+
+  it.each(['success', 'failure'])('取消后重新添加家长，前一次保存迟到不关闭新表单或打开旧档案 %s', async outcome => {
+    const { wrapper, finish } = await pendingParent(outcome)
+    await click(wrapper, '取消')
+    await click(wrapper, '添加家长')
+    await fillParent(wrapper, '家长乙', '13800004321')
+    finish()
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'ElDialog' }).props('modelValue')).toBe(true)
+    expect(wrapper.get<HTMLInputElement>('input[aria-label="家长姓名"]').element.value).toBe('家长乙')
+    expect(http.get).not.toHaveBeenCalledWith(parentPath)
+    expect(http.get).not.toHaveBeenCalledWith(parentPath + '/support')
+    expect(message.error).not.toHaveBeenCalled()
+    expect(message.success).not.toHaveBeenCalled()
+  })
+
+  it('重新添加家长可以立即保存，前一次返回不能解除当前保存的防重复提交', async () => {
+    const { wrapper, finish } = await pendingParent('success')
+    await click(wrapper, '取消')
+    await click(wrapper, '添加家长')
+    await fillParent(wrapper, '家长乙', '13800004321')
+    let saved!: () => void
+    http.post.mockReturnValueOnce(new Promise(resolve => { saved = () => resolve({ id: 10 }) }))
+    await click(wrapper, '保存')
+    expect(http.post).toHaveBeenLastCalledWith('/admin/parents', expect.objectContaining({ nickname: '家长乙' }))
+    finish()
+    await flushPromises()
+    await click(wrapper, '保存')
+    expect(http.post).toHaveBeenCalledTimes(2)
+    expect(message.success).not.toHaveBeenCalled()
+    data['/admin/parents/10'] = { ...data[parentPath], id: 10, nickname: '家长乙', phone: '13800004321' }
+    data['/admin/parents/10/support'] = { user_id: 10, identities: [], memberships: [] }
+    saved()
+    await flushPromises()
+    expect(wrapper.text()).toContain('家长 ID 10')
+    expect(http.get).not.toHaveBeenCalledWith(parentPath)
+    expect(message.success).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['离开页面', 'success'], ['离开页面', 'failure'],
+    ['撤权后恢复', 'success'], ['撤权后恢复', 'failure'],
+    ['仅撤销查看学生权限', 'success'], ['仅撤销查看学生权限', 'failure'],
+    ['同权限切园', 'success'], ['同权限切园', 'failure'],
+    ['同账号重新登录', 'success'], ['同权限换账号', 'success'],
+  ])('添加家长后%s，迟到的保存不读名册、打开详情或提示 %s', async (action, outcome) => {
+    const switched = action === '同权限切园'
+    const { wrapper, finish } = await pendingParent(outcome, switched)
+    const before = http.get.mock.calls.length
+    if (action === '离开页面') {
+      wrapper.unmount()
+    } else {
+      if (action === '撤权后恢复') {
+        permissions.manage = false
+        await flushPromises()
+        expect(wrapper.text()).not.toContain('添加家长')
+        permissions.manage = true
+      } else if (action === '仅撤销查看学生权限') {
+        permissions.classList = false
+      } else if (action === '同权限切园') {
+        data['/admin/parents'] = { list: [], total: 0 }
+        auth.user.roles[0].kindergarten_id++
+      } else if (action === '同账号重新登录') {
+        auth.sessionVersion++
+      } else {
+        auth.user.id++
+      }
+      await flushPromises()
+      expect(wrapper.findComponent({ name: 'ElDialog' }).props('modelValue')).toBe(false)
+      if (switched) {
+        expect(wrapper.get<HTMLInputElement>('input[placeholder="关键词"]').element.value).toBe('')
+        expect(wrapper.text()).not.toContain('家长甲')
+        expect(wrapper.text()).toContain('暂无数据')
+        expect(http.get).toHaveBeenCalledTimes(before + 1)
+        expect(http.get).toHaveBeenLastCalledWith('/admin/parents', { params: { page: 1, page_size: 20, keyword: undefined } })
+      }
+    }
+    const count = http.get.mock.calls.length
+    finish()
+    await flushPromises()
+    expect(http.get).toHaveBeenCalledTimes(count)
+    expect(message.success).not.toHaveBeenCalled()
+    expect(message.error).not.toHaveBeenCalled()
+  })
+
+  it.each(['撤权后恢复', '撤销再恢复查看学生权限', '改看档案', '再次添加并取消'])('添加家长等待班级目录时%s，旧目录返回不再弹窗', async action => {
+    const wrapper = await openPage(Parents)
+    let finish!: (value: unknown) => void
+    http.get.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    await click(wrapper, '添加家长')
+    expect(wrapper.findComponent({ name: 'ElDialog' }).props('modelValue')).toBe(false)
+    if (action === '撤权后恢复') {
+      permissions.manage = false
+      permissions.manage = true
+    } else if (action === '撤销再恢复查看学生权限') {
+      permissions.classList = false
+      permissions.classList = true
+    } else if (action === '改看档案') {
+      await click(wrapper, '详情')
+      expect(wrapper.text()).toContain('家长 ID 8')
+    } else {
+      await click(wrapper, '添加家长')
+      await click(wrapper, '取消')
+    }
+    finish(data['/admin/classes'])
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'ElDialog' }).props('modelValue')).toBe(false)
+  })
+
+  it.each(['取消重开', '切班后选回'])('添加家长%s，前一次同班学生查询晚到不能覆盖最新选择', async action => {
+    data['/admin/classes'].list.push({ id: 2, name: '测试二班' })
+    const wrapper = await openPage(Parents)
+    await click(wrapper, '添加家长')
+    let finish!: (value: unknown) => void
+    http.get.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    await selectParentClass(wrapper, 1)
+    if (action === '取消重开') {
+      await click(wrapper, '取消')
+      await click(wrapper, '添加家长')
+    } else {
+      await selectParentClass(wrapper, 2)
+    }
+    data['/admin/students'] = { list: [{ id: 9, name: '合成学生', student_no: 'A' }] }
+    await fillParent(wrapper, '家长甲', phone)
+    finish({ list: [{ id: 11, name: '旧学生', student_no: 'B' }] })
+    await flushPromises()
+    http.post.mockResolvedValueOnce({ id: 8 })
+    await click(wrapper, '保存')
+    expect(http.post).toHaveBeenCalledWith('/admin/parents', expect.objectContaining({
+      student_bindings: [{ student_id: 9, relation: 'mother', is_primary: true }],
+    }))
+  })
+
   it('新建家长需先核实姓名、学生和号码，加入后展示本园档案', async () => {
     data['/admin/students'] = { list: [{ id: 9, name: '合成学生', student_no: 'A' }] }
     http.post.mockResolvedValueOnce({ id: 8 })
     const wrapper = await openPage(Parents)
     await click(wrapper, '添加家长')
     await wrapper.get('input[aria-label="家长手机号"]').setValue('+86 138-0000-1234')
-    const menus = wrapper.findComponent({ name: 'ElDialog' }).findAllComponents({ name: 'ElSelect' })
-    menus[0].vm.$emit('update:modelValue', 1)
-    menus[0].vm.$emit('change', 1)
-    await flushPromises()
-    menus[1].vm.$emit('update:modelValue', 9)
+    const students = await selectParentClass(wrapper, 1)
+    students.vm.$emit('update:modelValue', 9)
     await click(wrapper, '保存')
     expect(http.post).not.toHaveBeenCalled()
     await wrapper.get('input[aria-label="家长姓名"]').setValue('家长甲')
@@ -797,6 +991,49 @@ describe('老师邀请', () => {
     expect(http.getBlob).not.toHaveBeenCalled()
   })
 
+  it.each(['same', 'rotated', 'used', 'expired', 'missing', 'unreadable', 'rotated-without-image'])(
+    '取码后复核同一有效邀请，变化或无法确认时隐藏二维码与路径 %s',
+    async scenario => {
+      data['/admin/teachers'].list[0].contact = { confirmed: true, auth_version: 4 }
+      data[invitationPath] = validInvite
+      const create = vi.fn().mockReturnValue('blob:invite-test')
+      const previous = URL.createObjectURL
+      const previousRevoke = URL.revokeObjectURL
+      URL.createObjectURL = create
+      URL.revokeObjectURL = vi.fn()
+      try {
+        http.getBlob.mockImplementationOnce(async () => {
+          if (scenario.startsWith('rotated')) data[invitationPath] = { ...validInvite, token: 'dummy-rotated' }
+          if (scenario === 'used') data[invitationPath] = { ...validInvite, status: 2 }
+          if (scenario === 'expired') data[invitationPath] = { ...validInvite, expires_at: '2000-01-01T12:00:00Z' }
+          if (scenario === 'missing') data[invitationPath] = { invitation: null }
+          if (scenario === 'unreadable') http.get.mockRejectedValueOnce({ status: 503, message: 'dummy-raw' })
+          if (scenario === 'rotated-without-image') throw { status: 503 }
+          return { data: new Blob(['test'], { type: 'image/png' }) }
+        })
+        const wrapper = await openPage(Teachers)
+        await click(wrapper, '邀请')
+        expect(http.get.mock.calls.filter(([path]) => path === invitationPath)).toHaveLength(2)
+        expect(http.getBlob).toHaveBeenCalledTimes(1)
+        expect(http.post).not.toHaveBeenCalled()
+        if (scenario === 'same') {
+          expect(wrapper.get('img[alt="邀请小程序码"]').attributes('src')).toBe('blob:invite-test')
+          expect(wrapper.text()).toContain('dummy-invite')
+          expect(wrapper.text()).toContain('复制')
+          await click(wrapper, '关闭')
+        } else {
+          expect(create).not.toHaveBeenCalled()
+          expect(wrapper.html()).not.toMatch(/dummy-invite|dummy-rotated|dummy-raw|invite_code=|邀请小程序码/)
+          expect(wrapper.text()).not.toMatch(/复制|重新生成|生成邀请码/)
+          expect(wrapper.text()).toContain('重新读取')
+        }
+      } finally {
+        URL.createObjectURL = previous
+        URL.revokeObjectURL = previousRevoke
+      }
+    },
+  )
+
   it('读取有效邀请后取码冲突，隐藏路径并提示核对老师端而非暗示历史身份冲突', async () => {
     data['/admin/teachers'].list[0].contact = { confirmed: true, auth_version: 4 }
     data[invitationPath] = validInvite
@@ -812,7 +1049,10 @@ describe('老师邀请', () => {
     data['/admin/teachers'].list[0].contact = { confirmed: true, auth_version: 4 }
     data[invitationPath] = validInvite
     http.getBlob.mockRejectedValue({ status: 503 })
-    http.post.mockResolvedValueOnce({ ...validInvite, token: 'dummy-replaced' })
+    http.post.mockImplementationOnce(async () => {
+      data[invitationPath] = { ...validInvite, token: 'dummy-replaced' }
+      return data[invitationPath]
+    })
     const wrapper = await openPage(Teachers)
     await click(wrapper, '邀请')
     expect(wrapper.text()).toContain('dummy-invite')

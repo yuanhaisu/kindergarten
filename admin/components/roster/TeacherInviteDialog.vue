@@ -85,11 +85,11 @@ async function load(rotate: boolean, initial?: Invite) {
       !(Date.parse(info.expires_at) > Date.now())) {
       throw new Error('邀请状态无效')
     }
+    let image: Blob | undefined
     try {
       const result = await getTeacherInviteCode(props.userId)
       if (!active()) return
-      if (result.data?.type === 'image/png' && result.data.size) qrUrl.value = URL.createObjectURL(result.data)
-      else qrUnavailable()
+      if (result.data?.type === 'image/png' && result.data.size) image = result.data
     } catch (error) {
       if (!active()) return
       const status = (error as { status?: number })?.status
@@ -98,9 +98,20 @@ async function load(rotate: boolean, initial?: Invite) {
         return
       }
       if (status === 401 || status === 403 || status === 404 || status === 422) throw error
-      qrUnavailable()
     }
-    if (active()) invite.value = info
+
+    // 取码按当时的有效邀请生成，另一名管理员可能已在两次请求之间换发。
+    // 只读复核通过前，不创建图片地址，也不向操作员展示路径。
+    const current = await getTeacherInvitation(props.userId)
+    if (!active()) return
+    if (!current || 'invitation' in current || current.status !== 1 || current.token !== info.token ||
+      !(Date.parse(current.expires_at) > Date.now()) || Date.parse(current.expires_at) !== Date.parse(info.expires_at)) {
+      problem.value = '邀请状态已变化，请重新读取并核对后再交付老师。'
+      return
+    }
+    if (image) qrUrl.value = URL.createObjectURL(image)
+    else qrUnavailable()
+    invite.value = current
   } catch (error) {
     problem.value = rosterError(error, '无法确认邀请状态，请重新读取并核对老师详情。')
   } finally {

@@ -6,6 +6,7 @@
         <div class="flex flex-wrap gap-2">
           <el-upload
             v-if="canImport"
+            :key="importVersion"
             :disabled="importing"
             :auto-upload="false"
             :show-file-list="false"
@@ -20,7 +21,8 @@
       </div>
     </template>
     <div v-if="canImport" class="mb-4 space-y-2 text-sm leading-6 text-text-muted">
-      <p>导入时第 3 列填家长手机号。专属园关联已有家长时，第 6 列须填本园家长 ID，号码需与已确认的预录一致。</p>
+      <p><strong>{{ importRule }}</strong>其他关系请{{ canManage ? '' : '联系有学生管理权限的人员' }}通过「添加学生」逐个录入，并选择实际关系。</p>
+      <p>{{ importChecks }}</p>
       <el-alert v-if="importError" type="warning" :closable="false" :title="importError">
         <ul v-if="failedRows.length" class="max-h-44 overflow-y-auto">
           <li v-for="item in failedRows" :key="item.row">第 {{ item.row }} 行 · {{ item.hint }}</li>
@@ -202,6 +204,12 @@ import { useMediaRefresh } from '~/composables/useMediaRefresh'
 const onMediaError = useMediaRefresh(() => (load()))
 
 const { page, pageSize, total, resetPage } = usePagination()
+const auth = useAuthStore()
+const identity = [
+  () => auth.sessionVersion,
+  () => auth.user?.id,
+  () => auth.user?.roles.find(role => role.role === 'admin')?.kindergarten_id,
+]
 const perm = usePermissionStore()
 const canManage = computed(() => perm.loaded && perm.can('student:manage'))
 const canImport = computed(() => perm.loaded && perm.can('student:import'))
@@ -257,32 +265,48 @@ async function openDetail(id: number) {
 const classList = ref<{ id: number; name: string; grade: string }[]>([])
 const formVisible = ref(false)
 const saving = ref(false)
+let formAccess = 0
+let formRequest = 0
 const studentForm = reactive({
   name: '',
   gender: 1,
   birthday: '',
-  class_id: 1,
+  class_id: null as number | null,
   enroll_date: '',
 })
 const guardian = reactive({ name: '', phone: '', relation: '', id: '' })
 
-async function openCreate() {
-  if (!canManage.value) return
+function resetCreate() {
+  ++formRequest
+  formVisible.value = false
+  saving.value = false
+  classList.value = []
   Object.assign(guardian, { name: '', phone: '', relation: '', id: '' })
   Object.assign(studentForm, {
     name: '',
     gender: 1,
     birthday: '',
-    class_id: null as unknown as number,
+    class_id: null,
     enroll_date: new Date().toISOString().slice(0, 10),
   })
-  try {
-    const res = await getClasses({ page: 1, page_size: 200 })
-    classList.value = (res.list || []) as unknown as { id: number; name: string; grade: string }[]
-    if (classList.value.length > 0 && !studentForm.class_id) {
-      studentForm.class_id = classList.value[0].id
-    }
-  } catch { classList.value = [] }
+}
+
+function invalidateCreate() {
+  ++formAccess
+  resetCreate()
+}
+
+watch([...identity, canManage], invalidateCreate, { flush: 'sync' })
+onUnmounted(invalidateCreate)
+
+async function openCreate() {
+  if (!canManage.value) return
+  resetCreate()
+  const request = formRequest
+  const res = await getClasses({ page: 1, page_size: 200 }).catch(() => null)
+  if (request !== formRequest || !canManage.value) return
+  classList.value = res?.list ?? []
+  studentForm.class_id = classList.value[0]?.id ?? null
   formVisible.value = true
 }
 
@@ -291,7 +315,7 @@ function openEdit(row: { id: number }) {
 }
 
 async function saveStudent() {
-  if (!canManage.value || saving.value) return
+  if (!formVisible.value || !canManage.value || saving.value) return
   const number = rosterPhone(guardian.phone)
   const name = guardian.name.trim()
   const id = guardian.id.trim()
@@ -307,6 +331,9 @@ async function saveStudent() {
     ElMessage.warning('请填写本园已有家长的有效 ID。')
     return
   }
+  const access = formAccess
+  const request = formRequest
+  const current = () => request === formRequest && formVisible.value && canManage.value
   saving.value = true
   try {
     await createStudent({
@@ -316,13 +343,16 @@ async function saveStudent() {
         ...(id ? { parent_user_id: Number(id) } : {}),
       }],
     })
-    ElMessage.success('已创建')
-    formVisible.value = false
-    load()
+    if (current()) {
+      ElMessage.success('已创建')
+      formVisible.value = false
+    }
+    // 取消无法撤销已发出的请求。仍在原账号、园所和权限下时，只刷新当前名册。
+    if (access === formAccess && canManage.value) void load()
   } catch (e: unknown) {
-    ElMessage.error(rosterError(e, '保存失败，请核实学生及家长资料。'))
+    if (current()) ElMessage.error(rosterError(e, '保存失败，请核实学生及家长资料。'))
   } finally {
-    saving.value = false
+    if (request === formRequest) saving.value = false
   }
 }
 
@@ -424,25 +454,49 @@ async function removeFace(f: StudentFace) {
 }
 
 const importing = ref(false)
+const importVersion = ref(0)
+const importRule = '仅当爸爸担任主要联系人时才能批量导入。系统会按此关系登记整份文件中的每一行。'
+const importChecks = '请逐行核实真实监护关系。第 3 列填写爸爸的手机号。专属园关联已有家长时，第 6 列须填核实过的本园家长 ID，第 3 列须与已确认的预录手机号一致。'
 const importError = ref('')
 const failedRows = ref<{ row: number; hint: string }[]>([])
 const importHints = new Map([
   ['姓名不能为空', '请补充学生姓名。'],
   ['班级不能为空', '请补充班级名称。'],
   ['班级不存在', '请核实本园班级名称。'],
-  ['手机号格式错误', '请核实第 3 列的手机号。'],
+  ['手机号格式错误', '请核实爸爸的手机号（第 3 列）。'],
   ['请核对园内家长 ID', '请核实第 6 列的本园家长 ID。'],
   ['请核对本园家长 ID 与已确认手机号，或在家长详情关联孩子', '请在家长详情核实本园家长 ID、手机号及复核状态。'],
 ])
 
-async function onImportFile(uploadFile: { raw?: File }) {
-  const f = uploadFile.raw
-  if (!f || !canImport.value || importing.value) return
-  importing.value = true
+function invalidateImport() {
+  ++importVersion.value
+  importing.value = false
   importError.value = ''
   failedRows.value = []
+}
+
+watch([...identity, canImport], invalidateImport, { flush: 'sync' })
+onUnmounted(invalidateImport)
+
+// ElUpload 延后触发 onChange。选文件时就绑定本轮身份，旧组件排队的事件也要失效。
+const onImportFile = computed(() => {
+  const version = importVersion.value
+  return ({ raw }: { raw?: File }) => confirmImport(version, raw)
+})
+
+async function confirmImport(version: number, file?: File) {
+  const current = () => version === importVersion.value && canImport.value
+  if (!file || !current() || importing.value) return
+  importing.value = true
   try {
-    const r = await importStudents(f)
+    const action = await ElMessageBox.confirm(importRule + importChecks, '确认全表监护关系', {
+      type: 'warning', confirmButtonText: '已逐行核实，确认导入', cancelButtonText: '取消',
+    }).catch(() => null)
+    if (action !== 'confirm' || !current()) return
+    importError.value = ''
+    failedRows.value = []
+    const r = await importStudents(file)
+    if (!current()) return
     if (r.fail_count) {
       importError.value = `已导入 ${r.success_count} 行，失败 ${r.fail_count} 行。请修正后仅重试失败行。`
       failedRows.value = (r.fail_details || []).map(({ row, reason }) => ({
@@ -453,11 +507,12 @@ async function onImportFile(uploadFile: { raw?: File }) {
     }
     load()
   } catch (err: unknown) {
+    if (!current()) return
     importError.value = (err as { status?: number })?.status === 422
       ? '请核对 Excel 文件格式和模板列，修正后再导入。'
       : rosterError(err, '未能确认导入结果。请先核对名册和文件格式，避免重复导入。')
   } finally {
-    importing.value = false
+    if (current()) importing.value = false
   }
 }
 

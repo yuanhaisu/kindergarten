@@ -18,9 +18,15 @@
           <p v-for="child in member.children" :key="child.student_id">
             {{ child.student_name }} · {{ child.class_name }} · {{ child.relation_label }}
           </p>
+          <el-button v-if="canLink && !linking" :disabled="saving" @click="linking = true">关联孩子</el-button>
         </template>
       </section>
-      <template v-if="canManage && support">
+      <ParentStudentLink
+        v-if="linking && canLink && 'children' in member"
+        :children="member.children" :parent-name="member.real_name || member.nickname" :saving="saving"
+        @cancel="linking = false" @confirm="linkStudent"
+      />
+      <template v-else-if="canManage && support">
         <section class="space-y-3 border-t border-border-subtle pt-4">
           <h3 class="font-semibold">微信绑定</h3>
           <p v-if="!support.identities.length" class="text-text-muted">未绑定微信</p>
@@ -84,8 +90,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { getParent, correctParentPhone, getParentSupport, unbindParentIdentity, type MemberSupportView, type SupportIdentity } from '~/api/parents'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import ParentStudentLink from './ParentStudentLink.vue'
+import {
+  addParentStudent, getParent, correctParentPhone, getParentSupport, unbindParentIdentity,
+  type MemberSupportView, type ParentStudentLinkInput, type SupportIdentity,
+} from '~/api/parents'
 import { getTeacher, getTeacherSupport, unbindTeacherIdentity } from '~/api/teachers'
 import { confirmContact, type ReviewMethod } from '~/api/contacts'
 import { needsFirstContact, rosterError, rosterPhone } from '~/utils/rosterContact'
@@ -107,6 +117,25 @@ const problem = ref('')
 const feedback = ref('')
 const member = ref<ParentDetail | TeacherDetail | null>(null)
 const initialContact = computed(() => needsFirstContact(member.value))
+const linking = ref(false)
+const canLink = computed(() => {
+  const parent = member.value
+  return visible.value && props.role === 'parent' && canManage.value && perm.can('student:view') &&
+    parent?.id === props.userId && support.value?.user_id === parent.id && 'children' in parent &&
+    Array.isArray(parent.children) && parent.status === 1 && parent.contact?.confirmed === true &&
+    Number.isSafeInteger(parent.contact.auth_version) && parent.contact.auth_version > 0
+})
+watch(canLink, allowed => { if (!allowed) linking.value = false }, { flush: 'sync' })
+
+function linkStudent(input: ParentStudentLinkInput) {
+  if (!linking.value || !canLink.value || !member.value?.contact) return
+  const body = { ...input, auth_version: member.value.contact.auth_version }
+  return change(() => addParentStudent(props.userId, body), '已关联孩子，原有关联不变。请家长重新登录后查看。')
+}
+
+let disposed = false
+onBeforeUnmount(() => { disposed = true })
+
 const displayPhone = computed(() => {
   const phone = member.value?.phone || ''
   if (canManage.value) return phone
@@ -114,7 +143,7 @@ const displayPhone = computed(() => {
 })
 
 async function load() {
-  if (loading.value) return
+  if (disposed || !visible.value || loading.value) return
   loading.value = true
   member.value = null
   support.value = null
@@ -122,12 +151,12 @@ async function load() {
   method.value = undefined
   try {
     const result = props.role === 'teacher' ? await getTeacher(props.userId) : await getParent(props.userId)
-    if (result.id !== props.userId || !visible.value) return
+    if (disposed || result.id !== props.userId || !visible.value) return
     member.value = result
     // 共享老师也需要从老师入口解绑。支持接口失败时仅保留有权读取的基本档案。
     if (canManage.value) {
       const info = props.role === 'parent' ? await getParentSupport(props.userId) : await getTeacherSupport(props.userId)
-      if (!visible.value || !canManage.value || info.user_id !== result.id || !Array.isArray(info.identities)) {
+      if (disposed || !visible.value || !canManage.value || info.user_id !== result.id || !Array.isArray(info.identities)) {
         member.value = null
         return
       }
@@ -143,12 +172,13 @@ async function load() {
 }
 
 async function change(request: () => Promise<unknown>, success: string) {
-  if (!canManage.value || !visible.value || saving.value || !member.value || !support.value) return
+  if (disposed || !canManage.value || !visible.value || saving.value || !member.value || !support.value) return
   saving.value = true
   try {
     await request()
+    if (disposed || !visible.value || !canManage.value) return
     await load()
-    feedback.value = success
+    if (!problem.value && member.value) feedback.value = success
   } catch (error) {
     // 不能在未知结果或过期版本上继续写入。
     member.value = null
@@ -156,7 +186,7 @@ async function change(request: () => Promise<unknown>, success: string) {
     problem.value = rosterError(error, '无法确认操作结果，请重新读取档案后核实。')
   } finally {
     saving.value = false
-    emit('changed')
+    if (!disposed && visible.value && canManage.value) emit('changed')
   }
 }
 

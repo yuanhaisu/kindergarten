@@ -3,8 +3,9 @@
     <template #header>
       <div class="flex justify-between">
         <span>家长管理</span>
-        <el-button v-if="canManage" type="primary" @click="openDialog">添加家长</el-button>
+        <el-button v-if="canManage" type="primary" :disabled="!canCreate" @click="openDialog">添加家长</el-button>
       </div>
+      <p v-if="canManage && !canCreate" class="mt-2 text-sm text-text-muted">添加家长需要查看学生的权限，请联系园长。</p>
     </template>
     <SearchBar v-model:keyword="keyword" @search="() => { resetPage(); load() }" />
     <div v-if="listError" class="space-y-3">
@@ -24,7 +25,7 @@
       <el-table-column label="昵称" width="90" fixed="left">
         <template #default="{ row }">
           <div>{{ row.nickname }}</div>
-          <el-button link type="primary" @click="detailId = row.id">详情</el-button>
+          <el-button link type="primary" @click="openDetail(row.id)">详情</el-button>
         </template>
       </el-table-column>
       <el-table-column label="手机" width="146">
@@ -145,11 +146,16 @@ async function load() {
   }
 }
 
+const auth = useAuthStore()
 const perm = usePermissionStore()
 const canManage = computed(() => perm.loaded && perm.can('parent:manage'))
+const canCreate = computed(() => canManage.value && perm.can('student:view'))
 const detailId = ref<number | null>(null)
 const visible = ref(false)
 const saving = ref(false)
+let accessVersion = 0
+let formRequest = 0
+let studentRequest = 0
 const classList = ref<{ id: number; name: string; grade: string }[]>([])
 const studentList = ref<{ id: number; name: string; student_no: string }[]>([])
 const bindClassId = ref<number | null>(null)
@@ -164,35 +170,51 @@ const form = reactive({
   student_bindings: [] as { student_id: number; relation: string; is_primary: boolean }[],
 })
 
-async function openDialog() {
-  if (!canManage.value) return
+function resetCreate() {
+  ++formRequest
+  ++studentRequest
+  visible.value = false
+  saving.value = false
+  classList.value = []
   Object.assign(form, { real_name: '', nickname: '', phone: '' })
   bindRelation.value = 'mother'
   bindIsPrimary.value = true
   bindClassId.value = null
   bindStudentId.value = null
   studentList.value = []
-  // 加载班级列表
-  try {
-    const res = await getClasses({ page: 1, page_size: 200 })
-    classList.value = (res.list || []) as unknown as { id: number; name: string; grade: string }[]
-  } catch { /* keep empty */ }
+}
+
+function openDetail(id: number) {
+  // 班级目录返回前，用户可能已经改看其他档案。
+  resetCreate()
+  detailId.value = id
+}
+
+async function openDialog() {
+  if (!canCreate.value) return
+  resetCreate()
+  const request = formRequest
+  const res = await getClasses({ page: 1, page_size: 200 }).catch(() => null)
+  if (request !== formRequest || !canCreate.value) return
+  classList.value = res?.list ?? []
   visible.value = true
 }
 
 async function onClassChange(classId: number | null) {
+  // 切班后选回同一班，班级 ID 相同也要以最近一次查询为准。
+  const request = ++studentRequest
   bindStudentId.value = null
   studentList.value = []
-  if (!classId) return
+  if (!classId || !visible.value || !canCreate.value) return
   try {
     const res = await getStudents({ class_id: classId, page: 1, page_size: 200 })
-    if (bindClassId.value !== classId || !canManage.value) return
-    studentList.value = ((res.list || []) as unknown as { id: number; name: string; student_no: string }[])
+    if (request !== studentRequest || bindClassId.value !== classId || !visible.value || !canCreate.value) return
+    studentList.value = res.list ?? []
   } catch { /* keep empty */ }
 }
 
 async function submit() {
-  if (!canManage.value || saving.value) return
+  if (!visible.value || !canCreate.value || saving.value) return
   if (!form.real_name.trim() || !form.nickname.trim()) {
     ElMessage.warning('请核对家长姓名和昵称。')
     return
@@ -206,6 +228,9 @@ async function submit() {
     ElMessage.warning('请核对家长手机号。')
     return
   }
+  const access = accessVersion
+  const request = formRequest
+  const current = () => request === formRequest && visible.value && canCreate.value
   saving.value = true
   try {
     const result = await createParent({
@@ -213,21 +238,52 @@ async function submit() {
       phone,
       student_bindings: [{ student_id: bindStudentId.value, relation: bindRelation.value, is_primary: bindIsPrimary.value }],
     })
-    ElMessage.success('已添加')
-    visible.value = false
-    if (canManage.value) detailId.value = result.id
-    load()
+    if (current()) {
+      ElMessage.success('已添加')
+      visible.value = false
+      detailId.value = result.id
+    }
+    // 取消不撤销已发出的新增。仍在原账号、园所和权限下时，只刷新当前名册。
+    if (access === accessVersion && canCreate.value) void load()
   } catch (e: unknown) {
-    ElMessage.error(rosterError(e, '添加失败，请核对家长资料和监护关系。'))
+    if (current()) ElMessage.error(rosterError(e, '添加失败，请核对家长资料和监护关系。'))
   } finally {
-    saving.value = false
+    if (request === formRequest) saving.value = false
   }
 }
 
-watch(canManage, () => {
-  detailId.value = null
-  visible.value = false
-})
+function resetFormAccess() {
+  ++accessVersion
+  resetCreate()
+}
 
+watch(canCreate, resetFormAccess, { flush: 'sync' })
+watch(canManage, () => { detailId.value = null }, { flush: 'sync' })
+
+function invalidateSession() {
+  resetFormAccess()
+  detailId.value = null
+  ++listRequest
+  list.value = []
+  total.value = 0
+  listError.value = ''
+  keyword.value = lastKeyword = ''
+  resetPage()
+}
+
+watch([
+  () => auth.sessionVersion,
+  () => auth.user?.id,
+  () => auth.user?.roles.find(role => role.role === 'admin')?.kindergarten_id,
+], async () => {
+  invalidateSession()
+  const request = listRequest
+  loading.value = !!auth.user
+  // 登录代次和资料会分步写入，先清除旧名单，更新完成后只查一次新园。
+  await nextTick()
+  if (request === listRequest && auth.user) void load()
+}, { flush: 'sync' })
+
+onUnmounted(invalidateSession)
 onMounted(load)
 </script>

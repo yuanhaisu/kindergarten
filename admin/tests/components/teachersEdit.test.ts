@@ -15,6 +15,7 @@ const teacher = {
 const put = vi.fn()
 const post = vi.fn()
 let status = 1
+let issued: { token: string; status: number; expires_at: string } | null = null
 const error = vi.fn()
 const warning = vi.fn()
 let wrapper: ReturnType<typeof mount>
@@ -35,7 +36,7 @@ beforeAll(() => {
     get: async (url: string) => {
       if (url === '/admin/teachers') return { list: [{ ...teacher, status, status_label: status === 1 ? '在职' : '离职' }], total: 1 }
       if (url === '/admin/teachers/42') return { ...teacher }
-      if (url === '/admin/teachers/42/invitation') return { invitation: null }
+      if (url === '/admin/teachers/42/invitation') return issued || { invitation: null }
       if (url === '/admin/classes') return { list: [{ id: 3, name: '小班' }] }
       throw new Error(url)
     },
@@ -64,7 +65,11 @@ beforeEach(async () => {
     if (url === '/admin/teachers/42/status' && body.status !== undefined) status = body.status
     return { id: teacher.id, status, status_label: status === 1 ? '在职' : '离职' }
   })
-  post.mockReset().mockResolvedValue({ token: invitationFixture, status: 1, expires_at: new Date(Date.now() + 60_000).toISOString() })
+  issued = null
+  post.mockReset().mockImplementation(async () => {
+    issued = { token: invitationFixture, status: 1, expires_at: new Date(Date.now() + 60_000).toISOString() }
+    return issued
+  })
   error.mockClear()
   warning.mockClear()
   wrapper = mount(Page, { global: {
@@ -83,12 +88,12 @@ afterEach(() => {
   wrapper.unmount()
 })
 
-it('只改昵称时不把旧表单的手机号写回', async () => {
+it('共享园只改昵称时不把原带班、性别、学历或电话写回', async () => {
   await click('编辑')
   await input('昵称').setValue('新昵称')
   await click('保存')
   expect(put).toHaveBeenCalledWith('/admin/teachers/42', {
-    nickname: '新昵称', gender: 1, education: '本科', class_assignments: [{ class_id: 3, title: 'head' }],
+    nickname: '新昵称',
   })
 })
 
@@ -98,14 +103,16 @@ it('明确改号时带上打开详情时的原号，冲突后保留编辑内容�
   put.mockRejectedValueOnce(new Error(message))
   await input('手机').setValue(' 13900000002 ')
   await click('保存')
-  expect(put).toHaveBeenCalledWith('/admin/teachers/42', expect.objectContaining({
+  expect(put).toHaveBeenCalledWith('/admin/teachers/42', {
     phone: '13900000002', original_phone: teacher.phone,
-  }), noReplay)
+  }, noReplay)
   expect(error).toHaveBeenCalledWith(message)
   expect(input('手机').element.value.trim()).toBe('13900000002')
   await input('手机').setValue(teacher.phone)
+  await input('昵称').setValue('仅改昵称')
   await click('保存')
   expect(put).toHaveBeenCalledTimes(2)
+  expect(put.mock.calls[1][1]).toEqual({ nickname: '仅改昵称' })
   expect(put.mock.calls[1][1]).not.toHaveProperty('phone')
   expect(put.mock.calls[1][1]).not.toHaveProperty('original_phone')
 })

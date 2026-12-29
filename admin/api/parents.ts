@@ -12,6 +12,17 @@ export function createParent(body: Record<string, unknown>) {
   return useHttp().post<{ id: number; created_at: string }>('/admin/parents', body)
 }
 
+export type ParentStudentLinkInput = {
+  student_id: number
+  class_id: number
+  relation: 'father' | 'mother' | 'grandfather' | 'grandmother' | 'other'
+  is_primary: boolean
+}
+
+export function addParentStudent(id: number, body: ParentStudentLinkInput & { auth_version: number }) {
+  return useHttp().post<unknown>(`/admin/parents/${id}/student-bindings`, body, { noAdminAuthReplay: true })
+}
+
 export function updateParent(id: number, body: Record<string, unknown>) {
   return useHttp().put<{ id: number; updated_at: string }>(`/admin/parents/${id}`, body)
 }
