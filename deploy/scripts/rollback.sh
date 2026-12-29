@@ -20,6 +20,9 @@ esac
 root="${KINDERGARTEN_ROOT:-/opt/kindergarten/$env}"
 port=$([ "$env" = "prod" ] && echo 8080 || echo 8081)
 deploy_env="${KINDERGARTEN_DEPLOY_ENV:-/etc/kindergarten/$env/deploy.env}"
+# 交互式 shell 遗留值不能补齐 deploy.env 漏掉的键，也不能悄悄改变预发类型。
+readonly requested_compose=${COMPOSE_FILE:-}
+unset COMPOSE_FILE
 if [ -f "$deploy_env" ]; then
   set -a
   # shellcheck disable=SC1090
@@ -29,6 +32,10 @@ fi
 
 # 发布和回滚经 SSH 单独传入，固定使用主文件和同目录 .env。仅专属预发可显式叠加。
 export COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.yml}" COMPOSE_PATH_SEPARATOR=:
+if [[ -n $requested_compose && $requested_compose != "$COMPOSE_FILE" ]]; then
+  echo "!! Compose selection does not match deployment configuration" >&2
+  exit 2
+fi
 case "$env:$COMPOSE_FILE" in
   prod:docker-compose.yml|staging:docker-compose.yml|staging:docker-compose.yml:docker-compose.staging-dedicated.yml) ;;
   *) echo "invalid Compose selection for deployment target" >&2; exit 2 ;;
