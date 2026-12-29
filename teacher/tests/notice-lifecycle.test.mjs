@@ -1164,3 +1164,51 @@ test("08a 共享端仍可从旧版定时通知详情进入编辑", async (t) => 
   api.editNotice()
   assert.deepEqual(calls.nav, [{ url: "/pages/notice/create?id=205" }])
 })
+
+test("03 专属通知编辑预览只引用本次已核准的原通知，发布只用路径编号", async (t) => {
+  const photo = "https://example.invalid/synthetic/a.jpg"
+  const { api, calls, mount, load } = await createHarness(t, {
+    teacherSession: { version: 1 },
+    updateTeacherNotice: async (id, payload) => {
+      calls.update.push({ id, payload })
+      throw new Error("模拟暂不可用，留在当前页")
+    },
+    fetchTeacherNotice: async () => ({ data: {
+      id: 204, status: 0, can_edit: true, title: "原通知", content: "正文", class_ids: [1], class_names: ["小一班"],
+      attachments: [{ file_url: photo, file_type: "image" }]
+    } })
+  })
+  load({ id: "204" })
+  await mount()
+  api.form.value.title = "保留原图"
+  await api.onPublishClick()
+  assert.equal(calls.preview.length, 1)
+  assert.equal(calls.preview[0].notice_id, 204)
+  assert.equal(calls.preview[0].attachments[0].file_url, photo)
+  assert.equal(calls.create.length + calls.update.length, 0)
+  await api.confirmPreviewPublish()
+  await flush()
+  assert.equal(calls.update.length, 1)
+  assert.equal(calls.update[0].id, 204)
+  assert.equal(calls.update[0].payload.attachments[0].file_url, photo)
+  assert.equal("notice_id" in calls.update[0].payload, false)
+  assert.equal(calls.create.length, 0)
+})
+
+test("03 专属新建和共享端预览不指定原通知", async (t) => {
+  for (const edit of [false, true]) {
+    const { api, calls, load, mount } = await createHarness(t, {
+      teacherSession: edit ? null : { version: 1 },
+      fetchTeacherNotice: async () => ({ data: {
+        id: 205, status: 0, title: "原通知", content: "原文", class_names: ["小一班"]
+      } })
+    })
+    load(edit ? { id: "205" } : {})
+    await mount()
+    if (!edit) Object.assign(api.form.value, { title: "新通知", content: "内容", class_ids: [1] })
+    await api.onPublishClick()
+    assert.equal(calls.preview.length, 1)
+    assert.equal("notice_id" in calls.preview[0], false)
+    assert.equal(calls.create.length + calls.update.length, 0)
+  }
+})

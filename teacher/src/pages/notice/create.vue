@@ -494,7 +494,10 @@ async function onPublishClick() {
   publishFailed.value = false
   previewError.value = ""
   try {
-    const res: any = await previewTeacherNotice(noticePayload("publish"))
+    const payload = noticePayload("publish")
+    const res: any = await previewTeacherNotice(
+      teacherSession && isEditing.value ? { ...payload, notice_id: editingId.value } : payload
+    )
     previewData.value = res.data || res || {}
     showPreview.value = true
   } catch (e) {
