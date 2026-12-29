@@ -8,6 +8,7 @@ import { transformWithEsbuild } from "vite"
 import * as vue from "vue"
 import * as teacherHome from "../src/utils/teacher-home.mjs"
 import * as time from "../src/utils/time.js"
+import { createMediaErrorHandler } from "../src/utils/mediaRefresh.js"
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(HERE, "..")
@@ -1210,5 +1211,181 @@ test("03 专属新建和共享端预览不指定原通知", async (t) => {
     assert.equal(calls.preview.length, 1)
     assert.equal("notice_id" in calls.preview[0], false)
     assert.equal(calls.create.length + calls.update.length, 0)
+  }
+})
+
+test("03 编辑草稿时旧图换签晚到，只更新仍在表单中的原图，不回填旧稿", async (t) => {
+  for (const dedicated of [true, false]) {
+    let refresh, reads = 0
+    const photo = (name, signature) => ({
+      file_url: `https://media.invalid/${name}.jpg?Signature=${signature}`,
+      file_type: "image", file_name: name, file_size: 100
+    })
+    const draft = {
+      id: 204, status: 0, can_edit: true, title: "旧标题", content: "旧正文", class_names: ["小一班"],
+      attachments: [photo("deleted", "old"), photo("kept", "old")]
+    }
+    const { api, calls, load, mount } = await createHarness(t, {
+      teacherSession: dedicated ? { version: 1 } : null,
+      createMediaErrorHandler: (reload) => createMediaErrorHandler(reload, 0),
+      fetchTeacherNotice: async () => ++reads === 1 ? { data: draft } : new Promise(resolve => { refresh = resolve }),
+      uploadNoticeAttachment: async () => ({ data: photo("new", "upload") }),
+      updateTeacherNotice: async (id, payload) => {
+        calls.update.push({ id, payload })
+        throw new Error("模拟失败，留在当前页")
+      }
+    })
+    load({ id: "204" })
+    await mount()
+    const pending = api.onMediaError()
+    Object.assign(api.form.value, { title: "新标题", content: "新正文", category: "activity", need_confirm: true })
+    api.toggleClass(2)
+    api.removeAttachment(0)
+    uni.chooseImage = ({ success }) => success({ tempFilePaths: ["tmp/new.jpg"] })
+    api.addAttachment()
+    await flush()
+    refresh({ data: { ...draft, attachments: [photo("kept", "fresh"), photo("deleted", "fresh"), photo("other", "fresh")] } })
+    await pending
+    const form = api.form.value
+    assert.equal(form.title, "新标题")
+    assert.equal(form.content, "新正文")
+    assert.equal(form.category, "activity")
+    assert.equal(form.need_confirm, true)
+    assert.deepEqual(form.class_ids, [1, 2])
+    assert.deepEqual(form.attachments.map(file => file.file_url), [photo("kept", "fresh").file_url, photo("new", "upload").file_url])
+    await api.onPublishClick()
+    assert.equal(calls.preview.length, 1)
+    const { notice_id, ...previewed } = calls.preview[0]
+    assert.equal(notice_id, dedicated ? 204 : undefined)
+    assert.deepEqual(previewed.attachments, [photo("kept", "fresh"), photo("new", "upload")])
+    await api.confirmPreviewPublish()
+    assert.deepEqual(calls.update, [{ id: 204, payload: previewed }])
+  }
+})
+
+test("03a 编辑预览显示后换签才完成，确认提交的内容与预览请求逐项一致", async (t) => {
+  let refresh, reads = 0
+  const draft = {
+    id: 204, status: 0, can_edit: true, title: "旧标题", content: "旧正文", class_names: ["小一班"],
+    attachments: [{ file_url: "https://media.invalid/old.jpg?Signature=before" }]
+  }
+  const { api, calls, load, mount } = await createHarness(t, {
+    teacherSession: { version: 1 },
+    createMediaErrorHandler: (reload) => createMediaErrorHandler(reload, 0),
+    fetchTeacherNotice: async () => ++reads === 1 ? { data: draft } : new Promise(resolve => { refresh = resolve }),
+    previewTeacherNotice: async payload => {
+      calls.preview.push(JSON.parse(JSON.stringify(payload)))
+      return { data: { title: payload.title, content: payload.content, attachments: payload.attachments } }
+    },
+    updateTeacherNotice: async (id, payload) => {
+      calls.update.push({ id, payload })
+      throw new Error("模拟失败，留在当前页")
+    }
+  })
+  load({ id: "204" })
+  await mount()
+  const pending = api.onMediaError()
+  Object.assign(api.form.value, { title: "预览标题", content: "预览正文", class_ids: [2], need_confirm: true })
+  await api.onPublishClick()
+  assert.equal(api.showPreview.value, true)
+  refresh({ data: { ...draft, attachments: [{ file_url: "https://media.invalid/old.jpg?Signature=after" }] } })
+  await pending
+  assert.equal(api.previewData.value.title, "预览标题")
+  assert.equal(api.form.value.content, "预览正文")
+  assert.match(api.form.value.attachments[0].file_url, /Signature=after/)
+  const { notice_id, ...payload } = calls.preview[0]
+  await api.confirmPreviewPublish()
+  assert.deepEqual(calls.update, [{ id: notice_id, payload }])
+})
+
+test("03a 预览等待中改正文或确认前改接收班级，保留修改并要求重新预览", async (t) => {
+  for (const dedicated of [true, false]) {
+    let reply
+    const { api, calls, mount } = await createHarness(t, {
+      teacherSession: dedicated ? { version: 1 } : null,
+      previewTeacherNotice: async payload => {
+        calls.preview.push(payload)
+        return new Promise(resolve => { reply = () => resolve({ data: { title: payload.title, content: payload.content } }) })
+      },
+      createTeacherNotice: async payload => {
+        calls.create.push(payload)
+        throw new Error("模拟失败，留在当前页")
+      }
+    })
+    await mount()
+    Object.assign(api.form.value, { title: "活动", content: "原安排" })
+    const first = api.onPublishClick()
+    api.form.value.content = "新安排"
+    reply()
+    await first
+    assert.equal(api.showPreview.value, false)
+    assert.match(api.previewError.value, /重新预览/)
+    assert.equal(api.form.value.content, "新安排")
+    const second = api.onPublishClick()
+    reply()
+    await second
+    api.toggleClass(2)
+    await api.confirmPreviewPublish()
+    assert.equal(calls.create.length, 0)
+    assert.deepEqual(calls.preview[1].class_ids, [1])
+    assert.deepEqual(api.form.value.class_ids, [1, 2])
+    assert.equal(api.showPreview.value, false)
+    assert.match(api.previewError.value, /重新预览/)
+    const third = api.onPublishClick()
+    reply()
+    await third
+    await api.confirmPreviewPublish()
+    assert.deepEqual(calls.create, [calls.preview[2]])
+    assert.equal(calls.create[0].content, "新安排")
+    assert.deepEqual(calls.create[0].class_ids, [1, 2])
+  }
+})
+
+test("03 旧图换签不能越过会话切换或编辑权限收回，也不能覆盖上传中的新图", async (t) => {
+  for (const reason of ["session", "permission", "offline"]) {
+    let refresh, finishUpload, reads = 0
+    const session = { version: 1 }
+    const draft = {
+      id: 204, status: 0, can_edit: true, title: "旧标题", content: "旧正文", class_names: ["小一班"],
+      attachments: [{ file_url: "https://media.invalid/original.jpg?Signature=old" }]
+    }
+    const { api, calls, load, mount } = await createHarness(t, {
+      teacherSession: session,
+      createMediaErrorHandler: (reload) => createMediaErrorHandler(reload, 0),
+      fetchTeacherNotice: async () => ++reads === 1 ? { data: draft } : new Promise((resolve, reject) => {
+        refresh = () => reason === "offline" ? reject(new Error("网络忙")) : resolve({ data: {
+          ...draft, can_edit: reason !== "permission", attachments: [{ file_url: "https://media.invalid/original.jpg?Signature=new" }]
+        } })
+      }),
+      uploadNoticeAttachment: async () => new Promise(resolve => { finishUpload = resolve })
+    })
+    load({ id: "204" })
+    await mount()
+    api.form.value.title = "修改后的标题"
+    const pending = api.onMediaError()
+    if (reason === "offline") {
+      uni.chooseImage = ({ success }) => success({ tempFilePaths: ["tmp/new.jpg"] })
+      api.addAttachment()
+    } else {
+      await api.onPublishClick()
+      assert.equal(api.showPreview.value, true)
+      if (reason === "session") session.version++
+    }
+    refresh()
+    await pending
+    assert.equal(api.form.value.attachments[0].file_url, draft.attachments[0].file_url)
+    if (reason === "offline") {
+      assert.equal(api.form.value.title, "修改后的标题")
+      assert.equal(api.uploadingCount.value, 1)
+      finishUpload({ data: { file_url: "https://media.invalid/upload.jpg" } })
+      await flush()
+      assert.equal(api.canSubmit.value, true)
+      assert.equal(api.form.value.attachments[1].file_url, "https://media.invalid/upload.jpg")
+    } else {
+      if (reason === "permission") assert.equal(api.editBlocked.value, true)
+      await api.confirmPreviewPublish()
+      api.onSaveDraft()
+      assert.equal(calls.update.length + calls.create.length, 0)
+    }
   }
 })

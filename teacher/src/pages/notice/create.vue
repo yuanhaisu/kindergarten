@@ -7,9 +7,11 @@ import { requestWithAuth } from "@/api/http"
 import { NOTICE_CATEGORIES, noticeCategoryLabel } from "@/utils/notice"
 import { createMediaErrorHandler } from "@/utils/mediaRefresh"
 import { teacherSession } from "@/utils/dedicatedSession.mjs"
-const onMediaError = createMediaErrorHandler(() => ((editingId.value ? loadNotice(editingId.value) : undefined)))
+const editorVersion = teacherSession?.version
+const onMediaError = createMediaErrorHandler(refreshNoticeAttachments)
 
 const MAX_ATTACHMENTS = 9
+const PREVIEW_CHANGED = "通知已修改，请重新预览"
 // 与契约「单张 ≤20MB」同口径；上传通道也会拦，这里先拦一次避免白传。
 const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
 // 定时时间统一按东八区提交（后端只认带时区的 RFC3339）。
@@ -45,6 +47,8 @@ const previewLoading = ref(false)
 const previewError = ref("")
 const publishFailed = ref(false)
 const previewData = ref<any>(null)
+type NoticePreview = { id: number, payload: ReturnType<typeof noticePayload> }
+let previewedNotice: NoticePreview | null = null
 const classError = ref("")
 const classLoading = ref(false)
 const templatesLoading = ref(false)
@@ -133,6 +137,7 @@ const dockSummary = computed(() => {
   if (form.value.class_ids.length === 0) return "还差接收班级"
   if (form.value.scheduled_enabled && !form.value.scheduled_at) return "还差发送时间"
   if (publishFailed.value) return "发布失败，内容已保留。请重新预览并确认"
+  if (previewError.value === PREVIEW_CHANGED) return PREVIEW_CHANGED
   if (previewError.value) return "预览失败，请检查网络后重新预览"
   return `${currentClassLabel.value} · 预览并确认后提交${form.value.scheduled_enabled ? "定时通知" : ""}`
 })
@@ -183,6 +188,54 @@ function leaveEditor() {
   else uni.reLaunch({ url: "/pages/notice/index" })
 }
 
+function blockNoticeEdit() {
+  editVerified.value = false
+  editProblem.value = "这条通知暂时无法编辑，请返回通知列表查看"
+  editRetryable.value = false
+  showPreview.value = false
+  previewData.value = null
+  previewedNotice = null
+}
+
+function canEditNotice(id: number, notice: any) {
+  return notice?.id === id && notice?.can_edit === true && [0, 1].includes(Number(notice.status))
+}
+
+function attachmentPath(url: string) {
+  return url.split("?", 1)[0]
+}
+
+// 图片换签与首次回填分开。只替换仍在表单中的同一张原图的地址，
+// 不能按服务器列表的位置恢复已删除的图，或覆盖上传中的本地项。
+async function refreshNoticeAttachments() {
+  const id = editingId.value
+  if (!id || !editVerified.value || !form.value.attachments.some(item => !item.local_path)) return
+  const current = () => id === editingId.value && editorVersion === teacherSession?.version && editVerified.value
+  try {
+    const res: any = await fetchTeacherNotice(id)
+    if (!current()) return
+    const notice = res.data || res
+    if (teacherSession && !canEditNotice(id, notice)) return blockNoticeEdit()
+    if (Number(notice?.id) !== id || ![0, 1].includes(Number(notice.status)) || !Array.isArray(notice.attachments)) return
+    const urls = new Map<string, string>()
+    for (const item of notice.attachments) {
+      const url = item?.file_url
+      if (typeof url !== "string") continue
+      const path = attachmentPath(url)
+      if (path) urls.set(path, url)
+    }
+    for (const item of form.value.attachments) {
+      if (item.local_path || !item.file_url) continue
+      const url = urls.get(attachmentPath(item.file_url))
+      if (url) item.file_url = url
+    }
+  } catch (e) {
+    if (!current()) return
+    if (teacherSession && [40100, 40300, 40400].includes(e?.code)) return blockNoticeEdit()
+    uni.showToast({ title: "图片加载失败，请稍后重试", icon: "none" })
+  }
+}
+
 async function loadNotice(id: number) {
   loadingNotice.value = true
   editVerified.value = false
@@ -192,10 +245,7 @@ async function loadNotice(id: number) {
     const res: any = await fetchTeacherNotice(id)
     const notice = res.data || res
     const noticeStatus = Number(notice?.status)
-    if (teacherSession && (notice?.id !== id || notice?.can_edit !== true || ![0, 1].includes(noticeStatus))) {
-      editProblem.value = "这条通知暂时无法编辑，请返回通知列表查看"
-      return
-    }
+    if (teacherSession && !canEditNotice(id, notice)) return blockNoticeEdit()
     // 只有草稿（0）与定时（1）可编辑；已发布/已撤回必须走撤回
     if (noticeStatus !== 0 && noticeStatus !== 1) {
       uni.showToast({ title: "仅草稿或定时通知可编辑", icon: "none" })
@@ -434,6 +484,7 @@ onMounted(async () => {
 
 // 发布/定时：标题、正文、接收班级齐全；定时还需未来时间。
 function validatePublish() {
+  if (editorVersion !== teacherSession?.version) return "会话已切换，请重新打开通知"
   if (editBlocked.value) return editProblem.value || "通知加载中，请稍候"
   if (loadingNotice.value) return "通知加载中，请稍候"
   if (classError.value) return "班级信息未加载，请先重试"
@@ -451,6 +502,7 @@ function validatePublish() {
 
 // 存草稿：标题或正文其一即可，班级可空。
 function validateDraft() {
+  if (editorVersion !== teacherSession?.version) return "会话已切换，请重新打开通知"
   if (editBlocked.value) return editProblem.value || "通知加载中，请稍候"
   if (loadingNotice.value) return "通知加载中，请稍候"
   if (uploadingCount.value > 0) return "图片上传中，请稍候"
@@ -474,11 +526,24 @@ function noticePayload(mode: "draft" | "publish") {
   const status = mode === "draft" ? 0 : (form.value.scheduled_enabled ? 1 : 2)
   return {
     ...form.value,
+    class_ids: [...form.value.class_ids],
     status,
     // 只有定时才带时间；其余状态由后端清空，避免草稿残留旧定时。
     scheduled_at: status === 1 ? toRFC3339(form.value.scheduled_at) : null,
     attachments: attachmentPayload(),
   }
+}
+
+// 换签只改变同一文件的查询参数。其他任何表单变化都要重新核对预览。
+function previewMatchesForm(preview: NoticePreview) {
+  if (editBlocked.value || editorVersion !== teacherSession?.version || preview.id !== editingId.value) return false
+  const comparable = (payload: NoticePreview["payload"]) =>
+    JSON.stringify(payload, (key, value) => key === "file_url" ? attachmentPath(value) : value)
+  if (!attachmentBlocked.value && comparable(preview.payload) === comparable(noticePayload("publish"))) return true
+  previewData.value = null
+  previewError.value = PREVIEW_CHANGED
+  uni.showToast({ title: previewError.value, icon: "none" })
+  return false
 }
 
 async function onPublishClick() {
@@ -493,11 +558,14 @@ async function onPublishClick() {
   previewLoading.value = true
   publishFailed.value = false
   previewError.value = ""
+  previewedNotice = null
   try {
-    const payload = noticePayload("publish")
+    const preview = { id: editingId.value, payload: noticePayload("publish") }
     const res: any = await previewTeacherNotice(
-      teacherSession && isEditing.value ? { ...payload, notice_id: editingId.value } : payload
+      teacherSession && preview.id ? { ...preview.payload, notice_id: preview.id } : preview.payload
     )
+    if (!previewMatchesForm(preview)) return
+    previewedNotice = preview
     previewData.value = res.data || res || {}
     showPreview.value = true
   } catch (e) {
@@ -511,6 +579,7 @@ async function onPublishClick() {
 function closePreview() {
   if (previewLoading.value || submitting.value) return
   showPreview.value = false
+  previewedNotice = null
 }
 
 function onSaveDraft() {
@@ -520,24 +589,25 @@ function onSaveDraft() {
     uni.showToast({ title: msg, icon: "none" })
     return
   }
-  submit("draft")
+  submit(noticePayload("draft"))
 }
 
 async function confirmPreviewPublish() {
-  if (!showPreview.value || previewLoading.value || submitting.value) return
-  showPreview.value = false
-  await submit("publish")
+  if (!showPreview.value || previewLoading.value || submitting.value || !previewedNotice) return
+  const preview = previewedNotice
+  closePreview()
+  if (previewMatchesForm(preview)) await submit(preview.payload)
 }
 
-// mode=draft → status 0；mode=publish → 开了定时 status 1，否则 status 2。
-async function submit(mode: "draft" | "publish") {
+// 发布只提交已预览的快照，图片换签不改变老师确认的请求。
+async function submit(payload: ReturnType<typeof noticePayload>) {
   if (loadingNotice.value || submitting.value) {
     return
   }
+  const status = payload.status
+  const mode = status === 0 ? "draft" : "publish"
   const msg = mode === "draft" ? validateDraft() : validatePublish()
   if (msg) { uni.showToast({ title: msg, icon: "none" }); return }
-  const payload = noticePayload(mode)
-  const status = payload.status
   submitMode.value = mode
   publishFailed.value = false
   submitting.value = true
