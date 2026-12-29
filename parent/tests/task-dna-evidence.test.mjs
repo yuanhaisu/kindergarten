@@ -29,6 +29,27 @@ const readPage = path => readFileSync(join(ROOT, path), "utf8").replace(/\r\n/g,
 // 核验独立候选后，按此次差异从下往上恢复 0336b26d，再接入原来的校验。
 const photoSnapshot = JSON.parse(readFileSync(join(ROOT, "docs/design/history/parent-dmp-task-photo-1229.json"), "utf8"))
 const photoDetail = "19079cb4fbeecd58a4294acac86f1e167fcc87c862d95a4ae4d1c70dfdbd9544"
+// 独立候选只恢复本次链接拦截的脚本。当前版和前一版都须与原文逐字相符。
+const childLinkSnapshot = JSON.parse(readFileSync(join(ROOT, "docs/design/history/parent-dmp-task-link-1229.json"), "utf8"))
+const childLinkDetail = "56e393de9a7bbb8823e2b4b3d894d9589f5352b0e50b2ec35dab591fc740571b"
+function restoreChildLink(source, snapshot = childLinkSnapshot) {
+  const digest = text => createHash("sha256").update(text).digest("hex")
+  assert.equal(snapshot.app, "parent")
+  assert.equal(snapshot.pages[detailPath], childLinkDetail)
+  assert.equal(digest(source), childLinkDetail)
+  const lines = source.split("\n")
+  assert.ok(lines.indexOf("</script>") > 715)
+  assert.equal(lines[714], "  linkedStudentId.value = config.dedicated ? 0 : Number(options?.student_id || 0)")
+  lines.splice(704, 11, "  linkedStudentId.value = Number(options?.student_id || 0)", "  currentSid.value = getCurrentStudentId() || 0")
+  for (const line of [211, 205, 70]) {
+    assert.ok(lines[line - 1].includes("wrongChildLink"))
+    lines.splice(line - 1, 1)
+  }
+  const previous = lines.join("\n")
+  assert.equal(digest(previous), photoDetail)
+  return previous
+}
+
 function restorePhotoChoice(source, snapshot = photoSnapshot) {
   assert.equal(snapshot.app, "parent")
   assert.equal(snapshot.pages[detailPath], photoDetail)
@@ -92,9 +113,9 @@ function recoverTask(path, source, record = recovery[path]) {
   assert.equal(record.previous, previous)
   assert.equal(lifetime.pages[path], current)
   if (path === detailPath) {
-    // 先逐版撤销照片选择和快照移动，再核验续期守卫及更早的候选。
+    // 先逐版撤销旧链接拦截、照片选择和快照移动，再核验续期守卫及更早的候选。
     assert.equal(resume.pages[path], detailResume)
-    source = restoreAsyncDetail(restorePhotoChoice(source))
+    source = restoreAsyncDetail(restorePhotoChoice(restoreChildLink(source)))
     assert.equal(digest(source), detailResume)
     const changed = "markTaskRead(id, scoped.sid, active).catch("
     assert.equal(source.split(changed).length, 2)
@@ -229,8 +250,24 @@ test("任务详情双重核对拒绝脚本、模板、旧证据和候选摘要�
   assert.throws(() => checkDetailRevision(entry, source, detailOriginal))
 })
 
-test("原照片选择候选只允许指定的脚本和模板变化，不能调换新旧输入或重写历史", () => {
+test("任务链接修复须逐版核对，跨版本候选、额外改动和旧输入全部拒绝", () => {
   const source = readPage(detailPath)
+  const previous = restoreChildLink(source)
+  assert.equal(previous.slice(previous.indexOf("</script>")), source.slice(source.indexOf("</script>")))
+  assert.throws(() => restoreChildLink(previous))
+  assert.throws(() => restoreChildLink(source, photoSnapshot))
+  assert.throws(() => restoreChildLink(source, { ...childLinkSnapshot, app: "teacher" }))
+  for (const part of ["wrongChildLink", "options.student_id !== String", "<template>", "</style>"]) {
+    assert.ok(source.includes(part))
+    const changed = source.replace(part, part + " ")
+    assert.throws(() => restoreChildLink(changed))
+    const pages = { ...childLinkSnapshot.pages, [detailPath]: createHash("sha256").update(changed).digest("hex") }
+    assert.throws(() => restoreChildLink(changed, { ...childLinkSnapshot, pages }))
+  }
+})
+
+test("原照片选择候选只允许指定的脚本和模板变化，不能调换新旧输入或重写历史", () => {
+  const source = restoreChildLink(readPage(detailPath))
   const previous = restorePhotoChoice(source)
   assert.notEqual(photoDetail, runtimeDetail)
   assert.equal(previous.slice(previous.indexOf("\n</template>")), source.slice(source.indexOf("\n</template>")))
@@ -254,7 +291,7 @@ test("原照片选择候选只允许指定的脚本和模板变化，不能调�
 
 test("微信异步加载候选只接受指定的快照位置，不接受旧版冒充现行输入", () => {
   const source = readPage(detailPath)
-  const asyncSource = restorePhotoChoice(source)
+  const asyncSource = restorePhotoChoice(restoreChildLink(source))
   const before = restoreAsyncDetail(asyncSource)
   assert.equal(createHash("sha256").update(before).digest("hex"), detailResume)
   assert.equal(before.slice(before.indexOf("</script>")), asyncSource.slice(asyncSource.indexOf("</script>")))
