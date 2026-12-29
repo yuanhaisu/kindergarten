@@ -73,6 +73,8 @@ const flush = () => new Promise((resolve) => setImmediate(resolve))
 
 function createDetailHarness(t, {
   initialSid = 1,
+  dedicated = false,
+  resubmitCheckin = async () => ({}),
   getToken = () => "test-session",
   switchStudent = async id => ({ data: { current_student: { id } } }),
   fetchTaskDetail,
@@ -138,7 +140,7 @@ function createDetailHarness(t, {
     switchStudent,
     ensureLogin: async () => {},
     uploadFile,
-    config: { uploadURL: "https://upload.example.com" },
+    config: { uploadURL: "https://upload.example.com", dedicated },
     formatCommentTime: (value) => String(value || ""),
     formatDateLabel: (value) => String(value || ""),
     formatRecordTime: (...values) => values.filter(Boolean).join(" "),
@@ -148,7 +150,7 @@ function createDetailHarness(t, {
     fetchCheckinRevisions: async () => ({ data: { items: [], total: 0 } }),
     fetchTaskDetail,
     markTaskRead: async () => ({}),
-    resubmitCheckin: async () => ({}),
+    resubmitCheckin,
     updateCheckin: async () => ({}),
     withdrawCheckin: async () => ({}),
     withStudentScope: withStudentScope || (async (fetcher) => {
@@ -605,4 +607,59 @@ test("原照片替换失败后版本载荷继续保留原媒体", async (t) => {
     mediaChanged: api.mediaChanged.value,
     version: api.currentCheckin.value.version
   }), { content: "孩子 B 的文字", version: 1 })
+})
+
+test("专属亲子任务重交时原图不可用，必须先替换或明确移除才能提交", async (t) => {
+  const writes = []
+  const withdrawn = {
+    ...taskA,
+    current_checkin: { ...taskB.current_checkin, version: 2, withdrawn: true, media_url: "" }
+  }
+  const { api } = createDetailHarness(t, {
+    dedicated: true,
+    fetchTaskDetail: async () => ({ data: withdrawn }),
+    resubmitCheckin: async (...args) => { writes.push(args) }
+  })
+  await api.loadData(7)
+  assert.equal(api.mode.value, "resubmit")
+  api.formContent.value = "仅补充文字"
+  await api.handleSubmit()
+  assert.deepEqual(writes, [])
+  assert.equal(api.canSubmit.value, false)
+  assert.equal(api.needsMediaChoice.value, true)
+  api.removeMedia()
+  assert.equal(api.canSubmit.value, true)
+  await api.handleSubmit()
+  assert.deepEqual(writes, [[20, { version: 2, content: "仅补充文字", media_file_id: 0 }, 1]])
+})
+
+test("专属共同家长重交时可以保留已核实的照片，或替换无法显示的照片", async (t) => {
+  for (const available of [true, false]) {
+    const writes = []
+    const withdrawn = {
+      ...taskA,
+      current_checkin: { ...taskB.current_checkin, version: 2, withdrawn: true, media_url: available ? taskB.current_checkin.media_url : "" }
+    }
+    const { api } = createDetailHarness(t, {
+      dedicated: true,
+      fetchTaskDetail: async () => ({ data: withdrawn }),
+      uploadFile: async ({ filePath }) => filePath === "failed.jpg" ? { data: {} } : { data: { id: 99 } },
+      resubmitCheckin: async (...args) => { writes.push(args) }
+    })
+    await api.loadData(7)
+    api.formContent.value = "补充说明"
+    const expected = { version: 2, content: "补充说明" }
+    if (available) {
+      assert.equal(api.formMediaPreview.value, taskB.current_checkin.media_url)
+    } else {
+      await api.uploadMedia("failed.jpg")
+      assert.equal(api.needsMediaChoice.value, true)
+      assert.equal(api.canSubmit.value, false)
+      await api.uploadMedia("new.jpg")
+      expected.media_file_id = 99
+    }
+    assert.equal(api.needsMediaChoice.value, false)
+    await api.handleSubmit()
+    assert.deepEqual(writes, [[20, expected, 1]])
+  }
 })

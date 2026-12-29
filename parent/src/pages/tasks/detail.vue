@@ -160,7 +160,8 @@ const feedbackTitle = computed(() => {
 })
 const canModify = computed(() => Boolean(detail.value.can_modify) && mode.value === "modify")
 const canWithdraw = computed(() => Boolean(detail.value.can_withdraw) && Boolean(currentCheckin.value) && !currentCheckin.value.withdrawn)
-const canSubmit = computed(() => !submitting.value && !uploading.value && !submissionError({
+const needsMediaChoice = computed(() => !mediaChanged.value && !formMediaPreview.value && originalMediaId.value > 0)
+const canSubmit = computed(() => !submitting.value && !uploading.value && !needsMediaChoice.value && !submissionError({
   content: formContent.value,
   mediaFileId: formMediaId.value
 }))
@@ -246,6 +247,7 @@ function clearForm() {
 
 function resetForm() {
   applyTaskForm(resolveTaskForm({
+    dedicated: Boolean(config.dedicated),
     form: emptyTaskForm(),
     task: detail.value,
     mode: mode.value,
@@ -326,6 +328,7 @@ async function loadData(id, options = {}) {
       withdrawConfirm.value = false
     }
     applyTaskForm(resolveTaskForm({
+      dedicated: Boolean(config.dedicated),
       form: readForm(),
       task: taskData,
       mode: submissionMode(taskData, businessDate.value),
@@ -930,7 +933,12 @@ onShow(() => {
               <text class="media-loading-text">上传中…</text>
             </view>
           </view>
-          <view class="media-copy">
+          <view v-if="needsMediaChoice" class="media-copy">
+            <text class="media-title" role="alert">原照片暂时无法显示</text>
+            <text class="media-note">请添加新照片，或移除原照片后再提交</text>
+            <DnaButton type="ghost" size="md" :block="false" :disabled="uploading || submitting" @click="removeMedia">移除原照片</DnaButton>
+          </view>
+          <view v-else class="media-copy">
             <text class="media-title">照片（可选）</text>
             <text class="media-note">最多 1 张</text>
           </view>

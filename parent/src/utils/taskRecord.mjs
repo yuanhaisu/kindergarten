@@ -305,19 +305,21 @@ export function emptyTaskForm() {
   }
 }
 
-export function resolveTaskForm({ form = emptyTaskForm(), task, mode, previousSid = 0, nextSid = 0, preserveForm = false } = {}) {
+export function resolveTaskForm({ form = emptyTaskForm(), task, mode, previousSid = 0, nextSid = 0, preserveForm = false, dedicated = false } = {}) {
   if (preserveForm && Number(previousSid) === Number(nextSid)) return form
   const shouldPrefill = mode === "modify" || mode === "resubmit"
   const checkin = task?.current_checkin
-  const imageMedia = shouldPrefill && isTaskImageMedia(checkin)
+  // 专属端可能因原件不可核实而只返回编号。没有地址不能等同于家长决定移除。
+  const unavailable = dedicated && shouldPrefill && Number(checkin?.media_file_id) > 0 && !checkin.media_url
+  const imageMedia = shouldPrefill && !unavailable && isTaskImageMedia(checkin)
   const hadMedia = Boolean(checkin?.media_file_id || checkin?.media_url)
   const mediaFileId = imageMedia ? Number(checkin?.media_file_id) || 0 : 0
   return {
     formContent: shouldPrefill ? String(checkin?.content || "") : "",
     formMediaId: mediaFileId,
     formMediaPreview: imageMedia ? String(checkin?.media_url || "") : "",
-    originalMediaId: mediaFileId,
-    mediaChanged: shouldPrefill && hadMedia && !imageMedia,
+    originalMediaId: unavailable ? Number(checkin.media_file_id) : mediaFileId,
+    mediaChanged: shouldPrefill && hadMedia && !imageMedia && !unavailable,
     formError: ""
   }
 }
