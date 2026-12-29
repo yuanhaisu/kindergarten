@@ -71,6 +71,10 @@ pwsh -NoProfile -File deploy/demo/demo.ps1 Book -Template portrait -V1
 
 Install 会迁移专库、首次开园及预录、准备内容并构建本机管理端和带 demo 标签的 API。已有本提交、同一管理端构建的受控机器可以添加 `-ReuseAdminBuild`。Test 使用本机事务回滚，需停用 Web/API 并保留容器运行。不要与 Start、其他维护或数据库验证并发。全量复核可能持续数分钟。Check 返回健康信息与 Checks 列表，非空时先排查。之后执行上面的 Start。
 
+V1 的 `Check` 和 `Start` 启动前的只读检查逐户读取主家长的成长动态。请在会前单独运行，避免与正在进行的演练争用工作区锁。命令行只核对当前数据，仍需分别确认平台和园长登录页可用。若页面超时，先等当前操作结束，核对最近操作、修订号和当日记录，再决定是否需要准备。不要凭超时判断写入失败。
+
+为缩短只读检查耗时，脚本仅为上述 `check` 子进程在本机固定的 `utf8mb4` 连接上启用 [MySQL 驱动](https://pkg.go.dev/github.com/go-sql-driver/mysql@v1.9.2)的 `interpolateParams` 选项。检查结束即恢复原连接配置。安装、迁移、准备、API 和工作台请求仍使用原配置。无需手工修改连接串。
+
 Inventory 在实例目录输出 `inventory.json`，使用稳定编号表达班级、教师、家庭和事件。Book 输出 `book.html`，可在本机断网使用，按人物或空间演练。两者均手动重新生成，未随现场数据自动更新。图册只用原稿和核验过的合成图，不能用它证明家庭已收到图片。内部素材、原始参考资料、审计和凭据一律不入 Git。
 
 ## 维护边界

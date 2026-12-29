@@ -11,7 +11,7 @@ $env:MYSQL_DSN='outer-shell'
 $env:DEMO_ADMIN_PASSWORD='outer-only'
 $env:CLIENTS_ENVIRONMENT='outside-test'
 $env:KINDERGARTEN_MINIAPP_PROFILE='outside-test'
-$fixtureState=@{mode='fresh';copied=$false}
+$fixtureState=@{mode='fresh';copied=$false;checks=0}
 function Get-NetTCPConnection { if ($fixtureState.mode -eq 'busy') { return 1 } }
 function Set-Clipboard { $fixtureState.copied=$true; throw 'Clipboard should not be reached' }
 function docker {
@@ -24,14 +24,32 @@ function docker {
   default { throw 'Unexpected Docker call' }
  }
 }
-function Start-Process {throw 'sentinel before starting any process'}
+function Start-Process {
+ if ($env:MYSQL_DSN -notmatch '\?charset=utf8mb4&parseTime=True&loc=Asia%2FShanghai$') {
+   throw 'Original local connection was not restored before starting the API'
+ }
+ throw 'sentinel before starting any process'
+}
 function go {
  $global:LASTEXITCODE=0
  if ($env:CLIENTS_ENVIRONMENT -or $env:KINDERGARTEN_MINIAPP_PROFILE) { throw 'Unexpected caller profile' }
+ if ($args[-1] -ne 'check' -and $env:MYSQL_DSN -match 'interpolateParams') {throw 'Unexpected check option'}
  switch ($args[-1]) {
    'guard' { if ($fixtureState.mode -eq 'fresh') { 'empty' } else { 'enrolled' } }
    'up' {}
-   'check' { if ($args -notcontains 'demo') {throw 'Missing rehearsal build tag'} }
+   'check' {
+     if ($args -notcontains 'demo') {throw 'Missing rehearsal build tag'}
+     $fixtureState.checks++
+     $options=($env:MYSQL_DSN -split '\?',2)[1] -split '&'
+     if ($fixtureState.mode -eq 'legacy') {
+       if ($options -match '^interpolateParams=') {throw 'Legacy connection changed'}
+     } elseif ($options -cnotcontains 'charset=utf8mb4' -or
+               @($options -match '^interpolateParams=').Count -ne 1 -or
+               $options -cnotcontains 'interpolateParams=true') {
+       throw 'Expected one driver option for V1 check'
+     }
+     if ($fixtureState.mode -eq 'check-failure') {$global:LASTEXITCODE=23}
+   }
    './cmd/api' {
      if ($args[0] -ne 'build' -or $args -notcontains 'demo' -or $args[-3] -ne '-o') {throw 'Wrong API build'}
      'current' | Set-Content -LiteralPath $args[-2] -NoNewline
@@ -39,6 +57,13 @@ function go {
    }
    'init' { throw 'Simulated enrollment failure' }
    default {throw 'Unexpected Go call'}
+ }
+}
+function Assert-ReadCheck([hashtable]$options) {
+ $before=$fixtureState.checks
+ & $launcher Check -Template portrait @options
+ if ($fixtureState.checks -ne ($before+1) -or $env:MYSQL_DSN -ne 'outer-shell') {
+   throw 'Check or environment restoration failed'
  }
 }
 function Assert-Refusal([string]$action,[string]$expected,[string]$trial='') {
@@ -61,6 +86,10 @@ try {
  Assert-Refusal Install 'Simulated enrollment failure'
  Assert-Refusal CopyOperator '首次开园未成功'
  Assert-Refusal CopyPrincipal '首次开园未成功'
+ Assert-ReadCheck @{V1=$true}
+ $fixtureState.mode='check-failure'
+ Assert-Refusal Check '执行失败 (23)'
+ Assert-Refusal Start '执行失败 (23)'
  'previous' | Set-Content -LiteralPath "$fixture/api.exe" -NoNewline
  $fixtureState.mode='compile-failure'
  Assert-Refusal Start 'Simulated compile failure'
@@ -103,6 +132,10 @@ try {
  Assert-Refusal Install '已有同名目录' lost
  Assert-OriginalPackage
  Assert-Refusal Install 'Simulated enrollment failure' copy01
+ Assert-ReadCheck @{V1=$true;Instance='copy01'}
+ $fixtureState.mode='legacy'
+ Copy-Item -LiteralPath $fixture -Destination "$root/_verify/demo-portrait" -Recurse
+ Assert-ReadCheck @{}
  if ((Get-ChildItem "$fixture-copy01/media" -File).Count -ne 15 -or
      [IO.File]::ReadAllText("$fixture-copy01/brand.webp") -cne 'brand') {throw 'Incomplete fresh copy'}
  $web=Join-Path $root '_verify/demo-another'
