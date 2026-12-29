@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-28",
+  "generatedAt": "2026-12-29",
   "idScheme": {
     "page": "manifest page.id (P-xx)",
     "interaction": "I-<page-slug>-<NN>",
@@ -2405,7 +2405,9 @@
           "status": "mapped",
           "note": "已有",
           "ac": [
-            "AC2"
+            "AC2",
+            "AC3",
+            "AC4"
           ]
         },
         {
@@ -2418,7 +2420,9 @@
           "status": "mapped",
           "note": "03 使用",
           "ac": [
-            "AC7"
+            "AC3",
+            "AC4",
+            "AC8"
           ]
         },
         {
@@ -2430,7 +2434,10 @@
           "status": "mapped",
           "note": "08b 使用",
           "ac": [
-            "AC3"
+            "AC2",
+            "AC5",
+            "AC8",
+            "AC11"
           ]
         },
         {

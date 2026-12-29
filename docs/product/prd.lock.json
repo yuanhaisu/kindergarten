@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-28",
+  "generatedAt": "2026-12-29",
   "baseline": {
     "tag": "design-v1.0.2",
     "commit": "eadbf0bd"
@@ -133,10 +133,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-08-notice-index.md",
-        "hash": "9136e87af9952dcb64015bbb4ffbb6b2cf4f95a4caa2fcbed8ebfb0b4203a7db"
+        "hash": "65bc692c66153857a0581c2136d689d804c7d5c8d0c9ebbc0a146be5985f3042"
       },
       "contracts": {
-        "backend/api/api-teacher/04-notices.md": "4b2da590a755c25c99c980f1f5f231695612e3ce77b19ef90f35736ec8488ebe"
+        "backend/api/api-teacher/04-notices.md": "43ad0ae1a48410be003c9f73551b79631913eadde6dfba9b2bd772d0b1425271"
       },
       "states": [
         "default",
@@ -146,8 +146,8 @@
         "read-status-sheet",
         "error"
       ],
-      "reviewedAt": "2026-12-17",
-      "reason": "70e88592 核对状态 4 待审核、定时处理、退回草稿和回执可见性"
+      "reviewedAt": "2026-12-29",
+      "reason": "DMP ea1d2439，核对列表与详情入口，每次按 ID 取详情，列表状态不授予编辑权限。"
     },
     "teacher/08a-notice-detail": {
       "scope": "v1",
@@ -163,10 +163,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-08a-notice-detail.md",
-        "hash": "f060c717063f8ee586fb95b52140b6bdb8b820b847bd162478fb3858e493f6bc"
+        "hash": "2b8bb9e010bcb060bea6052ac4ade736ddea3dbab4f76955595ae184d6325611"
       },
       "contracts": {
-        "backend/api/api-teacher/04-notices.md": "4b2da590a755c25c99c980f1f5f231695612e3ce77b19ef90f35736ec8488ebe"
+        "backend/api/api-teacher/04-notices.md": "43ad0ae1a48410be003c9f73551b79631913eadde6dfba9b2bd772d0b1425271"
       },
       "states": [
         "published",
@@ -177,8 +177,8 @@
         "attachment",
         "error"
       ],
-      "reviewedAt": "2026-12-17",
-      "reason": "70e88592 核对状态 4 待审核、定时处理、退回草稿和回执可见性"
+      "reviewedAt": "2026-12-29",
+      "reason": "DMP ea1d2439，核对定时作者、同班只读与他人草稿，PUT 拒绝时保留原投递，直达 03 再核验。"
     },
     "teacher/08b-notice-receipts": {
       "scope": "v1",
@@ -197,7 +197,7 @@
         "hash": "30cc8455463e21f2d2b1092a884e304daa40128aa6b37997aa1807bb03680a30"
       },
       "contracts": {
-        "backend/api/api-teacher/04-notices.md": "4b2da590a755c25c99c980f1f5f231695612e3ce77b19ef90f35736ec8488ebe"
+        "backend/api/api-teacher/04-notices.md": "43ad0ae1a48410be003c9f73551b79631913eadde6dfba9b2bd772d0b1425271"
       },
       "states": [
         "unread",
@@ -210,8 +210,8 @@
         "no-stats",
         "error"
       ],
-      "reviewedAt": "2026-12-17",
-      "reason": "70e88592 核对状态 4 待审核、定时处理、退回草稿和回执可见性"
+      "reviewedAt": "2026-12-29",
+      "reason": "DMP ea1d2439，复核 08b 只读状态和名单。编辑权限不改变回执，草稿及定时仍不请求名单。"
     },
     "teacher/09-tasks-index": {
       "scope": "v1",
