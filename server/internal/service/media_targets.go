@@ -198,7 +198,16 @@ func (r *mediaRead) task(ctx context.Context, ref media.Reference, f domain.File
 		return q
 	}
 	if f.SourceRole == domain.ClientRoleParent {
-		q := base().Where("c.media_file_id=? AND c.media_url=? AND c.withdrawn_at IS NULL", f.ID, f.FileURL)
+		q := base().Where("c.media_file_id=? AND c.media_url=?", f.ID, f.FileURL)
+		// 撤回仍保留原图供当前孩子的家庭在详情里重交。仅 current_checkin
+		// 同时带任务、提交和文件三个编号。老师、公开墙和历史各走原有规则。
+		if r.role == domain.ClientRoleParent && r.child != nil && r.route == "/api/v1/parent/tasks/:id" &&
+			ref.Field == "media_url" && ref.ParentID != 0 && ref.ID != 0 && ref.FileID == f.ID && ref.CheckinID == 0 {
+			record := strings.ReplaceAll(c5RecordTaskPredicateSQL, "parent_tasks.", "t.")
+			q = q.Where("c.task_id=?", ref.ParentID).Where("(c.withdrawn_at IS NULL OR " + record + ")")
+		} else {
+			q = q.Where("c.withdrawn_at IS NULL")
+		}
 		if ref.ID != 0 {
 			q = q.Where("c.id=?", ref.ID)
 		}
