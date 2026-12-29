@@ -170,12 +170,30 @@ func checkChildSelectionHTTP(t *testing.T, channel string) {
 	body := fmt.Sprintf(`{"student_id":%d}`, b)
 	send(http.MethodPut, "/parent/home/switch-student"+selA, body, http.StatusUnprocessableEntity)
 	send(http.MethodPut, "/parent/home/switch-student", body, http.StatusOK)
+	// 专属园里只造角色和亲子行不足以接收消息。逐步补齐档案与授权，
+	// 同一个消息在授权核实前不可见，核实后仍只能由对应孩子查看。
+	send(http.MethodGet, msgPath+selB, "", http.StatusNotFound)
+	profile := domain.ParentProfile{UserID: parent.ID, KindergartenID: kg.ID, Status: 1}
+	require.NoError(t, db.Create(&profile).Error)
+	send(http.MethodGet, msgPath+selB, "", http.StatusNotFound)
+	contact := domain.DedicatedContact{
+		UserID: parent.ID, KindergartenID: kg.ID, Role: domain.ClientRoleParent,
+		Phone: fmt.Sprintf("136%08d", parent.ID), Active: true, Confirmed: false, AuthVersion: 1,
+	}
+	require.NoError(t, db.Create(&contact).Error)
+	send(http.MethodGet, msgPath+selB, "", http.StatusNotFound)
+	require.NoError(t, db.Model(&contact).Updates(map[string]any{"confirmed": true, "auth_version": 2}).Error)
 	send(http.MethodGet, msgPath+selA, "", http.StatusNotFound)
 	require.Contains(t, send(http.MethodGet, msgPath+selB, "", http.StatusOK), "仅乙可见")
 	send(http.MethodDelete, remove+selA, "", http.StatusUnprocessableEntity)
 	send(http.MethodGet, msgPath+selB, "", http.StatusOK)
 	// A synthetic role claim alone cannot authorize a dedicated roster write.
 	send(http.MethodDelete, remove, "", http.StatusNotFound)
+	send(http.MethodGet, msgPath+selB, "", http.StatusOK)
+	// 保留亲子关系时，停用家长档案也必须立即使这条消息不可见。
+	require.NoError(t, db.Model(&profile).Update("status", 2).Error)
+	send(http.MethodGet, msgPath+selB, "", http.StatusNotFound)
+	require.NoError(t, db.Model(&profile).Update("status", 1).Error)
 	send(http.MethodGet, msgPath+selB, "", http.StatusOK)
 	// After a roster revocation the reader must not fall back to the sibling.
 	change := db.Where("user_id=? AND student_id=?", parent.ID, b).Delete(&domain.StudentParent{})

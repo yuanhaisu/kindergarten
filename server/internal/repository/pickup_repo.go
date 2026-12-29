@@ -231,7 +231,7 @@ func (r *PickupRepo) ListRecords(
 	var rows []PickupRecordListRow
 	q := base.Session(&gorm.Session{}).
 		Select(`pr.id, pr.student_id, s.name AS student_name, c.name AS class_name,
-			pr.type, pr.method, pr.pickup_name, COALESCE(u.nickname,'') AS operator_nick,
+			pr.type, pr.method, pr.pickup_name, ` + RosterNicknameSQL("u", "pr.kindergarten_id", "") + ` AS operator_nick,
 			pr.is_abnormal, pr.recorded_at, pr.pickup_person_id, pr.abnormal_reason`).
 		Order("pr.recorded_at DESC, pr.id DESC").
 		Offset(offset).Limit(limit)
@@ -260,7 +260,7 @@ func (r *PickupRepo) ListAbnormalRecords(
 	var rows []PickupRecordListRow
 	err := base.Session(&gorm.Session{}).
 		Select(`pr.id, pr.student_id, s.name AS student_name, c.name AS class_name,
-			pr.type, pr.method, pr.pickup_name, COALESCE(u.nickname,'') AS operator_nick,
+			pr.type, pr.method, pr.pickup_name, ` + RosterNicknameSQL("u", "pr.kindergarten_id", "") + ` AS operator_nick,
 			pr.is_abnormal, pr.recorded_at, pr.pickup_person_id, pr.abnormal_reason`).
 		Order("pr.recorded_at DESC, pr.id DESC").
 		Offset(offset).Limit(limit).
@@ -384,7 +384,7 @@ func (r *PickupRepo) ListRecordsByStudentIDs(
 	var rows []PickupRecordListRow
 	err := base.Session(&gorm.Session{}).
 		Select(`pr.id, pr.student_id, s.name AS student_name, c.name AS class_name,
-			pr.type, pr.method, pr.pickup_name, COALESCE(pr.pickup_relation,'') AS pickup_relation, COALESCE(u.nickname,'') AS operator_nick,
+			pr.type, pr.method, pr.pickup_name, COALESCE(pr.pickup_relation,'') AS pickup_relation, ` + RosterNicknameSQL("u", "pr.kindergarten_id", "") + ` AS operator_nick,
 			pr.is_abnormal, pr.recorded_at, pr.pickup_person_id, pr.abnormal_reason`).
 		Order("pr.recorded_at DESC, pr.id DESC").
 		Offset(offset).Limit(limit).

@@ -49,15 +49,15 @@ type noticeRecipient struct {
 	IdentityDigest                                                   string
 }
 
-func (s *PairService) NoticeAuthority(ctx context.Context, tx *gorm.DB, n *domain.Notice, original repository.NoticeAuthority) (repository.NoticeAuthority, error) {
-	a, err := s.noticeAuthority(ctx, tx, n, original)
+func (s *PairService) NoticeAuthority(ctx context.Context, tx *gorm.DB, n *domain.Notice, original repository.NoticeAuthority) (repository.NoticePermit, error) {
+	a, err := s.noticeAuthority(ctx, tx, n, repository.NoticePermit{NoticeAuthority: original})
 	if errors.Is(err, ErrTokenRevoked) || errors.Is(err, ErrPairForbidden) || errors.Is(err, ErrClientIdentityConflict) || errors.Is(err, gorm.ErrRecordNotFound) || errors.Is(err, repository.ErrOpaqueIdentifierConflict) {
-		return repository.NoticeAuthority{}, repository.ErrNoticeAuthorityChanged
+		return repository.NoticePermit{}, repository.ErrNoticeAuthorityChanged
 	}
 	return a, err
 }
 
-func (s *PairService) noticeAuthority(ctx context.Context, tx *gorm.DB, n *domain.Notice, a repository.NoticeAuthority) (repository.NoticeAuthority, error) {
+func (s *PairService) noticeAuthority(ctx context.Context, tx *gorm.DB, n *domain.Notice, a repository.NoticePermit) (repository.NoticePermit, error) {
 	if s == nil {
 		return a, ErrPairUnavailable
 	}
@@ -117,7 +117,22 @@ func (s *PairService) noticeAuthority(ctx context.Context, tx *gorm.DB, n *domai
 	}
 	sum := sha256.Sum256(b)
 	a.Proof = hex.EncodeToString(sum[:])
+	a.Recheck = s.noticeReleaseCheck(pair, a.Origin)
 	return a, nil
+}
+
+// The garden, actor and recipients stay locked until commit. The files behind
+// the locked revision can disappear while waiting for a recipient or audit row.
+// Do not re-resolve the actor or substitute a different application on retry.
+func (s *PairService) noticeReleaseCheck(pair pairState, origin string) func() error {
+	return func() error {
+		if origin == domain.ClientRoleTeacher && !s.verified(pair.teacher) {
+			return ErrPairUnavailable
+		}
+		// Also checks both receipts for a teacher-originated notice.
+		_, err := s.noticeDestination(pair, origin)
+		return err
+	}
 }
 
 // Callers have checked the sender under the garden lock. Use the same
@@ -264,9 +279,14 @@ func (p *noticeProof) captureRoster(tx *gorm.DB) error {
  ORDER BY t.id,st.id,sp.id,ur.id,dc.id,i.id FOR SHARE`, p.ParentApp, p.Garden, p.Notice).Scan(&p.Roster).Error
 }
 
+type reminderGrant struct {
+	*noticeProof
+	confirm func() error
+}
+
 // Recheck the sending teacher and the receiving app under the same garden
 // lock as suspension. Reminders only reach active, already-bound caregivers.
-func lockReminder(ctx context.Context, tx *gorm.DB, tc *TeacherPortalContext, noticeID uint64) (*noticeProof, error) {
+func lockReminder(ctx context.Context, tx *gorm.DB, tc *TeacherPortalContext, noticeID uint64) (*reminderGrant, error) {
 	m, ok := sessionFrom(ctx)
 	if !ok {
 		var kg domain.Kindergarten
@@ -289,7 +309,10 @@ func lockReminder(ctx context.Context, tx *gorm.DB, tc *TeacherPortalContext, no
 	if err != nil {
 		return nil, err
 	}
-	return &noticeProof{Garden: tc.KindergartenID, Notice: noticeID, Actor: tc.UserID, Origin: domain.ClientRoleTeacher, ParentApp: pa.Target.AppID}, nil
+	return &reminderGrant{
+		noticeProof: &noticeProof{Garden: tc.KindergartenID, Notice: noticeID, Actor: tc.UserID, Origin: domain.ClientRoleTeacher, ParentApp: pa.Target.AppID},
+		confirm:     m.pairs.noticeReleaseCheck(pair, domain.ClientRoleTeacher),
+	}, nil
 }
 
 func (p *noticeProof) reminderRecipients(tx *gorm.DB) ([]repository.NoticeRecipientChild, error) {

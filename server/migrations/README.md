@@ -104,19 +104,18 @@ CI rollback 使用显式版本目标（`down-to 20/18/17/16/15`），不依赖�
 
 ### 00027 发布前检查与恢复
 
-先完成 00026，核实备份与可恢复性，在隔离的同版本 MySQL 8 实例预演，暂停建档、导入及身份变更。检查当前库的 `uk_users_phone_active` 仍为 `users.phone_active` 的单列唯一索引，并检查下列结果是否为零。查询只返回冲突组数。
+先完成 00026，核实备份与可恢复性，在隔离的同版本 MySQL 8 实例预演，暂停建档、导入及身份变更。检查当前库的 `uk_users_phone_active` 仍为 `users.phone_active` 的单列唯一索引。在 `server/` 下执行[成员冲突只读预检](preflight/dedicated_memberships.sql)。
 
-```sql
-SELECT COUNT(*) AS duplicate_memberships FROM (
-  SELECT ur.kindergarten_id,ur.user_id,ur.role
-  FROM user_roles ur JOIN kindergartens k ON k.id=ur.kindergarten_id
-  WHERE k.app_channel='dedicated' AND ur.deleted_at IS NULL
-    AND ur.role IN ('teacher','parent')
-  GROUP BY ur.kindergarten_id,ur.user_id,ur.role HAVING COUNT(*)>1
-) AS conflicts;
+```bash
+go run ./cmd/dbcheck --query "$(cat migrations/preflight/dedicated_memberships.sql)"
 ```
 
-冲突非零须先据档案核实归属。不得批量认领、删行或复制登录号。迁移不回填历史联系方式，旧成员须通过[园方复核](../../backend/api/api-admin/dedicated-contacts.md)。新成员的预录号码及版本写入 `dedicated_contacts`，号码使用历史写入 `dedicated_contact_history`。同园同角色重新使用旧号码必须经过复核。
+查询须返回一行两列计数。执行失败、结果不完整或任一计数非零时，暂停升级，核实归属后重查至两项均为零。迁移脚本只自动拦截下列第一类成员冲突。
+
+- `duplicate_memberships` 按专属园、用户和角色统计未软删的老师或家长重复组数。
+- `mixed_role_users` 统计专属园老师或家长中兼有其他角色的账号数。按同一账号核对所有园所未软删的角色，包含共享园。无论涉及几个园，每个冲突账号只计一次。同角色多园和仅在共享园兼任均不计入。
+
+暂停冲突账号的专属绑定，交由平台及相关园方据原始档案人工复核。保留原记录和审计，不影响其他成员正常使用。不得批量认领、删行或复制登录号。迁移不回填历史联系方式，旧成员须通过[园方复核](../../backend/api/api-admin/dedicated-contacts.md)。新成员的预录号码及版本写入 `dedicated_contacts`，号码使用历史写入 `dedicated_contact_history`。同园同角色重新使用旧号码必须经过复核。
 
 未首录成员变更关系、状态或解绑时，在 `dedicated_member_revisions` 按园所、角色和用户保存正整数版本。该表不保存号码，不回填历史成员，不提供登录资格。首次人工确认锁定当前版本，递增后交给 `dedicated_contacts`，同事务移除临时版本行并写审计。失败时版本、号码历史及确认一并回滚。
 

@@ -55,7 +55,12 @@ func registerProcessBusiness(h *authharness.Harness) {
 // A and B share the same roster phone but have separate accounts per role.
 func processGardens(t *testing.T, reverse bool) (*pairProcess, *pairProcess, *delivery, *delivery) {
 	t.Helper()
-	writer, reader, a, b := newProcessGardens(t, reverse)
+	return processTeacherGardens(t, reverse, nil)
+}
+
+func processTeacherGardens(t *testing.T, reverse bool, teacher *domain.User) (*pairProcess, *pairProcess, *delivery, *delivery) {
+	t.Helper()
+	writer, reader, a, b := seedProcessGardens(t, reverse, teacher)
 	writer.register(b, writer.boot.Keys)
 	writer.open(b, "e", "f")
 	writer.register(a, writer.boot.Keys)
@@ -64,13 +69,18 @@ func processGardens(t *testing.T, reverse bool) (*pairProcess, *pairProcess, *de
 
 func newProcessGardens(t *testing.T, reverse bool) (*pairProcess, *pairProcess, *delivery, *delivery) {
 	t.Helper()
+	return seedProcessGardens(t, reverse, nil)
+}
+
+func seedProcessGardens(t *testing.T, reverse bool, teacher *domain.User) (*pairProcess, *pairProcess, *delivery, *delivery) {
+	t.Helper()
 	h := authharness.New(t)
 	cfg := pairBoot{Keys: t.TempDir(), Releases: t.TempDir(), Redis: h.Redis.Addr()}
 	require.NoError(t, os.Chmod(cfg.Keys, 0700))
 	garden := func() *delivery {
 		kg := pairGarden(t, h)
 		r := registration(kg.ID)
-		pairMember(t, h, kg.ID, r.Teacher.AppID, "teacher")
+		pairMemberForUser(t, h, kg.ID, r.Teacher.AppID, "teacher", teacher)
 		pairMember(t, h, kg.ID, r.Parent.AppID, "parent")
 		catalog := issuance.Catalog{Directory: cfg.Releases, Environment: "staging"}
 		return &delivery{t: t, h: h, kg: kg, catalog: catalog, receipts: map[string]issuance.Receipt{}}
@@ -98,8 +108,15 @@ func (p *pairProcess) profile(login service.LoginResult, name string) string {
 }
 
 func TestPairProcessTeacherTurnover(t *testing.T) {
-	t.Run("leaveA", func(t *testing.T) { checkProcessTeacher(t, false) })
-	t.Run("leaveB", func(t *testing.T) { checkProcessTeacher(t, true) })
+	t.Run("leaveA", func(t *testing.T) { checkProcessTeacher(t, false, nil) })
+	t.Run("leaveB", func(t *testing.T) { checkProcessTeacher(t, true, nil) })
+}
+
+func TestPairProcessLegacyTeacherTurnover(t *testing.T) {
+	// Only the legacy account is shared. Each school keeps its own app
+	// identity, teacher profile, contact and authorization revision.
+	t.Run("leaveA", func(t *testing.T) { checkProcessTeacher(t, false, &domain.User{}) })
+	t.Run("leaveB", func(t *testing.T) { checkProcessTeacher(t, true, &domain.User{}) })
 }
 
 type profileProbe struct {
@@ -147,8 +164,8 @@ func (p *pairProcess) persistentProfile(login service.LoginResult, status int, r
 
 // TC-DMP-0015. Use the roster HTTP endpoint, with no edits to membership
 // tables after sign-in. Reserve one unused refresh token until reinstatement.
-func checkProcessTeacher(t *testing.T, reverse bool) {
-	writer, reader, a, b := processGardens(t, reverse)
+func checkProcessTeacher(t *testing.T, reverse bool, legacy *domain.User) {
+	writer, reader, a, b := processTeacherGardens(t, reverse, legacy)
 	// The roster review checks that this teacher has a current class.
 	var class domain.Class
 	require.NoError(t, a.h.DB.Where("kindergarten_id=?", a.kg.ID).First(&class).Error)
@@ -161,10 +178,32 @@ func checkProcessTeacher(t *testing.T, reverse bool) {
 	old, reserve := writer.login(a, "teacher", 200), writer.login(a, "teacher", 200)
 	require.True(t, old.RefreshToken != "" && reserve.RefreshToken != "" && old.RefreshToken != reserve.RefreshToken)
 	parent, peer, other := writer.login(a, "parent", 200), writer.login(b, "teacher", 200), writer.login(b, "parent", 200)
-	require.NotEqual(t, old.User.ID, peer.User.ID)
+	if legacy != nil {
+		require.Equal(t, legacy.ID, old.User.ID)
+		require.Equal(t, old.User.ID, peer.User.ID)
+	} else {
+		require.NotEqual(t, old.User.ID, peer.User.ID)
+	}
+	// Use separate pre-departure refresh tokens for the peer school while
+	// the teacher is away and again after the original school rebinds them.
+	const peerName = "另园在职"
+	writer.rename(peer, peerName, 200)
+	peerReserve := writer.login(b, "teacher", 200)
+	require.Equal(t, peer.User.ID, peerReserve.User.ID)
+	require.Equal(t, peerName, peerReserve.User.Nickname)
+	require.True(t, peer.RefreshToken != "" && peerReserve.RefreshToken != "" && peer.RefreshToken != peerReserve.RefreshToken)
+	refreshPeer := func(session service.LoginResult) service.LoginResult {
+		t.Helper()
+		next := reader.refresh(session, 200)
+		require.Equal(t, peer.User.Roles, next.User.Roles)
+		require.Equal(t, peerName, next.User.Nickname)
+		writer.profile(next, peerName)
+		return next
+	}
 	checkPeers := func() {
 		t.Helper()
-		for _, session := range []service.LoginResult{parent, peer, other} {
+		reader.profile(peer, peerName)
+		for _, session := range []service.LoginResult{parent, other} {
 			reader.access(session, 200)
 		}
 	}
@@ -199,12 +238,14 @@ func checkProcessTeacher(t *testing.T, reverse bool) {
 	reader.login(a, "teacher", 409)
 	reader.cached(peer, 1)
 	checkPeers()
+	renewed := refreshPeer(peer)
 	status(1)
 	reader.persistentProfile(reserve, 401, true)
 	reader.access(reserve, 401)
 	reader.rename(reserve, "未经复核", 401)
 	reader.login(a, "teacher", 409)
 	checkPeers()
+	reader.profile(renewed, peerName)
 
 	// Reinstatement requires a fresh review, including the original identity
 	// being released before this exact same synthetic WeChat user rebinds.
@@ -265,7 +306,10 @@ func checkProcessTeacher(t *testing.T, reverse bool) {
 	require.Equal(t, []string{"任职期间"}, names)
 	reader.rename(bound, "复职后", 200)
 	writer.profile(writer.login(a, "teacher", 200), "复职后")
-	for _, session := range []service.LoginResult{bound, parent, peer, other} {
+	checkPeers()
+	reader.profile(renewed, peerName)
+	refreshPeer(peerReserve)
+	for _, session := range []service.LoginResult{bound, parent, other} {
 		reader.refresh(session, 200)
 	}
 }

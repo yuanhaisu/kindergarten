@@ -17,6 +17,7 @@ import (
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/issuance"
 	"kindergarten-server/internal/middleware"
+	"kindergarten-server/internal/repository"
 	"kindergarten-server/internal/service"
 	"kindergarten-server/pkg/response"
 )
@@ -383,4 +384,43 @@ func TestDedicatedAlbumRetentionConsentRechecksFinalInstant(t *testing.T) {
 	var n int64
 	require.NoError(t, a.h.DB.Table("miniapp_consents").Where("actor_id=? AND kindergarten_id=?", a.pc.UserID, a.garden.kg.ID).Count(&n).Error)
 	require.Zero(t, n)
+}
+
+func TestDedicatedAlbumRetentionProtectsClass(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		age    time.Duration
+	}{
+		{"pending", 0, 0},
+		{"first-day", 2, albumDay},
+		{"last-instant", 2, 90 * albumDay},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := newRetainedAlbum(t)
+			a.set(t, tc.status, tc.age)
+			ctx := context.Background()
+			kg, class := a.garden.kg.ID, a.pc.CurrentStudent.ClassID
+			db := a.h.DB.Session(&gorm.Session{NowFunc: func() time.Time { return a.now }})
+			repo := repository.NewClassRepo(db)
+			login := a.login(t, true)
+			a.read(t, login.Token, http.StatusOK)
+
+			require.EqualError(t, repo.DeleteClassWithTeachers(ctx, kg, class), "CLASS_ALBUM_RETAINED")
+			assertRowCount(t, a.h, &domain.Class{}, 1, "id=? AND kindergarten_id=?", class, kg)
+			assertRowCount(t, a.h, &domain.ClassTeacher{}, 1, "class_id=? AND user_id=? AND status=1", class, a.tc.UserID)
+			assertRowCount(t, a.h, &domain.DedicatedContact{}, 1, "kindergarten_id=? AND user_id=? AND role='teacher' AND auth_version=1", kg, a.tc.UserID)
+			a.read(t, login.Token, http.StatusOK)
+			relogin := a.login(t, true)
+			a.pick(t, relogin.Token, 0)
+			a.read(t, relogin.Token, http.StatusOK)
+			require.Equal(t, 403, a.h.Get(t, "/api/v1/parent/home/ping", relogin.Token).Status)
+
+			a.set(t, 2, 90*albumDay)
+			a.now = a.now.Add(time.Second)
+			require.NoError(t, repo.DeleteClassWithTeachers(ctx, kg, class))
+			assertRowCount(t, a.h, &domain.Class{}, 0, "id=?", class)
+			a.read(t, relogin.Token, http.StatusUnauthorized)
+		})
+	}
 }

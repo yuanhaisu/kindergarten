@@ -58,6 +58,10 @@ func (m miniSession) recordConsent(ctx context.Context, uid uint64, source strin
 			return ErrAuthStorageUnavailable
 		}
 		status, e = m.consentStatus(tx, uid)
+		if e == nil && m.proof.ContactID == 0 {
+			// Pending identities do not have a member write guard.
+			return m.lockApp(tx)
+		}
 		return e
 	})
 	if err != nil {

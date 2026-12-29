@@ -82,11 +82,13 @@ func (s *AuthService) recheckMediaToken(ctx context.Context, scope *mediaScope, 
 
 type mediaRead struct {
 	*mediaScope
-	role   string
-	child  *domain.Student
-	tx     *gorm.DB
-	files  map[string]domain.File
-	photos map[string][]visiblePhoto
+	role      string
+	child     *domain.Student
+	tx        *gorm.DB
+	files     map[string]domain.File
+	photos    map[string][]visiblePhoto
+	members   map[string]map[uint64]memberDisplay
+	guardians map[uint64]uint64
 }
 
 func (r *mediaRead) lock(ctx context.Context) error {
@@ -141,6 +143,46 @@ func (r *mediaRead) lock(ctx context.Context) error {
 		r.child = child
 	}
 	return nil
+}
+
+// Registry changes take the garden lock held by this transaction. Reuse
+// that snapshot for the whole batch, but never cache the result of checking
+// the local credential, release receipt or brand evidence.
+func (r *mediaRead) signingGuard(ctx context.Context, claims *auth.AccessClaims) (func() error, error) {
+	m, dedicated := sessionFrom(ctx)
+	var state pairState
+	if !r.admin {
+		if !dedicated || m.pairs == nil {
+			return nil, ErrTokenRevoked
+		}
+		var err error
+		state, err = readState(r.tx, r.kg)
+		if err != nil {
+			return nil, authSourceError(err)
+		}
+	}
+	return func() error {
+		if !r.admin {
+			app, err := m.pairs.live(state, r.role)
+			if err != nil {
+				return authSourceError(err)
+			}
+			if app != m.app {
+				return ErrTokenRevoked
+			}
+		}
+		// File reads can block. Check both clocks after they finish.
+		if ctx.Err() != nil {
+			return ErrAuthStorageUnavailable
+		}
+		if claims.ExpiresAt == nil || !time.Now().Before(claims.ExpiresAt.Time) {
+			return ErrTokenRevoked
+		}
+		if r.child != nil && classAlbumRoute(r.route) && !dedicatedAlbumAllowed(r.child, albumAccessTime(ctx)) {
+			return ErrParentForbidden
+		}
+		return nil
+	}, nil
 }
 
 // ResolveMedia freshens authorization immediately before signing. Checks and
@@ -204,6 +246,13 @@ func (s *AuthService) ResolveMedia(ctx context.Context, claims *auth.AccessClaim
 		if err := s.recheckMediaToken(ctx, scope, claims); err != nil {
 			return err
 		}
+		guard, err := read.signingGuard(ctx, claims)
+		if err != nil {
+			return err
+		}
+		// Each reference was authorized separately. A repeated source (for
+		// example, a cover and the same full photo) needs only one signature.
+		signedSources := make(map[string]string, len(allowed))
 		for ref, key := range allowed {
 			thumb := ref.Field == "thumb_url" || ref.Field == "thumburl"
 			source := key
@@ -213,13 +262,26 @@ func (s *AuthService) ResolveMedia(ctx context.Context, claims *auth.AccessClaim
 					continue
 				}
 			}
+			if signed, ok := signedSources[source]; ok {
+				urls[ref] = signed
+				continue
+			}
+			if err := guard(); err != nil {
+				return err
+			}
 			signed, err := scope.storage.SignRef(source, PrivateMediaTTL, thumb)
 			if err != nil || signed == "" || signed == source {
 				return ErrAuthStorageUnavailable
 			}
+			signedSources[source] = signed
 			urls[ref] = signed
 		}
-		return nil
+		// A later denial discards all earlier signatures, including the last
+		// one if the grant changed while the signer was running.
+		if err := s.recheckMediaToken(ctx, scope, claims); err != nil {
+			return err
+		}
+		return guard()
 	})
 	if err != nil {
 		return nil, err
@@ -235,14 +297,25 @@ func avatarField(field string) bool {
 	return false
 }
 
+func (r *mediaRead) sourceFor(ref media.Reference, key string) (domain.File, bool) {
+	f, found := r.files[key]
+	return f, found && validMediaSource(f, r.kg) && (ref.FileID == 0 || ref.FileID == f.ID)
+}
+
 func (r *mediaRead) allowedReferences(ctx context.Context, mapped map[media.Reference]string) (map[media.Reference]string, error) {
+	if r.role == domain.ClientRoleTeacher && r.route == "/api/v1/doctor/health/queue" {
+		return r.healthQueueAvatars(mapped)
+	}
 	out := map[media.Reference]string{}
+	if err := r.prepareMemberAvatars(ctx, mapped); err != nil {
+		return nil, err
+	}
 	if err := r.preparePhotos(ctx, mapped); err != nil {
 		return nil, err
 	}
 	for ref, key := range mapped {
-		f, found := r.files[key]
-		if !found || !validMediaSource(f, r.kg) || ref.FileID != 0 && ref.FileID != f.ID {
+		f, valid := r.sourceFor(ref, key)
+		if !valid {
 			continue
 		}
 		ok, err := r.canRead(ctx, ref, f)
@@ -262,7 +335,10 @@ func (r *mediaRead) canRead(ctx context.Context, ref media.Reference, f domain.F
 		return ref.ID == f.ID && f.UserID == r.uid && mediaFileAllowed(ctx, f, r.kg, r.uid, f.BizType, false), nil
 	case "/api/v1/teacher/notices/preview":
 		if f.BizType == "notice" {
-			return r.classID != 0 && mediaFileAllowed(ctx, f, r.kg, r.uid, "notice", false), nil
+			if r.classID == 0 {
+				return false, nil
+			}
+			return teacherNoticeFileAllowed(ctx, r.tx, r.kg, r.uid, r.previewNoticeID, f)
 		}
 	}
 	if avatarField(ref.Field) {
@@ -297,6 +373,10 @@ func (r *mediaRead) canRead(ctx context.Context, ref media.Reference, f domain.F
 	case "leave":
 		return r.leave(ref, f)
 	case "announcement":
+		if r.role == domain.ClientRoleParent && r.child != nil && r.route == "/api/v1/parent/home/announcements" &&
+			ref.Field == "cover_url" && f.SourceRole == auth.ClientScopeAdminWeb {
+			return existsMedia(publishedParentAnnouncements(r.tx, r.kg).Where("id=? AND cover_url=?", ref.ID, f.FileURL))
+		}
 		if r.admin && strings.Contains(r.route, "/announcements") {
 			return r.announcement(f, ref)
 		}

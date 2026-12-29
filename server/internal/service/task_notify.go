@@ -20,10 +20,18 @@ import (
 //   - 补充回应不单独发通知（家长靠任务红点发现）；
 //   - 通知失败只记日志与失败计数，绝不回滚任务/回应。
 
-// taskNotifyTarget 一条通知的对象：家长 + 消息深链要落到哪个孩子。
-type taskNotifyTarget struct {
-	UserID    uint64
-	StudentID uint64
+func taskMessageRecipients(task *domain.ParentTask, targets []messageRecipient) []messageRecipient {
+	for i := range targets {
+		r := &targets[i]
+		r.ActionPath = taskActionPath(task.ID, r.StudentID)
+		r.Context = domain.MessageContextChild
+		r.KindergartenID = task.KindergartenID
+		r.ContextSource = domain.MessageContextSourceTask
+		if task.TargetStudentID == 0 {
+			r.TaskClassID = task.ClassID
+		}
+	}
+	return targets
 }
 
 // taskActionPath 任务详情的内部深链。家长端按它跳转，并据此切换到对应孩子。
@@ -35,43 +43,32 @@ func taskActionPath(taskID, studentID uint64) string {
 //
 // 同一家长在该范围内有多个孩子时固定取 student_id 最小的那个：
 // 消息深链必须稳定，否则同一个家长每次点同一条消息可能落到不同孩子。
-func taskNotifyTargets(ctx context.Context, db *gorm.DB, task *domain.ParentTask) ([]taskNotifyTarget, error) {
-	type row struct {
-		UserID    uint64 `gorm:"column:user_id"`
-		StudentID uint64 `gorm:"column:student_id"`
-	}
-	// 手写 Table 不走 GORM 软删，两处 deleted_at 必须自己补。
-	q := db.WithContext(ctx).Table("student_parents AS sp").
-		Select("sp.user_id AS user_id, MIN(sp.student_id) AS student_id").
-		Joins("INNER JOIN students AS st ON st.id = sp.student_id AND st.deleted_at IS NULL").
-		Where("sp.deleted_at IS NULL AND st.kindergarten_id = ?", task.KindergartenID)
+func taskNotifyTargets(ctx context.Context, db *gorm.DB, task *domain.ParentTask) ([]messageRecipient, error) {
+	q := db.WithContext(ctx).Table("students AS s").
+		Select("sp.user_id, MIN(sp.student_id) AS student_id, mg.id AS contact_id, mg.auth_version AS member_version").
+		Scopes(repository.EligibleMessageGuardians).
+		Where("s.kindergarten_id = ? AND sp.user_id <> 0", task.KindergartenID)
 	if task.TargetStudentID > 0 {
-		q = q.Where("st.id = ?", task.TargetStudentID)
+		q = q.Where("s.id = ?", task.TargetStudentID)
 	} else {
-		q = q.Where("st.class_id = ?", task.ClassID)
+		q = q.Where("s.class_id = ?", task.ClassID)
 	}
-	var rows []row
-	if err := q.Group("sp.user_id").Order("sp.user_id ASC").Scan(&rows).Error; err != nil {
+	var rows []messageRecipient
+	if err := q.Group("sp.user_id, mg.id, mg.auth_version").Order("sp.user_id ASC").Scan(&rows).Error; err != nil {
 		return nil, err
 	}
-	out := make([]taskNotifyTarget, 0, len(rows))
-	for _, r := range rows {
-		if r.UserID != 0 {
-			out = append(out, taskNotifyTarget(r))
-		}
-	}
-	return out, nil
+	return rows, nil
 }
 
-// taskResponseNotifyTargets 取主回应要通知的家长：被回应覆盖的孩子 → 其全部家长。
-// 一次回应覆盖同一家长多个孩子时，深链固定取**第一个被覆盖的提交**所属的孩子
+// taskResponseNotifyTargets 取主回应要通知的家长：被回应覆盖且可收件的孩子 → 其全部家长。
+// 一次回应覆盖同一家长多个孩子时，深链固定取**第一个仍有收件资格的被覆盖提交**所属的孩子
 // （按提交 id 升序）——design D9「回应消息用覆盖提交中的第一个孩子」。
 func taskResponseNotifyTargets(
 	ctx context.Context,
 	db *gorm.DB,
-	kindergartenID uint64,
+	task *domain.ParentTask,
 	checkins []domain.TaskCheckIn,
-) ([]taskNotifyTarget, error) {
+) ([]messageRecipient, error) {
 	if len(checkins) == 0 {
 		return nil, nil
 	}
@@ -87,41 +84,38 @@ func taskResponseNotifyTargets(
 		}
 	}
 
-	type row struct {
-		UserID    uint64 `gorm:"column:user_id"`
-		StudentID uint64 `gorm:"column:student_id"`
+	var rows []messageRecipient
+	q := db.WithContext(ctx).Table("students AS s").
+		Select(guardianMessageColumns).
+		Scopes(repository.EligibleMessageGuardians).
+		Where("s.kindergarten_id = ? AND s.id IN ?", task.KindergartenID, studentIDs)
+	// 与家长端 taskScopeWhere 对齐。转班后仍能打开个体任务，原班的班级任务已不可见。
+	if task.TargetStudentID == 0 {
+		q = q.Where("BINARY nk.app_channel = 'shared' OR s.class_id = ?", task.ClassID)
+	} else {
+		q = q.Where("BINARY nk.app_channel = 'shared' OR s.id = ?", task.TargetStudentID)
 	}
-	var rows []row
-	err := db.WithContext(ctx).Table("student_parents AS sp").
-		Select("sp.user_id AS user_id, sp.student_id AS student_id").
-		Joins("INNER JOIN students AS st ON st.id = sp.student_id AND st.deleted_at IS NULL").
-		Where("sp.deleted_at IS NULL AND st.kindergarten_id = ? AND st.id IN ?", kindergartenID, studentIDs).
-		Order("sp.user_id ASC, sp.student_id ASC").Scan(&rows).Error
-	if err != nil {
+	if err := q.Order("sp.user_id ASC, sp.student_id ASC").Scan(&rows).Error; err != nil {
 		return nil, err
 	}
 
 	// 同一家长（可能同一孩子的父母双方、或多个孩子）只保留一个深链目标：
 	// 取「最早被覆盖的提交」最小的那个孩子。
-	picked := make(map[uint64]uint64, len(rows))
-	order := make([]uint64, 0, len(rows))
+	picked := make(map[uint64]int, len(rows))
+	out := make([]messageRecipient, 0, len(rows))
 	for _, r := range rows {
 		if r.UserID == 0 {
 			continue
 		}
-		cur, ok := picked[r.UserID]
+		idx, ok := picked[r.UserID]
 		if !ok {
-			picked[r.UserID] = r.StudentID
-			order = append(order, r.UserID)
+			picked[r.UserID] = len(out)
+			out = append(out, r)
 			continue
 		}
-		if earliest[r.StudentID] < earliest[cur] {
-			picked[r.UserID] = r.StudentID
+		if earliest[r.StudentID] < earliest[out[idx].StudentID] {
+			out[idx] = r
 		}
-	}
-	out := make([]taskNotifyTarget, 0, len(order))
-	for _, uid := range order {
-		out = append(out, taskNotifyTarget{UserID: uid, StudentID: picked[uid]})
 	}
 	return out, nil
 }
@@ -184,17 +178,7 @@ func notifyTaskPublishedFor(ctx context.Context, db *gorm.DB, msg *repository.Me
 	count := len(targets)
 	recordTaskNotifyTargetCount(ctx, db, task.ID, &count)
 
-	recipients := make([]messageRecipient, 0, len(targets))
-	for _, t := range targets {
-		recipients = append(recipients, messageRecipient{
-			UserID:         t.UserID,
-			ActionPath:     taskActionPath(task.ID, t.StudentID),
-			Context:        domain.MessageContextChild,
-			KindergartenID: task.KindergartenID,
-			StudentID:      t.StudentID,
-			ContextSource:  domain.MessageContextSourceTask,
-		})
-	}
+	recipients := taskMessageRecipients(task, targets)
 	sent, failed = sendMessageToRecipients(ctx, msg, recipients, domain.MessageTypeTask,
 		"新亲子任务："+task.Title,
 		fmt.Sprintf("老师发布了亲子任务「%s」，点击查看并陪孩子一起完成。", task.Title),
@@ -214,7 +198,7 @@ func (s *TeacherPortalService) notifyTaskResponse(
 	responseID uint64,
 	checkins []domain.TaskCheckIn,
 ) (sent, failed int) {
-	targets, err := taskResponseNotifyTargets(ctx, s.db, task.KindergartenID, checkins)
+	targets, err := taskResponseNotifyTargets(ctx, s.db, task, checkins)
 	if err != nil {
 		log.L(ctx).Error("task response notify: load targets failed",
 			"task", task.ID, "response", responseID, "err", err)
@@ -225,17 +209,7 @@ func (s *TeacherPortalService) notifyTaskResponse(
 	count := len(targets)
 	recordResponseNotifyTargetCount(ctx, s.db, responseID, &count)
 
-	recipients := make([]messageRecipient, 0, len(targets))
-	for _, t := range targets {
-		recipients = append(recipients, messageRecipient{
-			UserID:         t.UserID,
-			ActionPath:     taskActionPath(task.ID, t.StudentID),
-			Context:        domain.MessageContextChild,
-			KindergartenID: task.KindergartenID,
-			StudentID:      t.StudentID,
-			ContextSource:  domain.MessageContextSourceTask,
-		})
-	}
+	recipients := taskMessageRecipients(task, targets)
 	sent, failed = sendMessageToRecipients(ctx, s.msg, recipients, domain.MessageTypeTask,
 		"老师回应了："+task.Title,
 		fmt.Sprintf("老师在亲子任务「%s」中回应了孩子的打卡，点击查看。", task.Title),

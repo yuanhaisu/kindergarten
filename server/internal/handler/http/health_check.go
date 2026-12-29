@@ -104,6 +104,8 @@ func (h *Handler) DoctorSubmitCheckBatch(c *gin.Context) {
 		switch {
 		case errors.Is(err, service.ErrHealthCheckBatchInvalid):
 			response.ErrValidation(c, err.Error())
+		case errors.Is(err, service.ErrHealthCheckQueueItemNotFound):
+			response.ErrNotFound(c, "原批次包含已不可查看的晨检记录")
 		case errors.Is(err, service.ErrHealthCheckBatchKeyConflict):
 			response.ErrConflict(c, "同一幂等键对应不同批量内容")
 		default:

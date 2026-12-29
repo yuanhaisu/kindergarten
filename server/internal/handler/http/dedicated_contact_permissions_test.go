@@ -128,25 +128,39 @@ func TestDedicatedContactTeacherView(t *testing.T) {
 	}
 	for _, suffix := range []string{"", path} {
 		body := get(suffix, http.StatusOK)
-		require.Contains(t, body, "staff")
+		require.Contains(t, body, `"nickname":"teacher-name"`)
+		require.NotContains(t, body, teacher.Nickname)
 		require.Contains(t, body, "130****0132")
 		for _, hidden := range []string{contact.Phone, teacher.Phone, "synthetic-id", "synthetic-certificate", "auth_version"} {
 			require.NotContains(t, body, hidden)
 		}
 	}
-	checkManager := func() {
+	checkManager := func(local bool) {
 		t.Helper()
 		full := get(path, http.StatusOK)
-		for _, shown := range []string{contact.Phone, "synthetic-id", "synthetic-certificate", "auth_version"} {
+		if local {
+			require.Contains(t, full, `"nickname":"staff"`)
+			require.Contains(t, full, "synthetic-id")
+		} else {
+			require.Contains(t, full, `"nickname":"teacher-name"`)
+			require.NotContains(t, full, teacher.Nickname)
+			require.NotContains(t, full, "synthetic-id")
+		}
+		for _, shown := range []string{contact.Phone, "synthetic-certificate", "auth_version"} {
 			require.Contains(t, full, shown)
 		}
 		require.NotContains(t, full, teacher.Phone)
 	}
 	perms.codes = append(perms.codes, "teacher:manage")
-	checkManager()
+	checkManager(false)
 	perms.codes = nil
 	perms.wildcard = true
-	checkManager()
+	checkManager(false)
+	// A new dedicated enrollment has no global login. Keep the positive
+	// checks for a locally recorded ID and nickname alongside the legacy case.
+	require.NoError(t, tx.Model(&domain.User{}).Where("id = ?", teacher.ID).UpdateColumn("phone", "").Error)
+	checkManager(true)
+	require.NoError(t, tx.Model(&domain.User{}).Where("id = ?", teacher.ID).UpdateColumn("phone", teacher.Phone).Error)
 	// Same visible phone in each channel. Neither list membership nor total
 	// may let a viewer distinguish teachers by the masked digits.
 	other := domain.User{Nickname: "colleague", Phone: "13071230131"}
@@ -180,13 +194,22 @@ func TestDedicatedContactTeacherView(t *testing.T) {
 			}
 			perms.wildcard = false
 			perms.codes = []string{"teacher:view", "parent:manage"}
-			search("staff", teacher.ID)
+			checkNames := func() {
+				if channel == domain.AppChannelDedicated {
+					search("staff")
+					search("teacher-name", teacher.ID)
+				} else {
+					search("staff", teacher.ID)
+				}
+			}
+			checkNames()
 			search(phone[7:], teacher.ID, other.ID)
 			search(phone[3:7])
 			search(phone)
 			perms.codes = append(perms.codes, "teacher:manage")
 			search(phone, other.ID)
 			search(unrelated)
+			checkNames()
 		})
 	}
 	// Use the shared image adapter with a synthetic response. Even here a

@@ -144,6 +144,8 @@ func (h *Handler) DeleteClass(c *gin.Context) {
 			response.ErrNotFound(c, "班级不存在")
 		case "CLASS_NOT_EMPTY":
 			response.ErrBadRequest(c, 40021, "班级内仍有学生，无法删除")
+		case "CLASS_ALBUM_RETAINED":
+			response.ErrBadRequest(c, 40021, "班级有待入学幼儿或仍在毕业相册保留期内的幼儿，暂不能删除")
 		default:
 			response.ErrInternal(c, "删除班级失败")
 		}

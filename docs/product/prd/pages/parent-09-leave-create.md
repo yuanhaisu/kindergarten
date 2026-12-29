@@ -59,10 +59,12 @@
 | 选日期 | 原生日期输入；开始晚于结束时提示 | 本页 |
 | 输入事由 | 0/120 计数；清空错误 | 本页 |
 | 上传凭证 | 最多 3 张图片；超过提示 | `POST /common/upload` |
-| 提交 | 校验后 toast；不跳转 | `POST /parent/leaves` |
+| 提交 | 校验后 toast；不跳转 | `POST /parent/leaves?student_id` |
 | 返回 | 历史 back；无历史留在本页 | — |
 
 ## 7. 业务规则
+
+专属端提交时，URL 的 `student_id` 与请求体必须指向同一名已选择的本园在读孩子。多孩家庭仅提交请求体不能代替明确选择，服务端会拒绝该请求。
 
 1. **必填**：结束日期、请假事由；开始日期默认 11/13（演示时钟 11/12）。
 2. **日期校验**：不能选过去；结束不得早于开始；一次请假最多 **30 天**。
@@ -76,10 +78,10 @@
 
 | 能力 | 契约 | 关键字段 | 状态 |
 |---|---|---|---|
-| 提交请假 | `POST /parent/leaves` | `student_id,leave_type,reason,start_date,end_date,attachments[],emergency_contact` | 部分 |
+| 提交请假 | `POST /parent/leaves?student_id` | `student_id,leave_type,reason,start_date,end_date,attachments[],emergency_contact` | 部分 |
 | 上传 | `POST /common/upload` | `biz_type` | `[TBC]` |
 | 重新提交 | 同上 POST | 事由/日期重填 | 设计 prefill |
-| 修改请假 | `PUT /parent/leaves/:id` | reason/end_date/attachments | 设计未接 |
+| 修改请假 | `PUT /parent/leaves/:id?student_id` | reason/start_date/end_date/days，保留附件 | 设计未接 |
 
 **缺口**：
 
