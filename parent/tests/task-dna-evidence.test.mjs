@@ -32,6 +32,26 @@ const photoDetail = "19079cb4fbeecd58a4294acac86f1e167fcc87c862d95a4ae4d1c70dfdb
 // 独立候选只恢复本次链接拦截的脚本。当前版和前一版都须与原文逐字相符。
 const childLinkSnapshot = JSON.parse(readFileSync(join(ROOT, "docs/design/history/parent-dmp-task-link-1229.json"), "utf8"))
 const childLinkDetail = "56e393de9a7bbb8823e2b4b3d894d9589f5352b0e50b2ec35dab591fc740571b"
+
+// 只反向移除本次专属预览检查。旧候选仍严格校验此前的文件和摘要。
+function restorePreviewGuard(source) {
+  const digest = text => createHash("sha256").update(text).digest("hex")
+  assert.equal(digest(source), "f6477956c9212297f4d2eda7263a990da4bd50f194d239c414ad45013fe81a5f")
+  const start = "function previewImage(url) {\n"
+  const guarded = start + `  if (config.dedicated) {
+    if (hidden || !currentSid.value || !detail.value.id || !getToken() || displayedKey !== taskSelectionKey()) return
+    // 重新显示时会更新查看范围，旧点击还必须属于本次加载的图片。
+    if (url !== currentCheckin.value?.media_url && url !== formMediaPreview.value &&
+        !historyRows.value.some(row => row.media_url === url)) return
+  }
+`
+  assert.equal(source.split(guarded).length, 2)
+  assert.ok(source.indexOf(guarded) < source.indexOf("</script>"))
+  const previous = source.replace(guarded, start)
+  assert.equal(digest(previous), childLinkDetail)
+  return previous
+}
+
 function restoreChildLink(source, snapshot = childLinkSnapshot) {
   const digest = text => createHash("sha256").update(text).digest("hex")
   assert.equal(snapshot.app, "parent")
@@ -113,9 +133,9 @@ function recoverTask(path, source, record = recovery[path]) {
   assert.equal(record.previous, previous)
   assert.equal(lifetime.pages[path], current)
   if (path === detailPath) {
-    // 先逐版撤销旧链接拦截、照片选择和快照移动，再核验续期守卫及更早的候选。
+    // 先逐版撤销预览检查、旧链接拦截、照片选择和快照移动，再核验续期守卫及更早的候选。
     assert.equal(resume.pages[path], detailResume)
-    source = restoreAsyncDetail(restorePhotoChoice(restoreChildLink(source)))
+    source = restoreAsyncDetail(restorePhotoChoice(restoreChildLink(restorePreviewGuard(source))))
     assert.equal(digest(source), detailResume)
     const changed = "markTaskRead(id, scoped.sid, active).catch("
     assert.equal(source.split(changed).length, 2)
@@ -250,8 +270,20 @@ test("任务详情双重核对拒绝脚本、模板、旧证据和候选摘要�
   assert.throws(() => checkDetailRevision(entry, source, detailOriginal))
 })
 
-test("任务链接修复须逐版核对，跨版本候选、额外改动和旧输入全部拒绝", () => {
+test("专属任务图片预览仅允许本次脚本检查，旧输入和额外变化均拒绝", () => {
   const source = readPage(detailPath)
+  const previous = restorePreviewGuard(source)
+  assert.equal(previous.slice(previous.indexOf("</script>")), source.slice(source.indexOf("</script>")))
+  assert.throws(() => restorePreviewGuard(previous))
+  assert.throws(() => restoreChildLink(source))
+  for (const part of ["!historyRows.value.some(", "uni.previewImage(", "<template>", "</style>"]) {
+    assert.ok(source.includes(part))
+    assert.throws(() => restorePreviewGuard(source.replace(part, part + " ")))
+  }
+})
+
+test("任务链接修复须逐版核对，跨版本候选、额外改动和旧输入全部拒绝", () => {
+  const source = restorePreviewGuard(readPage(detailPath))
   const previous = restoreChildLink(source)
   assert.equal(previous.slice(previous.indexOf("</script>")), source.slice(source.indexOf("</script>")))
   assert.throws(() => restoreChildLink(previous))
@@ -267,7 +299,7 @@ test("任务链接修复须逐版核对，跨版本候选、额外改动和旧�
 })
 
 test("原照片选择候选只允许指定的脚本和模板变化，不能调换新旧输入或重写历史", () => {
-  const source = restoreChildLink(readPage(detailPath))
+  const source = restoreChildLink(restorePreviewGuard(readPage(detailPath)))
   const previous = restorePhotoChoice(source)
   assert.notEqual(photoDetail, runtimeDetail)
   assert.equal(previous.slice(previous.indexOf("\n</template>")), source.slice(source.indexOf("\n</template>")))
@@ -291,7 +323,7 @@ test("原照片选择候选只允许指定的脚本和模板变化，不能调�
 
 test("微信异步加载候选只接受指定的快照位置，不接受旧版冒充现行输入", () => {
   const source = readPage(detailPath)
-  const asyncSource = restorePhotoChoice(restoreChildLink(source))
+  const asyncSource = restorePhotoChoice(restoreChildLink(restorePreviewGuard(source)))
   const before = restoreAsyncDetail(asyncSource)
   assert.equal(createHash("sha256").update(before).digest("hex"), detailResume)
   assert.equal(before.slice(before.indexOf("</script>")), asyncSource.slice(asyncSource.indexOf("</script>")))

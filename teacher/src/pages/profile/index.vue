@@ -189,7 +189,8 @@ async function confirmLogout() {
     dialogOpen.value = false
     if (!teacherSession || version === teacherSession.version) {
       clearAuth()
-      uni.reLaunch({ url: teacherSession ? "/pages/auth/login" : "/pages/index/index" })
+      if (teacherSession) teacherSession.redirectToAuth(uni)
+      else uni.reLaunch({ url: "/pages/index/index" })
     }
   }
 }

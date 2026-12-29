@@ -185,17 +185,21 @@ async function handleLogout() {
     return
   }
   clearAuth()
-  uni.reLaunch({
-    url: "/pages/auth/login",
-    complete() {
-      if (!synced) {
-        // 导航会结束当前 toast，等登录页接管后再提示，避免提示被吞掉。
-        setTimeout(() => {
-          uni.showToast({ title: "已清除本地登录，请重新登录", icon: "none" })
-        }, 400)
-      }
-    }
-  })
+  const signedOutVersion = parentSession?.version
+  function notifyIfUnsynced() {
+    if (synced) return
+    // 延后提示，避免导航吞掉 toast。新会话已经开始时不再打扰。
+    setTimeout(() => {
+      if (signedOutVersion !== parentSession?.version) return
+      uni.showToast({ title: "已清除本地登录，请重新登录", icon: "none" })
+    }, 400)
+  }
+  if (parentSession) {
+    parentSession.redirectToAuth(uni)
+    notifyIfUnsynced()
+  } else {
+    uni.reLaunch({ url: "/pages/auth/login", complete: notifyIfUnsynced })
+  }
 }
 
 const disclosure = ref("")

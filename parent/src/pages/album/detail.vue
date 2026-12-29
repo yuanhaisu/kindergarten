@@ -114,7 +114,7 @@ function chooseChild() {
     if (pageVersion !== parentSession.version) return
     parentSession.forgetStudent()
     parentSession.beginEntry({})
-    uni.reLaunch({ url: "/pages/auth/login" })
+    parentSession.redirectToAuth(uni)
     return
   }
   uni.switchTab({ url: "/pages/profile/index" })

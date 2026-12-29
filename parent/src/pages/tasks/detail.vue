@@ -562,6 +562,12 @@ function removeMedia() {
 }
 
 function previewImage(url) {
+  if (config.dedicated) {
+    if (hidden || !currentSid.value || !detail.value.id || !getToken() || displayedKey !== taskSelectionKey()) return
+    // 重新显示时会更新查看范围，旧点击还必须属于本次加载的图片。
+    if (url !== currentCheckin.value?.media_url && url !== formMediaPreview.value &&
+        !historyRows.value.some(row => row.media_url === url)) return
+  }
   if (url) uni.previewImage({ urls: [url], current: url })
 }
 

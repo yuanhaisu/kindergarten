@@ -164,7 +164,7 @@ function chooseChild() {
     if (signingOut.value || pageVersion !== parentSession.version) return
     parentSession.forgetStudent()
     parentSession.beginEntry({})
-    uni.reLaunch({ url: "/pages/auth/login" })
+    parentSession.redirectToAuth(uni)
     return
   }
   uni.switchTab({ url: "/pages/profile/index" })
@@ -183,7 +183,7 @@ async function signOut() {
     }
     if (pageVersion === parentSession.version) {
       parentSession.clear()
-      uni.reLaunch({ url: "/pages/auth/login" })
+      parentSession.redirectToAuth(uni)
     }
   }
   signingOut.value = false

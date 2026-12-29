@@ -174,6 +174,56 @@ function createDetailHarness(t, {
     changeSession: () => { version++ }, changeSelection: () => { revision++ } }
 }
 
+for (const change of ["changeSession", "changeSelection", "hide", "unload"]) {
+  test("专属任务详情失效后的旧点击不能重开原生图片预览 " + change, async t => {
+    const current = taskB.current_checkin.media_url
+    const history = "https://cdn.example.com/history.jpg"
+    const draft = "wxfile://draft.jpg"
+    const h = createDetailHarness(t, {
+      dedicated: true,
+      fetchTaskDetail: async () => ({ data: { ...taskB, history_summary: [{ media_url: history }] } })
+    })
+    await h.api.loadData(7)
+    h.api.formMediaPreview.value = draft
+    const opened = []
+    h.uni.previewImage = options => opened.push(options.current)
+    const urls = [current, history, draft]
+    urls.forEach(h.api.previewImage)
+    assert.deepEqual(opened, urls)
+    h[change]()
+    urls.forEach(h.api.previewImage)
+    assert.deepEqual(opened, urls)
+  })
+}
+
+test("专属任务页重新显示后只允许预览本次加载的图片", async t => {
+  const next = "https://cdn.example.com/new.jpg"
+  let data = taskB
+  const h = createDetailHarness(t, { dedicated: true, fetchTaskDetail: async () => ({ data }) })
+  await h.api.loadData(7)
+  const opened = []
+  h.uni.previewImage = options => opened.push(options.current)
+  h.hide()
+  h.changeSession()
+  data = { ...taskB, current_checkin: { ...taskB.current_checkin, media_url: next } }
+  h.show()
+  h.api.previewImage(taskB.current_checkin.media_url)
+  await flush()
+  h.api.previewImage(taskB.current_checkin.media_url)
+  h.api.previewImage(next)
+  assert.deepEqual(opened, [next])
+})
+
+test("共享任务图片继续以单张原图打开", async t => {
+  const h = createDetailHarness(t, { fetchTaskDetail: async () => ({ data: taskB }) })
+  await h.api.loadData(7)
+  const opened = []
+  h.uni.previewImage = options => opened.push(options)
+  const current = taskB.current_checkin.media_url
+  h.api.previewImage(current)
+  assert.deepEqual(opened, [{ current, urls: [current] }])
+})
+
 test("任务详情读取登录态失败会结束加载并允许原孩子重试", async (t) => {
   t.mock.method(console, "warn", () => {})
   let failed = true

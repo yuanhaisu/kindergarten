@@ -2,6 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import {app,install,login,setupPage} from "./helpers/dedicated.mjs"
 import {homeInviteRow} from "../src/utils/teacher-home.mjs"
+import {createTeacherLifecycle} from "../src/utils/dedicatedLifecycle.mjs"
 const {hooks,nav,requests}=install()
 const {teacherSession:s}=await import("../src/utils/dedicatedSession.mjs")
 const {requestWithAuth}=await import("../src/api/http.js")
@@ -44,6 +45,36 @@ test("我的和全部功能均无切园入口，旧退出请求不清理新登�
   await profile.confirmLogout()
   assert.equal(s.bound,true)
   assert.deepEqual(nav,[])
+})
+
+test("专属个人页退出后首次跳转失败可回前台重试，迟到失败不影响新登录",async t=>{
+  const life=createTeacherLifecycle(s,uni,()=>assert.fail("退出后不再核对资料"))
+  await life.show({})
+  const attempts=[]
+  t.mock.method(uni,"reLaunch",o=>attempts.push(o))
+  let logouts=0
+  const profile=setupPage("profile/index",{school:app,teacherSession:s,getUser:()=>s.user,getToken:()=>s.token,
+    getRefreshToken:()=>s.refreshToken,rawRequest:async()=>{logouts++},clearAuth:()=>s.clear()
+  },"confirmLogout")
+  await profile.confirmLogout()
+  assert.equal(s.token,"")
+  attempts[0].fail?.()
+  await life.show({})
+  assert.deepEqual(attempts.map(o=>o.url),["/pages/auth/login","/pages/auth/login"])
+  assert.equal(s.takeAutomatic(),false)
+  assert.equal(logouts,1)
+  ready()
+  attempts[1].fail()
+  assert.equal(s.retryAuthRedirect(uni),false)
+  assert.equal(s.bound,true)
+})
+
+test("共享老师个人页退出继续返回工作台",async()=>{
+  const profile=setupPage("profile/index",{school:null,teacherSession:null,getUser:()=>s.user,getToken:()=>s.token,
+    getRefreshToken:()=>s.refreshToken,rawRequest:async()=>{},clearAuth:()=>s.clear()
+  },"confirmLogout")
+  await profile.confirmLogout()
+  assert.deepEqual(nav,["/pages/index/index"])
 })
 
 test("消息只按当前会话和业务编号进入通知详情，忽略外部路径，不在旧页标记新会话已读",async()=>{
