@@ -178,8 +178,6 @@ const form = reactive({
   real_name: '',
   nickname: '',
   phone: '',
-  gender: 2,
-  student_bindings: [] as { student_id: number; relation: string; is_primary: boolean }[],
 })
 
 function dismissCreate(done: () => void) {
@@ -271,7 +269,8 @@ async function submit() {
   saving.value = true
   try {
     const result = await createParent({
-      ...form,
+      real_name: form.real_name,
+      nickname: form.nickname,
       phone,
       student_bindings: [{ student_id: bindStudentId.value, relation: bindRelation.value, is_primary: bindIsPrimary.value }],
     })

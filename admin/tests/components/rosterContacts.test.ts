@@ -835,6 +835,22 @@ describe('园内预录复核', () => {
     }))
   })
 
+  it.each(['father', 'mother', 'grandfather', 'grandmother', 'other'])('添加家长只提交填写过的资料，选择 %s 不推断性别', async relation => {
+    data['/admin/students'] = { list: [{ id: 9, name: '合成学生', student_no: 'A' }] }
+    http.post.mockResolvedValueOnce({ id: 8 })
+    const wrapper = await openPage(Parents)
+    await click(wrapper, '添加家长')
+    await fillParent(wrapper, '家长甲', phone)
+    const dialog = wrapper.findComponent({ name: 'ElDialog' })
+    dialog.findAllComponents({ name: 'ElSelect' })[2].vm.$emit('update:modelValue', relation)
+    dialog.findComponent({ name: 'ElSwitch' }).vm.$emit('update:modelValue', false)
+    await click(wrapper, '保存')
+    expect(http.post.mock.calls).toStrictEqual([['/admin/parents', {
+      real_name: '家长甲', nickname: '家长甲', phone,
+      student_bindings: [{ student_id: 9, relation, is_primary: false }],
+    }]])
+  })
+
   it('新建家长需先核实姓名、学生和号码，加入后展示本园档案', async () => {
     data['/admin/students'] = { list: [{ id: 9, name: '合成学生', student_no: 'A' }] }
     http.post.mockResolvedValueOnce({ id: 8 })
