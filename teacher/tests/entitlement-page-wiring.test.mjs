@@ -29,6 +29,7 @@ function loadPage(relative, id, bindings) {
 
 function entitlementBindings(state, calls, boundaryCallback) {
   return {
+    teacherSession: null,
     loadEntitlements: async (force) => {
       calls.push(["entitlements", force])
       return { modules: ["base", "growth", "album"] }
@@ -619,7 +620,10 @@ test("TC-NEW-ENT-0030 teacher growth detail 四态转换保留 expired 历史并
   assert.equal(api.grantOpen.value, false)
   assert.equal(detailCalls, 1, "未开通时不得继续请求受限详情")
   assert.equal(commentCalls, 1, "未开通时不得继续请求受限评论")
-  assert.match(source, /v-else-if="unavailable"/)
+  assert.deepEqual(api.recordViews.value, [])
+  assert.deepEqual(api.composerViews.value, [])
+  assert.deepEqual(api.previewViews.value, [])
+  assert.match(source, /v-else-if="unavailable && !accessEnded"/)
   assert.match(source, /成长记录未开通/)
 
   state.value = "active"
@@ -630,6 +634,10 @@ test("TC-NEW-ENT-0030 teacher growth detail 四态转换保留 expired 历史并
   assert.equal(api.media.value.length, 1)
   assert.equal(api.comments.value.length, 1)
   assert.equal(api.hasLoaded.value, true)
+  assert.equal(api.recordViews.value.length, 1)
+  assert.equal(api.recordViews.value[0].record.content, record.content)
+  assert.equal(api.recordViews.value[0].comments.length, 1)
+  assert.equal(api.recordViews.value[0].achievements, api.achievements.value)
   assert.equal(detailCalls, 2)
   assert.equal(commentCalls, 2)
   unloadHandler()
@@ -876,7 +884,7 @@ for (const [page, file, invoke] of [
       if (page === "create") {
         assert.match(source, /v-if="!isEdit && canGrant && achievements.length"/)
       } else {
-        assert.match(source, /v-if="canGrant && achievements.length"/)
+        assert.match(source, /v-if="canGrant && card\.achievements\.length"/)
         assert.match(source, /v-if="grantOpen && canGrant"/)
       }
       unloadHandler()
