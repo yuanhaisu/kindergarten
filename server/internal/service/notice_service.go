@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"gorm.io/gorm/clause"
+
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
 	"kindergarten-server/pkg/pagination"
@@ -614,12 +616,31 @@ func (s *NoticeService) UpdateNotice(
 			}
 		}
 		if req.Attachments != nil {
-			if err := tx.DeleteAttachmentsByNoticeID(ctx, noticeID); err != nil {
-				return err
+			// Submission 已锁定本园和本通知。只按当前有效关联的次数保留，
+			// 超出的副本和新文件仍须由本次管理员上传。
+			scope := mediaFrom(ctx)
+			remaining := make(map[string]int)
+			if scope.admin && len(*req.Attachments) > 0 {
+				var keys []string
+				if err := tx.SubmissionDB().Model(&domain.NoticeAttachment{}).
+					Clauses(clause.Locking{Strength: "UPDATE"}).
+					Where("notice_id = ?", noticeID).Pluck("file_url", &keys).Error; err != nil {
+					return ErrAuthStorageUnavailable
+				}
+				for _, key := range keys {
+					remaining[key]++
+				}
 			}
 			var attRows []domain.NoticeAttachment
 			for i, a := range *req.Attachments {
-				url, err := adminMediaReference(ctx, tx.SubmissionDB(), kindergartenID, adminUserID, "notice", a.FileURL)
+				var current string
+				if scope.admin {
+					if key, ok := scope.storage.ManagedKey(a.FileURL); ok && remaining[key] > 0 {
+						current = key
+						remaining[key]--
+					}
+				}
+				url, err := adminMediaReferenceForUpdate(ctx, tx.SubmissionDB(), kindergartenID, adminUserID, "notice", a.FileURL, current)
 				if err != nil {
 					return err
 				}
@@ -637,6 +658,9 @@ func (s *NoticeService) UpdateNotice(
 					FileName: strings.TrimSpace(a.FileName),
 					SortNum:  i,
 				})
+			}
+			if err := tx.DeleteAttachmentsByNoticeID(ctx, noticeID); err != nil {
+				return err
 			}
 			if len(attRows) > 0 {
 				if err := tx.CreateAttachments(ctx, attRows); err != nil {
