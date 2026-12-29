@@ -156,6 +156,38 @@ for (const [label, failure] of [
   })
 }
 
+for (const [state, action] of [
+  ["not_designated", "去指定今日接走人"],
+  ["auth_invalid", "去重新指定"]
+]) {
+  test(`接送管理返回后重查为 ${state}，撤下原接走人照片和接送码`, async (t) => {
+    const visits = []
+    let data = {
+      state: "active", qr_code: "QR-SYNTHETIC",
+      student: { id: 7, name: "乐乐" },
+      person: { name: "合成接送人", relation: "mother", photo: "https://media.invalid/original.jpg" },
+      expire_at: new Date(Date.now() + 60_000).toISOString()
+    }
+    const harness = createHarness(t, async sid => {
+      visits.push(sid)
+      return { data }
+    })
+    await harness.load()
+    const initial = await harness.render()
+    assert.match(initial, /original\.jpg/)
+    assert.match(initial, /<canvas/)
+
+    harness.hide()
+    data = { state, qr_code: null, person: null, expire_at: null }
+    await harness.show()
+    const returned = await harness.render()
+    assert.deepEqual(visits, [7, 7])
+    assert.ok(returned.includes(action))
+    assert.doesNotMatch(returned, /合成接送人|original\.jpg|<canvas|刷新接送码/)
+    assert.equal(harness.drawCalls(), 1)
+  })
+}
+
 test("接送码在途刷新返回前再次 onShow，旧响应不得覆盖新状态", async (t) => {
   const pending = deferred()
   let calls = 0

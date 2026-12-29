@@ -308,6 +308,39 @@ test("已通过详情进入编辑页并携带授权人 id", async (t) => {
   ])
 })
 
+test("编辑返回重查名单和今日指定，同图改开关仍已通过，换图后转为待审核", async (t) => {
+  let person = { ...persons[0], allow_pickup: true, avatar: "https://media.invalid/original.jpg?signature=old" }
+  let designation = { state: "active", person }
+  const harness = createHarness(t, {
+    fetchers: {
+      fetchAllAuthorizedPersons: async () => ({ list: [person], total: 1 }),
+      fetchDesignatedPerson: async () => ({ data: designation })
+    }
+  })
+  await harness.load()
+  harness.api.openDetail(harness.api.cards.value[0])
+  assert.match(await harness.render(), />今日接走人</)
+  harness.api.goEdit(harness.api.detailCard.value)
+
+  person = { ...person, allow_pickup: false, avatar: "https://media.invalid/original.jpg?signature=fresh" }
+  designation = { state: "none" }
+  await harness.load()
+  const disabled = await harness.render()
+  assert.match(disabled, /今日尚未指定接走人/)
+  assert.match(disabled, /暂时不能接走/)
+  assert.match(disabled, /已通过/)
+  assert.match(disabled, /original\.jpg\?signature=fresh/)
+  assert.doesNotMatch(disabled, /signature=old/)
+
+  harness.api.goEdit(harness.api.detailCard.value)
+  person = { ...person, avatar: "https://media.invalid/new.jpg", review_status: 0, review_status_label: "待审核" }
+  await harness.load()
+  const pending = await harness.render()
+  assert.match(pending, /new\.jpg/)
+  assert.match(pending, /待审核/)
+  assert.doesNotMatch(pending, /original\.jpg|已通过|编辑信息/)
+})
+
 test("删除授权人携带当前孩子 id，成功后关闭详情并刷新名单", async (t) => {
   t.mock.method(console, "warn", () => {})
   const deletions = []

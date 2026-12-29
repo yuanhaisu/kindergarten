@@ -10,6 +10,7 @@ import { renderToString } from "@vue/server-renderer"
 import { RELATION_OPTIONS, relationCode, relationLabel } from "../src/utils/relation.js"
 import * as pickup from "../src/utils/pickup.mjs"
 import { todayKey } from "../src/utils/time.js"
+import { parentPageSession } from "./dedicated-fixture.mjs"
 
 const vueBindings = Object.fromEntries(
   Object.entries(vue).filter(([key]) => /^[A-Za-z_$][\w$]*$/.test(key))
@@ -385,6 +386,74 @@ test("编辑预填保留脱敏手机号提示，提交不把掩码写回", async
   assert.equal(Object.hasOwn(updateCall[2], "phone"), false)
   assert.doesNotMatch(JSON.stringify(updateCall[2]), /139\*\*\*\*2035/)
   assert.equal(harness.toasts.at(-1).title, "已保存，修改需重新审核")
+})
+
+function dedicatedEdit(t) {
+  const students = [{ id: 7 }, { id: 8 }]
+  const session = parentPageSession(students)
+  session.choose(8, students[1])
+  const avatar = "https://media.invalid/pickup/original.jpg?signature=synthetic"
+  const person = { id: 12, name: "合成接送人", relation: "mother", avatar, allow_pickup: true }
+  const requests = []
+  const requestWithAuth = async options => {
+    requests.push(options)
+    if (options.method === "GET") {
+      return { data: { list: [{ ...person, id: 11, avatar: "" }, person], total: 2 } }
+    }
+    return { data: { id: 12, review_status: 1, review_status_label: "已通过" } }
+  }
+  // 保留专属端的快照规则、名单查询与 PUT 封装，只替换 HTTP 边界。
+  const modules = ["utils/pickup-cache.js", "api/parent-pickup.js"].map(file =>
+    readFileSync(join(HERE, "../src", file), "utf8")
+      .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+      .replace(/^export /gm, "")
+  ).join("\n")
+  const endpoints = new Function("parentSession", "requestWithAuth", modules + `
+    return { readAuthorizedPersonSnapshot, clearAuthorizedPersonSnapshot, fetchAllAuthorizedPersons, updateAuthorizedPerson }
+  `)(session, requestWithAuth)
+  const harness = createHarness(t, {
+    fetchers: {
+      ...endpoints,
+      getCurrentStudentId: () => session.studentId,
+      resolvePickupStudentId: async () => session.studentId,
+      fetchParentHomeOverview: async () => ({ data: { current_student: students[1], students } })
+    }
+  })
+  globalThis.uni.getStorageSync = () => ({ ...person, avatar: "https://media.invalid/stale.jpg" })
+  return { harness, avatar, requests }
+}
+
+test("专属家长编辑时从当前孩子名单找到授权人，关闭接走权限仍回传原图", async (t) => {
+  const { harness, avatar, requests } = dedicatedEdit(t)
+  await harness.load({ mode: "edit", id: "12" })
+  assert.ok((await harness.render()).includes(`src="${avatar}"`))
+  harness.api.togglePerm("allowPickup")
+  await harness.api.handleSubmit()
+
+  assert.deepEqual(requests.map(r => [r.method, r.url]), [
+    ["GET", "/parent/pickup/authorized-persons"],
+    ["PUT", "/parent/pickup/authorized-persons/12?student_id=8"]
+  ])
+  assert.equal(requests[0].data.student_id, 8)
+  assert.equal(requests[1].data.avatar, avatar)
+  assert.equal(requests[1].data.allow_pickup, false)
+  assert.equal(harness.calls.some(([kind]) => kind === "upload"), false)
+  assert.equal(harness.toasts.at(-1).title, "已保存（已通过）")
+})
+
+test("专属家长撤销本次换图后恢复原图，保存时不提交新照片或清空头像", async (t) => {
+  const { harness, avatar, requests } = dedicatedEdit(t)
+  await harness.load({ mode: "edit", id: "12" })
+  harness.api.pickAvatar()
+  await harness.choose()
+  assert.match(await harness.render(), /cdn\.example\.com\/pickup\/person\.jpg/)
+
+  harness.api.removeAvatar()
+  assert.ok((await harness.render()).includes(`src="${avatar}"`))
+  await harness.api.handleSubmit()
+  const writes = requests.filter(r => r.method === "PUT")
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0].data.avatar, avatar)
 })
 
 test("上下文加载失败显示 DNA 错误态并可重试", async (t) => {
