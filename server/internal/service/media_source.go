@@ -236,6 +236,11 @@ func (s *ParentPortalService) withParentMedia(ctx context.Context, pc *ParentPor
 // Administration has no miniapp identity. Its proof is the authenticated
 // garden on the admin_web session and the current local administrator role.
 func adminMediaReference(ctx context.Context, tx *gorm.DB, kg, uid uint64, biz, ref string) (string, error) {
+	return adminMediaReferenceForUpdate(ctx, tx, kg, uid, biz, ref, "")
+}
+
+// current must come from this record's persisted field, never the request.
+func adminMediaReferenceForUpdate(ctx context.Context, tx *gorm.DB, kg, uid uint64, biz, ref, current string) (string, error) {
 	ref = strings.TrimSpace(ref)
 	if ref == "" {
 		return "", nil
@@ -258,7 +263,11 @@ func adminMediaReference(ctx context.Context, tx *gorm.DB, kg, uid uint64, biz, 
 		if err := (&mediaRead{mediaScope: scope, tx: tx}).lock(ctx); err != nil {
 			return err
 		}
-		f, err := mediaByReference(ctx, tx, kg, uid, biz, ref, "", false)
+		candidate, ok := scope.storage.ManagedKey(ref)
+		if !ok {
+			return ErrMediaForbidden
+		}
+		f, err := mediaByReference(ctx, tx, kg, uid, biz, candidate, "", candidate == current)
 		if err != nil {
 			return err
 		}
