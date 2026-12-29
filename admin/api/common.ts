@@ -13,7 +13,10 @@ export function uploadFile(file: File, bizType: string) {
   const fd = new FormData()
   fd.append('file', file)
   fd.append('biz_type', bizType)
+  // 覆盖默认 JSON 类型，避免 Axios 把文件转为空对象。浏览器补齐 multipart 边界。
   return useHttp()
-    .raw.post<UploadedFile>('/common/upload', fd)
+    .raw.post<UploadedFile>('/common/upload', fd, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
     .then((r) => r.data as UploadedFile)
 }

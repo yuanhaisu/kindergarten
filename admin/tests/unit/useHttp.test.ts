@@ -8,6 +8,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { ref } from 'vue'
 import type { RouteLocationNormalized } from 'vue-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { uploadFile } from '../../api/common'
 import { importStudents } from '../../api/students'
 import { useAuthStore } from '../../stores/auth'
 import { usePermissionStore } from '../../stores/permission'
@@ -109,6 +110,40 @@ function createSession(
 
 const REFRESH_URL = '/auth/refresh'
 const LOGIN_URL = '/auth/login/password'
+
+it.each(['announcement', 'logo', 'face'])('园方 %s 上传经过请求转换及续期仍保留原文件和唯一用途', async bizType => {
+  const file = new File(['synthetic-image'], 'cover.png', { type: 'image/png' })
+  const result = { id: 17, file_url: 'images/cover.png' }
+  const requests: InternalAxiosRequestConfig[] = []
+  const raw = createAdminHttpClient({
+    baseURL: '/api/v1',
+    session: createSession().session,
+    adapter: adapterOf(config => {
+      if (config.url === REFRESH_URL) {
+        expect(config.headers.getContentType()).toBe('application/json')
+        return { status: 200, data: { code: 0, data: { token: 'renewed', refresh_token: 'next' } } }
+      }
+      requests.push(config)
+      if (requests.length === 1) return { status: 401, data: { code: 40100 } }
+      return { status: 200, data: { code: 0, data: result } }
+    }),
+  })
+  vi.stubGlobal('useHttp', () => ({ raw }))
+  try {
+    await expect(uploadFile(file, bizType)).resolves.toEqual(result)
+    expect(requests).toHaveLength(2)
+    for (const config of requests) {
+      expect(config.url).toBe('/common/upload')
+      expect(config.data).toBeInstanceOf(FormData)
+      expect(config.data.getAll('file')).toEqual([file])
+      expect(config.data.getAll('biz_type')).toEqual([bizType])
+      expect(config.headers.getContentType()).toBe('multipart/form-data')
+    }
+    expect(requests[1]?.headers.Authorization).toBe('Bearer renewed')
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
 
 it('学生导入经 Axios 转换后保留原文件和表单字段，普通请求仍发 JSON', async () => {
   const file = new File(['test-workbook'], 'roster.xlsx', {
