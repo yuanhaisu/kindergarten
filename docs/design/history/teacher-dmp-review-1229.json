@@ -1,0 +1,242 @@
+{
+  "status": "candidate",
+  "sourceCommit": "59a757b1c423ad10a2e84755af223e5057d35f27",
+  "baselineCommit": "44e349bad9d78c046e10d92f34168f4cc16dec47",
+  "lock": "37e7f7df2dfea25b4532899e0a5800f35fb92719c6eaf00b529ab704c9df1ec7",
+  "pages": {
+    "teacher/01-workbench": {
+      "source": "teacher/src/pages/index/index.vue",
+      "before": {
+        "sha256": "73dafbc96c5cf24403f0bb90a46e1a863017360f6d3b27a81a2e37dcaccb1437",
+        "depsSha": "934aaa8e93dfa60a4e8df8c1f8e8b7d7af5607d2bcb3d9fe4fd83e7c05aa40c1"
+      },
+      "current": {
+        "sha256": "15d3767a36a2f825538028706f489c413fffe41a0fc1f4ec9a473b7a90df74a6",
+        "depsSha": "9204c9121ba1dec7889dfb39e95e77d89b9fc15a595929f9e5ac64d92a3b78e7"
+      },
+      "evidence": "teacher/tests/dedicated-business.test.mjs",
+      "reason": "专属工作台仅展示本班绑定情况，通知提醒进入本园回执。核对园标和混合授权入口。"
+    },
+    "teacher/02-login": {
+      "source": "teacher/src/pages/auth/login.vue",
+      "before": {
+        "sha256": "24b7639a4049633d391223f18f69def9cf3223546ee715407ccef4417da6c096",
+        "depsSha": "c5d92b6387180ea1f98c4e25dc2bd16d8a5e02f53dc41b24e363c2757f83f5a7"
+      },
+      "current": {
+        "sha256": "84fb8527c4ad7883809c2373b43c91ef7724447430be6fa788cfde331fdd8339",
+        "depsSha": "193a41a6b90f718975e88eafbdafd6ec614dd1d985949bc2888990ec53ce1d67"
+      },
+      "evidence": "teacher/tests/dedicated-page.test.mjs",
+      "reason": "登录按应用来源展示品牌。错包和冲突不能默认绑定，匿名任务无法进入本园业务。"
+    },
+    "teacher/03-notice-create": {
+      "source": "teacher/src/pages/notice/create.vue",
+      "before": {
+        "sha256": "78d3631e80829bfb9f045d6d3508dd8078c19435761413f0de04df8e83b6f83e",
+        "depsSha": "79f10b8c5a480faedaa72b0a81fc4e102f2c2fdfc4abb59d1a4e191a56d47c39"
+      },
+      "current": {
+        "sha256": "1ccfe4e673a7beea69a05fc61cfb49e7c92f5b893f0bd39fe3ef9cf16831e973",
+        "depsSha": "0d59d01c898216d398bba542c1f8d8b1cd773b638b68fbaee5511002e7e45ac4"
+      },
+      "evidence": "teacher/tests/notice-lifecycle.test.mjs",
+      "reason": "详情核实作者权限，保留编辑文字和新增项，附件换签不能恢复已删除原图。提交内容与预览一致。"
+    },
+    "teacher/04-growth-index": {
+      "source": "teacher/src/pages/growth/index.vue",
+      "before": {
+        "sha256": "02b85348ec7da27a744fa12c58b70906e4b88af4da705c387ee057336fd2cc38",
+        "depsSha": "8c7ed54a21628161df79c36f6277887197b68972c7b2da0c519785e37faf890a"
+      },
+      "current": {
+        "sha256": "02b85348ec7da27a744fa12c58b70906e4b88af4da705c387ee057336fd2cc38",
+        "depsSha": "a88f03fa19e8c8f06ec1366fb15099b4379374d555dd2ddf1feda7b0bb09211d"
+      },
+      "evidence": "teacher/tests/entitlement-page-wiring.test.mjs",
+      "reason": "页面未变。按当前园的授权重新拉取列表，核对到期只读与续期恢复。"
+    },
+    "teacher/05-growth-create": {
+      "source": "teacher/src/pages/growth/create.vue",
+      "before": {
+        "sha256": "c78ca6574afeb07ba2cc5f844a7ae643fa282166a8a01addaf629dab4792f61e",
+        "depsSha": "10a2383f55437044eb9f1f4c1a048bfaac2b816d2e9967904735601f6c536531"
+      },
+      "current": {
+        "sha256": "c78ca6574afeb07ba2cc5f844a7ae643fa282166a8a01addaf629dab4792f61e",
+        "depsSha": "21b50ddb00725c0688e64a5b11080639af85a0730d166d73ce72f4cd229c2231"
+      },
+      "evidence": "teacher/tests/entitlement-page-wiring.test.mjs",
+      "reason": "页面未变。权限失效关闭发布操作，回到页面时重新核对授权。"
+    },
+    "teacher/06-growth-detail": {
+      "source": "teacher/src/pages/growth/detail.vue",
+      "before": {
+        "sha256": "8d2bba9bf87c3c3b71d8e947ede38e19142f171d618b4b6b3401301ed8012640",
+        "depsSha": "59624b4e50e846a1de385f99c4b727f05989ba253b42867f0406846f938c33ac"
+      },
+      "current": {
+        "sha256": "3bdfcef966da2609061c45444e3b2753215135971038ca7b818513aaf75d0a01",
+        "depsSha": "83f1487fa16be461ae668c149aaae8f65ab90b47872e6c4a06b58cc9ab4a84c7"
+      },
+      "evidence": "teacher/tests/growth-pages.test.mjs",
+      "reason": "评论缺少身份时显示中性署名。失效时清除正文、草稿、评论与预览。"
+    },
+    "teacher/09-tasks-index": {
+      "source": "teacher/src/pages/tasks/index.vue",
+      "before": {
+        "sha256": "7b8ed17859df2cee441bfcb16f4a85bce2c1485675b9d6226ae3de68b25418c1",
+        "depsSha": "e5580b95b9b8393aff6dbae85ba681caa57f8d6f4ca89f8863c3163d86b7d595"
+      },
+      "current": {
+        "sha256": "fa90796495fe0c406c87bbb0ddaddfe9c0985547da5cd13104a1c2dc209f8d47",
+        "depsSha": "eea26984f777b295c3506aaa2701b640eb824caa567b9e81630fd09a9c1775a3"
+      },
+      "evidence": "teacher/tests/task-index-state.test.mjs",
+      "reason": "拒绝访问后撤下班级、任务、家庭数和迟到内容。加载失败重试时保留筛选。"
+    },
+    "teacher/10-tasks-detail": {
+      "source": "teacher/src/pages/tasks/detail.vue",
+      "before": {
+        "sha256": "ceea64ef522d23fbcb351e1baa14fd6bbb1d938a0b6c14aa0bada2d3472925ac",
+        "depsSha": "fd103c2b5637c75213c814f6068d13fdbc130f28104f7fc6af73709b5b175a77"
+      },
+      "current": {
+        "sha256": "5905580025d8a3a6b4b7b4c5bd4074df0677ee61e8a60e4b698f25509d5dba23",
+        "depsSha": "f58b3d7f5468a90c759eb88c64f65b44ec8eaf682287970b067fbdcf1033e042"
+      },
+      "evidence": "teacher/tests/task-detail-combined.test.mjs",
+      "reason": "核对回应、旧图、分享与撤权后的清理。维持已结束空任务可编辑的规则。"
+    },
+    "teacher/10a-tasks-create": {
+      "source": "teacher/src/pages/tasks/create.vue",
+      "before": {
+        "sha256": "05d6a72b98391a97e2dbf2f8e758ce8047a3e5533c9ebca951c387cc09178510",
+        "depsSha": "b831db811189ff84440b8202d688091a6800c1cb2465b61f215906fc8ac1b7db"
+      },
+      "current": {
+        "sha256": "3028633fccec0d46ae0c8dcb1e0ef56dc99aebc3b31a1db398d920d1a3b685ca",
+        "depsSha": "c6d14e559f9d1a2c24226306857e42677c39dc917e5fa1ec0ec1a34be691f692"
+      },
+      "evidence": "teacher/tests/task-create-roster.test.mjs",
+      "reason": "恢复时重查可用范围。权限不足清除表单、选人及分享内容，授权未变时保留草稿。"
+    },
+    "teacher/16-album-index": {
+      "source": "teacher/src/pages/album/index.vue",
+      "before": {
+        "sha256": "13b5fddf6b01e9e0aef866198855f61252893c5faa5f428313de38851f5176d7",
+        "depsSha": "9e258ca149a06075d9d39e14ec4d3775708c25784af9651b4c37ecd63611e5ae"
+      },
+      "current": {
+        "sha256": "13b5fddf6b01e9e0aef866198855f61252893c5faa5f428313de38851f5176d7",
+        "depsSha": "56f02a5d458b2623f242978fa33eb6eeb2b0ecbc3b472ceacc14b2673220cb68"
+      },
+      "evidence": "teacher/tests/album-page.test.mjs",
+      "reason": "页面未变。核对到期只读、停止上传及逐张确认，不扩展班内分享范围。"
+    },
+    "teacher/17-more-index": {
+      "source": "teacher/src/pages/more/index.vue",
+      "before": {
+        "sha256": "485e9dcbdb215a8970be8e1df4e26024e456f372c1af2ddee95a2ed10e06ef4e",
+        "depsSha": "3182c84cec3750ce47fc43228b7cffc0448713a06ece51c8cd7e1fd559406f99"
+      },
+      "current": {
+        "sha256": "d635a6b8b0f2d6d1ecc821ebcfdfd37bd764d8e69696927836f01af78650eeeb",
+        "depsSha": "ae9dac6d4c8698e63dd75532d89759a2d82ce5f5dd226dca29466b08762e446c"
+      },
+      "evidence": "teacher/tests/dedicated-business.test.mjs",
+      "reason": "专属园移除切园项并拦截旧路径。仅按当前园所和角色展示功能。"
+    },
+    "teacher/18-messages-index": {
+      "source": "teacher/src/pages/messages/index.vue",
+      "before": {
+        "sha256": "903ac2815f28428530f62096bed417cace4cdbf858049b1940fe3ad4303c2d63",
+        "depsSha": "6792042072e6923a9eabd24c8086e04d8a637ecc899340da3ce79ab841f2d4c6"
+      },
+      "current": {
+        "sha256": "5d015a52b0515f2652b8e6873842bfbdeb0efa23d296c2a307d187ef23cef8c5",
+        "depsSha": "8741153d5dae79b478db4443f0a5c370713e56f128d643c1c3deea43c3c5a2db"
+      },
+      "evidence": "teacher/tests/dedicated-business.test.mjs",
+      "reason": "按通知业务编号打开详情。旧会话不得更新新会话的已读状态，拒绝任意外部路径。"
+    },
+    "teacher/19-profile-index": {
+      "source": "teacher/src/pages/profile/index.vue",
+      "before": {
+        "sha256": "fe74df30c2d04a21553e5305442eca39bdce312094ade28640b0b53203f89fca",
+        "depsSha": "febe8575f0475bf65ed75975e3c5ac38cfedeaa42bb3821e6fc13061388b176c"
+      },
+      "current": {
+        "sha256": "77daadd2e4c722671a9538a61f18cec7354b261f1496285b51b8d9d79a1cf770",
+        "depsSha": "ab066b6e22e1edc666c9da3e9ff96b5d11b18282772de6e5922eedd0182342dc"
+      },
+      "evidence": "teacher/tests/dedicated-business.test.mjs",
+      "reason": "仅展示本园资料。检查退出跳转失败后的重试和迟到回调，共享版保留原返回路径。"
+    },
+    "teacher/20-doctor-checkin": {
+      "source": "teacher/src/pages/doctor/checkin.vue",
+      "before": {
+        "sha256": "6955755bd77ac1e2cd69e42c0da7055f267a86bb7d46e1643cc57374649a7553",
+        "depsSha": "3fae800d461e0ac0f3a8aa4140595d17fd0ca487f703ae36d383973bbb53e24e"
+      },
+      "current": {
+        "sha256": "d1d4db75093f5cf0c34fae9532a95c73b96a74c9be4252f30446a24717d58e43",
+        "depsSha": "31d9135e32991abf2a3bde1bfaa959e4497bf033ae8ba60935fe77abf946fd00"
+      },
+      "evidence": "teacher/tests/health-batch-workflow.test.mjs",
+      "reason": "晨检选图回调先检查会话版本。核对批量提交重试和换人后不得沿用旧照片。"
+    },
+    "teacher/23-notice-index": {
+      "source": "teacher/src/pages/notice/index.vue",
+      "before": {
+        "sha256": "152ce41a469bafcbb27208f0256e172f7b8b23a284ac52dc882ce6cc53b175cc",
+        "depsSha": "9f2c69d3eb7e3fd9383b208a9c357786f7c1bbb09fe8098b1a77f4b7021454c5"
+      },
+      "current": {
+        "sha256": "89b0ea3ff26a39b34090ff8489d9be2ad9e4d99883a9ec5a8664230e9ba9c0d9",
+        "depsSha": "dd242d09e6a80448fc1807c6d8a353e35e47e15e770308003cba97a38c8ded0d"
+      },
+      "evidence": "teacher/tests/notice-receipts.test.mjs",
+      "reason": "复核作者权限、同班他人只读、当前原图预览和回执返回后的计数。"
+    }
+  },
+  "support": {
+    "scripts/dedicated-miniapps/artifact.mjs": "56418b3bd430826c16e3894288c11458294d8a84f6bc3dbb5965bdc8626636a3",
+    "scripts/dedicated-miniapps/cli.mjs": "21dc02d8dfc5fa916dc71116a3d373b391259c6e8c3c9d067bfed0aa4dcdbdb7",
+    "scripts/dedicated-miniapps/compile.mjs": "5119e46c1e0cb53b75abe4d249461db16d6e82e8bda84b1ec716d4f88476e851",
+    "scripts/dedicated-miniapps/compiled-upgrade.mjs": "922e7ccafac1a33c6099d98cb97f55fecf51169e6b1b7edaeb29e426d5745d54",
+    "scripts/dedicated-miniapps/config.mjs": "c23daefb8870887ef4d94b0311812f69f80709d73f3abb4c446d9d9661b7220c",
+    "scripts/dedicated-miniapps/issuance.mjs": "3f4c17a1f249b815036e45eab566dfdcba5c45d51c3beca8b05c4da604ba4e75",
+    "scripts/dedicated-miniapps/page-guard.mjs": "0ad45db4a2a49f4c633c3af47659c01c061c5f207826741d170f10b1700cc794",
+    "scripts/dedicated-miniapps/page-session.mjs": "4a6a90eed285259b7091ca45ee01a219be37411390be7465d53765df7b42a521",
+    "scripts/dedicated-miniapps/rollback.mjs": "58a0934cf4e640f3707ba6d4febfaa712a9a21dd87b49ca45db0afdf3788d457",
+    "scripts/dedicated-miniapps/routes.mjs": "667588488bafd2ec1be98176842c28a61fa82e82d0cc7a8f8d07c4c9e3abdd9e",
+    "scripts/dedicated-miniapps/store.mjs": "7c361e1000a54a402fdd33540984b6c8b9968925e4c64aa1cda1f14e99fcbfa6",
+    "teacher/src/api/auth.js": "6fa26b4cd7bf5157284bf3e5325587679275b279a5a9d69b0ad0e00460e60c85",
+    "teacher/src/api/http.js": "5b5621a34d1c72523d4850b3726efb125bbeb52907de2cf7b29a6d1852038f19",
+    "teacher/src/config/env.js": "dfbb2a94a5afd6c195ce43383c8c1630df00be90272ed348f7faa75f88a8e42d",
+    "teacher/src/dedicated.js": "d32b1f5b0fa8987c2b1df3955c6039234546f24eb94853b858987fcc260e518b",
+    "teacher/src/main.js": "9d307a9701c49300475560def99651fbae7226df197775ef4a2c87c231ea9e4d",
+    "teacher/src/pages/auth/consent.vue": "143b9fe6ffeafe5f021532c3aa6980cf1ff35ce49586fdc46684042a973de7a4",
+    "teacher/src/utils/auth.js": "1225cb0c9ed4fe6ff5e9367b32ed59a712215553516240a6c81770de938d6b36",
+    "teacher/src/utils/dedicatedBrand.mjs": "66d1241387ed1fddffba9273eabedddc3e049e23a0bb1d3d4c39380e09501853",
+    "teacher/src/utils/dedicatedGate.mjs": "bb81d61dd44cc76dac4078a2114a94e8cf780df2afd734c83a36757ffb825d6b",
+    "teacher/src/utils/dedicatedLifecycle.mjs": "4157513080607bdac260e9183253d077d82554fd6ec35c829ccf3b50bc9fe680",
+    "teacher/src/utils/dedicatedPreview.mjs": "91df3952b7b4ccaaf05aace0b834f9a5326ed66533eff2023c0c4c3120078c65",
+    "teacher/src/utils/dedicatedRequest.mjs": "2e313fccd0b4922cf1c6f1b6f6e4d1d820cf9cbfc75f478376e0a1f9a5567567",
+    "teacher/src/utils/dedicatedSession.mjs": "cbf9c9b5c7f79af351b856c81e228cc2bd132f4129c95071c4c2587e6c8dd353",
+    "teacher/src/utils/dedicatedShare.mjs": "65a469b3dcc75379ee91e4fd2c5a69db49d0ba69f8902f300512a3283d88419b",
+    "teacher/src/utils/entitlement-cache.mjs": "5b230db033389913dec5647e785d8076719f4e77dbdeaf54c82ecba53bb6a5af",
+    "teacher/src/utils/entitlements.js": "1ad8e10539bcdbee70de7854ae118430354ea48ec6b9102edbed63399aa908b2",
+    "teacher/src/utils/expiry-hint.mjs": "8793dfeaab04ef5be1f23fb132010040bcf01c549cf65045c600be1b49cd49f5",
+    "teacher/src/utils/inviteScene.mjs": "ddbcb999360ef5074b1504b058cd1fc2db61fcd57bcb2e9f4e50c5ef7a554b47",
+    "teacher/src/utils/login.js": "ba0f72c0da69234eed2582c66c84b7cfd2160b9e1ec947ac070055d701c14a36",
+    "teacher/src/utils/media.js": "1b78791284a3bb8bb3ce9dd7d8a53131d9b4fddd8ac81c194518bad34c7a1ace",
+    "teacher/src/utils/mediaRefresh.js": "2bf3ef8f84d6ace860b50b176312cd67d3f444309ab98a8a7d10bbbcc7e5bfbf",
+    "teacher/src/utils/notice-receipts.mjs": "78503e477c593c643ce6780ca2a5f251be9e7c95dd75627d9a3afb30500cd006",
+    "teacher/src/utils/task-record.mjs": "d1756eaee8e862dd44604a8aabc88b31aa7ce47462db1bfc634ccc17a9176001",
+    "teacher/src/utils/task-share.mjs": "2cd2396fe3a20a4e9f4fa8f7d5a793b8caf389908ed9712c6f4993e3229a35ac",
+    "teacher/src/utils/teacher-home.mjs": "84e5a47d1b82cbf5c182c8ac9da05550dd942ca38b0cc09fa23dd9ec2e14c596",
+    "teacher/vite.config.js": "b0a10a4f19d460b2ee64f44efd8d6cfc59e2549149dae20512e902f5cf2b16c7"
+  }
+}
