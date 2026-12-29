@@ -418,7 +418,9 @@ function request({ url, method = "GET", data, header = {}, auth = false, silent 
 
         if (config.dedicated && auth && body.code === 40300 && parentSession.studentId &&
             (url.startsWith("/parent/") || url.startsWith("/common/messages"))) {
-          checkSelectionAfterDenial(url, version)
+          // 名单本身已明确拒绝，不能被更早发出的业务复查合并或覆盖。
+          if (url === "/parent/students") revokeSelection()
+          else checkSelectionAfterDenial(version)
         }
 
         if (!silent) {
@@ -456,14 +458,12 @@ function revokeSelection() {
 
 // 拒绝可能只针对某条任务或某个模块。名单能确认原关系时保留会话，绝不重放原请求。
 let checkingVersion
-async function checkSelectionAfterDenial(url, version) {
+async function checkSelectionAfterDenial(version) {
   if (checkingVersion === version) return
   checkingVersion = version
   try {
-    if (url !== "/parent/students") {
-      const res = await requestWithAuth({ url: "/parent/students", silent: true })
-      if (parentSession.matchesSelection(res.data?.list)) return
-    }
+    const res = await requestWithAuth({ url: "/parent/students", silent: true })
+    if (parentSession.matchesSelection(res.data?.list)) return
   } catch {
     // 无法确认关系时同样不保留旧选择。
   } finally {
