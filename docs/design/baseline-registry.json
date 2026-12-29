@@ -460,6 +460,32 @@
       "targets": {
         "parent/12-growth-detail": "无身份资料的评论与回复采用中性称呼。两园核对失效、离线和重试时的页面数据及分页响应。"
       }
+    },
+    {
+      "version": "parent-dmp-task-link-1229",
+      "snapshot": "parent-dmp-task-link-1229",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "parent/22-tasks-detail": "核对已选孩子与任务入口，不为不匹配的旧链接加载详情或标读。原图缺失时须明确补图或移除。",
+        "parent/11-growth": "按当前孩子读取成长列表，切换或失去访问权时移除旧列表。",
+        "parent/12-growth-detail": "评论缺少身份时显示中性署名。重新开通后首屏读取只发一组，访问结束后撤下正文、预览和评论。"
+      }
+    },
+    {
+      "version": "teacher-dmp-notice-author-1229",
+      "snapshot": "teacher-dmp-notice-author-1229",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "teacher/03-notice-create": "编辑前核实来源与权限。图片换签仅刷新未删除的原图，保留文字和新增项。",
+        "teacher/03a-notice-preview": "预览确认只提交已核实的原通知与预览内容。改稿后必须再次预览。",
+        "teacher/03b-notice-templates": "复核模板选择和返回编辑的交互，模板不授予原通知编辑权限。",
+        "teacher/08-notice-index": "进入草稿或定时通知先读本次详情，不能沿用上一次授权。",
+        "teacher/08a-notice-detail": "仅在原作者可编辑时提供编辑动作，已发布和无权限时不提供。",
+        "teacher/08b-notice-receipts": "复核回执计数、返回和迟到响应，编辑预览不更新读数。",
+        "teacher/07-growth-detail": "显示中性缺省署名，撤销访问后清除记录、评论及媒体。"
+      }
     }
   ]
 }
