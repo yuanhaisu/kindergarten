@@ -78,13 +78,14 @@ function createDetailHarness(t, {
   getToken = () => "test-session",
   switchStudent = async id => ({ data: { current_student: { id } } }),
   fetchTaskDetail,
+  markTaskRead = async () => ({}),
   uploadFile = async () => ({ data: {} }),
   checkinTask = async () => ({}),
   chooseImage,
   withStudentScope
 } = {}) {
   let sid = initialSid
-  let showHandler, hideHandler, unloadHandler
+  let loadHandler, showHandler, hideHandler, unloadHandler
   let version = 0
   let revision = 0
   const toasts = []
@@ -120,7 +121,7 @@ function createDetailHarness(t, {
     computed,
     nextTick,
     ref,
-    onLoad() {},
+    onLoad(handler) { loadHandler = handler },
     onShow(handler) { showHandler = handler },
     onHide(handler) { hideHandler = handler },
     onUnload(handler) { unloadHandler = handler },
@@ -149,7 +150,7 @@ function createDetailHarness(t, {
     checkinTask,
     fetchCheckinRevisions: async () => ({ data: { items: [], total: 0 } }),
     fetchTaskDetail,
-    markTaskRead: async () => ({}),
+    markTaskRead,
     resubmitCheckin,
     updateCheckin: async () => ({}),
     withdrawCheckin: async () => ({}),
@@ -169,7 +170,7 @@ function createDetailHarness(t, {
   const component = new Function(...Object.keys(bindings), compiledDetail)(...Object.values(bindings))
   const api = component.setup({}, { expose() {} })
   return { api, uni: uniMock, toasts, getSid: () => sid,
-    show: () => showHandler?.(), hide: () => hideHandler?.(), unload: () => unloadHandler?.(),
+    load: options => loadHandler(options), show: () => showHandler?.(), hide: () => hideHandler?.(), unload: () => unloadHandler?.(),
     changeSession: () => { version++ }, changeSelection: () => { revision++ } }
 }
 
@@ -455,6 +456,67 @@ test("解绑使在途上传失效并清空表单", async (t) => {
 
   assert.equal(api.formMediaId.value, 0)
   assert.equal(api.formMediaPreview.value, "")
+})
+
+for (const hint of ["2", "1e0", "0", "", " 1", "01"]) {
+  test("专属任务旧链接不能代选、展示或标读其他孩子 " + JSON.stringify(hint), async t => {
+    const calls = []
+    const h = createDetailHarness(t, {
+      dedicated: true,
+      fetchTaskDetail: async () => { calls.push("detail"); return { data: taskA } },
+      switchStudent: async () => { calls.push("switch"); return { data: { current_student: { id: 2 } } } },
+      markTaskRead: async () => calls.push("read")
+    })
+    h.load({ id: "7", student_id: hint })
+    h.show()
+    await flush()
+    assert.deepEqual(calls, [])
+    assert.equal(h.getSid(), 1)
+    assert.equal(h.api.viewState.value.showError, true)
+    assert.equal(h.api.missing.value, true)
+    assert.match(h.api.errorDesc.value, /首页.*选择孩子/)
+    assert.equal(h.api.childMismatch.value, false)
+    assert.equal(h.api.detail.value.id, undefined)
+    h.hide()
+    h.show()
+    await flush()
+    assert.deepEqual(calls, [])
+  })
+}
+
+for (const options of [{ id: "7" }, { id: "7", student_id: "1" }]) {
+  test("专属任务只按已确认的当前孩子加载 " + JSON.stringify(options), async t => {
+    const students = []
+    const h = createDetailHarness(t, {
+      dedicated: true,
+      fetchTaskDetail: async (_id, { student_id }) => { students.push(student_id); return { data: taskA } }
+    })
+    h.load(options)
+    h.show()
+    await flush()
+    assert.deepEqual(students, [1])
+    assert.equal(h.api.linkedStudentId.value, 0)
+    assert.equal(h.api.detail.value.id, taskA.id)
+    assert.equal(h.api.childMismatch.value, false)
+  })
+}
+
+test("共享端旧消息仍支持主动确认切换查看", async t => {
+  const students = []
+  const h = createDetailHarness(t, {
+    fetchTaskDetail: async (_id, { student_id }) => {
+      students.push(student_id)
+      return { data: student_id === 1 ? taskA : taskB }
+    }
+  })
+  h.load({ id: "7", student_id: "2" })
+  h.show()
+  await flush()
+  assert.equal(h.api.childMismatch.value, true)
+  await h.api.switchToMessageChild()
+  assert.deepEqual(students, [1, 2])
+  assert.equal(h.getSid(), 2)
+  assert.equal(h.api.childMismatch.value, false)
 })
 
 for (const exit of ["hide", "unload", "changeSession", "changeSelection", "mismatch"]) {

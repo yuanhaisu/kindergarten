@@ -67,6 +67,7 @@ const retrying = ref(false)
 const loadError = ref("")
 const unbound = ref(false)
 const missing = ref(false)
+const wrongChildLink = ref(false)
 const hadUnreadResponse = ref(false)
 const hadUnreadSupplement = ref(false)
 
@@ -201,11 +202,13 @@ const viewState = computed(() => taskDetailDisplayState({
 }))
 const errorTitle = computed(() => {
   if (unbound.value) return "未绑定孩子信息"
+  if (wrongChildLink.value) return "请先确认要查看的孩子"
   if (missing.value) return "任务不存在或已撤回"
   return "任务加载失败"
 })
 const errorDesc = computed(() => {
   if (unbound.value) return "绑定孩子后即可查看和提交任务。"
+  if (wrongChildLink.value) return "请在首页选择孩子，再从任务列表打开。"
   if (missing.value) return "这个任务可能已被老师撤回，或链接已失效。"
   return "网络开了小差，请稍后再试。"
 })
@@ -699,8 +702,17 @@ function toggleHistory() {
 }
 
 onLoad((options) => {
-  linkedStudentId.value = Number(options?.student_id || 0)
   currentSid.value = getCurrentStudentId() || 0
+  // 专属列表附带的孩子编号只用于核对。过期链接不能代选，也不能把当前孩子的另一份任务标为已读。
+  if (config.dedicated && options?.student_id !== undefined &&
+      (!currentSid.value || options.student_id !== String(currentSid.value))) {
+    wrongChildLink.value = true
+    loading.value = false
+    missing.value = true
+    loadError.value = "请先确认要查看的孩子"
+    return
+  }
+  linkedStudentId.value = config.dedicated ? 0 : Number(options?.student_id || 0)
   const id = Number(options?.id || 0) || parseSceneTaskId(options?.scene)
   if (!id) {
     loading.value = false
