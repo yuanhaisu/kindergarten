@@ -454,6 +454,7 @@ type TeacherNoticeAttachmentInput struct {
 }
 
 type TeacherNoticeInput struct {
+	NoticeID        uint64                         `json:"notice_id"` // 仅专属编辑预览。创建忽略，更新只取路径中的 ID。
 	Category        string                         `json:"category"`
 	Title           string                         `json:"title"`
 	Content         string                         `json:"content"`
@@ -760,10 +761,24 @@ func (s *TeacherPortalService) PreviewNotice(ctx context.Context, tc *TeacherPor
 	if err != nil {
 		return nil, err
 	}
-	if len(attachments) > 0 {
-		if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error { return checkNoticeMedia(ctx, tx, tc, attachments) }); err != nil {
+	var editID uint64
+	if _, dedicated := sessionFrom(ctx); dedicated && req.NoticeID != 0 {
+		n, err := s.getVisibleNotice(ctx, tc, req.NoticeID)
+		if err != nil {
 			return nil, err
 		}
+		if err := checkTeacherNoticeEdit(n, tc.UserID, true); err != nil {
+			return nil, err
+		}
+		editID = n.ID
+	}
+	if len(attachments) > 0 {
+		if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			return checkNoticeMedia(ctx, tx, tc, editID, attachments)
+		}); err != nil {
+			return nil, err
+		}
+		mediaFrom(ctx).previewNoticeID = editID
 	}
 	classIDs := make([]uint64, 0, len(req.ClassIDs))
 	seen := make(map[uint64]struct{}, len(req.ClassIDs))
@@ -842,7 +857,7 @@ func (s *TeacherPortalService) CreateNotice(ctx context.Context, tc *TeacherPort
 		notice.Category = domain.NoticeCategoryOther
 	}
 	_, err = submitNotice(ctx, s.notices, notice, nil, func(tx *repository.NoticeRepo) error {
-		if err := checkNoticeMedia(ctx, tx.SubmissionDB(), tc, attachments); err != nil {
+		if err := checkNoticeMedia(ctx, tx.SubmissionDB(), tc, 0, attachments); err != nil {
 			return err
 		}
 		if err := tx.CreateNotice(ctx, notice); err != nil {
@@ -1069,7 +1084,7 @@ func (s *TeacherPortalService) UpdateNotice(ctx context.Context, tc *TeacherPort
 		updates["scheduled_at"] = nil
 	}
 	status, err = submitNotice(ctx, s.notices, n, updates, func(tx *repository.NoticeRepo) error {
-		if err := checkNoticeMedia(ctx, tx.SubmissionDB(), tc, attachments); err != nil {
+		if err := checkNoticeMedia(ctx, tx.SubmissionDB(), tc, id, attachments); err != nil {
 			return err
 		}
 		if _, err := tx.UpdateNoticeFields(ctx, tc.KindergartenID, id, updates); err != nil {

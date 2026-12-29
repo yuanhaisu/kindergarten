@@ -335,7 +335,10 @@ func (r *mediaRead) canRead(ctx context.Context, ref media.Reference, f domain.F
 		return ref.ID == f.ID && f.UserID == r.uid && mediaFileAllowed(ctx, f, r.kg, r.uid, f.BizType, false), nil
 	case "/api/v1/teacher/notices/preview":
 		if f.BizType == "notice" {
-			return r.classID != 0 && mediaFileAllowed(ctx, f, r.kg, r.uid, "notice", false), nil
+			if r.classID == 0 {
+				return false, nil
+			}
+			return teacherNoticeFileAllowed(ctx, r.tx, r.kg, r.uid, r.previewNoticeID, f)
 		}
 	}
 	if avatarField(ref.Field) {

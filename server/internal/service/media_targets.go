@@ -257,12 +257,26 @@ func (r *mediaRead) task(ctx context.Context, ref media.Reference, f domain.File
 	return false, nil
 }
 
+func noticeAttachmentSource(tx *gorm.DB, kg uint64, key string) *gorm.DB {
+	return tx.Table("notice_attachments na").Joins("JOIN notices ON notices.id=na.notice_id AND notices.deleted_at IS NULL").
+		Where("na.deleted_at IS NULL AND notices.kindergarten_id=? AND na.file_url=?", kg, key)
+}
+
+func teacherNoticeAudience(q *gorm.DB, uid uint64) *gorm.DB {
+	// 老师上下文只选首个任教班。非草稿须命中当前任一有效任教班，创建者也不例外。
+	return q.Where(`((notices.status=? AND notices.creator_id=?) OR
+		(notices.status<>? AND EXISTS (SELECT 1 FROM notice_targets nt
+			JOIN classes c ON c.id=nt.class_id AND c.kindergarten_id=nt.kindergarten_id AND c.status=1 AND c.deleted_at IS NULL
+			JOIN class_teachers ct ON ct.class_id=c.id AND ct.user_id=? AND ct.status=1 AND ct.deleted_at IS NULL
+			WHERE nt.notice_id=notices.id AND nt.kindergarten_id=notices.kindergarten_id AND nt.deleted_at IS NULL)))`,
+		domain.NoticeStatusDraft, uid, domain.NoticeStatusDraft, uid)
+}
+
 func (r *mediaRead) notice(ref media.Reference, f domain.File) (bool, error) {
 	if !strings.Contains(r.route, "/notices") {
 		return false, nil
 	}
-	q := r.tx.Table("notice_attachments na").Joins("JOIN notices ON notices.id=na.notice_id AND notices.deleted_at IS NULL").
-		Where("na.deleted_at IS NULL AND notices.kindergarten_id=? AND na.file_url=?", r.kg, f.FileURL)
+	q := noticeAttachmentSource(r.tx, r.kg, f.FileURL)
 	if ref.ID != 0 {
 		q = q.Where("na.id=?", ref.ID)
 	}
@@ -275,13 +289,7 @@ func (r *mediaRead) notice(ref media.Reference, f domain.File) (bool, error) {
 		}
 		q = r.noticeFamily(q).Where("notices.status=?", domain.NoticeStatusPublished)
 	} else if !r.admin {
-		// 老师上下文只选首个任教班。非草稿须命中当前任一有效任教班，创建者也不例外。
-		q = q.Where(`((notices.status=? AND notices.creator_id=?) OR
-			(notices.status<>? AND EXISTS (SELECT 1 FROM notice_targets nt
-				JOIN classes c ON c.id=nt.class_id AND c.kindergarten_id=nt.kindergarten_id AND c.status=1 AND c.deleted_at IS NULL
-				JOIN class_teachers ct ON ct.class_id=c.id AND ct.user_id=? AND ct.status=1 AND ct.deleted_at IS NULL
-				WHERE nt.notice_id=notices.id AND nt.kindergarten_id=notices.kindergarten_id AND nt.deleted_at IS NULL)))`,
-			domain.NoticeStatusDraft, r.uid, domain.NoticeStatusDraft, r.uid)
+		q = teacherNoticeAudience(q, r.uid)
 	}
 	return existsMedia(q)
 }
