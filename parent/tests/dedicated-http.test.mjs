@@ -232,7 +232,7 @@ test("切换孩子后旧响应、上传回调及进度不再交付，过期 401 
   assert.equal(c.routes.length, 0)
 })
 
-test("拒绝某条资源不能误切孩子，若名单已撤销只清除旧选择，绝不重试原写操作", async () => {
+test("拒绝某条资源不能误切孩子，若名单已撤销则退出旧会话，绝不重试原写操作", async () => {
   for (const active of [true, false]) {
     const c = connect()
     const old = c.requestWithAuth({ url: "/parent/tasks/1/checkin", method: "POST" })
@@ -245,6 +245,44 @@ test("拒绝某条资源不能误切孩子，若名单已撤销只清除旧选�
     assert.equal(c.session.studentId, active ? 2 : null)
     assert.deepEqual(c.routes, active ? [] : ["/pages/auth/login"])
     assert.equal(c.requests.length, 2)
+  }
+})
+
+test("名单拒绝或复查失败先撤下整栈，跳转失败后可重试登录，不重放提交也不自动切换同胞", async () => {
+  for (const response of ["direct", "denied", "unavailable"]) {
+    const c = connect()
+    const updates = []
+    c.session.onSessionInvalidated(() => updates.push("home"))
+    c.session.onSessionInvalidated(() => updates.push("detail"))
+    c.session.onMediaInvalidated(() => updates.push("media"))
+    c.uni.reLaunch = options => {
+      updates.push(options.url)
+      if (updates.length < 5) options.fail()
+      else options.success()
+      options.complete()
+    }
+    const direct = response === "direct"
+    const old = c.requestWithAuth(direct ? { url: "/parent/students" } : { url: "/parent/tasks/1/checkin", method: "POST" })
+    c.requests[0].success({ statusCode: 403, data: { code: 40300 } })
+    await assert.rejects(old, { code: 40300 })
+    if (!direct) {
+      assert.equal(c.requests[1].url, "/api/parent/students")
+      assert.deepEqual(updates, [])
+      if (response === "denied") c.requests[1].success({ statusCode: 403, data: { code: 40300 } })
+      else c.requests[1].fail({ errMsg: "offline" })
+    }
+    await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(updates.slice(0, 3).sort(), ["detail", "home", "media"])
+    assert.deepEqual(updates.slice(3), ["/pages/auth/login"])
+    assert.equal(c.session.token, "")
+    assert.equal(c.session.studentId, null)
+    assert.equal(c.session.retryAuthRedirect(c.uni), true)
+    assert.equal(c.session.retryAuthRedirect(c.uni), false)
+    assert.equal(updates.length, 5)
+    assert.equal(c.requests.length, direct ? 1 : 2)
+    c.session.acceptLogin({ token: "demo", refresh_token: "next", user: { id: 40, roles: [{ role: "parent", kindergarten_id: 17 }] } })
+    c.session.setConsent(true)
+    assert.equal(c.session.restoreStudents([{ id: 1 }]), null)
   }
 })
 

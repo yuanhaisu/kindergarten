@@ -388,10 +388,7 @@ function request({ url, method = "GET", data, header = {}, auth = false, silent 
             catch (err) { return reject(err) }
             // 同一孩子在读与相册只读之间发生变化时，不能沿用旧权限或改选同胞。
             if (url === "/parent/students" && parentSession.studentId && !parentSession.matchesSelection(body.data?.list)) {
-              parentSession.forgetStudent()
-              clearAuth()
-              // 立即撤权，等 Vue 提交旧页面的清空结果后再跳登录。
-              parentSession.redirectToAuth(uni, false, { afterViewUpdate: true })
+              revokeSelection()
               return reject(sessionChanged())
             }
           }
@@ -450,7 +447,14 @@ export function requestWithAuth(options) {
   return request({ ...options, auth: true })
 }
 
-// 拒绝可能只针对某条任务或某个模块。核对当前关系后仅清理失效选择，绝不重放原请求。
+// 先记住下次必须重选，再撤下整栈，避免跳转失败后仍展示旧孩子的内容。
+function revokeSelection() {
+  parentSession.forgetStudent()
+  clearAuth()
+  parentSession.redirectToAuth(uni, false, { afterViewUpdate: true })
+}
+
+// 拒绝可能只针对某条任务或某个模块。名单能确认原关系时保留会话，绝不重放原请求。
 let checkingVersion
 async function checkSelectionAfterDenial(url, version) {
   if (checkingVersion === version) return
@@ -466,8 +470,7 @@ async function checkSelectionAfterDenial(url, version) {
     if (checkingVersion === version) checkingVersion = undefined
   }
   if (getSessionVersion() !== version) return
-  parentSession.forgetStudent()
-  redirectToLogin()
+  revokeSelection()
 }
 
 // 文件上传（multipart）：与 request() 共用 token 注入、单飞续期与错误归一化。
