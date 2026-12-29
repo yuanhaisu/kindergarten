@@ -209,6 +209,28 @@ func TestNoticeDraft_ScheduledRFC3339Persisted(t *testing.T) {
 	assert.Nil(t, n.PublishedAt, "定时通知未发布前不该有发布时间")
 }
 
+func TestNoticeDraft_SharedScheduledPeerEdit(t *testing.T) {
+	f := newNoticeDraftFixture(t)
+	ctx := context.Background()
+	out, err := f.svcT.CreateNotice(ctx, f.tc, TeacherNoticeInput{
+		Title: "shared", Content: "original", ClassIDs: []uint64{f.classA},
+		Status: noticeStatusPtr(1), ScheduledAt: time.Now().Add(time.Hour).Format(time.RFC3339),
+	})
+	require.NoError(t, err)
+	id := out["id"].(uint64)
+	detail, err := f.svcT.GetNotice(ctx, f.peerTC, id)
+	require.NoError(t, err)
+	require.NotContains(t, detail, "can_edit")
+	_, err = f.svcT.UpdateNotice(ctx, f.peerTC, id, TeacherNoticeInput{
+		Title: "shared edit", Content: "revised", ClassIDs: []uint64{f.classA},
+	})
+	require.NoError(t, err)
+	detail, err = f.svcT.GetNotice(ctx, f.tc, id)
+	require.NoError(t, err)
+	require.Equal(t, "shared edit", detail["title"])
+	require.Equal(t, domain.NoticeStatusScheduled, detail["status"])
+}
+
 // TC-NEW-NOT-0007：已发布通知不可编辑。
 func TestNoticeDraft_EditPublishedRejected(t *testing.T) {
 	f := newNoticeDraftFixture(t)
