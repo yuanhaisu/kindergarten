@@ -261,8 +261,16 @@ if ($Action -eq 'Test') {
  Assert-NativeSuccess
  return
 }
-go run -tags demo ./cmd/demo -template $Template check
-Assert-NativeSuccess
+# Only the read-only V1 report fans out across all 120 households here.
+# Restore the original connection before building or launching any process.
+$beforeCheck = $env:MYSQL_DSN
+try {
+ if ($V1) { $env:MYSQL_DSN = $beforeCheck + '&interpolateParams=true' }
+ go run -tags demo ./cmd/demo -template $Template check
+ Assert-NativeSuccess
+} finally {
+ $env:MYSQL_DSN = $beforeCheck
+}
 if ($Action -eq 'Check') {return}
 # Health checks run from source. A previous portrait installation may still
 # contain an older API, even when the database and reviewed kit are current.
