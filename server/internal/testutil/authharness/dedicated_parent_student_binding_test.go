@@ -186,19 +186,22 @@ func TestDedicatedParentStudentBindingHTTP(t *testing.T) {
 	b.checkChildren(t, b.child.ID)
 	a.parent = a.login("parent", oid)
 	a.checkChildren(t, a.child.ID, child.ID)
+	// A dedicated family with two children must choose one before opening settings.
+	expectBusiness(t, h.Get(t, historySettings, a.parent.Token), 422, nil)
 	var settings struct {
 		ClassShare []struct {
-			StudentID uint64 `json:"student_id"`
-			Allowed   bool
-			Revision  string
+			StudentID          uint64 `json:"student_id"`
+			Allowed, Effective bool
+			Revision           string
 		} `json:"class_share"`
 	}
-	expectBusiness(t, h.Get(t, historySettings, a.parent.Token), 200, &settings)
+	expectBusiness(t, h.Get(t, historySettings+studentQuery(child.ID), a.parent.Token), 200, &settings)
 	require.Len(t, settings.ClassShare, 2)
 	ids = nil
 	for _, row := range settings.ClassShare {
 		ids = append(ids, row.StudentID)
 		require.Equal(t, row.StudentID == a.child.ID, row.Allowed)
+		require.Equal(t, row.StudentID == a.child.ID, row.Effective)
 		if row.StudentID == a.child.ID {
 			require.Equal(t, rev, row.Revision)
 		} else {
