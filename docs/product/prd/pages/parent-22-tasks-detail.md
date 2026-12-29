@@ -44,7 +44,7 @@
 | 任务卡 | 要求 | 3 条要求 | `requirements[]` | 已有 |
 | 状态 | tag | `待提交` / `等老师看到` / `老师已回应` / `已结束·未提交` / … | `status` + `current_checkin` + `responses` 派生 | 部分 |
 | 提交 | 文字 | `周末和乐乐在小区捡了…` | `current_checkin.content` | 已有 |
-| 提交 | 照片 | 1 张 | `current_checkin.media_url` | 已有 |
+| 提交 | 照片 | 1 张 | `current_checkin.media_file_id`、`current_checkin.media_url` | 已有 |
 | 提交 | 时间 | `今天 08:10 · 乐乐` | `current_checkin.created_at` | 已有 |
 | 回应 | 主回应 | 王老师 · 今天 08:50 + 文字 | `responses[].content/teacher/created_at` | 已有 |
 | 回应 | 补充 | `补充 1 条未读` + 文字 | `responses[].supplements[]` / `has_unread_supplement` | 已有 |
@@ -98,7 +98,7 @@
 2. **状态机**：待提交 → 等老师看到 → 老师已回应；已结束叠加「未提交 / 未回应 / 已回应」；已撤回可在截止前重新提交。
 3. **终态优先**：`responded`、`ended-*`、`late-waiting`、`withdrawn` 以 URL 显式状态为准；`task.<id>.status=waiting` 只覆盖 pending/无状态。
 4. **修改**：已回应仍可在截止前修改；旧回应保留为历史，修改后回到等待；老师重新回应后历史收起。
-5. **撤回**：截止前可撤回；撤回后旧回应保留为历史；重新提交后老师看到新内容。
+5. **撤回**：截止前可撤回；撤回后旧回应保留为历史，重新提交后老师看到新内容。专属园的当前孩子在本周期仍可重交时，经监护关系、任务和照片来源核验，在家长私有详情保留原照片。撤回不计入老师可见的有效提交，照片不进入公开墙。
 6. **已结束**：不能提交/修改/撤回；未回应/未提交保留说明。`allow_late_submission=true` 且 `status=1` 时不属于已结束；管理端 `status=0` 始终优先。
 7. **补交**：只有任务允许补交时出现；补交后等老师看到，任务已结束仍可回应。补交提交日期与当前周期查询使用服务端统一锚点，不与老师端周期分叉；详情 `business_date` 与状态快照同源，旧服务端回退概览 `date`，缺失时不推断提交入口。
 8. **未读**：打开详情清主回应与补充未读；二者按当前孩子 + 当前家长隔离，已结束任务仍可清除。
@@ -112,7 +112,7 @@
 | 提交 | `POST /parent/tasks/:id/checkin?student_id` | `content,media_file_id` → `id,message,created_at` | 已有；legacy 行为不变 |
 | 修改提交 | `PUT /parent/tasks/checkins/:checkin_id?student_id` | `content,media_file_id?,version` → 当前提交摘要 | C5-T3 已落地；C5-T6a 已接 UI |
 | 撤回提交 | `DELETE /parent/tasks/checkins/:checkin_id?student_id&version=` | 当前版本 → `withdrawn_at,already_withdrawn` | C5-T3 已落地；C5-T6a 已接 UI |
-| 重新提交 | `POST /parent/tasks/checkins/:checkin_id/resubmit?student_id` | `content,media_file_id?,version` → 当前提交摘要 | C5-T3 已落地；C5-T6a 已接 UI |
+| 重新提交 | `POST /parent/tasks/checkins/:checkin_id/resubmit?student_id` | `content,media_file_id?,version` → 当前提交摘要。保留原图时省略媒体字段，明确移除传 0，换图传新文件 ID | C5-T3 已落地；C5-T6a 已接 UI |
 | 提交历史 | `GET /parent/tasks/checkins/:checkin_id/history?student_id&page&page_size` | 版本内容、旧主/补充快照、事件与操作者 | 已有（C5-T4）；C5-T6a 已接分页 UI |
 | 清主/补充未读 | `POST /parent/tasks/:id/read` | `last_read_at` | 已有（C5-T4 起同时清除） |
 | 回应反馈 | `POST /parent/tasks/responses/:response_id/reaction` | `my_reaction` | 设计未展示；A 不使用 |
@@ -137,7 +137,7 @@
 - [ ] AC3：提交后进入等待；21 对应行变「等老师看到」；`task.<id>.status=waiting` 回写。
 - [ ] AC4：等待态显示我的提交 + 修改/撤回；修改后 `waiting-edited`，旧回应历史保留。
 - [ ] AC5：已回应显示主回应 + 补充；主/补充未读标记；打开详情同时清未读。
-- [ ] AC6：撤回后 `withdrawn`，旧回应历史；截止前可重新提交。
+- [ ] AC6：撤回后标记 `withdrawn`，旧回应保留在历史中。本期允许重交时，专属园的另一位监护人可以仅改文字并保留原图。有原图 ID 却无法预览时禁止静默提交，明确换图或移除后仍需满足文字或照片至少一项。跨周期不套用旧照片。
 - [ ] AC7：已结束三态（未提交/未回应/已回应）正确；不可修改/撤回；未提交可返回列表。
 - [ ] AC8：未绑定 CTA → 03；任务不存在 → 返回列表。
 - [ ] AC9：朵朵入口显示朵朵任务，数据与乐乐隔离。
