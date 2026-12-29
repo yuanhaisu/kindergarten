@@ -755,6 +755,10 @@ jobs:
             TestDedicatedNoticeReceiptAudience TestDedicatedNoticeReceiptHistory \
             TestDedicatedNoticePeerAvatars TestDedicatedGuardianRelationAvatar TestDedicatedTeacherCommentAudience \
             TestDedicatedHealthBatchLateEnrollment \
+            TestDedicatedPickupGuardianRetainsPhoto TestDedicatedWithdrawnTaskPhoto \
+            TestDedicatedAlbumEditAfterUploaderRemoval TestDedicatedScheduledNoticeAuthorOnlyHTTP \
+            TestDedicatedMediaAdminRetainsGardenLogo TestDedicatedMediaAdminRejectsInvalidGardenLogo \
+            TestDedicatedMediaAdminRetainsAnnouncementFiles \
             TestDedicatedMediaSigningBoundaryEvidence TestDedicatedMediaSigningBoundaryRetention \
             TestDedicatedMediaSigningBoundaryBatch TestDedicatedMediaSigningBoundaryRepeatedSources \
             TestDedicatedHealthAssignedQueue TestDedicatedFamilyNoticeMedia TestDedicatedTeacherNoticeMedia \
@@ -942,7 +946,7 @@ jobs:
         run: |
           set -o pipefail
           go test -json ./internal/service -count=1 -timeout 600s -p 1 \
-            -run '^(TestTeacherNoticeStatusAndScheduleValidation|TestTeacherNoticePreview_|TestTeacherNoticeDetail_|TestTeacherNoticeList_|TestTeacherNoticeRemind_|TestTeacherNoticeHomeTodo_|TestTeacherNoticeReceipt_SearchesParentAndStudent|TestParentNoticeRevoked_DetailReadOnly|TestParentNoticeRevokeVs|TestParentConfirm_|TestIdentityMerge_DedupesPerTableUniqueKeys)' \
+            -run '^(TestNoticeDraft_SharedScheduledPeerEdit$|TestTeacherNoticeStatusAndScheduleValidation|TestTeacherNoticePreview_|TestTeacherNoticeDetail_|TestTeacherNoticeList_|TestTeacherNoticeRemind_|TestTeacherNoticeHomeTodo_|TestTeacherNoticeReceipt_SearchesParentAndStudent|TestParentNoticeRevoked_DetailReadOnly|TestParentNoticeRevokeVs|TestParentConfirm_|TestIdentityMerge_DedupesPerTableUniqueKeys)' \
             | tee /tmp/notice-backend.json
           if grep -q '"Action":"skip"' /tmp/notice-backend.json; then
             echo "::error::notice backend 出现 skip：CI 不允许静默跳过"
@@ -950,6 +954,7 @@ jobs:
             exit 1
           fi
           for name in \
+            TestNoticeDraft_SharedScheduledPeerEdit \
             TestTeacherNoticeStatusAndScheduleValidation \
             TestTeacherNoticePreview_DedupesParentsAndDefaultsToReadOnly \
             TestTeacherNoticePreview_RejectsSameInvalidStatusAndScheduleAsCreate \
