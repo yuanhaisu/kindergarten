@@ -464,6 +464,26 @@
         "platform-admin/platform/login": "正常续期与退出串行处理，保留已换号的登录。无法确认时提示刷新并重新核对。",
         "platform-admin/platform/kindergartens/index": "园所查询触发续期时，旧页签的退出不能清除或接管新登录。"
       }
+    },
+    {
+      "version": "kindergarten-admin-dmp-login-1230",
+      "snapshot": "kindergarten-admin-dmp-login-1230",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-27-dmp-admin.md",
+      "targets": {
+        "kindergarten-admin/login": "登录结果在本端排队，等待后仍属原操作才写入并继续同意、改密或业务流程。",
+        "kindergarten-admin/change-password": "本人改密成功仅清理发起操作时的登录，等待期间已换号则保留新登录。"
+      }
+    },
+    {
+      "version": "platform-admin-dmp-login-1230",
+      "snapshot": "platform-admin-dmp-login-1230",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-27-dmp-admin.md",
+      "targets": {
+        "platform-admin/platform/login": "提交新的运营登录前核对同端排队结果，不用旧响应覆盖其他页签的账号或显示名。",
+        "platform-admin/platform/accounts/index": "本人改密后按原登录归属清理两份凭据及显示名。页面换号时不再跳转。"
+      }
     }
   ]
 }
