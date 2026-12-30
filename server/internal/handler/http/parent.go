@@ -131,6 +131,10 @@ func (h *Handler) UpdateParent(c *gin.Context) {
 	uid := middleware.GetUserID(c)
 	data, err := h.parentSvc.UpdateParent(c.Request.Context(), kgID, uid, id, req, c.ClientIP(), c.GetHeader("User-Agent"))
 	if err != nil {
+		if err == service.ErrParentBindingForbidden {
+			response.ErrForbidden(c, "监护关系操作权限已变化，请刷新后核对")
+			return
+		}
 		if err == service.ErrParentNicknameRequired {
 			response.ErrValidation(c, "请填写家长昵称")
 			return

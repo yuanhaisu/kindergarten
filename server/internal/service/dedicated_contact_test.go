@@ -447,6 +447,10 @@ func TestDedicatedContactParentStatusAndRoster(t *testing.T) {
 	require.ErrorIs(t, err, ErrDedicatedContactReview)
 	req.Nickname = &before.Nickname
 	_, err = f.parents.UpdateParent(f.ctx, kg, admin, uid, req, "", "")
+	require.ErrorIs(t, err, ErrDedicatedContactChanged)
+	req.AuthVersion = &before.Contact.AuthVersion
+	require.NoError(t, f.db.Model(&domain.UserRole{}).Where("kindergarten_id=? AND user_id=? AND role='admin'", kg, admin).Update("admin_role", "super_admin").Error)
+	_, err = f.parents.UpdateParent(f.ctx, kg, admin, uid, req, "", "")
 	require.NoError(t, err)
 	saved, err := f.parents.GetParent(f.ctx, kg, uid)
 	require.NoError(t, err)

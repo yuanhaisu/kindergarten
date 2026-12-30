@@ -287,6 +287,7 @@ func (s rosterReader) getParent(ctx context.Context, kindergartenID, parentUserI
 }
 
 type studentBindingItem struct {
+	ClassID   uint64 `json:"class_id,omitempty"`
 	StudentID uint64 `json:"student_id" binding:"required"`
 	Relation  string `json:"relation" binding:"required"`
 	IsPrimary bool   `json:"is_primary"`
@@ -414,6 +415,7 @@ func (s *ParentService) CreateParent(
 var ErrParentNicknameRequired = fmt.Errorf("parent nickname required")
 
 type UpdateParentReq struct {
+	AuthVersion     *uint64              `json:"auth_version"`
 	Nickname        *string              `json:"nickname" binding:"required"`
 	StudentBindings []studentBindingItem `json:"student_bindings" binding:"required,min=1,dive"`
 }
@@ -421,6 +423,77 @@ type UpdateParentReq struct {
 type updateParentResp struct {
 	ID        uint64 `json:"id"`
 	UpdatedAt string `json:"updated_at"`
+}
+
+// An untouched legacy member has a real revision of zero. Missing the
+// revision entirely is a different case handled by the edit permission check.
+func lockParentEditVersion(ctx context.Context, tx *gorm.DB, kg, uid, expected uint64) (*domain.DedicatedContact, error) {
+	const role = domain.ClientRoleParent
+	repo := repository.NewDedicatedContactRepo(tx)
+	member, err := repo.Member(ctx, kg, role, uid, true)
+	if err != nil {
+		return nil, err
+	}
+	var version uint64
+	if member != nil {
+		version = member.AuthVersion
+	} else {
+		version, err = repo.LockReviewVersion(ctx, kg, role, uid)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if version != expected {
+		return nil, ErrDedicatedContactChanged
+	}
+	return member, nil
+}
+
+// The legacy PUT carries an entire list, even for a nickname-only edit.
+// Compare all active links under lock. A missing revision is safe only for
+// an exact echo. A confirmed member can gain a child only through POST.
+func checkParentEditBindings(tx *gorm.DB, kg *domain.Kindergarten, admin, uid uint64, member *domain.DedicatedContact,
+	req UpdateParentReq, previous, rows []domain.StudentParent,
+) error {
+	active := make(map[uint64]domain.StudentParent, len(previous))
+	for _, row := range previous {
+		if !row.DeletedAt.Valid {
+			active[row.StudentID] = row
+		}
+	}
+	matching := 0
+	var repair *studentBindingItem
+	for i, row := range rows {
+		old, ok := active[row.StudentID]
+		if !ok {
+			if repair != nil || member != nil && (!member.Active || member.Confirmed) {
+				return ErrDedicatedContactChanged
+			}
+			repair = &req.StudentBindings[i]
+		} else if old.Relation == row.Relation && old.IsPrimary == row.IsPrimary {
+			matching++
+		}
+	}
+	unchanged := matching == len(active) && matching == len(rows)
+	if kg.Status != domain.KindergartenStatusActive || !unchanged && req.AuthVersion == nil {
+		return ErrDedicatedContactChanged
+	}
+	if repair == nil {
+		return lockParentBindingGrant(tx, kg.ID, admin, "parent:manage")
+	}
+	// An unreviewed record needs a valid link before confirmation. A
+	// correction replaces exactly one child (or supplies the missing first
+	// link) and leaves every other relationship unchanged.
+	if len(rows) != max(1, len(active)) || matching != len(rows)-1 {
+		return ErrDedicatedContactChanged
+	}
+	if err := lockParentBindingGrant(tx, kg.ID, admin, "parent:manage", "student:view"); err != nil {
+		return err
+	}
+	if _, err := lockRosterMember(tx, kg.ID, domain.ClientRoleParent, uid, true); err != nil {
+		return err
+	}
+	return lockParentBindingStudent(tx, kg.ID, repair.ClassID, repair.StudentID)
 }
 
 func (s *ParentService) UpdateParent(ctx context.Context, kindergartenID, adminUserID, parentUserID uint64, req UpdateParentReq, ip, ua string) (*updateParentResp, error) {
@@ -436,6 +509,13 @@ func (s *ParentService) UpdateParent(ctx context.Context, kindergartenID, adminU
 		}
 		if prof == nil {
 			return fmt.Errorf("NOT_FOUND")
+		}
+		var member *domain.DedicatedContact
+		if kg.AppChannel == domain.AppChannelDedicated && req.AuthVersion != nil {
+			member, err = lockParentEditVersion(ctx, tx, kg.ID, u.ID, *req.AuthVersion)
+			if err != nil {
+				return err
+			}
 		}
 		rows, err := s.buildStudentParentRows(ctx, tx, kg.ID, u.ID, req.StudentBindings)
 		if err != nil {
@@ -480,6 +560,11 @@ func (s *ParentService) UpdateParent(ctx context.Context, kindergartenID, adminU
 			Where("student_parents.user_id=?", u.ID).Find(&previous).Error; err != nil {
 			return err
 		}
+		if kg.AppChannel == domain.AppChannelDedicated {
+			if err := checkParentEditBindings(tx, kg, adminUserID, u.ID, member, req, previous, rows); err != nil {
+				return err
+			}
+		}
 		wanted := make(map[uint64]domain.StudentParent, len(rows))
 		for _, row := range rows {
 			wanted[row.StudentID] = row
@@ -522,10 +607,21 @@ var ErrParentBindingInvalid = errors.New("invalid parent student binding")
 
 var ErrParentBindingForbidden = errors.New("guardian binding permission changed")
 
-func lockParentBindingGrant(tx *gorm.DB, kg, uid uint64) error {
-	allowed, err := lockDedicatedAdminGrant(tx, kg, uid, "parent:manage", "student:view")
+func lockParentBindingGrant(tx *gorm.DB, kg, uid uint64, codes ...string) error {
+	allowed, err := lockDedicatedAdminGrant(tx, kg, uid, codes...)
 	if errors.Is(err, ErrTokenRevoked) || (err == nil && !allowed) {
 		return ErrParentBindingForbidden
+	}
+	return err
+}
+
+func lockParentBindingStudent(tx *gorm.DB, kg, classID, studentID uint64) error {
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("students.id").
+		Joins("JOIN classes cl ON cl.id=students.class_id AND cl.kindergarten_id=students.kindergarten_id AND cl.deleted_at IS NULL AND cl.status=1").
+		Where("students.id=? AND students.kindergarten_id=? AND students.class_id=? AND students.status=1", studentID, kg, classID).
+		Take(&domain.Student{}).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return ErrDedicatedContactChanged
 	}
 	return err
 }
@@ -560,7 +656,7 @@ func (s *ParentService) AddStudentBinding(ctx context.Context, actor SupportActo
 		if kg.AppChannel != domain.AppChannelDedicated || kg.Status != domain.KindergartenStatusActive {
 			return ErrSupportUserNotFound
 		}
-		if err := lockParentBindingGrant(tx, kg.ID, actor.AdminUserID); err != nil {
+		if err := lockParentBindingGrant(tx, kg.ID, actor.AdminUserID, "parent:manage", "student:view"); err != nil {
 			return err
 		}
 		if _, err := lockRosterMember(tx, kg.ID, role, parentID, true); err != nil {
@@ -574,14 +670,7 @@ func (s *ParentService) AddStudentBinding(ctx context.Context, actor SupportActo
 		if contact == nil || !contact.Confirmed || contact.AuthVersion != *req.AuthVersion {
 			return ErrDedicatedContactChanged
 		}
-		err = tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("students.id").
-			Joins("JOIN classes cl ON cl.id=students.class_id AND cl.kindergarten_id=students.kindergarten_id AND cl.deleted_at IS NULL AND cl.status=1").
-			Where("students.id=? AND students.kindergarten_id=? AND students.class_id=? AND students.status=1", req.StudentID, kg.ID, req.ClassID).
-			Take(&domain.Student{}).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return ErrDedicatedContactChanged
-		}
-		if err != nil {
+		if err := lockParentBindingStudent(tx, kg.ID, req.ClassID, req.StudentID); err != nil {
 			return err
 		}
 		// The unique pair includes soft-deleted rows. Reuse only the key,
