@@ -1,0 +1,44 @@
+{
+  "status": "candidate",
+  "reviewDigest": "e975d704c7828a7210cdb6f1ceca9df6437b7016449fd236b9386aefe9bfc04e",
+  "pages": {
+    "teacher/01-workbench": [
+      "teacher/tests/dedicated-page.test.mjs",
+      "teacher/tests/home-behavior.test.mjs",
+      "teacher/tests/expiry-hint.test.mjs"
+    ],
+    "teacher/02-login": [
+      "teacher/tests/dedicated-gate.test.mjs",
+      "teacher/tests/dedicated-login.test.mjs"
+    ],
+    "teacher/04-growth-index": [
+      "teacher/tests/dedicated-http.test.mjs"
+    ],
+    "teacher/05-growth-create": [
+      "teacher/tests/dedicated-http.test.mjs"
+    ],
+    "teacher/10-tasks-detail": [
+      "teacher/tests/dedicated-preview.test.mjs",
+      "teacher/tests/dedicated-share.test.mjs"
+    ],
+    "teacher/16-album-index": [
+      "teacher/tests/dedicated-http.test.mjs"
+    ],
+    "teacher/23-notice-index": [
+      "teacher/tests/notice-lifecycle.test.mjs",
+      "teacher/tests/dedicated-preview.test.mjs"
+    ]
+  },
+  "compiler": {
+    "guard": "c2f49de285d2e33e77eb12bcbf5f770a13e3e77d3706c426a97b6d345f65d8b0",
+    "commands": {
+      "build:mp-weixin": "uni build -p mp-weixin && node ../scripts/ensure-urlcheck.mjs dist/build/mp-weixin && node ../scripts/check-wechat-async.mjs && node ../scripts/check-miniapp-endpoints.mjs auto",
+      "build:mp-weixin:test": "uni build -p mp-weixin --mode test && node ../scripts/ensure-urlcheck.mjs dist/build/mp-weixin && node ../scripts/check-wechat-async.mjs && node ../scripts/check-miniapp-endpoints.mjs test",
+      "build:mp-weixin:prod": "uni build -p mp-weixin --mode production && node ../scripts/ensure-urlcheck.mjs dist/build/mp-weixin && node ../scripts/check-wechat-async.mjs && node ../scripts/check-miniapp-endpoints.mjs production"
+    },
+    "babel": {
+      "@babel/core": "7.25.2",
+      "@babel/plugin-transform-block-scoping": "7.28.6"
+    }
+  }
+}

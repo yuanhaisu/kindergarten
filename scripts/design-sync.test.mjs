@@ -375,6 +375,48 @@ test('reopen treats legacy reviewed entries as accepted during shared drift', ()
   }
 });
 
+test('dedicated review also covers compiler guards and complementary page tests', async (t) => {
+  const source = loadReviewInputs(entries);
+  const growth = ['teacher/04-growth-index', 'teacher/05-growth-create', 'teacher/16-album-index'];
+  const notice = 'teacher/23-notice-index';
+  await t.test('notice index links editing, receipts and signed previews', () => {
+    assert.deepEqual(source.supplement?.pages[notice], [
+      'teacher/tests/notice-lifecycle.test.mjs', 'teacher/tests/dedicated-preview.test.mjs',
+    ]);
+    assert.equal(source.review.pages[notice].evidence, 'teacher/tests/notice-receipts.test.mjs');
+  });
+  for (const key of growth) {
+    await t.test(key + ' includes the real cache next to the page harness', () => {
+      assert.ok(source.supplement?.pages[key]?.includes('teacher/tests/dedicated-http.test.mjs'));
+    });
+  }
+  for (const command of ['build:mp-weixin', 'build:mp-weixin:test', 'build:mp-weixin:prod']) {
+    await t.test(command + ' cannot silently drop the compiled check', () => {
+      const data = structuredClone(source);
+      assert.ok(data.compiler?.commands[command]?.includes('node ../scripts/check-wechat-async.mjs && '));
+      data.compiler.commands[command] = data.compiler.commands[command].replace('node ../scripts/check-wechat-async.mjs && ', '');
+      assert.throws(() => verifyReview(data), assert.AssertionError);
+    });
+  }
+  for (const [name, edit] of [
+    ['replaced post-compile guard', d => { d.compiler.guard = '0'.repeat(64); }],
+    ['removed direct dependency', d => { delete d.compiler.declared['@babel/core']; }],
+    ['changed lock root', d => { d.compiler.locked['@babel/plugin-transform-block-scoping'] = '^7'; }],
+    ['different resolved compiler', d => { d.compiler.resolved['@babel/core'] = '0.0.0'; }],
+    ['replaced supplement', d => { d.supplementDigest = '0'.repeat(64); }],
+    ['different primary record', d => { d.supplement.reviewDigest = '0'.repeat(64); }],
+    ['supplement promoted', d => { d.supplement.status = 'accepted'; }],
+    ['unrelated evidence', d => { d.supplement.pages[notice] = ['teacher/tests/notice-receipts.test.mjs']; }],
+  ]) {
+    await t.test(name, () => {
+      const data = structuredClone(source);
+      assert.ok(data.supplement && data.compiler);
+      edit(data);
+      assert.throws(() => verifyReview(data), assert.AssertionError);
+    });
+  }
+});
+
 // 常规页面仍精确对照旧锁。只有逐页复核的本轮专属候选同时核对新、旧两组指纹。
 // 候选仅供 PR 自测使用，不能替代 design:check 或 design:release。
 test('dedicated review binds the old lock, the exact candidate and no other drift', async (t) => {
