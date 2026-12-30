@@ -18,6 +18,25 @@ const imageCalls = new Map([
   ['teacher/pages/notice/index', 1]
 ])
 
+function bindPreviews(raw, key, count) {
+  if (!count) return raw
+  if (key.startsWith('parent/')) return raw.replaceAll('uni.previewImage(', 'dmpPage.preview(')
+  if (key === 'teacher/pages/notice/index') {
+    // 详情是同一路由内的弹层，关闭它不会触发页面的 onHide。
+    const dismiss = 'function dismissDetail() {'
+    check(raw.split(dismiss).length === 2, '通知详情关闭入口需复核')
+    raw = raw.replace(dismiss, dismiss + '\n  dmpPage.closePhoto()')
+  }
+  const header = key === 'teacher/pages/tasks/detail'
+    ? 'async function previewMedia(row) {' : 'async function previewAttachment(file) {'
+  const start = raw.indexOf(header)
+  const end = raw.indexOf('\n}', start)
+  check(start >= 0 && end > start && raw.lastIndexOf(header) === start &&
+    raw.slice(start, end).split('uni.previewImage(').length === count + 1, '老师图片核验流程需复核 ' + key)
+  return raw.replace(header, header + '\n  const dmpPreview = dmpPage.beginPreview()')
+    .replaceAll('uni.previewImage(', 'dmpPreview(')
+}
+
 export function protectPage(raw, path, role) {
   check(roles.includes(role), '未知业务端')
   const key = role + '/' + path
@@ -41,7 +60,7 @@ const dmpPhoto = dmpRef('')
   const imageOptions = photos ? ', dmpPhoto' + (key === 'teacher/pages/tasks/detail' ? ', () => taskId.value' : '') : ''
   const imageHooks = photos ? 'onShowDmp(dmpPage.show)\nonHideDmp(dmpPage.hide)\n' : ''
   const overlay = photos ? '    <DmpImagePreview v-if="dmpPhoto" :src="dmpPhoto" @close="dmpPage.closePhoto" />\n' : ''
-  return raw.replaceAll('uni.previewImage(', 'dmpPage.preview(').replace(script, opening => opening + `
+  return bindPreviews(raw, key, photos).replace(script, opening => opening + `
 import { getCurrentInstance as dmpInstance, ref as dmpRef } from 'vue'
 import { onUnload as onUnloadDmp } from '@dcloudio/uni-app'
 import { ${role}Session as dmpSession } from '@/utils/dedicatedSession.mjs'
