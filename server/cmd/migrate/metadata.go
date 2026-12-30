@@ -27,10 +27,12 @@ var triggerTargets = map[int64][]string{
 	32: {"dedicated_user_profiles"},
 }
 
+const stagedMigrationEnd = 32
+
 func checkForwardMetadata(ctx context.Context, db *sql.DB, command string, args []string) error {
-	target := int64(32)
+	target := int64(stagedMigrationEnd)
 	switch command {
-	case "up", "up-by-one":
+	case "up", "up-by-one", "deploy-up":
 	case "up-to":
 		if len(args) == 0 {
 			return nil // goose reports invalid commands
@@ -44,9 +46,19 @@ func checkForwardMetadata(ctx context.Context, db *sql.DB, command string, args 
 		return nil
 	}
 
-	current, highest, err := migrationVersions(ctx, db)
-	if err != nil {
-		return errors.New("migration metadata: cannot read migration history")
+	var current, highest int64
+	if command == "deploy-up" {
+		version, err := deploymentVersion(ctx, db)
+		if err != nil {
+			return err
+		}
+		current, highest = version, version
+	} else {
+		version, maxVersion, err := migrationVersions(ctx, db)
+		if err != nil {
+			return errors.New("migration metadata: cannot read migration history")
+		}
+		current, highest = version, maxVersion
 	}
 	if current >= target || (command == "up-by-one" && highest < 25) {
 		return nil
@@ -86,14 +98,9 @@ func checkForwardMetadata(ctx context.Context, db *sql.DB, command string, args 
 // takes the newest applied row after ignoring superseded entries. Read
 // the same ordered history once, without creating a missing ledger.
 func migrationVersions(ctx context.Context, db *sql.DB) (current, highest int64, err error) {
-	store, err := database.NewStore(database.DialectMySQL, goose.TableName())
+	history, err := readMigrationHistory(ctx, db)
 	if err != nil {
-		return 0, 0, err
-	}
-	history, err := store.ListMigrations(ctx, db)
-	if err != nil {
-		var mysqlErr *mysqldrv.MySQLError
-		if errors.As(err, &mysqlErr) && mysqlErr.Number == 1146 {
+		if missingMigrationHistory(err) {
 			return 0, 0, nil
 		}
 		return 0, 0, err
@@ -114,6 +121,19 @@ func migrationVersions(ctx context.Context, db *sql.DB) (current, highest int64,
 		return 0, 0, goose.ErrNoNextVersion
 	}
 	return current, highest, nil
+}
+
+func readMigrationHistory(ctx context.Context, db *sql.DB) ([]*database.ListMigrationsResult, error) {
+	store, err := database.NewStore(database.DialectMySQL, goose.TableName())
+	if err != nil {
+		return nil, err
+	}
+	return store.ListMigrations(ctx, db)
+}
+
+func missingMigrationHistory(err error) bool {
+	var mysqlErr *mysqldrv.MySQLError
+	return errors.As(err, &mysqlErr) && mysqlErr.Number == 1146
 }
 
 // SHOW GRANTS uses the session's identifier quoting. Match whole privileges,
@@ -143,81 +163,105 @@ func mayCoverSchema(name, schema string) bool {
 }
 
 func requireTriggerVisibility(ctx context.Context, db *sql.DB, tables []string) error {
-	denied := errors.New("migration metadata: cannot confirm TRIGGER privilege on all affected tables; verify the migration account before retrying")
-	var schema, account string
-	var partialRevokes bool
+	grants, err := readMetadataGrants(ctx, db)
+	if err != nil || !grants.permits("TRIGGER", tables) {
+		return errors.New("migration metadata: cannot confirm TRIGGER privilege on all affected tables; verify the migration account before retrying")
+	}
+	return nil
+}
+
+type metadataGrants struct {
+	schema         string
+	partialRevokes bool
+	lines          []string
+}
+
+func readMetadataGrants(ctx context.Context, db *sql.DB) (metadataGrants, error) {
+	var grants metadataGrants
+	var account string
 	err := db.QueryRowContext(ctx, "SELECT DATABASE(), @@GLOBAL.partial_revokes, CURRENT_USER()").
-		Scan(&schema, &partialRevokes, &account)
-	if err != nil || schema == "" {
-		return denied
+		Scan(&grants.schema, &grants.partialRevokes, &account)
+	if err != nil {
+		return grants, err
 	}
 	// Overlapping host patterns can make SHOW GRANTS describe a different
 	// database grant from the one taking effect for the connecting host.
 	// Support named accounts at the default host or an exact address only.
 	name, host, ok := strings.Cut(account, "@")
-	if !ok || name == "" || host == "" || (host != "%" && strings.ContainsAny(host, "@_%/\\")) {
-		return denied
+	if grants.schema == "" || !ok || name == "" || host == "" || (host != "%" && strings.ContainsAny(host, "@_%/\\")) {
+		return grants, errors.New("ambiguous database or migration account")
 	}
 	// Unlike SCHEMA_PRIVILEGES, this includes grants from enabled roles.
 	rows, err := db.QueryContext(ctx, "SHOW GRANTS FOR CURRENT_USER")
 	if err != nil {
-		return denied
+		return grants, err
 	}
 	defer func() { _ = rows.Close() }()
-	granted := make(map[string]bool)
-	var schemaGrant, uncertainSchema bool
 	for rows.Next() {
 		var line string
 		if err := rows.Scan(&line); err != nil {
-			return denied
+			return grants, err
 		}
+		grants.lines = append(grants.lines, line)
+	}
+	return grants, rows.Err()
+}
+
+// A nil table list requires coverage of the whole schema. Table grants
+// cannot prove that an object elsewhere in the schema is visible.
+func (grants metadataGrants) permits(privilege string, tables []string) bool {
+	granted := make(map[string]bool)
+	var schemaGrant, uncertainSchema bool
+	for _, line := range grants.lines {
 		m := grantLine.FindStringSubmatch(line)
 		if m == nil {
 			if strings.HasPrefix(line, "REVOKE ") {
-				return denied // never ignore an unreadable restriction
+				return false // never ignore an unreadable restriction
 			}
-			if !partialRevokes && strings.Contains(line, " ON ") && strings.Contains(line, ".* ") {
+			if !grants.partialRevokes && strings.Contains(line, " ON ") && strings.Contains(line, ".* ") {
 				uncertainSchema = true
 			}
+			continue
+		}
+		// SUPER exists only at global scope. Schema- or table-level ALL is
+		// never evidence of authority to create triggers under binary logging.
+		if privilege == "SUPER" && (m[3] != "*" || m[4] != "*") {
 			continue
 		}
 		privileges := columnNames.ReplaceAllString(m[2], "")
 		dbName := unquoteName(m[3])
-		if privileges != "ALL PRIVILEGES" && !slices.Contains(strings.Split(privileges, ", "), "TRIGGER") {
-			if !partialRevokes && m[1] == "GRANT" && m[3] != "*" && m[4] == "*" && mayCoverSchema(dbName, schema) {
+		if privileges != "ALL PRIVILEGES" && !slices.Contains(strings.Split(privileges, ", "), privilege) {
+			if !grants.partialRevokes && m[1] == "GRANT" && m[3] != "*" && m[4] == "*" && mayCoverSchema(dbName, grants.schema) {
 				uncertainSchema = true
 			}
 			continue
 		}
-		if !partialRevokes && m[4] == "*" {
+		if !grants.partialRevokes && m[4] == "*" {
 			dbName = strings.NewReplacer("\\_", "_", "\\%", "%").Replace(dbName)
 		}
-		if m[3] != "*" && dbName != schema {
+		if m[3] != "*" && dbName != grants.schema {
 			continue
 		}
 		if m[1] == "REVOKE" {
-			return denied
+			return false
 		}
 		if m[4] == "*" {
 			if m[3] == "*" {
 				granted["*"] = true
-			} else if partialRevokes || !strings.Contains(schema, "\\") {
+			} else if grants.partialRevokes || !strings.Contains(grants.schema, "\\") {
 				schemaGrant = true
 			}
 		} else if table := unquoteName(m[4]); table != "*" {
 			granted[table] = true
 		}
 	}
-	if rows.Err() != nil {
-		return denied
-	}
 	if granted["*"] || (schemaGrant && !uncertainSchema) {
-		return nil
+		return true
 	}
 	for _, table := range tables {
 		if !granted[table] {
-			return denied
+			return false
 		}
 	}
-	return nil
+	return len(tables) > 0
 }

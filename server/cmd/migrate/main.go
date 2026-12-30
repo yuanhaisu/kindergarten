@@ -4,6 +4,8 @@ package main
 //
 //	go run ./cmd/migrate up
 //	go run ./cmd/migrate status
+//	go run ./cmd/migrate deploy-up
+//	go run ./cmd/migrate -verify-target status
 //	go run ./cmd/migrate -database kindergarten_migrate_test up
 //
 // 生产部署时由一次性迁移容器执行；应用进程启动不再建表。
@@ -24,28 +26,52 @@ import (
 
 func main() {
 	database := flag.String("database", "", "覆盖 DSN 中的数据库名（用于本地验证）")
+	verifyTarget := flag.Bool("verify-target", false, "核对 MYSQL_DSN 与 API 配置使用同一数据库")
 	flag.Parse()
+	args := flag.Args()
+	command := "up"
+	if len(args) > 0 {
+		command, args = args[0], args[1:]
+	}
+	if command == "deploy-up" && len(args) != 0 {
+		log.Fatal("deploy-up does not accept arguments")
+	}
+	checkTarget := command == "deploy-up" || *verifyTarget
+	if checkTarget {
+		flag.Visit(func(f *flag.Flag) {
+			if f.Name == "database" {
+				log.Fatal("-database is not allowed when verifying the migration target")
+			}
+		})
+	}
 
 	cfgPath := os.Getenv("CONFIG_PATH")
 	if cfgPath == "" {
 		cfgPath = "configs/app.ini"
 	}
-	cfg, err := config.Load(cfgPath)
-	if err != nil {
-		log.Fatal("load config:", err)
-	}
-	if cfg.MySQL.DSN == "" {
-		log.Fatal("MySQL DSN 为空")
-	}
-
-	dsn := cfg.MySQL.DSN
-	if *database != "" {
-		dsnCfg, parseErr := mysqldrv.ParseDSN(dsn)
-		if parseErr != nil {
-			log.Fatalf("parse DSN: %v", parseErr)
+	var dsn string
+	if checkTarget {
+		dsn = os.Getenv("MYSQL_DSN")
+		if err := verifyMigrationTarget(cfgPath, dsn); err != nil {
+			log.Fatal(err)
 		}
-		dsnCfg.DBName = *database
-		dsn = dsnCfg.FormatDSN()
+	} else {
+		cfg, err := config.Load(cfgPath)
+		if err != nil {
+			log.Fatal("load config:", err)
+		}
+		if cfg.MySQL.DSN == "" {
+			log.Fatal("MySQL DSN 为空")
+		}
+		dsn = cfg.MySQL.DSN
+		if *database != "" {
+			dsnCfg, parseErr := mysqldrv.ParseDSN(dsn)
+			if parseErr != nil {
+				log.Fatalf("parse DSN: %v", parseErr)
+			}
+			dsnCfg.DBName = *database
+			dsn = dsnCfg.FormatDSN()
+		}
 	}
 
 	db, err := sql.Open("mysql", dsn)
@@ -59,17 +85,15 @@ func main() {
 		log.Fatal("set dialect:", err)
 	}
 
-	args := flag.Args()
-	command := "up"
-	if len(args) > 0 {
-		command = args[0]
-		args = args[1:]
-	}
 	ctx := context.Background()
 	if err := checkForwardMetadata(ctx, db, command, args); err != nil {
 		log.Fatal(err)
 	}
-	if err := goose.RunContext(ctx, command, db, ".", args...); err != nil {
+	gooseCommand := command
+	if command == "deploy-up" {
+		gooseCommand = "up"
+	}
+	if err := goose.RunContext(ctx, gooseCommand, db, ".", args...); err != nil {
 		log.Fatalf("goose %s: %v", command, err)
 	}
 	log.Printf("goose %s completed", command)
