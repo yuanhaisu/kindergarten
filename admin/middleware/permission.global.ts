@@ -19,7 +19,7 @@ function firstAccessiblePath(can: (need: string) => boolean): string | null {
 }
 
 export default defineNuxtRouteMiddleware(async (to) => {
-  if (to.path === '/login') return
+  if (to.path === '/login' || to.path.startsWith('/platform')) return
   const token = useCookie<string | null>(ADMIN_TOKEN_COOKIE)
   if (!token.value) return
 

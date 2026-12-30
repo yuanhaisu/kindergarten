@@ -40,6 +40,8 @@ export function useAdminLogout() {
       skipRefreshFlag: 'skipAdminAuthRefresh',
     }),
     session: {
+      getSessionVersion: session.getSessionVersion,
+      ownsSession: session.ownsSession,
       getAccessToken: session.getAccessToken,
       getRefreshToken: session.getRefreshToken,
       saveTokens: session.saveTokens,

@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { effectScope } from 'vue'
 import type { AuthUser, LoginResult } from '~/types/api'
 import {
   ADMIN_REFRESH_COOKIE,
@@ -7,12 +8,34 @@ import {
   buildAuthCookieOptions,
 } from '~/utils/authCookie'
 
+type SessionCookies = { token: string | null; refresh_token: string | null }
+
+// 每次读取浏览器此刻的值。Nuxt 的 Cookie ref 会异步接收其他页签的更新，
+// 不能把 ref 当作登录快照，也不能给每个请求留下永久监听器。
+function sessionCookies(next?: SessionCookies): SessionCookies {
+  const scope = effectScope()
+  try {
+    return scope.run(() => {
+      const access = useCookie<string | null>(
+        ADMIN_TOKEN_COOKIE,
+        buildAuthCookieOptions({ maxAge: ADMIN_TOKEN_MAX_AGE }),
+      )
+      const refresh = useCookie<string | null>(ADMIN_REFRESH_COOKIE, buildAuthCookieOptions())
+      if (next) {
+        access.value = next.token
+        refresh.value = next.refresh_token
+      }
+      return { token: access.value ?? null, refresh_token: refresh.value ?? null }
+    })!
+  } finally {
+    scope.stop()
+  }
+}
+
 export const useAuthStore = defineStore('auth', () => {
   const user = ref<AuthUser | null>(null)
-  const refreshTokenValue = useCookie<string | null>(
-    ADMIN_REFRESH_COOKIE,
-    buildAuthCookieOptions(),
-  )
+  // 刷新页面时从当前 Cookie 初始化。旧页签失去归属后不自动接管新登录。
+  let owned: SessionCookies | null = sessionCookies()
 
   // 隐私政策同意状态：登录响应先给一次，路由守卫再用 /common/consent 校准。
   const consentRequired = ref(false)
@@ -24,39 +47,58 @@ export const useAuthStore = defineStore('auth', () => {
   function resetProfile() {
     sessionVersion.value++
     usePermissionStore().reset()
-  }
-
-  function setSession(data: LoginResult) {
-    resetProfile()
-    const token = useCookie<string | null>(
-      ADMIN_TOKEN_COOKIE,
-      buildAuthCookieOptions({ maxAge: ADMIN_TOKEN_MAX_AGE }),
-    )
-    token.value = data.token
-    refreshTokenValue.value = data.refresh_token
-    user.value = data.user
-    consentRequired.value = Boolean(data.consent_required)
-    currentPolicyVersion.value = data.current_policy_version || ''
-    consentChecked.value = false
-  }
-
-  function clearSession() {
-    resetProfile()
-    const token = useCookie<string | null>(ADMIN_TOKEN_COOKIE, buildAuthCookieOptions())
-    token.value = null
-    refreshTokenValue.value = null
     user.value = null
     consentRequired.value = false
     currentPolicyVersion.value = ''
     consentChecked.value = false
   }
 
+  function ownsSession(version = sessionVersion.value) {
+    if (version !== sessionVersion.value || !owned) return false
+    const current = sessionCookies()
+    if (current.refresh_token === owned.refresh_token) {
+      if (current.token === owned.token) return true
+      // 浏览器清除到期的访问 Cookie 时，仍可用同一份续期凭证恢复。
+      if (!current.token && current.refresh_token) {
+        owned = current
+        return true
+      }
+    }
+    owned = null
+    resetProfile()
+    ElMessage.warning('登录状态已变化，请刷新页面并核对账号和园所。')
+    return false
+  }
+
+  function setSession(data: LoginResult) {
+    if (!ownsSession()) return
+    resetProfile()
+    owned = sessionCookies({ token: data.token, refresh_token: data.refresh_token })
+    user.value = data.user
+    consentRequired.value = Boolean(data.consent_required)
+    currentPolicyVersion.value = data.current_policy_version || ''
+  }
+
+  function saveTokens(data: { token: string; refresh_token?: string }) {
+    if (!owned || !ownsSession()) return
+    owned = sessionCookies({
+      token: data.token,
+      refresh_token: data.refresh_token || owned.refresh_token,
+    })
+  }
+
+  function clearSession() {
+    if (!ownsSession()) return
+    resetProfile()
+    owned = sessionCookies({ token: null, refresh_token: null })
+  }
+
   async function fetchProfile() {
     const version = sessionVersion.value
     const { getUserProfile } = await import('~/api/common')
-    if (version !== sessionVersion.value) return
+    if (!ownsSession(version)) return
     const profile = await getUserProfile()
-    if (version !== sessionVersion.value) return
+    if (!ownsSession(version)) return
     user.value = profile
     // 服务端下发的权限码同步进权限 store（菜单过滤与路由守卫唯一数据源）
     const codes = (profile.roles || [])
@@ -67,12 +109,13 @@ export const useAuthStore = defineStore('auth', () => {
 
   /** 返回 true 表示已同意当前政策。force 用于政策更新后重新校准。 */
   async function ensureConsent(force = false): Promise<boolean> {
+    if (!ownsSession()) return false
     if (!force && consentChecked.value) return !consentRequired.value
     const version = sessionVersion.value
     const { getConsentStatus } = await import('~/api/consent')
-    if (version !== sessionVersion.value) return false
+    if (!ownsSession(version)) return false
     const status = await getConsentStatus()
-    if (version !== sessionVersion.value) return false
+    if (!ownsSession(version)) return false
     consentChecked.value = true
     currentPolicyVersion.value = status.policy_version || currentPolicyVersion.value
     consentRequired.value = !status.consented
@@ -80,6 +123,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   function markConsented(status: { policy_version?: string }) {
+    if (!ownsSession()) return
     consentRequired.value = false
     consentChecked.value = true
     if (status?.policy_version) currentPolicyVersion.value = status.policy_version
@@ -88,8 +132,10 @@ export const useAuthStore = defineStore('auth', () => {
   return {
     user,
     sessionVersion,
-    // 续期拦截器与登出需要直接读取/清理 refresh Cookie
-    refreshTokenValue,
+    ownsSession,
+    getAccessToken: () => owned?.token ?? null,
+    getRefreshToken: () => owned?.refresh_token ?? null,
+    saveTokens,
     consentRequired,
     currentPolicyVersion,
     setSession,

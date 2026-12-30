@@ -24,6 +24,8 @@ export interface LogoutTransport {
 }
 
 export interface LogoutSessionPort {
+  getSessionVersion?(): number
+  ownsSession?(): boolean
   getAccessToken(): string | null
   getRefreshToken(): string | null
   /** 只写两个凭证；不得重置 user / consent（别用 setSession） */
@@ -58,30 +60,38 @@ export function createSessionLogout(options: SessionLogoutOptions): () => Promis
 
   async function run(): Promise<void> {
     const { transport, session } = options
+    // 退出也可能经过续期。每个异步断点后，只能处理点击退出时的登录。
+    const version = session.getSessionVersion?.()
+    const current = () => version === session.getSessionVersion?.() && session.ownsSession?.() !== false
     try {
+      if (!current()) return
       const refreshToken = session.getRefreshToken()
       const accessToken = session.getAccessToken()
       try {
         await transport.revoke(accessToken, refreshToken)
       } catch (err) {
+        if (!current()) return
         // 只有「access 过期/缺失」且手里还有 refresh 时才值得续期一次。
         if (statusOfError(err) !== 401 || !refreshToken) throw err
         const rotated = await transport.refresh(refreshToken)
+        if (!current()) return
         if (!rotated?.token) throw new Error('续期响应缺少访问凭证')
         session.saveTokens(rotated)
         await transport.revoke(rotated.token, rotated.refresh_token ?? refreshToken)
       }
     } catch (err) {
       // 401 意味着服务端已经没有任何可吊销的会话，不算失败。
-      if (statusOfError(err) !== 401) {
+      if (current() && statusOfError(err) !== 401) {
         options.logError?.(err)
         options.notifyWarning?.(options.warningMessage ?? DEFAULT_WARNING)
       }
     } finally {
       finished = true
       inFlight = null
-      session.clearSession()
-      await session.redirectToLogin()
+      if (current()) {
+        session.clearSession()
+        await session.redirectToLogin()
+      }
     }
   }
 
