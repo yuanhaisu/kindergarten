@@ -22,6 +22,7 @@ const updateKindergartenInfo = vi.fn()
 const getParentEntryQRCode = vi.fn()
 const uploadFile = vi.fn()
 const downloadBlob = vi.fn()
+const showSuccess = vi.fn()
 
 vi.mock('~/api/settings', () => ({
   getSettings: (...args: unknown[]) => getSettings(...args),
@@ -102,7 +103,7 @@ beforeAll(async () => {
   stubNuxtPageMeta()
   vi.stubGlobal('usePermissionStore', () => permissions)
   vi.stubGlobal('useMediaRefresh', () => () => {})
-  vi.stubGlobal('ElMessage', { error: vi.fn(), success: vi.fn(), warning: vi.fn() })
+  vi.stubGlobal('ElMessage', { error: vi.fn(), success: showSuccess, warning: vi.fn() })
   ElementPlus = (await import('element-plus')).default
   Page = (await import('~/pages/settings/index.vue')).default
 })
@@ -120,6 +121,7 @@ beforeEach(() => {
   permissions.can.mockReturnValue(true)
   getParentEntryQRCode.mockReset()
   downloadBlob.mockReset()
+  showSuccess.mockClear()
 })
 
 function mountPage() {
@@ -143,6 +145,39 @@ async function generate(wrapper: ReturnType<typeof mountPage>) {
 
 const qrImage = (wrapper: ReturnType<typeof mountPage>) =>
   wrapper.find('img[alt="家长端园所入口二维码"]')
+
+describe('园所品牌资料', () => {
+  it('说明共享端如何使用资料及专属端何时换版', async () => {
+    const wrapper = mountPage()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Logo 和主题色保存到园所资料')
+    expect(wrapper.text()).toContain('共享家长端和老师端登录后按园所资料展示，主题色留空使用默认主题')
+    expect(wrapper.text()).toContain('专属家长端和老师端更新品牌需审核并发布新版')
+  })
+
+  it('上传 Logo 后提示保存园所资料，保存成功时只确认资料已保存', async () => {
+    const logo = new File(['test-logo'], 'logo.png', { type: 'image/png' })
+    uploadFile.mockResolvedValueOnce({ file_url: '/logos/preview.png' })
+    updateKindergartenInfo.mockResolvedValueOnce({ id: kindergartenPayload.id })
+    const wrapper = mountPage()
+    await flushPromises()
+
+    const input = wrapper.get('input[type="file"]')
+    Object.defineProperty(input.element, 'files', { value: [logo] })
+    await input.trigger('change')
+    await flushPromises()
+
+    expect(uploadFile).toHaveBeenCalledWith(logo, 'logo')
+    expect.soft(showSuccess).toHaveBeenLastCalledWith('Logo 已上传，请保存园所信息')
+
+    await button(wrapper, '保存园所信息').trigger('click')
+    await flushPromises()
+
+    expect(updateKindergartenInfo).toHaveBeenCalledWith(expect.objectContaining({ logo_url: '/logos/preview.png' }))
+    expect(showSuccess).toHaveBeenLastCalledWith('园所信息已保存')
+  })
+})
 
 describe('本园专属小程序', () => {
   it('仅显示本园两端公开名称和可用状态，不接受园所参数，不显示操作和平台字段', async () => {

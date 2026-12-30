@@ -87,14 +87,15 @@
         <el-form-item label="品牌主题色">
           <div class="flex flex-wrap items-center gap-3">
             <el-color-picker v-model="brandColor" :predefine="[...BRAND_COLOR_PRESETS]" />
-            <el-input v-model="brandColor" placeholder="留空使用默认主题，如 #F97316" class="!w-64" />
+            <el-input v-model="brandColor" placeholder="如 #F97316" class="!w-64" />
             <span
               class="h-6 w-6 rounded-full border border-border-subtle"
               :style="{ backgroundColor: brandColor || BRAND_COLOR_PRESETS[0] }"
             />
           </div>
           <div class="mt-1 text-xs text-text-muted">
-            家长端/老师端登录后按此颜色展示园所品牌；留空使用默认主题
+            Logo 和主题色保存到园所资料。共享家长端和老师端登录后按园所资料展示，主题色留空使用默认主题。
+            专属家长端和老师端更新品牌需审核并发布新版。
           </div>
         </el-form-item>
         <el-form-item v-if="kgForm.id" label="统计">
@@ -330,7 +331,7 @@ async function onLogoPicked(file: { raw?: File }) {
   try {
     const uploaded = await uploadFile(picked, 'logo')
     kgForm.value.logo_url = uploaded.file_url
-    ElMessage.success('Logo 已上传，保存园所信息后生效')
+    ElMessage.success('Logo 已上传，请保存园所信息')
   } catch (e: unknown) {
     ElMessage.error(e instanceof Error ? e.message : 'Logo 上传失败')
   } finally {
@@ -344,7 +345,7 @@ async function saveKg() {
   const normalizedColor = normalizeBrandColorInput(brand_color)
   if (normalizedColor === null) {
     // 服务端会以 422 拒绝；提前提示，避免一次失败的保存请求
-    ElMessage.warning('主题色需为 #RRGGBB 格式，或留空使用默认主题')
+    ElMessage.warning('主题色需为 #RRGGBB 格式，也可留空')
     return
   }
   kgSaving.value = true
