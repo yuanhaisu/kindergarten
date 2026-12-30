@@ -3,7 +3,7 @@
     <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
       <div>
         <h1 class="text-2xl font-semibold tracking-tight text-platform-textPrimary">园所</h1>
-        <p class="mt-1 text-sm text-platform-textMuted">一个园所 = 一个租户；开通后立即获得 30 天全功能试用。</p>
+        <p class="mt-1 text-sm text-platform-textMuted">开通园所后可试用 30 天。专属小程序需另行登记和开放。</p>
       </div>
       <el-button type="primary" class="self-start" @click="openCreate">开通园所</el-button>
     </div>
@@ -26,15 +26,24 @@
 
     <el-table v-loading="loading" :data="rows">
       <el-table-column prop="name" label="园所" min-width="160" />
+      <el-table-column label="小程序" min-width="180">
+        <template #default="{ row }">
+          <template v-if="row.app_channel === 'dedicated'">
+            <div>专属 · {{ row.pair_registered ? '已登记' : '待登记' }} · {{ row.business_open ? '已开放' : '未开放' }}</div>
+            <el-button link type="primary" @click="openPair(row)">管理双端</el-button>
+          </template>
+          <span v-else>{{ row.app_channel === 'shared' ? '共享' : row.app_channel === 'group' ? '集团' : '—' }}</span>
+        </template>
+      </el-table-column>
       <el-table-column prop="principal" label="园长" width="110" />
       <el-table-column label="状态" width="90">
         <template #default="{ row }">
-          <el-tag :type="row.status === 'active' ? 'success' : ''" size="small">
+          <el-tag :type="row.status === 'active' ? 'success' : 'primary'" size="small">
             {{ row.status === 'active' ? '在营' : '停用' }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="幼儿数" width="130" align="right">
+      <el-table-column label="幼儿数" width="110" align="right">
         <template #default="{ row }">
           <span>{{ row.student_count }}</span>
           <el-tag v-if="row.over_limit" type="warning" size="small" class="ml-1">超档</el-tag>
@@ -69,8 +78,19 @@
       />
     </div>
 
-    <el-dialog v-model="createVisible" title="开通园所" width="min(480px, 92vw)">
-      <el-form ref="formRef" :model="form" :rules="formRules" label-position="top">
+    <el-dialog
+      v-model="createVisible" title="开通园所" width="min(480px, 92vw)" top="5vh"
+      :show-close="!submitting" :close-on-click-modal="!submitting" :close-on-press-escape="!submitting"
+      @close="closeCreate"
+    >
+      <el-form ref="formRef" :model="form" :rules="formRules" label-position="top" :disabled="submitting">
+        <el-form-item label="小程序通道">
+          <el-radio-group v-model="form.app_channel" :disabled="submitting">
+            <el-radio value="shared">共享</el-radio>
+            <el-radio value="dedicated">专属双端</el-radio>
+          </el-radio-group>
+          <p class="w-full text-sm leading-5 text-platform-textMuted">开通后不能更换通道。专属园需独立的老师端和家长端。</p>
+        </el-form-item>
         <el-form-item label="园所名称" prop="name">
           <el-input v-model="form.name" placeholder="如：阳光幼儿园" />
         </el-form-item>
@@ -88,7 +108,7 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="createVisible = false">取消</el-button>
+        <el-button :disabled="submitting" @click="closeCreate">取消</el-button>
         <el-button type="primary" :loading="submitting" @click="submitCreate">开通</el-button>
       </template>
     </el-dialog>
@@ -101,7 +121,10 @@
       :close-on-click-modal="false"
     >
       <div class="space-y-4">
-        <p class="text-sm text-platform-textBody">
+        <p v-if="onboardedDedicated" class="text-sm text-platform-textBody">
+          园所已开通，专属小程序尚未开放。请在该园的「管理双端」中完成登记、核验和发行版本核对，开放后再交付入口码。
+        </p>
+        <p v-else class="text-sm text-platform-textBody">
           园所已开通。请把家长入口码交给园长；园长登录园所后台后可生成家长扫码入口。
         </p>
         <div class="rounded-xl border border-platform-borderLight bg-platform-brandBg p-4">
@@ -183,12 +206,22 @@
         </div>
       </div>
     </el-drawer>
+    <MiniappPairDrawer
+      v-if="pairTarget"
+      :key="pairTarget.id"
+      :garden="pairTarget"
+      :checking-garden="loading"
+      @changed="load"
+      @close="pairTarget = null"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
 import type { FormInstance, FormRules } from 'element-plus'
-import type { Ref } from 'vue'
+import { onBeforeUnmount, watch, type Ref } from 'vue'
+import MiniappPairDrawer from '~/components/platform/MiniappPairDrawer.vue'
+import { usePlatformAuthStore } from '~/stores/platformAuth'
 import {
   getKindergarten,
   listKindergartens,
@@ -208,18 +241,36 @@ import { formatMoney } from '~/utils/format'
 
 definePageMeta({ layout: 'platform' })
 
+const auth = usePlatformAuthStore()
+const sessionVersion = auth.sessionVersion
+let disposed = false
+onBeforeUnmount(() => { disposed = true })
+
+function ownsPageSession() {
+  return !disposed && auth.ownsSession(sessionVersion)
+}
+
 const keyword = ref('')
 const statusFilter = ref('')
 const page = ref(1)
 const pageSize = ref(20)
 const total = ref(0)
 const rows = ref<PlatformKindergartenRow[]>([])
+const pairTarget = ref<PlatformKindergartenRow | null>(null)
 const loading = ref(false)
+
+watch(() => auth.sessionVersion, () => {
+  pairTarget.value = null
+}, { flush: 'sync' })
+
+function openPair(row: PlatformKindergartenRow) {
+  if (ownsPageSession()) pairTarget.value = row
+}
 
 const createVisible = ref(false)
 const submitting = ref(false)
 const formRef = ref<FormInstance>()
-const EMPTY_FORM = { name: '', principal: '', phone: '', admin_password: '', address: '' }
+const EMPTY_FORM = { name: '', principal: '', phone: '', admin_password: '', address: '', app_channel: 'shared' }
 const form = reactive({ ...EMPTY_FORM })
 const formRules: FormRules = {
   name: [{ required: true, message: '请输入园所名称', trigger: 'blur' }],
@@ -255,12 +306,15 @@ const detailId = ref<number | null>(null)
 const detailCopyHint = ref('')
 
 const successVisible = ref(false)
+const onboardedDedicated = ref(false)
 const onboarded = ref<OnboardKindergartenResult | null>(null)
 const successCopyHint = ref('')
 const successCodeText = computed(() => publicCodeText(onboarded.value?.public_code))
 const successHasCode = computed(() => hasPublicCode(onboarded.value?.public_code))
 
+let listRequest = 0
 async function load() {
+  const request = ++listRequest
   loading.value = true
   try {
     const data = await listKindergartens(
@@ -271,12 +325,23 @@ async function load() {
         status: statusFilter.value,
       }),
     )
+    if (request !== listRequest) return
     rows.value = data.list || []
+    const target = pairTarget.value
+    if (target) {
+      // 双端登记接口可读取已停用园所，操作权限还须以最新园所状态为准。
+      pairTarget.value = rows.value.find(row => row.id === target.id && row.app_channel === 'dedicated') ?? null
+    }
     total.value = data.total || 0
-  } catch (e) {
-    ElMessage.error(e instanceof Error ? e.message : '加载失败')
+  } catch {
+    if (request === listRequest) {
+      pairTarget.value = null
+      rows.value = []
+      total.value = 0
+      ElMessage.error('暂时无法读取园所列表，请重新查询。')
+    }
   } finally {
-    loading.value = false
+    if (request === listRequest) loading.value = false
   }
 }
 
@@ -297,12 +362,19 @@ function openCreate() {
   createVisible.value = true
 }
 
+function closeCreate() {
+  form.admin_password = ''
+  createVisible.value = false
+}
+
 async function submitCreate() {
   const valid = await formRef.value?.validate().catch(() => false)
-  if (!valid) return
+  if (!valid || submitting.value || !createVisible.value || !ownsPageSession()) return
   submitting.value = true
+  const dedicated = form.app_channel === 'dedicated'
   try {
     const res = await onboardKindergarten({ ...form })
+    onboardedDedicated.value = dedicated
     // 成功弹窗只交付入口码；清空表单（含初始口令）避免口令残留在页面上。
     Object.assign(form, EMPTY_FORM)
     formRef.value?.clearValidate()
@@ -313,7 +385,11 @@ async function submitCreate() {
     ElMessage.success('已开通')
     await load()
   } catch (e) {
-    ElMessage.error(e instanceof Error ? e.message : '开通失败')
+    const status = (e as { status?: number })?.status
+    if (dedicated && status === 403) ElMessage.error('当前环境尚未允许开通专属园，请联系平台确认。')
+    else if (status === 409) ElMessage.error('该手机号已有关联账号，请核对园长资料。')
+    else if (status === 422) ElMessage.error('请核对园所资料、手机号和初始密码。')
+    else ElMessage.error('未能确认开通结果，请先核对园所列表和审计记录。')
   } finally {
     submitting.value = false
   }
@@ -361,8 +437,8 @@ async function refreshDetail() {
   detailLoading.value = true
   try {
     detail.value = await getKindergarten(detailId.value)
-  } catch (e) {
-    ElMessage.error(e instanceof Error ? e.message : '加载详情失败')
+  } catch {
+    ElMessage.error('暂时无法读取园所详情，请重新核对。')
   } finally {
     detailLoading.value = false
   }
@@ -381,12 +457,13 @@ async function toggleStatus(row: PlatformKindergartenRow) {
       return
     }
   }
+  if (!ownsPageSession()) return
   try {
     await setKindergartenStatus(row.id, next)
     ElMessage.success(next === 'active' ? '已启用' : '已停用')
     await load()
-  } catch (e) {
-    ElMessage.error(e instanceof Error ? e.message : '操作失败')
+  } catch {
+    ElMessage.error('未能确认园所状态，请先核对园所列表和审计记录。')
   }
 }
 

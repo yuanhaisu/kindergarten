@@ -3,6 +3,7 @@ package authharness_test
 import (
 	"context"
 	"encoding/json"
+	"mime/multipart"
 	"net/url"
 	"strconv"
 	"testing"
@@ -190,6 +191,80 @@ func TestDedicatedMediaAdminAnnouncementCoverPolicy(t *testing.T) {
 			require.NotNil(t, body.CoverUploadRequired)
 			require.Equal(t, garden == g, *body.CoverUploadRequired)
 		})
+	}
+}
+
+func TestDedicatedMediaAdminAnnouncementUploadPermission(t *testing.T) {
+	h := authharness.New(t)
+	g := newDMPLab(t, h).open()
+	shared := &dmpGarden{dmpLab: g.dmpLab, kg: seedKindergartenWithChannel(t, h, "shared", domain.AppChannelShared)}
+	grants := repository.NewAdminRepo(h.DB)
+	roles := service.NewRoleService(h.DB, grants, repository.NewOperationLogRepo(h.DB))
+	for _, tc := range []struct {
+		name, code, revoke string
+		garden             *dmpGarden
+		allowed            bool
+	}{
+		{"viewer", "announcement:view", "", g, false},
+		{"manager", "announcement:manage", "", g, true},
+		{"wildcard", "*", "", g, true},
+		{"revoked-before-upload", "announcement:manage", "before", g, false},
+		{"revoked-during-upload", "announcement:manage", "during", g, false},
+		{"shared-viewer", "announcement:view", "", shared, true},
+	} {
+		for _, path := range []string{"/api/v1/common/upload", "/api/v1/common/upload/batch"} {
+			t.Run(tc.name+path, func(t *testing.T) {
+				token := mediaEditor(t, tc.garden, tc.code)
+				claims, err := auth.ParseAccess(h.Secret, token)
+				require.NoError(t, err)
+				uid, err := strconv.ParseUint(claims.UserID, 10, 64)
+				require.NoError(t, err)
+				kg := tc.garden.kg.ID
+				store := &mediaStore{}
+				files := service.NewFileService(repository.NewFileRepo(h.DB), store, nil)
+				ctx, scoped, err := h.Auth.MediaContext(context.Background(), files, claims, path)
+				require.NoError(t, err)
+				require.Equal(t, tc.garden == g, scoped)
+				revoke := func() {
+					link, err := grants.FindUserAdminRole(ctx, uid, kg)
+					require.NoError(t, err)
+					require.NotNil(t, link)
+					_, err = roles.UpdateRole(ctx, kg, uid, link.AdminRoleID, service.UpdateRoleReq{Permissions: []string{"announcement:view"}}, "", "")
+					require.NoError(t, err)
+				}
+				switch tc.revoke {
+				case "before":
+					revoke()
+				case "during":
+					store.afterPut = revoke
+				}
+
+				var result any
+				wantFiles := 1
+				if path == "/api/v1/common/upload" {
+					result, err = files.Upload(ctx, uid, kg, mediaFile(t), "announcement")
+				} else {
+					wantFiles = 2
+					result, err = files.BatchUpload(ctx, uid, kg, []*multipart.FileHeader{mediaFile(t), mediaFile(t)}, "announcement")
+				}
+				if tc.allowed {
+					require.NoError(t, err)
+					require.NotNil(t, result)
+				} else {
+					require.ErrorIs(t, err, service.ErrMediaForbidden)
+					require.Nil(t, result)
+					wantFiles = 0
+				}
+				var count int64
+				require.NoError(t, h.DB.Model(&domain.File{}).Where("user_id=? AND kindergarten_id=?", uid, kg).Count(&count).Error)
+				require.Equal(t, int64(wantFiles), count)
+				wantPuts := wantFiles
+				if tc.revoke == "during" {
+					wantPuts = 1 // The first object was sent before revocation. Never send a second.
+				}
+				require.Equal(t, wantPuts, store.puts)
+			})
+		}
 	}
 }
 

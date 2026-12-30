@@ -48,8 +48,11 @@ export type StudentImportResult = {
 export function importStudents(file: File) {
   const fd = new FormData()
   fd.append('file', file)
+  // 覆盖客户端默认的 JSON 类型，保留文件并让浏览器生成 multipart 边界。
   return useHttp()
-    .raw.post<StudentImportResult>('/admin/students/import', fd)
+    .raw.post<StudentImportResult>('/admin/students/import', fd, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
     .then((r) => r.data as StudentImportResult)
 }
 

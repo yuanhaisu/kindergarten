@@ -96,29 +96,21 @@ func (r *mediaRead) lock(ctx context.Context) error {
 		if err := lockDedicatedGarden(r.tx, r.kg); err != nil {
 			return authSourceError(err)
 		}
-		var n int64
-		if err := r.tx.Model(&domain.UserRole{}).Where("kindergarten_id=? AND user_id=? AND role='admin'", r.kg, r.uid).Count(&n).Error; err != nil {
-			return ErrAuthStorageUnavailable
+		var codes []string
+		if r.permission != "" {
+			codes = []string{r.permission}
 		}
-		if n == 0 {
+		allowed, err := lockDedicatedAdminGrant(r.tx.WithContext(ctx), r.kg, r.uid, codes...)
+		if errors.Is(err, ErrTokenRevoked) {
 			return ErrTokenRevoked
 		}
-		r.role = auth.ClientScopeAdminWeb
-		if r.permission != "" {
-			permissions := NewAdminAuthzService(repository.NewAdminRepo(r.tx), repository.NewUserRoleRepo(r.tx))
-			codes, wildcard, err := permissions.ResolveAdminCodes(ctx, r.kg, r.uid)
-			if err != nil {
-				return ErrAuthStorageUnavailable
-			}
-			if !wildcard {
-				for _, code := range codes {
-					if strings.TrimSpace(code) == r.permission {
-						return nil
-					}
-				}
-				return ErrMediaForbidden
-			}
+		if err != nil {
+			return ErrAuthStorageUnavailable
 		}
+		if !allowed {
+			return ErrMediaForbidden
+		}
+		r.role = auth.ClientScopeAdminWeb
 		return nil
 	}
 	m, ok := sessionFrom(ctx)

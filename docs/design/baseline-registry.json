@@ -355,6 +355,144 @@
       "targets": {
         "parent/30-messages": "从个人页进入也需复核原孩子。离开再返回后收到已读确认，只在原会话和原选择有效时重新查询。"
       }
+    },
+    {
+      "version": "kindergarten-admin-dmp-1229",
+      "snapshot": "kindergarten-admin-dmp-1229",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-27-dmp-admin.md",
+      "targets": {
+        "kindergarten-admin/parents/index": "桌面和窄屏核对名册查询、无权、重试和真实空结果。切换身份后忽略旧请求。重复提示另记跟进。",
+        "kindergarten-admin/teachers/index": "核对登记、换号、复核和班级保留。邀请冲突不继续展示旧链接，停用后禁止重新发码。专属历史老师缺昵称时保留原空值，可单独更正联系方式。",
+        "kindergarten-admin/students/index": "用合成表格复核部分失败，成功关系和失败行号分别核对。",
+        "kindergarten-admin/settings/index": "园方读取本园两端结果。权限或园状态变化后撤下旧内容，失败时可重试。"
+      }
+    },
+    {
+      "version": "platform-admin-dmp-1229",
+      "snapshot": "platform-admin-dmp-1229",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-27-dmp-admin.md",
+      "targets": {
+        "platform-admin/platform/kindergartens/index": "区分登记、两端核验和开放。核对目标园、修订、停复与可回退版本，无权限时不能提交。",
+        "platform-admin/platform/logs/index": "按园与模块核对变更结果。核验成功及被拒请求的影响，不在操作摘要中显示凭据。"
+      }
+    },
+    {
+      "version": "kindergarten-admin-dmp-1230",
+      "snapshot": "kindergarten-admin-dmp-1230",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-27-dmp-admin.md",
+      "targets": {
+        "kindergarten-admin/parents/index": "添加家长时仅提交页面实际核对的资料。按当前本园档案版本逐个关联在读孩子。分别核对学生查看权限、班级读取失败、查询重试、重复关联与更换账号。关闭表单后迟到的结果不打开旧详情。",
+        "kindergarten-admin/teachers/index": "共享园修改昵称保留其他人刚调整的带班。取码后再读有效邀请，两次不符时撤下二维码和路径。重新登录或撤销权限后原确认失效。",
+        "kindergarten-admin/students/index": "批量导入须确认父亲及主要联系人限制。关闭表单时忽略迟到响应。切换园所或学生后清除旧资料，后续操作不沿用上次选择。",
+        "kindergarten-admin/announcements/index": "仅授权人员可编辑和上传公告封面。取消和撤权后废弃旧操作，仅换图不覆盖另一位管理员刚保存的其他字段。"
+      }
+    },
+    {
+      "version": "kindergarten-admin-dmp-session-1230",
+      "snapshot": "kindergarten-admin-dmp-session-1230",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-27-dmp-admin.md",
+      "targets": {
+        "kindergarten-admin/login": "本页重新登录时清空原园所资料和权限。其他页签更换身份后，旧页面提示刷新核对，不能接管新会话。",
+        "kindergarten-admin/students/index": "批量导入时提示可留空的生日和错误行修正方法。确认父亲及主要联系人要求后才可上传，旧表单不随其他页签切换园所。",
+        "kindergarten-admin/parents/index": "更换登录后不再提交原页签的关联操作。服务端持久化前核对当前权限与本园档案，防止迟到响应还原旧详情。",
+        "kindergarten-admin/teachers/index": "登录失效后不沿用旧确认。姓名和带班信息仍按当前本园档案分别核对，已失效的邀请不再显示。",
+        "kindergarten-admin/announcements/index": "封面上传和保存沿用同一登录，发生身份变化时停止旧操作，不重放写入。保持原有权限与接收范围检查。"
+      }
+    },
+    {
+      "version": "platform-admin-dmp-session-1230",
+      "snapshot": "platform-admin-dmp-session-1230",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-27-dmp-admin.md",
+      "targets": {
+        "platform-admin/platform/login": "登录和续期分别处理。平台操作人更换账号后，旧请求不能清除或替换该轮登录，也不能沿用上个账号的续期凭据。",
+        "platform-admin/platform/accounts/index": "核对重置和启停的目标，本人改密完成后仅清理本轮登录。确认过程中更换账号时终止旧操作。",
+        "platform-admin/platform/kindergartens/index": "创建园所、登记配对、停用和发行操作均核对操作人。其他页签换号时原页面提示刷新，不以新登录重放旧提交。",
+        "platform-admin/platform/logs/index": "查询仍按园所、模块和权限筛选，切换平台账号后不使用旧请求的迟到结果。"
+      }
+    },
+    {
+      "version": "kindergarten-admin-dmp-brand-1230",
+      "snapshot": "kindergarten-admin-dmp-brand-1230",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-27-dmp-admin.md",
+      "targets": {
+        "kindergarten-admin/settings/index": "园方保存 Logo 和主题色只更新园所资料。共享端登录后读取，主题色留空使用默认值。专属端更新品牌需审核并发布新版。"
+      }
+    },
+    {
+      "version": "kindergarten-admin-dmp-renewal-1230",
+      "snapshot": "kindergarten-admin-dmp-renewal-1230",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-27-dmp-admin.md",
+      "targets": {
+        "kindergarten-admin/login": "园方续期失败仍回到登录。另一页已换号时，旧续期失败不能让新账号退出。",
+        "kindergarten-admin/teachers/index": "设为离职时遇到旧请求被拒，只提交一次。当前页续期成功后仍能查名册，另一页不得借用新登录。失败提示另记。"
+      }
+    },
+    {
+      "version": "platform-admin-dmp-renewal-1230",
+      "snapshot": "platform-admin-dmp-renewal-1230",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-27-dmp-admin.md",
+      "targets": {
+        "platform-admin/platform/login": "平台登录到期且续期失败时仍须登录。换号后旧请求不能让新账号退出。",
+        "platform-admin/platform/kindergartens/index": "停用园所被拒时不重发。续期成功的原页可查园所，另一页不得借用新登录。"
+      }
+    },
+    {
+      "version": "kindergarten-admin-dmp-logout-1230",
+      "snapshot": "kindergarten-admin-dmp-logout-1230",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-27-dmp-admin.md",
+      "targets": {
+        "kindergarten-admin/login": "查询与退出同时发生时，同页先核对原登录再退出。另一页接管后，本页明确提示未退出。",
+        "kindergarten-admin/teachers/index": "从老师名册发起查询并退出，只允许原登录使用换发后的凭据，不替另一页退出。",
+        "kindergarten-admin/announcements/index": "上传封面时登录到期，页面不自动重传文件、不显示上传成功。"
+      }
+    },
+    {
+      "version": "platform-admin-dmp-logout-1230",
+      "snapshot": "platform-admin-dmp-logout-1230",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-27-dmp-admin.md",
+      "targets": {
+        "platform-admin/platform/login": "正常续期与退出串行处理，保留已换号的登录。无法确认时提示刷新并重新核对。",
+        "platform-admin/platform/kindergartens/index": "园所查询触发续期时，旧页签的退出不能清除或接管新登录。"
+      }
+    },
+    {
+      "version": "kindergarten-admin-dmp-login-1230",
+      "snapshot": "kindergarten-admin-dmp-login-1230",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-27-dmp-admin.md",
+      "targets": {
+        "kindergarten-admin/login": "登录结果在本端排队，等待后仍属原操作才写入并继续同意、改密或业务流程。",
+        "kindergarten-admin/change-password": "本人改密成功仅清理发起操作时的登录，等待期间已换号则保留新登录。"
+      }
+    },
+    {
+      "version": "platform-admin-dmp-login-1230",
+      "snapshot": "platform-admin-dmp-login-1230",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-27-dmp-admin.md",
+      "targets": {
+        "platform-admin/platform/login": "提交新的运营登录前核对同端排队结果，不用旧响应覆盖其他页签的账号或显示名。",
+        "platform-admin/platform/accounts/index": "本人改密后按原登录归属清理两份凭据及显示名。页面换号时不再跳转。"
+      }
+    },
+    {
+      "version": "kindergarten-admin-dmp-roster-1230",
+      "snapshot": "kindergarten-admin-dmp-roster-1230",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-27-dmp-admin.md",
+      "targets": {
+        "kindergarten-admin/teachers/index": "同一组带班只换顺序时，保存昵称不再写入旧带班。换班、增减或更换职务仍按明确选择提交。"
+      }
     }
   ]
 }

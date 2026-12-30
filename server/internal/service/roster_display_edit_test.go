@@ -19,6 +19,7 @@ func rosterTestLabel(name string) *string { return &name }
 func TestAdminRosterDisplayHistoricalEdits(t *testing.T) {
 	f := setupContacts(t)
 	ctx, db, kg, admin := f.ctx, f.db, f.kgA.ID, f.actor.AdminUserID
+	require.NoError(t, db.Model(&domain.UserRole{}).Where("kindergarten_id=? AND user_id=? AND role='admin'", kg, admin).Update("admin_role", "super_admin").Error)
 	const phone = "13000000457"
 	teacher, err := f.teachers.CreateTeacher(ctx, kg, admin, teacherForm(f.classA.ID, phone), "", "")
 	require.NoError(t, err)
@@ -43,11 +44,13 @@ func TestAdminRosterDisplayHistoricalEdits(t *testing.T) {
 	require.Error(t, err)
 	_, err = parse(nil, true)
 	require.Error(t, err)
+	var revision *uint64
 	edit := func(label string) error {
 		req, err := parse(label, true)
 		if err != nil {
 			return err
 		}
+		req.AuthVersion = revision
 		_, err = f.parents.UpdateParent(ctx, kg, admin, user, req, "", "")
 		return err
 	}
@@ -97,7 +100,10 @@ func TestAdminRosterDisplayHistoricalEdits(t *testing.T) {
 		before, err := f.parents.GetParent(ctx, kg, user)
 		require.NoError(t, err)
 		require.Empty(t, before.Nickname)
+		require.ErrorIs(t, edit(""), ErrDedicatedContactChanged)
+		revision = &before.Contact.AuthVersion
 		require.NoError(t, edit(""))
+		revision = nil
 		var link domain.StudentParent
 		require.NoError(t, db.Where("user_id=? AND student_id=?", user, child.ID).First(&link).Error)
 		require.Equal(t, domain.RelationFather, link.Relation)

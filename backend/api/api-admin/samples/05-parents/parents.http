@@ -26,12 +26,13 @@ Content-Type: application/json
   ]
 }
 
-### 更新家长
+### 更新家长（专属园先读取详情，按本次确认的 contact.auth_version 填写示例版本）
 PUT {{baseUrl}}/api/v1/admin/parents/10
 Authorization: Bearer {{adminPasswordLogin.response.body.$.data.token}}
 Content-Type: application/json
 
 {
+  "auth_version": 3,
   "nickname": "更新后昵称",
   "student_bindings": [
     { "student_id": 1, "relation": "father", "is_primary": true }

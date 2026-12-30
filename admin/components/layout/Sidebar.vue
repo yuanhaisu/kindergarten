@@ -84,7 +84,7 @@
             {{ auth.user?.nickname || '管理员' }}
           </div>
           <div class="text-xs text-white/55 truncate">
-            {{ auth.user?.role || '系统管理员' }}
+            {{ (auth.user && 'role' in auth.user && auth.user.role) || '系统管理员' }}
           </div>
         </div>
         <button

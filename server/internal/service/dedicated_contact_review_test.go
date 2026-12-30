@@ -61,6 +61,11 @@ func changeReviewLink(t *testing.T, f *contactFixture, role string, uid uint64, 
 	row, err := f.parents.GetParent(f.ctx, kg, uid)
 	require.NoError(t, err)
 	require.Equal(t, shown, row.Nickname)
+	editor := domain.User{Nickname: "review operator"}
+	require.NoError(t, f.db.Create(&editor).Error)
+	admin = editor.ID
+	roleRow := domain.UserRole{UserID: admin, Role: "admin", KindergartenID: &kg}
+	require.NoError(t, f.db.Create(&roleRow).Error)
 	req := UpdateParentReq{
 		Nickname: rosterTestLabel("legacy"), StudentBindings: []studentBindingItem{{StudentID: child.ID, Relation: "mother"}},
 	}
@@ -69,6 +74,20 @@ func changeReviewLink(t *testing.T, f *contactFixture, role string, uid uint64, 
 		require.ErrorIs(t, err, ErrDedicatedContactReview)
 	}
 	req.Nickname = &row.Nickname
+	_, err = f.parents.UpdateParent(f.ctx, kg, admin, uid, req, "", "")
+	require.ErrorIs(t, err, ErrDedicatedContactChanged)
+	require.NotNil(t, row.Contact)
+	req.AuthVersion = &row.Contact.AuthVersion
+	req.StudentBindings[0].ClassID = f.classA.ID
+	_, err = f.parents.UpdateParent(f.ctx, kg, admin, uid, req, "", "")
+	require.ErrorIs(t, err, ErrParentBindingForbidden)
+	require.NoError(t, f.db.Model(&roleRow).Update("admin_role", "super_admin").Error)
+	for _, classID := range []uint64{0, f.classA.ID + 1} {
+		req.StudentBindings[0].ClassID = classID
+		_, err = f.parents.UpdateParent(f.ctx, kg, admin, uid, req, "", "")
+		require.ErrorIs(t, err, ErrDedicatedContactChanged)
+	}
+	req.StudentBindings[0].ClassID = f.classA.ID
 	_, err = f.parents.UpdateParent(f.ctx, kg, admin, uid, req, "", "")
 	require.NoError(t, err)
 	var account domain.User
@@ -276,4 +295,57 @@ func TestDedicatedContactLegacyReviewVersion(t *testing.T) {
 			require.Equal(t, ContactState{Confirmed: true, AuthVersion: want + 1}, state)
 		})
 	}
+}
+
+// Correcting a pending record must not silently change another child. Use the
+// same data for the positive case so that rejected attempts cannot hide a write.
+func TestDedicatedParentEditCorrectsOnlyOneLink(t *testing.T) {
+	f := setupContacts(t)
+	admin, kg := f.actor.AdminUserID, f.kgA.ID
+	uid := seedLegacyContact(t, f, "parent", "")
+	db, ctx := f.db, f.ctx
+	require.NoError(t, db.Model(&domain.UserRole{}).Where("kindergarten_id=? AND user_id=? AND role='admin'", kg, admin).Update("admin_role", "super_admin").Error)
+	newChild := func(name string) domain.Student {
+		t.Helper()
+		child := domain.Student{KindergartenID: kg, ClassID: f.classA.ID, Name: name, Status: 1, Birthday: time.Now(), EnrollDate: time.Now(), StudentNo: name}
+		require.NoError(t, db.Create(&child).Error)
+		return child
+	}
+	sibling, corrected := newChild("sibling"), newChild("corrected")
+	retained := domain.StudentParent{StudentID: sibling.ID, UserID: uid, Relation: domain.RelationFather, IsPrimary: true}
+	require.NoError(t, db.Create(&retained).Error)
+	snapshot, err := f.parents.GetParent(ctx, kg, uid)
+	require.NoError(t, err)
+	require.Len(t, snapshot.Children, 2)
+	require.Equal(t, &ContactState{}, snapshot.Contact)
+	next := studentBindingItem{StudentID: corrected.ID, ClassID: corrected.ClassID, Relation: "mother"}
+	keep := studentBindingItem{StudentID: sibling.ID, Relation: "father", IsPrimary: true}
+	update := func(items ...studentBindingItem) error {
+		_, err := f.parents.UpdateParent(ctx, kg, admin, uid, UpdateParentReq{
+			AuthVersion: &snapshot.Contact.AuthVersion, Nickname: &snapshot.Nickname, StudentBindings: items,
+		}, "", "")
+		return err
+	}
+	other := keep
+	other.IsPrimary = false
+	require.ErrorIs(t, update(next), ErrDedicatedContactChanged)
+	require.ErrorIs(t, update(next, other), ErrDedicatedContactChanged)
+	other.IsPrimary, other.Relation = true, "other"
+	require.ErrorIs(t, update(other, next), ErrDedicatedContactChanged)
+	for _, child := range snapshot.Children {
+		if child.StudentID != sibling.ID {
+			original := studentBindingItem{StudentID: child.StudentID, Relation: "mother"}
+			require.ErrorIs(t, update(next, keep, original), ErrDedicatedContactChanged)
+		}
+	}
+	unchanged, err := f.parents.GetParent(ctx, kg, uid)
+	require.NoError(t, err)
+	require.Equal(t, snapshot, unchanged)
+	require.NoError(t, update(next, keep))
+	require.NoError(t, db.First(&domain.StudentParent{}, retained.ID).Error)
+	after, err := f.parents.GetParent(ctx, kg, uid)
+	require.NoError(t, err)
+	require.Equal(t, &ContactState{AuthVersion: 1}, after.Contact)
+	require.Len(t, after.Children, 2)
+	require.ErrorIs(t, update(next, keep), ErrDedicatedContactChanged)
 }

@@ -33,6 +33,7 @@ export function useAdminLogout() {
   const session = createNuxtAdminSession()
 
   return createSessionLogout({
+    domain: 'admin',
     transport: createLogoutTransport({
       client: useHttp().raw,
       logoutPath: ADMIN_AUTH_LOGOUT_PATH,
@@ -40,12 +41,14 @@ export function useAdminLogout() {
       skipRefreshFlag: 'skipAdminAuthRefresh',
     }),
     session: {
+      getSessionVersion: session.getSessionVersion,
+      ownsSession: session.ownsSession,
       getAccessToken: session.getAccessToken,
       getRefreshToken: session.getRefreshToken,
       saveTokens: session.saveTokens,
       // 清 Pinia 同时清 Cookie 与权限缓存；不能用 setSession 反向覆盖。
       clearSession: () => auth.clearSession(),
-      redirectToLogin: () => navigateTo(ADMIN_LOGIN_PAGE_PATH),
+      redirectToLogin: async () => { await navigateTo(ADMIN_LOGIN_PAGE_PATH) },
     },
     notifyWarning: (message) => ElMessage.warning(message),
     logError: (error) => console.error('[auth] admin logout failed', error),
@@ -57,6 +60,7 @@ export function usePlatformLogout() {
   const session = createNuxtPlatformSession()
 
   return createSessionLogout({
+    domain: 'platform',
     transport: createLogoutTransport({
       client: usePlatformHttp().raw,
       logoutPath: PLATFORM_AUTH_LOGOUT_PATH,
@@ -64,6 +68,8 @@ export function usePlatformLogout() {
       skipRefreshFlag: 'skipPlatformAuthRefresh',
     }),
     session: {
+      getSessionVersion: session.getSessionVersion,
+      ownsSession: session.ownsSession,
       getAccessToken: session.getAccessToken,
       getRefreshToken: session.getRefreshToken,
       saveTokens: session.saveTokens,
@@ -71,7 +77,7 @@ export function usePlatformLogout() {
         session.clearSession()
         if (typeof localStorage !== 'undefined') localStorage.removeItem('platform_user_name')
       },
-      redirectToLogin: () => navigateTo('/platform/login'),
+      redirectToLogin: async () => { await navigateTo('/platform/login') },
     },
     notifyWarning: (message) => ElMessage.warning(message),
     logError: (error) => console.error('[auth] platform logout failed', error),

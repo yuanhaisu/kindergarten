@@ -1,8 +1,12 @@
 import { usePlatformHttp } from '~/composables/usePlatformHttp'
+import type { KindergartenListQuery } from '~/utils/platformKindergarten'
 import type { Paged } from './types'
 
 export interface PlatformKindergartenRow {
   id: number
+  app_channel?: 'shared' | 'dedicated' | 'group'
+  pair_registered?: boolean
+  business_open?: boolean
   name: string
   principal: string
   status: 'active' | 'suspended'
@@ -46,7 +50,7 @@ export interface OnboardKindergartenResult {
   public_code?: string
 }
 
-export function listKindergartens(params: Record<string, unknown>) {
+export function listKindergartens(params: KindergartenListQuery) {
   return usePlatformHttp().get<Paged<PlatformKindergartenRow>>('/platform/kindergartens', { params })
 }
 
@@ -55,9 +59,9 @@ export function getKindergarten(id: number) {
 }
 
 export function onboardKindergarten(body: Record<string, unknown>) {
-  return usePlatformHttp().post<OnboardKindergartenResult>('/platform/kindergartens', body)
+  return usePlatformHttp().post<OnboardKindergartenResult>('/platform/kindergartens', body, { noPlatformAuthReplay: true })
 }
 
 export function setKindergartenStatus(id: number, status: string) {
-  return usePlatformHttp().patch(`/platform/kindergartens/${id}/status`, { status })
+  return usePlatformHttp().patch(`/platform/kindergartens/${id}/status`, { status }, { noPlatformAuthReplay: true })
 }
