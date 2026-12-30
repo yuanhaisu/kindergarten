@@ -31,7 +31,7 @@ fixture() {
 }
 
 deploy() {
-  run_capture bash -s -- staging "$1" "$TEST_TMP/site.tar.gz" "$2" "$3" < "$scripts_dir/deploy.sh"
+  run_capture bash -s -- staging "$1" "${4:-$TEST_TMP/site.tar.gz}" "$2" "$3" < "$scripts_dir/deploy.sh"
 }
 
 assert_rejected_before_migration() {
@@ -43,6 +43,40 @@ assert_rejected_before_migration() {
   assert_file_content "$root/website/current/index.html" original
   [[ ! -e "$root/.release-images/next" ]] || fail "unverified release published"
 }
+
+mkdir "$TEST_TMP/assets-only"
+echo asset > "$TEST_TMP/assets-only/style.css"
+tar -czf "$TEST_TMP/no-index.tar.gz" -C "$TEST_TMP/assets-only" .
+for part in admin website; do
+  echo "== deploy: reject a valid $part archive without an entry page before changing the site"
+  fixture "missing-$part-index"
+  if [[ $part == admin ]]; then
+    deploy next "$DIGEST" "$TEST_TMP/site.tar.gz" "$TEST_TMP/no-index.tar.gz"
+  else
+    deploy next "$DIGEST" "$TEST_TMP/no-index.tar.gz"
+  fi
+  assert_rc 1
+  assert_output_contains "$part artifact must contain"
+  assert_output_contains 'index.html'
+  assert_rejected_before_migration
+  assert_log_absent 'ln -sfn'
+  [[ ! -e "$root/admin/releases/next" && ! -e "$root/website/releases/next" ]] || fail 'incomplete static release left on disk'
+done
+
+echo "== deploy: a first site with a linked entry page cannot publish a release"
+mkdir "$TEST_TMP/linked-entry" "$TEST_TMP/first-site"
+echo candidate > "$TEST_TMP/linked-entry/entry.html"
+"$REAL_LN" -s entry.html "$TEST_TMP/linked-entry/index.html"
+tar -czf "$TEST_TMP/linked-entry.tar.gz" -C "$TEST_TMP/linked-entry" .
+KINDERGARTEN_ROOT="$TEST_TMP/first-site"
+: > "$STUB_LOG"
+deploy next "$DIGEST" "$TEST_TMP/site.tar.gz" "$TEST_TMP/linked-entry.tar.gz"
+assert_rc 1
+assert_output_contains 'index.html'
+assert_log_absent 'compose --profile migrate run'
+assert_log_absent 'compose up'
+assert_log_absent 'ln -sfn'
+[[ -z $(find "$KINDERGARTEN_ROOT" -type f -o -type l) ]] || fail 'incomplete first site left files on disk'
 
 echo "== deploy: retrying the same tag and digest must not overwrite active assets"
 fixture retry
@@ -74,11 +108,13 @@ assert_file_content "$root/website/current/index.html" original
 assert_file_content "$root/website/releases/next/index.html" independent
 
 echo "== deploy: an unrestored admin must not be paired with the previous API"
-echo 'incomplete archive' > "$TEST_TMP/broken.tar.gz"
 export REAL_LN
 write_stub ln <<'STUB'
 #!/usr/bin/env bash
 printf 'ln %s\n' "$*" >> "$STUB_LOG"
+if [[ $* == *"/website/releases/next "*/website/current ]]; then
+  exit 22
+fi
 if [[ $* == *"/admin/releases/live "*/admin/current ]]; then
   exit "$RESTORE_RC"
 fi
@@ -88,7 +124,7 @@ STUB
 for RESTORE_RC in 22 0; do
   export RESTORE_RC
   fixture "restore-$RESTORE_RC"
-  deploy next "$DIGEST" "$TEST_TMP/broken.tar.gz"
+  deploy next "$DIGEST" "$TEST_TMP/site.tar.gz"
   assert_rc 1
   assert_log_contains "compose up -d --pull never --no-build api digest=$DIGEST"
   assert_log_absent "compose up -d --pull never --no-build api digest=$OLD_DIGEST"
@@ -109,6 +145,45 @@ prepare_rollback() {
   done
   write_image_record "$root" staging next "$DIGEST"
 }
+
+assert_rollback_keeps_live() {
+  run_capture bash -s -- staging next < "$scripts_dir/rollback.sh"
+  assert_rc 1
+  assert_log_absent 'ln -sfn'
+  assert_log_absent 'compose up'
+  assert_file_content "$root/.current_tag" live
+  assert_file_content "$root/.release-images/next" "staging next $DIGEST"
+  assert_file_content "$root/admin/current/index.html" original
+  assert_file_content "$root/website/current/index.html" original
+}
+
+for part in admin website; do
+  echo "== rollback: reject $part when the release has no entry page"
+  fixture "rollback-missing-$part"
+  prepare_rollback
+  rm "$root/$part/releases/next/index.html"
+  assert_rollback_keeps_live
+  assert_output_contains "$part release must contain"
+  assert_output_contains 'index.html'
+done
+
+echo "== rollback: reject a linked website release even when its target has an entry page"
+fixture rollback-linked-website
+prepare_rollback
+mv "$root/website/releases/next" "$root/website/releases/other"
+"$REAL_LN" -s other "$root/website/releases/next"
+assert_rollback_keeps_live
+assert_output_contains 'invalid website release directory'
+
+echo "== rollback: keep a separately managed website when the target only has admin assets"
+fixture rollback-admin-only
+prepare_rollback
+mv "$root/website/releases/next" "$root/website/releases/other"
+run_capture bash -s -- staging next < "$scripts_dir/rollback.sh"
+assert_rc 0
+assert_file_content "$root/.current_tag" next
+assert_file_content "$root/admin/current/index.html" candidate
+assert_file_content "$root/website/current/index.html" original
 
 for operation in rollback deploy; do
   for part in admin website; do

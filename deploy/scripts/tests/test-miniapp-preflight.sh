@@ -32,10 +32,11 @@ export KINDERGARTEN_DEPLOY_ENV="$TEST_TMP/deploy.env"
 write_valid_deploy_env "$KINDERGARTEN_DEPLOY_ENV"
 for part in admin website; do
   mkdir -p "$KINDERGARTEN_ROOT/$part/releases/old"
+  echo old > "$KINDERGARTEN_ROOT/$part/releases/old/index.html"
   "$REAL_LN" -s releases/old "$KINDERGARTEN_ROOT/$part/current"
 done
 echo old > "$KINDERGARTEN_ROOT/.current_tag"
-touch "$TEST_TMP/dummy.tar"
+tar -czf "$TEST_TMP/dummy.tar" -C "$KINDERGARTEN_ROOT/admin/releases/old" .
 check="compose run --rm --pull missing --no-deps --entrypoint /app/kindergarten-check-miniapps api"
 for target in prod staging; do
   export FIXTURE_MINIAPP_PROFILE=shared-staging

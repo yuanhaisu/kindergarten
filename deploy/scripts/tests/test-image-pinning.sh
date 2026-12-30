@@ -114,9 +114,14 @@ assert_log_absent "$OLD_DIGEST"
 
 echo "== deploy: a failed version marker must restore the prior API and not publish history"
 : > "$STUB_LOG"
+REAL_MV=$(command -v mv)
+export REAL_MV
 write_stub mv <<'STUB'
 #!/usr/bin/env bash
-exit 1
+if [[ ${@: -1} == .current_tag ]]; then
+  exit 1
+fi
+exec "$REAL_MV" "$@"
 STUB
 run_capture bash -s -- staging next "$TEST_TMP/admin.tar.gz" "$OLD_DIGEST" < "$scripts_dir/deploy.sh"
 assert_rc 1

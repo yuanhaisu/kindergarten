@@ -119,12 +119,22 @@ fi
 
 # 先核对全部待切入口。实目录会让 ln 在其下另建链接，损坏链接则没有可核对的原目标。
 parts=(admin)
-if [[ -d website/releases/$tag ]]; then
+if [[ -e website/releases/$tag || -L website/releases/$tag ]]; then
   parts+=(website)
 else
   echo "website release not found: $root/website/releases/$tag (keep current)" >&2
 fi
 for part in "${parts[@]}"; do
+  release="$root/$part/releases/$tag"
+  if [[ ! -d $release || -L $release ]]; then
+    echo "!! invalid $part release directory: $release; refusing to roll back" >&2
+    exit 1
+  fi
+  index="$release/index.html"
+  if [[ ! -f $index || -L $index || ! -r $index || ! -s $index ]]; then
+    echo "!! $part release must contain a readable, nonempty regular index.html: $release" >&2
+    exit 1
+  fi
   link="$root/$part/current"
   if [[ ( -e $link || -L $link ) && ( ! -L $link || ! -d $link ) ]]; then
     echo "!! invalid static link: $link" >&2
