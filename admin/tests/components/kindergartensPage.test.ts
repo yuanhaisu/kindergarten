@@ -1,8 +1,10 @@
 import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { stubNuxtPageMeta, stubResizeObserver } from '../helpers/stubs'
 import { flushPromises, mount } from '@vue/test-utils'
-import { computed, onMounted, reactive, ref } from 'vue'
+import { createPinia } from 'pinia'
+import { computed, onMounted, reactive, ref, type Ref } from 'vue'
 import type { PairDetails } from '~/api/platform/miniapps'
+import { usePlatformAuthStore } from '~/stores/platformAuth'
 
 /**
  * 平台园所页的家长入口码交付（#204）：
@@ -88,6 +90,14 @@ beforeAll(async () => {
 })
 
 beforeEach(() => {
+  const cookies = new Map<string, Ref<string | null>>()
+  vi.stubGlobal('useCookie', (name: string) => {
+    const existing = cookies.get(name)
+    if (existing) return existing
+    const cookie = ref<string | null>(null)
+    cookies.set(name, cookie)
+    return cookie
+  })
   document.body.innerHTML = ''
   removeClipboard()
   listKindergartens.mockReset().mockResolvedValue({ list: [listRow], total: 1, page: 1, page_size: 20 })
@@ -107,8 +117,8 @@ afterEach(() => {
   }
 })
 
-function mountPage() {
-  return mount(Page, { global: { plugins: [ElementPlus] } })
+function mountPage(pinia = createPinia()) {
+  return mount(Page, { global: { plugins: [ElementPlus, pinia] } })
 }
 
 function pageText(wrapper: ReturnType<typeof mountPage>): string {
@@ -176,10 +186,10 @@ const registered = {
 }
 const pairURL = '/platform/kindergartens/7/miniapps'
 
-async function openPair(state: unknown) {
+async function openPair(state: unknown, pinia = createPinia()) {
   listKindergartens.mockResolvedValue({ list: [{ ...listRow, app_channel: 'dedicated' }], total: 1 })
   platform.get.mockResolvedValue(state)
-  const wrapper = mountPage()
+  const wrapper = mountPage(pinia)
   await flushPromises()
   clickButton(wrapper, '管理双端')
   await flushPromises()
@@ -254,6 +264,93 @@ describe('按园管理双端', () => {
   }
   const writeReason = (wrapper: ReturnType<typeof mountPage>) =>
     wrapper.get('input[aria-label="操作原因"]').setValue('核实本园变更')
+
+  describe('双端表单账号边界', () => {
+    const original = { token: 'dummy-access-a', refresh_token: 'dummy-refresh-a' }
+    const replacement = { token: 'dummy-access-b', refresh_token: 'dummy-refresh-b' }
+    const renewed = { token: 'dummy-access-rotated', refresh_token: 'dummy-refresh-rotated' }
+    const scenarios = [
+      { action: '登记', change: '换账号' },
+      { action: '停用老师端', change: '换账号' },
+      { action: '登记', change: '续期' },
+      { action: '停用老师端', change: '续期' },
+    ] as const
+
+    it.each(scenarios)('$action 确认前发生 $change', async ({ action, change }) => {
+      const pinia = createPinia()
+      const auth = usePlatformAuthStore(pinia)
+      expect(auth.setSession(original)).toBe(true)
+      const register = action === '登记'
+      const state = register ? emptyPair : ready
+      const result = register ? registered : {
+        ...ready, revision: ready.revision + 1, teacher: { ...ready.teacher, suspended: true },
+      }
+      const writes: { url: string; token: string | null }[] = []
+      const send = register ? platform.put : platform.post
+      send.mockImplementation(async (url: string) => {
+        writes.push({ url, token: auth.getAccessToken() })
+        return result
+      })
+      const wrapper = await openPair(state, pinia)
+      try {
+        if (register) {
+          await wrapper.get('input[aria-label="老师端名称"]').setValue(registered.teacher.name)
+          await wrapper.get('input[aria-label="老师端 AppID"]').setValue(registered.teacher.app_id)
+          await wrapper.get('input[aria-label="家长端名称"]').setValue(registered.parent.name)
+          await wrapper.get('input[aria-label="家长端 AppID"]').setValue(registered.parent.app_id)
+        } else {
+          clickButton(wrapper, action)
+          await flushPromises()
+        }
+        await writeReason(wrapper)
+        const confirmation = () => wrapper.findAll('button').find(item => item.text().trim() === '确认' + action)
+        expect(confirmation()).toBeDefined()
+        expect(writes).toEqual([])
+
+        if (change === '换账号') {
+          expect(auth.clearSession()).toBe(true)
+          expect(auth.setSession(replacement)).toBe(true)
+          expect(auth.getAccessToken()).toBe(replacement.token)
+          await flushPromises()
+          confirmation()?.element.click()
+          await flushPromises()
+          expect.soft(writes).toEqual([])
+          expect(wrapper.findAllComponents({ name: 'ElDrawer' }).some(item => item.props('title') === '专属小程序')).toBe(false)
+        } else {
+          auth.saveTokens(renewed)
+          expect(auth.getAccessToken()).toBe(renewed.token)
+          await flushPromises()
+          clickButton(wrapper, '确认' + action)
+          await flushPromises()
+          expect(writes).toEqual([{ url: register ? pairURL : pairURL + '/actions', token: renewed.token }])
+          expect(send.mock.calls[0]?.[1]).toMatchObject({ reason: '核实本园变更' })
+        }
+      } finally {
+        wrapper.unmount()
+      }
+    })
+
+    it('换账号后从仍打开的旧园所页不能再进入双端抽屉', async () => {
+      const pinia = createPinia()
+      const auth = usePlatformAuthStore(pinia)
+      expect(auth.setSession(original)).toBe(true)
+      listKindergartens.mockResolvedValue({ list: [{ ...listRow, app_channel: 'dedicated' }], total: 1 })
+      platform.get.mockResolvedValue(emptyPair)
+      const wrapper = mountPage(pinia)
+      try {
+        await flushPromises()
+        expect(auth.clearSession()).toBe(true)
+        expect(auth.setSession(replacement)).toBe(true)
+        await flushPromises()
+        expect(wrapper.text()).toContain('阳光幼儿园')
+        clickButton(wrapper, '管理双端')
+        await flushPromises()
+        expect(platform.get).not.toHaveBeenCalled()
+      } finally {
+        wrapper.unmount()
+      }
+    })
+  })
 
   it('核验前拦截原因中的敏感资料，保留正常的工单号、版本及轮换说明', async () => {
     const wrapper = await openPair(registered)

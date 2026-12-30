@@ -4,19 +4,14 @@ import axios, {
   type AxiosRequestConfig,
   type AxiosResponse,
 } from 'axios'
+import { defineStore } from 'pinia'
+import { usePlatformAuthStore } from '~/stores/platformAuth'
 import type { ApiEnvelope } from '~/types/api'
 import {
   PLATFORM_AUTH_LOGIN_PATH,
   PLATFORM_AUTH_REFRESH_PATH,
   type PlatformAuthTokens,
 } from '~/api/platform/types'
-import {
-  PLATFORM_REFRESH_COOKIE,
-  PLATFORM_REFRESH_MAX_AGE,
-  PLATFORM_TOKEN_COOKIE,
-  PLATFORM_TOKEN_MAX_AGE,
-  buildAuthCookieOptions,
-} from '~/utils/authCookie'
 
 declare module 'axios' {
   interface AxiosRequestConfig {
@@ -26,19 +21,15 @@ declare module 'axios' {
     platformAuthRetried?: boolean
     /** 写操作必须由操作人核对后重新发起。照常携带认证，401 时直接回登录页。 */
     noPlatformAuthReplay?: boolean
+    /** 仅在本地判断请求、重放和响应是否仍属于原操作人。 */
+    platformSessionVersion?: number
   }
-}
-
-let platformClient: AxiosInstance | null = null
-
-if (import.meta.hot) {
-  import.meta.hot.dispose(() => {
-    platformClient = null
-  })
 }
 
 /** 平台会话的读写与跳转；拦截器只依赖这个接口，便于单测注入替身。 */
 export interface PlatformSessionAdapter {
+  getSessionVersion?(): number
+  ownsSession?(): boolean
   getAccessToken(): string | null
   getRefreshToken(): string | null
   saveTokens(tokens: PlatformAuthTokens): void
@@ -125,60 +116,67 @@ export function createPlatformHttpClient(options: CreatePlatformHttpOptions): Ax
     ...(options.adapter ? { adapter: options.adapter } : {}),
   })
 
-  let refreshPromise: Promise<void> | null = null
+  const currentLogin = (version?: number) =>
+    (version === undefined || version === session.getSessionVersion?.()) && session.ownsSession?.() !== false
+  const refreshes = new Map<number | undefined, Promise<void>>()
 
-  async function performRefresh(): Promise<void> {
+  async function performRefresh(version?: number): Promise<void> {
     try {
       const refreshToken = session.getRefreshToken()
       if (!refreshToken) throw unauthorizedError()
       const res = await client.post<PlatformAuthTokens>(
         PLATFORM_AUTH_REFRESH_PATH,
         { refresh_token: refreshToken },
-        { skipPlatformAuthRefresh: true },
+        { skipPlatformAuthRefresh: true, platformSessionVersion: version },
       )
       const tokens = res.data
-      if (!tokens || typeof tokens !== 'object' || !tokens.token) {
+      if (!currentLogin(version) || !tokens || typeof tokens !== 'object' || !tokens.token) {
         throw unauthorizedError()
       }
       session.saveTokens(tokens)
     } catch (err) {
       // 单飞体内只执行一次：并发等待者不会再各自清态/跳转。
-      session.clearSession()
-      session.redirectToLogin()
+      if (currentLogin(version)) {
+        session.clearSession()
+        session.redirectToLogin()
+      }
       throw err
     }
   }
 
-  function refreshOnce(): Promise<void> {
-    if (!refreshPromise) {
-      refreshPromise = performRefresh().finally(() => {
-        refreshPromise = null
-      })
-    }
-    return refreshPromise
+  function refreshOnce(version?: number): Promise<void> {
+    const pending = refreshes.get(version)
+    if (pending) return pending
+    const next = performRefresh(version).finally(() => refreshes.delete(version))
+    refreshes.set(version, next)
+    return next
   }
 
   client.interceptors.request.use((req) => {
-    if (req.skipPlatformAuthRefresh) return req
+    if (!currentLogin(req.platformSessionVersion)) throw unauthorizedError()
+    req.platformSessionVersion = session.getSessionVersion?.()
+    if (req.skipPlatformAuthRefresh || req.url === PLATFORM_AUTH_LOGIN_PATH) return req
     const token = session.getAccessToken()
     if (token) {
       req.headers.Authorization = `Bearer ${token}`
     }
     return req
-  })
+  }, (error) => { throw error }, { synchronous: true })
 
   client.interceptors.response.use(
     (res) => {
+      if (!currentLogin(res.config.platformSessionVersion)) throw unauthorizedError()
       res.data = unwrapEnvelope(res.data)
       return res
     },
     async (err) => {
       const status = err.response?.status
       const config = err.config as AxiosRequestConfig | undefined
+      if (!currentLogin(config?.platformSessionVersion)) throw unauthorizedError()
 
       if (status === 401 && shouldAttemptRefresh(config, session)) {
         try {
-          await refreshOnce()
+          await refreshOnce(config?.platformSessionVersion)
         } catch (refreshErr) {
           throw wrapError(refreshErr)
         }
@@ -199,28 +197,14 @@ export function createPlatformHttpClient(options: CreatePlatformHttpOptions): Ax
 }
 
 export function createNuxtPlatformSession(): PlatformSessionAdapter {
-  const accessCookie = () =>
-    useCookie<string | null>(
-      PLATFORM_TOKEN_COOKIE,
-      buildAuthCookieOptions({ maxAge: PLATFORM_TOKEN_MAX_AGE }),
-    )
-  const refreshCookie = () =>
-    useCookie<string | null>(
-      PLATFORM_REFRESH_COOKIE,
-      buildAuthCookieOptions({ maxAge: PLATFORM_REFRESH_MAX_AGE }),
-    )
-
+  const auth = usePlatformAuthStore()
   return {
-    getAccessToken: () => accessCookie().value ?? null,
-    getRefreshToken: () => refreshCookie().value ?? null,
-    saveTokens: (tokens) => {
-      accessCookie().value = tokens.token
-      if (tokens.refresh_token) refreshCookie().value = tokens.refresh_token
-    },
-    clearSession: () => {
-      accessCookie().value = null
-      refreshCookie().value = null
-    },
+    getSessionVersion: () => auth.sessionVersion,
+    ownsSession: auth.ownsSession,
+    getAccessToken: auth.getAccessToken,
+    getRefreshToken: auth.getRefreshToken,
+    saveTokens: auth.saveTokens,
+    clearSession: auth.clearSession,
     redirectToLogin: () => {
       const route = useRoute()
       if (route.path !== '/platform/login') {
@@ -257,19 +241,16 @@ function createHttpMethods(client: AxiosInstance): PlatformHttp {
   }
 }
 
-/**
- * 平台方 HTTP 客户端。与园所后台的 `useHttp` 是两套独立登录态：
- * 凭证放在 `platform_token` / `platform_refresh`，访问凭证过期时单飞续期（ADR-0014）。
- */
-export function usePlatformHttp(): PlatformHttp {
+// 每个应用实例独立保留拦截器和续期任务，避免模块单例跨会话共享。
+const usePlatformClient = defineStore('platform-http', () => {
   const config = useRuntimeConfig()
+  const http = createHttpMethods(createPlatformHttpClient({
+    baseURL: config.public.apiBase as string,
+    session: createNuxtPlatformSession(),
+  }))
+  return { getHttp: () => http }
+})
 
-  if (!platformClient) {
-    platformClient = createPlatformHttpClient({
-      baseURL: config.public.apiBase as string,
-      session: createNuxtPlatformSession(),
-    })
-  }
-
-  return createHttpMethods(platformClient)
+export function usePlatformHttp(): PlatformHttp {
+  return usePlatformClient().getHttp()
 }

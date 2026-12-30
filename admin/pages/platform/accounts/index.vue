@@ -38,7 +38,7 @@
       </el-table-column>
       <el-table-column label="状态" width="90">
         <template #default="{ row }">
-          <el-tag :type="row.status === 'enabled' ? 'success' : ''" size="small">
+          <el-tag :type="row.status === 'enabled' ? 'success' : 'primary'" size="small">
             {{ row.status === 'enabled' ? '启用' : '停用' }}
           </el-tag>
         </template>
@@ -48,13 +48,13 @@
       </el-table-column>
       <el-table-column label="操作" width="180">
         <template #default="{ row }">
-          <el-button link type="primary" @click="openReset(row as { id: number; username: string })">
+          <el-button link type="primary" @click="openReset(row)">
             重置密码
           </el-button>
           <el-button
             link
             :type="row.status === 'enabled' ? 'danger' : 'success'"
-            @click="toggleStatus(row as { id: number; status: string; username: string })"
+            @click="toggleStatus(row)"
           >
             {{ row.status === 'enabled' ? '停用' : '启用' }}
           </el-button>
@@ -137,11 +137,13 @@ import {
   type PlatformAccountRow,
 } from '~/api/platform/accounts'
 import { buildAccountListQuery, validatePlatformPassword } from '~/utils/platformAccount'
-import { PLATFORM_TOKEN_COOKIE, buildAuthCookieOptions } from '~/utils/authCookie'
+import { usePlatformAuthStore } from '~/stores/platformAuth'
 import { formatDate } from '~/utils/format'
 
 definePageMeta({ layout: 'platform' })
 
+const auth = usePlatformAuthStore()
+const sessionVersion = auth.sessionVersion
 const keyword = ref('')
 const page = ref(1)
 const pageSize = ref(20)
@@ -192,9 +194,8 @@ function passwordValidator(_rule: unknown, value: unknown, callback: (error?: Er
 async function load() {
   loading.value = true
   try {
-    const data = await listAccounts(
-      buildAccountListQuery({ page: page.value, pageSize: pageSize.value, keyword: keyword.value }),
-    )
+    const query = buildAccountListQuery({ page: page.value, pageSize: pageSize.value, keyword: keyword.value })
+    const data = await listAccounts({ ...query })
     rows.value = data.list || []
     total.value = data.total || 0
   } catch (e) {
@@ -221,7 +222,7 @@ function openCreate() {
 
 async function submitCreate() {
   const valid = await createFormRef.value?.validate().catch(() => false)
-  if (!valid) return
+  if (!valid || !auth.ownsSession(sessionVersion)) return
   submitting.value = true
   try {
     await createAccount({
@@ -239,7 +240,7 @@ async function submitCreate() {
   }
 }
 
-function openReset(row: { id: number; username: string }) {
+function openReset(row: PlatformAccountRow) {
   resetTarget.value = row
   resetForm.password = ''
   resetVisible.value = true
@@ -247,7 +248,7 @@ function openReset(row: { id: number; username: string }) {
 
 async function submitReset() {
   const valid = await resetFormRef.value?.validate().catch(() => false)
-  if (!valid || !resetTarget.value) return
+  if (!valid || !resetTarget.value || !auth.ownsSession(sessionVersion)) return
   submitting.value = true
   try {
     await resetAccountPassword(resetTarget.value.id, resetForm.password)
@@ -260,7 +261,7 @@ async function submitReset() {
   }
 }
 
-async function toggleStatus(row: { id: number; status: string; username: string }) {
+async function toggleStatus(row: PlatformAccountRow) {
   const next = row.status === 'enabled' ? 'disabled' : 'enabled'
   if (next === 'disabled') {
     try {
@@ -273,6 +274,7 @@ async function toggleStatus(row: { id: number; status: string; username: string 
       return
     }
   }
+  if (!auth.ownsSession(sessionVersion)) return
   try {
     await setAccountStatus(row.id, next)
     ElMessage.success(next === 'enabled' ? '已启用' : '已停用')
@@ -290,13 +292,13 @@ function openChangeOwnPassword() {
 
 async function submitOwnPassword() {
   const valid = await ownFormRef.value?.validate().catch(() => false)
-  if (!valid) return
+  if (!valid || !auth.ownsSession(sessionVersion)) return
   submitting.value = true
   try {
     await changeOwnPassword(ownForm.old_password, ownForm.new_password)
-    ownVisible.value = false
     // 改密后当前令牌已被服务端作废：清本地登录态并回登录页。
-    useCookie<string | null>(PLATFORM_TOKEN_COOKIE, buildAuthCookieOptions()).value = null
+    if (!auth.clearSession(sessionVersion)) return
+    ownVisible.value = false
     ElMessage.success('密码已修改，请重新登录')
     await navigateTo('/platform/login')
   } catch (e) {

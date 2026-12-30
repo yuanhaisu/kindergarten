@@ -30,7 +30,7 @@
         <template #default="{ row }">
           <template v-if="row.app_channel === 'dedicated'">
             <div>专属 · {{ row.pair_registered ? '已登记' : '待登记' }} · {{ row.business_open ? '已开放' : '未开放' }}</div>
-            <el-button link type="primary" @click="pairTarget = row">管理双端</el-button>
+            <el-button link type="primary" @click="openPair(row)">管理双端</el-button>
           </template>
           <span v-else>{{ row.app_channel === 'shared' ? '共享' : row.app_channel === 'group' ? '集团' : '—' }}</span>
         </template>
@@ -219,8 +219,9 @@
 
 <script setup lang="ts">
 import type { FormInstance, FormRules } from 'element-plus'
-import type { Ref } from 'vue'
+import { onBeforeUnmount, watch, type Ref } from 'vue'
 import MiniappPairDrawer from '~/components/platform/MiniappPairDrawer.vue'
+import { usePlatformAuthStore } from '~/stores/platformAuth'
 import {
   getKindergarten,
   listKindergartens,
@@ -240,6 +241,15 @@ import { formatMoney } from '~/utils/format'
 
 definePageMeta({ layout: 'platform' })
 
+const auth = usePlatformAuthStore()
+const sessionVersion = auth.sessionVersion
+let disposed = false
+onBeforeUnmount(() => { disposed = true })
+
+function ownsPageSession() {
+  return !disposed && auth.ownsSession(sessionVersion)
+}
+
 const keyword = ref('')
 const statusFilter = ref('')
 const page = ref(1)
@@ -248,6 +258,14 @@ const total = ref(0)
 const rows = ref<PlatformKindergartenRow[]>([])
 const pairTarget = ref<PlatformKindergartenRow | null>(null)
 const loading = ref(false)
+
+watch(() => auth.sessionVersion, () => {
+  pairTarget.value = null
+}, { flush: 'sync' })
+
+function openPair(row: PlatformKindergartenRow) {
+  if (ownsPageSession()) pairTarget.value = row
+}
 
 const createVisible = ref(false)
 const submitting = ref(false)
@@ -351,7 +369,7 @@ function closeCreate() {
 
 async function submitCreate() {
   const valid = await formRef.value?.validate().catch(() => false)
-  if (!valid || submitting.value || !createVisible.value) return
+  if (!valid || submitting.value || !createVisible.value || !ownsPageSession()) return
   submitting.value = true
   const dedicated = form.app_channel === 'dedicated'
   try {
@@ -439,6 +457,7 @@ async function toggleStatus(row: PlatformKindergartenRow) {
       return
     }
   }
+  if (!ownsPageSession()) return
   try {
     await setKindergartenStatus(row.id, next)
     ElMessage.success(next === 'active' ? '已启用' : '已停用')

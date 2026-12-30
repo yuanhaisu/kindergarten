@@ -1,41 +1,11 @@
 import { defineStore } from 'pinia'
-import { effectScope } from 'vue'
 import type { AuthUser, LoginResult } from '~/types/api'
-import {
-  ADMIN_REFRESH_COOKIE,
-  ADMIN_TOKEN_COOKIE,
-  ADMIN_TOKEN_MAX_AGE,
-  buildAuthCookieOptions,
-} from '~/utils/authCookie'
-
-type SessionCookies = { token: string | null; refresh_token: string | null }
-
-// 每次读取浏览器此刻的值。Nuxt 的 Cookie ref 会异步接收其他页签的更新，
-// 不能把 ref 当作登录快照，也不能给每个请求留下永久监听器。
-function sessionCookies(next?: SessionCookies): SessionCookies {
-  const scope = effectScope()
-  try {
-    return scope.run(() => {
-      const access = useCookie<string | null>(
-        ADMIN_TOKEN_COOKIE,
-        buildAuthCookieOptions({ maxAge: ADMIN_TOKEN_MAX_AGE }),
-      )
-      const refresh = useCookie<string | null>(ADMIN_REFRESH_COOKIE, buildAuthCookieOptions())
-      if (next) {
-        access.value = next.token
-        refresh.value = next.refresh_token
-      }
-      return { token: access.value ?? null, refresh_token: refresh.value ?? null }
-    })!
-  } finally {
-    scope.stop()
-  }
-}
+import { sameSession, sessionCookies, type SessionCookies } from '~/utils/sessionCookies'
 
 export const useAuthStore = defineStore('auth', () => {
   const user = ref<AuthUser | null>(null)
   // 刷新页面时从当前 Cookie 初始化。旧页签失去归属后不自动接管新登录。
-  let owned: SessionCookies | null = sessionCookies()
+  let owned: SessionCookies | null = sessionCookies('admin')
 
   // 隐私政策同意状态：登录响应先给一次，路由守卫再用 /common/consent 校准。
   const consentRequired = ref(false)
@@ -55,14 +25,10 @@ export const useAuthStore = defineStore('auth', () => {
 
   function ownsSession(version = sessionVersion.value) {
     if (version !== sessionVersion.value || !owned) return false
-    const current = sessionCookies()
-    if (current.refresh_token === owned.refresh_token) {
-      if (current.token === owned.token) return true
-      // 浏览器清除到期的访问 Cookie 时，仍可用同一份续期凭证恢复。
-      if (!current.token && current.refresh_token) {
-        owned = current
-        return true
-      }
+    const current = sessionCookies('admin')
+    if (sameSession(owned, current)) {
+      owned = current
+      return true
     }
     owned = null
     resetProfile()
@@ -73,7 +39,7 @@ export const useAuthStore = defineStore('auth', () => {
   function setSession(data: LoginResult) {
     if (!ownsSession()) return
     resetProfile()
-    owned = sessionCookies({ token: data.token, refresh_token: data.refresh_token })
+    owned = sessionCookies('admin', { token: data.token, refresh_token: data.refresh_token })
     user.value = data.user
     consentRequired.value = Boolean(data.consent_required)
     currentPolicyVersion.value = data.current_policy_version || ''
@@ -81,7 +47,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   function saveTokens(data: { token: string; refresh_token?: string }) {
     if (!owned || !ownsSession()) return
-    owned = sessionCookies({
+    owned = sessionCookies('admin', {
       token: data.token,
       refresh_token: data.refresh_token || owned.refresh_token,
     })
@@ -90,7 +56,16 @@ export const useAuthStore = defineStore('auth', () => {
   function clearSession() {
     if (!ownsSession()) return
     resetProfile()
-    owned = sessionCookies({ token: null, refresh_token: null })
+    owned = sessionCookies('admin', { token: null, refresh_token: null })
+  }
+
+  function wasSessionCleared(version: number) {
+    // 归属丢失时 owned 为 null。同页清理后还要确认 Cookie 没被其他页签接管。
+    return sessionVersion.value === version + 1
+      && owned !== null
+      && owned.token === null
+      && owned.refresh_token === null
+      && sameSession(owned, sessionCookies('admin'))
   }
 
   async function fetchProfile() {
@@ -140,6 +115,7 @@ export const useAuthStore = defineStore('auth', () => {
     currentPolicyVersion,
     setSession,
     clearSession,
+    wasSessionCleared,
     fetchProfile,
     ensureConsent,
     markConsented,

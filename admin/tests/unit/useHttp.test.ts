@@ -14,7 +14,7 @@ import { useAdminLogout } from '../../composables/useLogout'
 import { useAuthStore } from '../../stores/auth'
 import { usePermissionStore } from '../../stores/permission'
 import type { LoginResult } from '../../types/api'
-import { ADMIN_TOKEN_COOKIE, PLATFORM_REFRESH_COOKIE, PLATFORM_TOKEN_COOKIE } from '../../utils/authCookie'
+import { ADMIN_REFRESH_COOKIE, ADMIN_TOKEN_COOKIE, PLATFORM_REFRESH_COOKIE, PLATFORM_TOKEN_COOKIE } from '../../utils/authCookie'
 import {
   createAdminHttpClient,
   createNuxtAdminSession,
@@ -247,6 +247,102 @@ describe('园所后台登录切换', () => {
     expect(reopened.getAccessToken()).toBe(login(2).token)
     expect(reopened.getRefreshToken()).toBe(login(2).refresh_token)
   }
+
+  describe.each([
+    { name: '查同意状态', url: '/common/consent', load: () => import('../../middleware/auth.global') },
+    { name: '加载权限', url: '/common/user/profile', load: () => import('../../middleware/permission.global') },
+  ])('首次进入学生管理时$name', ({ url, load }) => {
+    const to = { path: '/students', fullPath: '/students?class_id=17#list' } as RouteLocationNormalized
+
+    async function runGuard() {
+      const { default: guard } = await load()
+      return guard(to, {} as RouteLocationNormalized)
+    }
+
+    function openPage(adapter: AxiosAdapter, hasRefresh = true) {
+      const { navigate, warning } = startSession()
+      if (!hasRefresh) useCookie(ADMIN_REFRESH_COOKIE).value = null
+      setActivePinia(createPinia())
+      const auth = useAuthStore()
+      // Nuxt 客户端在中间件内只返回目标，真正的跳转取决于守卫返回值。
+      navigate.mockImplementation((target: unknown) => target)
+      vi.stubGlobal('useRoute', () => to)
+      const raw = createAdminHttpClient({
+        baseURL: '/api/v1', session: createNuxtAdminSession(), adapter,
+      })
+      vi.stubGlobal('useHttp', () => ({ get: async (path: string) => (await raw.get(path)).data }))
+      return { auth, navigate, warning }
+    }
+
+    it.each([false, true])('访问失效且无法续期时返回原页面的登录重定向（有续期凭证：%s）', async hasRefresh => {
+      const requests: string[] = []
+      const { auth, warning } = openPage(adapterOf(config => {
+        requests.push(config.url!)
+        return { status: 401, data: { code: 40100 } }
+      }), hasRefresh)
+
+      const target = await runGuard()
+      expect(requests).toEqual(hasRefresh ? [url, REFRESH_URL] : [url])
+      expect(auth.getAccessToken()).toBeNull()
+      expect(auth.getRefreshToken()).toBeNull()
+      expect(warning).not.toHaveBeenCalled()
+      expect(target).toEqual({ path: '/login', query: { redirect: '/students?class_id=17#list' } })
+    })
+
+    it('正常续期后继续进入原页面', async () => {
+      const profile = {
+        ...login(1).user, roles: [{ role: 'admin', kindergarten_id: 1, permissions: ['student:view'] }],
+      }
+      const { auth, navigate, warning } = openPage(adapterOf(config => {
+        if (config.url === REFRESH_URL) {
+          return { status: 200, data: { code: 0, data: { token: 'renewed', refresh_token: 'next' } } }
+        }
+        if (config.headers.Authorization !== 'Bearer renewed') return { status: 401, data: { code: 40100 } }
+        const data = url === '/common/consent' ? { policy_version: 'v1', consented: true } : profile
+        return { status: 200, data: { code: 0, data } }
+      }))
+
+      expect(await runGuard()).toBeUndefined()
+      expect(auth.getAccessToken()).toBe('renewed')
+      expect(auth.getRefreshToken()).toBe('next')
+      expect(navigate).not.toHaveBeenCalled()
+      expect(warning).not.toHaveBeenCalled()
+    })
+
+    it.each(['原页', '其他标签页'])('%s已换账号时，迟到的 401 取消旧导航且保留新登录', async tab => {
+      let started!: () => void
+      let release!: () => void
+      const waiting = new Promise<void>(resolve => { started = resolve })
+      const response = new Promise<void>(resolve => { release = resolve })
+      const { auth, navigate } = openPage(async config => {
+        started()
+        await response
+        return respond(config, { status: 401, data: { code: 40100 } })
+      })
+
+      const pending = runGuard()
+      await waiting
+      if (tab === '原页') auth.setSession(login(2))
+      else loginInOtherTab()
+      release()
+
+      expect(await pending).toBe(false)
+      expect(navigate).not.toHaveBeenCalled()
+      expectNewLoginIntact()
+    })
+
+    it('网络故障时保留登录并沿用原页面', async () => {
+      const { auth, navigate } = openPage(async () => { throw new AxiosError('Network Error', 'ERR_NETWORK') })
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        expect(await runGuard()).toBeUndefined()
+        expect(auth.getAccessToken()).toBe(login(1).token)
+        expect(navigate).not.toHaveBeenCalled()
+      } finally {
+        error.mockRestore()
+      }
+    })
+  })
 
   afterEach(() => {
     vi.unstubAllGlobals()

@@ -38,21 +38,16 @@
 <script setup lang="ts">
 import type { FormInstance, FormRules } from 'element-plus'
 import { platformLogin } from '~/api/platform/auth'
-import {
-  PLATFORM_REFRESH_COOKIE,
-  PLATFORM_REFRESH_MAX_AGE,
-  PLATFORM_TOKEN_COOKIE,
-  PLATFORM_TOKEN_MAX_AGE,
-  buildAuthCookieOptions,
-} from '~/utils/authCookie'
+import { usePlatformAuthStore } from '~/stores/platformAuth'
 
 definePageMeta({
   layout: 'platform-auth',
   middleware: [
     // 已有登录态时不必再看登录页，直接回看板。
     () => {
-      const token = useCookie<string | null>(PLATFORM_TOKEN_COOKIE, buildAuthCookieOptions())
-      if (token.value) return navigateTo('/platform')
+      const auth = usePlatformAuthStore()
+      if (!auth.ownsSession()) return false
+      if (auth.getAccessToken()) return navigateTo('/platform')
     },
   ],
 })
@@ -60,6 +55,7 @@ definePageMeta({
 const formRef = ref<FormInstance>()
 const loading = ref(false)
 const route = useRoute()
+const auth = usePlatformAuthStore()
 
 const form = reactive({ username: '', password: '' })
 const rules: FormRules = {
@@ -68,24 +64,13 @@ const rules: FormRules = {
 }
 
 async function onSubmit() {
+  const version = auth.sessionVersion
   await formRef.value?.validate().catch(() => Promise.reject())
+  if (!auth.ownsSession(version)) return
   loading.value = true
   try {
     const data = await platformLogin(form.username, form.password)
-    useCookie<string | null>(
-      PLATFORM_TOKEN_COOKIE,
-      buildAuthCookieOptions({ maxAge: PLATFORM_TOKEN_MAX_AGE }),
-    ).value = data.token
-    if (data.refresh_token) {
-      useCookie<string | null>(
-        PLATFORM_REFRESH_COOKIE,
-        buildAuthCookieOptions({ maxAge: PLATFORM_REFRESH_MAX_AGE }),
-      ).value = data.refresh_token
-    }
-    // 顶部账号菜单读取显示名；这只是展示信息，不参与鉴权。
-    if (data.admin) {
-      localStorage.setItem('platform_user_name', data.admin.name || data.admin.username)
-    }
+    if (!auth.setSession(data, version)) return
     const redirect = (route.query.redirect as string) || '/platform'
     await navigateTo(redirect)
   } catch (e: unknown) {
