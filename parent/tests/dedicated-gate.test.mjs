@@ -253,6 +253,78 @@ test("只读相册后多个在读同胞独立核验任务，拒绝旧选择且�
   assert.equal(session.studentId, null)
 })
 
+test("任务选择只暂停旧相册，放弃选人后可从普通入口恢复，已撤销的选择仍须重选", async () => {
+  for (const revoke of [false, true]) {
+    const storage = priorAlbumSelection()
+    const { session, gate, api } = fixture({ list: mixedFamily, storage })
+    session.beginEntry({ path: "pages/tasks/detail", query: { id: "34" } })
+    assert.equal((await gate.open()).stage, "choose")
+    assert.equal(session.studentId, null)
+    if (revoke) api.fetchStudents = async () => ({ data: { list: [mixedFamily[1]] } })
+    session.beginEntry({ query: { scene: "kg_abc123" } })
+    const ordinary = await gate.open()
+    assert.equal(session.entry.taskId, null)
+    if (revoke) {
+      assert.equal(ordinary.stage, "choose")
+      assert.equal(session.studentId, null)
+    } else {
+      assert.deepEqual(ordinary, { stage: "ready", url: "/pages/album/index?student_id=7" })
+    }
+    const later = fixture({ list: revoke ? [mixedFamily[1]] : mixedFamily, storage })
+    later.session.beginEntry({ path: "pages/index/index" })
+    assert.equal((await later.gate.open()).stage, revoke ? "choose" : "ready")
+    assert.equal(later.session.studentId, revoke ? null : 7)
+  }
+})
+
+test("切换在读孩子被拒时重新核对身份和名单，不自动切换或读取任务", async () => {
+  const { session, gate, api, calls } = fixture({ list: mixedFamily.concat({ id: 9 }), storage: priorAlbumSelection() })
+  session.beginEntry({ query: { scene: "kg_abc123&t=34" } })
+  assert.deepEqual((await gate.open()).students.map(child => child.id), [8, 9])
+  const original = api.switchStudent
+  api.switchStudent = async id => {
+    calls.push(["denied", id])
+    throw { code: 40300 }
+  }
+  api.fetchStudents = async () => {
+    calls.push("new list")
+    return { data: { list: [{ id: 9 }] } }
+  }
+  const result = await gate.choose(8)
+  assert.equal(result.stage, "choose")
+  assert.deepEqual(result.students.map(child => child.id), [9])
+  assert.deepEqual(calls, ["login", "consent", "garden", "students", ["denied", 8], "consent", "garden", "new list"])
+  assert.equal(session.studentId, null)
+  assert.equal(session.entry.taskId, 34)
+  await assert.rejects(gate.choose(8))
+  assert.equal(calls.at(-1), "new list")
+  api.switchStudent = original
+  assert.deepEqual(await gate.choose(9), { stage: "ready", url: "/pages/tasks/detail?id=34" })
+  assert.equal(session.studentId, 9)
+})
+
+test("选人拒绝只核对一次，真实授权、版本或名单拒绝仍阻断，迟到的拒绝不能重开入口", async () => {
+  for (const reason of ["policy", "roster", "changed", "expired", "album"]) {
+    const { session, gate, api, calls } = fixture({ list: mixedFamily })
+    session.beginEntry({ path: "pages/index/index" })
+    assert.equal((await gate.open()).stage, "choose")
+    const denied = { code: 40300 }
+    api.switchStudent = async () => {
+      if (reason === "changed") session.beginEntry({ path: "pages/messages/index" })
+      if (reason === "expired") throw { code: 40100 }
+      throw denied
+    }
+    api.fetchStudents = async () => { calls.push("blocked roster"); throw denied }
+    if (reason === "policy") api.getConsentStatus = async () => { calls.push("blocked policy"); throw denied }
+    const code = reason === "changed" ? "SESSION_CHANGED" : reason === "expired" ? 40100 : 40300
+    await assert.rejects(gate.choose(reason === "album" ? 7 : 8), { code })
+    const extraCalls = { policy: ["blocked policy"], roster: ["consent", "blocked roster"], album: ["blocked roster"] }
+    assert.deepEqual(calls.slice(3), extraCalls[reason] || [])
+    assert.equal(session.studentId, null)
+    if (reason === "changed") assert.equal(session.entry.take(), "/pages/messages/index")
+  }
+})
+
 function taskFamily() {
   const h = fixture({ list: [{ id: 7, name: "甲" }, { id: 8, name: "乙" }, { id: 9, album_read_only: true }] })
   h.session.beginEntry({ path: "pages/tasks/detail", query: { id: "34" } })

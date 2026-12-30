@@ -112,9 +112,13 @@ export function createParentSession(app, storage, readMiniProgram) {
     try { return storage.getStorageSync(key) } catch { return null }
   }
 
-  function select(next, requireChoice = false) {
+  function activate(next) {
     if (studentId !== next) invalidate({ changingStudent: true })
     studentId = next
+  }
+
+  function select(next, requireChoice = false) {
+    activate(next)
     if (!credentials) return
     const key = selectionKey()
     const saved = requireChoice ? NEEDS_CHOICE : next
@@ -175,7 +179,9 @@ export function createParentSession(app, storage, readMiniProgram) {
     const saved = studentId || savedChoice()
     // 旧相册选择不能替家长处理新收到的任务。即使仅一名同胞在读，也须主动选择。
     const albumForTask = entry.taskId && !credentials.albumReadOnly && allowed.get(saved) === true
-    if (allowed.has(saved) && !albumForTask) select(saved)
+    // 相册关系仍然有效。放弃本次任务时，普通入口仍可在核验后恢复原选择。
+    if (albumForTask) activate(null)
+    else if (allowed.has(saved)) select(saved)
     else if (saved) select(null, true)
     else select(list.length === 1 ? list[0].id : null)
     return studentId

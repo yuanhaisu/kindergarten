@@ -88,7 +88,17 @@ export function createParentGate(session, api) {
       if (!reselect.ids.includes(id)) throw new Error("请重新选择孩子")
     }
     if (!session.canChoose(id) || !roster.some(child => child.id === id)) throw new Error("请重新选择孩子")
-    const current = await session.confirmStudent(id, api)
+    let current
+    try {
+      current = await session.confirmStudent(id, api)
+    } catch (err) {
+      // 名单展示和确认之间关系可能已变。只重新核对身份、同意与名单，不重放切换。
+      if (err?.code !== 40300) throw err
+      check(version)
+      if (session.isAlbumStudent(id)) throw err
+      session.forgetStudent()
+      return open()
+    }
     check(version)
     session.choose(id, current)
     return ready()
