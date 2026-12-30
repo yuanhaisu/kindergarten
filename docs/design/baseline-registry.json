@@ -518,6 +518,16 @@
         "parent/02-login": "分享任务仅列同园在读孩子。相册旧选择在任务内暂停。选人被拒后复核身份与名单，已绑定会话失效后重登必须手选，不代替家长选择剩余同胞。",
         "parent/22-tasks-detail": "选择前不读取任务。会话未失效时保留原任务，切换请求不自动重放。另开入口、退出或会话失效后不允许旧结果恢复原任务。"
       }
+    },
+    {
+      "version": "teacher-dmp-forward-1230",
+      "snapshot": "teacher-dmp-forward-1230",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "teacher/10-tasks-detail": "已有海报也要重新核对当前任务与配对。超时、换账号、任务变更或撤权时不再转发任务编号。",
+        "teacher/10a-tasks-create": "发布成功页保留通用预览。仅使用当前表单和有效老师会话本次核对通过的任务入口。"
+      }
     }
   ]
 }
