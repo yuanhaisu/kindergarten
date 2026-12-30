@@ -37,12 +37,13 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   function setSession(data: LoginResult) {
-    if (!ownsSession()) return
+    if (!ownsSession()) return false
     resetProfile()
     owned = sessionCookies('admin', { token: data.token, refresh_token: data.refresh_token })
     user.value = data.user
     consentRequired.value = Boolean(data.consent_required)
     currentPolicyVersion.value = data.current_policy_version || ''
+    return true
   }
 
   function saveTokens(data: { token: string; refresh_token?: string }) {
@@ -54,9 +55,10 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   function clearSession() {
-    if (!ownsSession()) return
+    if (!ownsSession()) return false
     resetProfile()
     owned = sessionCookies('admin', { token: null, refresh_token: null })
+    return true
   }
 
   function wasSessionCleared(version: number) {

@@ -20,6 +20,7 @@
 <script setup lang="ts">
 import type { FormInstance, FormRules } from 'element-plus'
 import { loginPassword } from '~/api/auth'
+import { commitSessionChange } from '~/utils/sessionRenewal'
 import { resolveAuthGate } from '~/utils/authFlow'
 import { safeRedirectPath } from '~/utils/authPaths'
 
@@ -44,11 +45,13 @@ const rules: FormRules = {
 }
 
 async function onSubmit() {
+  const version = auth.sessionVersion
   await formRef.value?.validate().catch(() => Promise.reject())
+  if (!auth.ownsSession(version)) return
   loading.value = true
   try {
     const data = await loginPassword({ phone: form.phone, password: form.password })
-    auth.setSession(data)
+    if (!await commitSessionChange('admin', auth, version, () => auth.setSession(data))) return
     // 契约顺序：先同意隐私政策，再完成首登改密，最后才进业务页。
     // 改密是硬门槛（服务端 40303），登录页不再提供可取消的软提示。
     await navigateTo(

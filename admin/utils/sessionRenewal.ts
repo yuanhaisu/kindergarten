@@ -18,6 +18,21 @@ export async function withSessionLock(domain: SessionDomain, work: () => Promise
   return next
 }
 
+// 登录与本人改密的 HTTP 响应到达时，另一页可能仍在续期或退出。
+// 仅把最后的归属检查和同步写入排队，网络请求和后续路由均在锁外。
+export async function commitSessionChange(
+  domain: SessionDomain,
+  session: { ownsSession(version: number): boolean },
+  version: number,
+  write: () => boolean,
+): Promise<boolean> {
+  let committed = false
+  await withSessionLock(domain, async () => {
+    if (session.ownsSession(version)) committed = write()
+  })
+  return committed
+}
+
 interface Tokens {
   token: string
   refresh_token?: string

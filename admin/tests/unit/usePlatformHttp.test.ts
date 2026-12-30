@@ -12,6 +12,7 @@ import type { PlatformAuthTokens } from '../../api/platform/types'
 import { applyPairAction, getPair, registerPair } from '../../api/platform/miniapps'
 import { usePlatformLogout } from '../../composables/useLogout'
 import { usePlatformAuthStore } from '../../stores/platformAuth'
+import { holdSessionQueue } from '../helpers/sessionQueue'
 import {
   ADMIN_REFRESH_COOKIE, ADMIN_TOKEN_COOKIE,
   PLATFORM_REFRESH_COOKIE, PLATFORM_TOKEN_COOKIE,
@@ -504,6 +505,52 @@ describe('平台运营账号与标签页', () => {
       expect(localStorage.getItem('platform_user_name')).toBeNull()
       expect(navigate).toHaveBeenCalledWith('/platform/login')
     } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it.each([
+    ['login', '保持原登录'], ['login', '另一页换号'],
+    ['accounts', '保持原登录'], ['accounts', '另一页换号'],
+  ] as const)('平台 %s 等待同端续期，排队时%s', async (page, outcome) => {
+    const { client, switchTab, navigate } = startTab()
+    if (page === 'login') createNuxtPlatformSession().clearSession()
+    const writes: string[] = []
+    client.defaults.adapter = adapterOf(config => {
+      if (config.method === 'get') return { status: 200, data: { code: 0, data: { list: [] } } }
+      writes.push(config.url!)
+      const data = page === 'login'
+        ? { token: 'dummy-form', refresh_token: 'dummy-form-next', admin: { id: 1, username: 'test-old' } }
+        : { changed: true }
+      return { status: 200, data: { code: 0, data } }
+    })
+    const { wrapper, click, flushPromises } = await mountPage(page)
+    const queue = holdSessionQueue('platform')
+    try {
+      if (page === 'accounts') await click('修改我的密码')
+      await wrapper.findAll('input')[0]!.setValue('Synthetic8')
+      await wrapper.findAll('input')[1]!.setValue('Synthetic9')
+      if (page === 'login') await wrapper.get('form').trigger('submit')
+      else await click('确认修改')
+      await flushPromises()
+      expect(writes).toEqual([page === 'login' ? LOGIN_URL : '/platform/admins/me/password'])
+      expect(navigate).not.toHaveBeenCalled()
+      expect(useCookie(PLATFORM_TOKEN_COOKIE).value).toBe(page === 'login' ? null : 'dummy-access-1')
+      expect(useCookie(PLATFORM_REFRESH_COOKIE).value).toBe(page === 'login' ? null : 'dummy-refresh-1')
+      if (outcome === '另一页换号') switchTab()
+      queue.release()
+      await flushPromises()
+      if (outcome === '另一页换号') {
+        expect(navigate).not.toHaveBeenCalled()
+        expectNewLogin()
+      } else {
+        expect(navigate).toHaveBeenCalledWith(page === 'login' ? '/platform' : '/platform/login')
+        expect(useCookie(PLATFORM_TOKEN_COOKIE).value).toBe(page === 'login' ? 'dummy-form' : null)
+        expect(useCookie(PLATFORM_REFRESH_COOKIE).value).toBe(page === 'login' ? 'dummy-form-next' : null)
+        expect(localStorage.getItem('platform_user_name')).toBe(page === 'login' ? 'test-old' : null)
+      }
+    } finally {
+      queue.restore()
       wrapper.unmount()
     }
   })

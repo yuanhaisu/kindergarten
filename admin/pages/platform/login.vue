@@ -39,6 +39,7 @@
 import type { FormInstance, FormRules } from 'element-plus'
 import { platformLogin } from '~/api/platform/auth'
 import { usePlatformAuthStore } from '~/stores/platformAuth'
+import { commitSessionChange } from '~/utils/sessionRenewal'
 
 definePageMeta({
   layout: 'platform-auth',
@@ -70,7 +71,7 @@ async function onSubmit() {
   loading.value = true
   try {
     const data = await platformLogin(form.username, form.password)
-    if (!auth.setSession(data, version)) return
+    if (!await commitSessionChange('platform', auth, version, () => auth.setSession(data, version))) return
     const redirect = (route.query.redirect as string) || '/platform'
     await navigateTo(redirect)
   } catch (e: unknown) {

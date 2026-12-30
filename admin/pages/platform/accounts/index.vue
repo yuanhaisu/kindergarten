@@ -138,6 +138,7 @@ import {
 } from '~/api/platform/accounts'
 import { buildAccountListQuery, validatePlatformPassword } from '~/utils/platformAccount'
 import { usePlatformAuthStore } from '~/stores/platformAuth'
+import { commitSessionChange } from '~/utils/sessionRenewal'
 import { formatDate } from '~/utils/format'
 
 definePageMeta({ layout: 'platform' })
@@ -297,7 +298,7 @@ async function submitOwnPassword() {
   try {
     await changeOwnPassword(ownForm.old_password, ownForm.new_password)
     // 改密后当前令牌已被服务端作废：清本地登录态并回登录页。
-    if (!auth.clearSession(sessionVersion)) return
+    if (!await commitSessionChange('platform', auth, sessionVersion, () => auth.clearSession(sessionVersion))) return
     ownVisible.value = false
     ElMessage.success('密码已修改，请重新登录')
     await navigateTo('/platform/login')

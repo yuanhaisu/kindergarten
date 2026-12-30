@@ -2,6 +2,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubNuxtPageMeta, stubResizeObserver } from '../helpers/stubs'
 import { flushPromises, mount } from '@vue/test-utils'
 import { reactive, ref } from 'vue'
+import { holdSessionQueue } from '../helpers/sessionQueue'
 
 /**
  * 专用改密页（#199）：
@@ -14,6 +15,8 @@ import { reactive, ref } from 'vue'
 const changePassword = vi.fn()
 const navigateTo = vi.fn()
 const adminLogout = vi.fn()
+const success = vi.fn()
+const ownsSession = vi.fn()
 const clearSession = vi.fn()
 
 vi.mock('~/api/auth', () => ({
@@ -37,6 +40,8 @@ beforeAll(async () => {
       get user() {
         return authUser.value
       },
+      sessionVersion: 1,
+      ownsSession,
       clearSession,
     }),
   )
@@ -44,7 +49,7 @@ beforeAll(async () => {
   vi.stubGlobal('navigateTo', navigateTo)
   // 页面通过 Nuxt 自动导入拿到 useAdminLogout，测试环境需手工挂到全局。
   vi.stubGlobal('useAdminLogout', () => adminLogout)
-  vi.stubGlobal('ElMessage', { error: vi.fn(), success: vi.fn(), warning: vi.fn() })
+  vi.stubGlobal('ElMessage', { error: vi.fn(), success, warning: vi.fn() })
   ElementPlus = (await import('element-plus')).default
   Page = (await import('~/pages/change-password.vue')).default
 }, 60000)
@@ -54,8 +59,13 @@ beforeEach(() => {
   changePassword.mockReset()
   navigateTo.mockReset()
   adminLogout.mockReset()
+  success.mockClear()
+  ownsSession.mockReset().mockReturnValue(true)
   clearSession.mockReset()
-  clearSession.mockImplementation(() => { authUser.value = null })
+  clearSession.mockImplementation(() => {
+    authUser.value = null
+    return true
+  })
   authUser.value = { must_change_password: true }
   routeQuery.value = { redirect: '/billing' }
 })
@@ -79,6 +89,33 @@ async function mountAndSubmit(
 }
 
 describe('专用改密页', () => {
+  it.each(['保持原登录', '另一页换号'])('改密清理等待同端续期，排队时%s', async outcome => {
+    changePassword.mockResolvedValue({ must_change_password: false })
+    const queue = holdSessionQueue('admin')
+    const wrapper = await mountAndSubmit()
+    try {
+      expect(changePassword).toHaveBeenCalledTimes(1)
+      expect(clearSession).not.toHaveBeenCalled()
+      expect(navigateTo).not.toHaveBeenCalled()
+      expect(success).not.toHaveBeenCalled()
+      if (outcome === '另一页换号') ownsSession.mockReturnValue(false)
+      queue.release()
+      await flushPromises()
+      if (outcome === '另一页换号') {
+        expect(clearSession).not.toHaveBeenCalled()
+        expect(navigateTo).not.toHaveBeenCalled()
+        expect(success).not.toHaveBeenCalled()
+      } else {
+        expect(clearSession).toHaveBeenCalledTimes(1)
+        expect(navigateTo).toHaveBeenCalledWith({ path: '/login' })
+        expect(success).toHaveBeenCalledTimes(1)
+      }
+    } finally {
+      queue.restore()
+      wrapper.unmount()
+    }
+  })
+
   it('提交成功后清会话并去登录页', async () => {
     changePassword.mockResolvedValue({ must_change_password: false })
 
