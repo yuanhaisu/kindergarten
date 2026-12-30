@@ -443,6 +443,27 @@
         "platform-admin/platform/login": "平台登录到期且续期失败时仍须登录。换号后旧请求不能让新账号退出。",
         "platform-admin/platform/kindergartens/index": "停用园所被拒时不重发。续期成功的原页可查园所，另一页不得借用新登录。"
       }
+    },
+    {
+      "version": "kindergarten-admin-dmp-logout-1230",
+      "snapshot": "kindergarten-admin-dmp-logout-1230",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-27-dmp-admin.md",
+      "targets": {
+        "kindergarten-admin/login": "查询与退出同时发生时，同页先核对原登录再退出。另一页接管后，本页明确提示未退出。",
+        "kindergarten-admin/teachers/index": "从老师名册发起查询并退出，只允许原登录使用换发后的凭据，不替另一页退出。",
+        "kindergarten-admin/announcements/index": "上传封面时登录到期，页面不自动重传文件、不显示上传成功。"
+      }
+    },
+    {
+      "version": "platform-admin-dmp-logout-1230",
+      "snapshot": "platform-admin-dmp-logout-1230",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-27-dmp-admin.md",
+      "targets": {
+        "platform-admin/platform/login": "正常续期与退出串行处理，保留已换号的登录。无法确认时提示刷新并重新核对。",
+        "platform-admin/platform/kindergartens/index": "园所查询触发续期时，旧页签的退出不能清除或接管新登录。"
+      }
     }
   ]
 }
