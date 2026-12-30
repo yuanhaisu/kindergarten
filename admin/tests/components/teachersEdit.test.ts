@@ -70,7 +70,9 @@ function input(label: string) {
 async function selectOption(select: DOMWrapper<HTMLInputElement>, label: string) {
   await select.trigger('click')
   await flushPromises()
-  const list = document.getElementById(select.attributes('aria-controls'))
+  const listId = select.attributes('aria-controls')
+  if (!listId) throw new Error(`「${label}」对应的选择框未关联选项列表`)
+  const list = document.getElementById(listId)
   const option = Array.from(list?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])
     .find(item => item.textContent?.trim() === label)
   if (!option) throw new Error(`未找到选项「${label}」`)
