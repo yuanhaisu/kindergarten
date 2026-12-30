@@ -484,6 +484,15 @@
         "platform-admin/platform/login": "提交新的运营登录前核对同端排队结果，不用旧响应覆盖其他页签的账号或显示名。",
         "platform-admin/platform/accounts/index": "本人改密后按原登录归属清理两份凭据及显示名。页面换号时不再跳转。"
       }
+    },
+    {
+      "version": "kindergarten-admin-dmp-roster-1230",
+      "snapshot": "kindergarten-admin-dmp-roster-1230",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-27-dmp-admin.md",
+      "targets": {
+        "kindergarten-admin/teachers/index": "同一组带班只换顺序时，保存昵称不再写入旧带班。换班、增减或更换职务仍按明确选择提交。"
+      }
     }
   ]
 }
