@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-27",
+  "generatedAt": "2026-12-29",
   "baseline": {
     "tag": "design-v1.0.2",
     "commit": "eadbf0bd"
@@ -23,7 +23,7 @@
         "hash": "dce09d2ae97dbbf772a06bb1ce8e8425a963aa1df410153ad465d976720d42d1"
       },
       "contracts": {
-        "backend/api/api-common.md": "67cd16fcf38391e5b22b1cf01c19d605b50cff181da5eaf3a7f6dc66e240caf9",
+        "backend/api/api-common.md": "55359f359770d44af944dca1c71f770f50876ef72f49da76e2c0218f880d4b39",
         "backend/api/api-parent/01-home.md": "f6abb04b7a0bf63b333c9933097b9f43700ecdd90af6f82bcf7cdb0d98c81fb0"
       },
       "states": [
@@ -34,8 +34,8 @@
         "phone-error",
         "child-required"
       ],
-      "reviewedAt": "2026-12-27",
-      "reason": "手机号绑定保留 40031 卡内重试，原身份失效须重新登录，限定同一身份和目标的幂等重试"
+      "reviewedAt": "2026-12-29",
+      "reason": "enable-dedicated-miniapp-pairs 补充园方公告上传用途。首页按手机号绑定和加载概览的契约未变。"
     },
     "parent/06-notice-index": {
       "scope": "v1",
@@ -133,10 +133,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-08-notice-index.md",
-        "hash": "9136e87af9952dcb64015bbb4ffbb6b2cf4f95a4caa2fcbed8ebfb0b4203a7db"
+        "hash": "65bc692c66153857a0581c2136d689d804c7d5c8d0c9ebbc0a146be5985f3042"
       },
       "contracts": {
-        "backend/api/api-teacher/04-notices.md": "4b2da590a755c25c99c980f1f5f231695612e3ce77b19ef90f35736ec8488ebe"
+        "backend/api/api-teacher/04-notices.md": "9934490b43ec2fd91b26ed2c285c2fa6288ba70301521f6c1373c728c9646f7d"
       },
       "states": [
         "default",
@@ -146,8 +146,8 @@
         "read-status-sheet",
         "error"
       ],
-      "reviewedAt": "2026-12-17",
-      "reason": "70e88592 核对状态 4 待审核、定时处理、退回草稿和回执可见性"
+      "reviewedAt": "2026-12-29",
+      "reason": "本轮复核列表仍只打开回执入口，催读拒绝不产生发送状态，列表不变。"
     },
     "teacher/08a-notice-detail": {
       "scope": "v1",
@@ -163,10 +163,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-08a-notice-detail.md",
-        "hash": "f060c717063f8ee586fb95b52140b6bdb8b820b847bd162478fb3858e493f6bc"
+        "hash": "38232f0b48b187b112e09824732ff258b85ee05a1eeebfe88161bee1846655b6"
       },
       "contracts": {
-        "backend/api/api-teacher/04-notices.md": "4b2da590a755c25c99c980f1f5f231695612e3ce77b19ef90f35736ec8488ebe"
+        "backend/api/api-teacher/04-notices.md": "9934490b43ec2fd91b26ed2c285c2fa6288ba70301521f6c1373c728c9646f7d"
       },
       "states": [
         "published",
@@ -177,8 +177,8 @@
         "attachment",
         "error"
       ],
-      "reviewedAt": "2026-12-17",
-      "reason": "70e88592 核对状态 4 待审核、定时处理、退回草稿和回执可见性"
+      "reviewedAt": "2026-12-29",
+      "reason": "本轮复核通知详情只展示数据并跳转回执，权限拒绝无需修改详情交互。"
     },
     "teacher/08b-notice-receipts": {
       "scope": "v1",
@@ -194,10 +194,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-08b-notice-receipts.md",
-        "hash": "30cc8455463e21f2d2b1092a884e304daa40128aa6b37997aa1807bb03680a30"
+        "hash": "941889855125cdff94d61afaa28ef6e8d2e442ffa4940243a2b072ca3f5440ff"
       },
       "contracts": {
-        "backend/api/api-teacher/04-notices.md": "4b2da590a755c25c99c980f1f5f231695612e3ce77b19ef90f35736ec8488ebe"
+        "backend/api/api-teacher/04-notices.md": "9934490b43ec2fd91b26ed2c285c2fa6288ba70301521f6c1373c728c9646f7d"
       },
       "states": [
         "unread",
@@ -210,8 +210,8 @@
         "no-stats",
         "error"
       ],
-      "reviewedAt": "2026-12-17",
-      "reason": "70e88592 核对状态 4 待审核、定时处理、退回草稿和回执可见性"
+      "reviewedAt": "2026-12-29",
+      "reason": "专属园整单核验催读权限。403 在未读回执内提示，失败不减少未读且不占用去重窗口。"
     },
     "teacher/09-tasks-index": {
       "scope": "v1",
@@ -230,7 +230,7 @@
         "hash": "d4116b544629350a05600523e120ed7016b5d29af00bed35cafb44945c25db7b"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "b5f73805f10e40f696498da6ca59a10d24287d935a20eb615492b24e26249400"
+        "backend/api/api-teacher/09-class-and-tasks.md": "8da2a53d626b96410765ecfd18d5b712842fa2650d12c162d0051f35b5d99cc8"
       },
       "states": [
         "default",
@@ -241,8 +241,8 @@
         "empty",
         "light"
       ],
-      "reviewedAt": "2026-12-17",
-      "reason": "ca0306fc 记录型任务失败隐藏列表或回应操作，重试恢复。仅登记原型覆盖，不替代真机验收"
+      "reviewedAt": "2026-12-29",
+      "reason": "enable-dedicated-miniapp-pairs TC-DMP-0014/0019，核对任务列表与发布跳转。家长投递去重调整未改变任务筛选、展示和范围字段。"
     },
     "parent/21-tasks": {
       "scope": "v1",
@@ -261,7 +261,7 @@
         "hash": "4fd2415e1d8220b1a9ec84fcde4b40c25ce4ccd9211edbcc3e68c677dc436bc9"
       },
       "contracts": {
-        "backend/api/api-parent/06-task.md": "54b04d50a86028fc63f23706fc2b4825be744fb32a7e857929b5965d3475ec29"
+        "backend/api/api-parent/06-task.md": "5f949e856b37480540ac91e9f8fdfbb4f19dbf547c5c32a1e66637b44fe7dc49"
       },
       "states": [
         "default",
@@ -269,8 +269,8 @@
         "unbound",
         "duoduo"
       ],
-      "reviewedAt": "2026-12-20",
-      "reason": "#341 列表按本期事件区分修改和重交"
+      "reviewedAt": "2026-12-29",
+      "reason": "enable-dedicated-miniapp-pairs TC-DMP-0014/0019，列表仍按选中孩子读取，未读回应只显示摘要，不在列表写入反馈。"
     },
     "parent/22-tasks-detail": {
       "scope": "v1",
@@ -286,10 +286,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-22-tasks-detail.md",
-        "hash": "0d27818298a828aa2bf81b8ea47be8e7bcb1c781ceccda794b4fba789294ae33"
+        "hash": "3dd9354591c1179c16cb244b7a5e9317f156ef7177f34c2f535d417affcbc495"
       },
       "contracts": {
-        "backend/api/api-parent/06-task.md": "54b04d50a86028fc63f23706fc2b4825be744fb32a7e857929b5965d3475ec29"
+        "backend/api/api-parent/06-task.md": "5f949e856b37480540ac91e9f8fdfbb4f19dbf547c5c32a1e66637b44fe7dc49"
       },
       "states": [
         "default",
@@ -308,8 +308,8 @@
         "late",
         "late-waiting"
       ],
-      "reviewedAt": "2026-12-20",
-      "reason": "#341 详情以本期提交 ID 和版本匹配操作事件"
+      "reviewedAt": "2026-12-29",
+      "reason": "enable-dedicated-miniapp-pairs TC-DMP-0014/0019，家长反馈接口复核被回应孩子的在读和绑定关系。现有详情仅展示回应，不新增反馈入口。"
     },
     "teacher/10-tasks-detail": {
       "scope": "v1",
@@ -328,7 +328,7 @@
         "hash": "9ecbb15547a3d97730e79dd72e9ac2168f36007c348384b7d8debc0d877a6f78"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "b5f73805f10e40f696498da6ca59a10d24287d935a20eb615492b24e26249400"
+        "backend/api/api-teacher/09-class-and-tasks.md": "8da2a53d626b96410765ecfd18d5b712842fa2650d12c162d0051f35b5d99cc8"
       },
       "states": [
         "pending",
@@ -343,8 +343,8 @@
         "no-submissions",
         "share-card"
       ],
-      "reviewedAt": "2026-12-17",
-      "reason": "ca0306fc 记录型任务失败隐藏列表或回应操作，重试恢复。仅登记原型覆盖，不替代真机验收"
+      "reviewedAt": "2026-12-29",
+      "reason": "enable-dedicated-miniapp-pairs TC-DMP-0014/0019，主回应先按有效孩子筛选收件人。保留已回应提交计数与消息投递失败提示，补充回应不发新消息。"
     },
     "teacher/10a-tasks-create": {
       "scope": "v1",
@@ -363,7 +363,7 @@
         "hash": "dfd2f62e41e07680d7610b6ceeb31a4868ba8f7abd605ce8906c868c5c26384d"
       },
       "contracts": {
-        "backend/api/api-teacher/09-class-and-tasks.md": "b5f73805f10e40f696498da6ca59a10d24287d935a20eb615492b24e26249400"
+        "backend/api/api-teacher/09-class-and-tasks.md": "8da2a53d626b96410765ecfd18d5b712842fa2650d12c162d0051f35b5d99cc8"
       },
       "states": [
         "default",
@@ -379,8 +379,8 @@
         "error",
         "late"
       ],
-      "reviewedAt": "2026-12-11",
-      "reason": "#318 final share/state fixes; runtime DNA evidence remains pending #326"
+      "reviewedAt": "2026-12-29",
+      "reason": "enable-dedicated-miniapp-pairs TC-DMP-0014/0019，核对全班和指定孩子发布。普通消息只发给合格监护人。任务发布结果和转发入口仍按原契约。"
     },
     "teacher/01-growth-create": {
       "scope": "v1",
@@ -428,18 +428,18 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/teacher-02-home-feed.md",
-        "hash": "9e51b989c9a78f7beb7652b43aee40d456303b026f16555c2657059fc3bff92a"
+        "hash": "d584951b13d5247a2b1ac430ac563974f9ce947639920d4b659ccf60217b0241"
       },
       "contracts": {
-        "backend/api/api-teacher/03-home.md": "167a0181217d9f3361309a0f54f068b10a486b5a9993ed5d32da5f5be31dbcc9"
+        "backend/api/api-teacher/03-home.md": "da34b4b91603746f8756ba851b3e5c2d2df191fe446bff2724b876ad927be3f4"
       },
       "states": [
         "default",
         "todos",
         "roster"
       ],
-      "reviewedAt": "2026-12-17",
-      "reason": "ca0306fc 工作台原型补充班级作品加载、空态与重试"
+      "reviewedAt": "2026-12-28",
+      "reason": "enable-dedicated-miniapp-pairs #374 a7349609 仅显示当前园所与任职范围内的老师姓名及头像，核对共享端兼容与空态"
     },
     "parent/11-growth": {
       "scope": "v1",
@@ -583,10 +583,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-17-pickup.md",
-        "hash": "29d2fef875884d5ceffaa63363034fa58fd8d4c853a58cef7097a383fa825e52"
+        "hash": "148decd774c16c22979ecd522b29ad794187d4c5ad0ed0466799dc1e4f977f5f"
       },
       "contracts": {
-        "backend/api/api-parent/05-pickup.md": "5c3d377c575987a64ea80ce788a14abdc8f9c86e68647201e75aad3a1739f062"
+        "backend/api/api-parent/05-pickup.md": "26ae83d0b59305fdd64f6a2056547a96ad3c94ec6eab0fc3a7f12505e983f825"
       },
       "states": [
         "default",
@@ -596,8 +596,8 @@
         "undesignated",
         "no-auth"
       ],
-      "reviewedAt": "2026-12-17",
-      "reason": "377e62b8 复核共享 review-states 条件入口，未指定 state 时不改变默认流程，状态脚本仅用于原型"
+      "reviewedAt": "2026-12-29",
+      "reason": "DMP a622ea28，核对今日指定。保留原图不触发重审，接走权限失效须清除指定并作废旧码。"
     },
     "parent/18-pickup-qrcode": {
       "scope": "v1",
@@ -616,13 +616,13 @@
         "hash": "08c1aaaf4ba4a5bd007d30abc849174bcf647eed95e9796b0e7719c8fa1b9efc"
       },
       "contracts": {
-        "backend/api/api-parent/05-pickup.md": "5c3d377c575987a64ea80ce788a14abdc8f9c86e68647201e75aad3a1739f062"
+        "backend/api/api-parent/05-pickup.md": "26ae83d0b59305fdd64f6a2056547a96ad3c94ec6eab0fc3a7f12505e983f825"
       },
       "states": [
         "default"
       ],
-      "reviewedAt": "2026-12-11",
-      "reason": "A11/#311 contract correction: valid PUT phone example and allow_pickup=false cascade; runtime evidence remains pending #325"
+      "reviewedAt": "2026-12-29",
+      "reason": "DMP a622ea28，复核接送码只读 person.photo 和今日凭证。原图回传不换码，关闭接走权限后原码不可用。"
     },
     "parent/19-pickup-authorized": {
       "scope": "v1",
@@ -638,10 +638,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-19-pickup-authorized.md",
-        "hash": "de87510bf24bb1933da853950e8694c2fc74c36c1d864a85d8920145ae38ae7c"
+        "hash": "7b48521f94c350a3adfa6cac7f13abd494d3bd95aa2cd478c5409364f0a7f6e6"
       },
       "contracts": {
-        "backend/api/api-parent/05-pickup.md": "5c3d377c575987a64ea80ce788a14abdc8f9c86e68647201e75aad3a1739f062"
+        "backend/api/api-parent/05-pickup.md": "26ae83d0b59305fdd64f6a2056547a96ad3c94ec6eab0fc3a7f12505e983f825"
       },
       "states": [
         "default",
@@ -651,8 +651,8 @@
         "detail-rejected",
         "history"
       ],
-      "reviewedAt": "2026-12-12",
-      "reason": "PRD 19 证据行测试项数修正 48→49（#311 spec 复审文档 nit）"
+      "reviewedAt": "2026-12-29",
+      "reason": "DMP a622ea28，复核共同监护人编辑入口、按孩子查询、实质变更判定及返回后的名单与指定状态。"
     },
     "parent/20-pickup-authorized-create": {
       "scope": "v1",
@@ -668,17 +668,17 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-20-pickup-authorized-create.md",
-        "hash": "f3232984cd95cc96d6ee578840e42a91a4093b6961480ddf43675b4fdefbeca9"
+        "hash": "90d15ac7a5c8347f34d2282f36e60b9875d7df4ed40715afa87258b95a6ba43d"
       },
       "contracts": {
-        "backend/api/api-parent/05-pickup.md": "5c3d377c575987a64ea80ce788a14abdc8f9c86e68647201e75aad3a1739f062"
+        "backend/api/api-parent/05-pickup.md": "26ae83d0b59305fdd64f6a2056547a96ad3c94ec6eab0fc3a7f12505e983f825"
       },
       "states": [
         "default",
         "edit"
       ],
-      "reviewedAt": "2026-12-17",
-      "reason": "377e62b8 复核共享 review-states 条件入口，未指定 state 时不改变默认流程，状态脚本仅用于原型"
+      "reviewedAt": "2026-12-29",
+      "reason": "DMP a622ea28，核对编辑时回填原图、保留相同照片、本人换图重审及未关联照片拒绝。"
     },
     "parent/08-leave-index": {
       "scope": "v1",
@@ -694,17 +694,17 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-08-leave-index.md",
-        "hash": "596440f9386e6752039221581515ca1415aeff6b74ced8b168b582eb225c4d91"
+        "hash": "08c2ae15f5885389e74270f599229545198ac30f8222691d0b22ea6c7c852ed6"
       },
       "contracts": {
-        "backend/api/api-parent/03-leave.md": "dbefce3920891c22850ad44604587b3226573cd36378a48e6820dec992a5f8f7"
+        "backend/api/api-parent/03-leave.md": "670dd2d756f299ee8c5efbd3437b8adebbd1f5c2dc6ca40c44133c03497468a0"
       },
       "states": [
         "default",
         "empty"
       ],
-      "reviewedAt": "2026-12-11",
-      "reason": "A06/#310 请假列表 DNA B 实现与 PRD 收口；runtime evidence pending"
+      "reviewedAt": "2026-12-29",
+      "reason": "DMP 两个在读同胞分别发起申请，核对列表仅含已选孩子，状态筛选不改变统计。共享园沿用本园申请人统计。"
     },
     "parent/09-leave-create": {
       "scope": "v1",
@@ -720,17 +720,17 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-09-leave-create.md",
-        "hash": "d7ea6f54a854661460817d43500d0f3d64a4b429125e79a251f21b5c0f589aa9"
+        "hash": "5eea08e414f12b9dd4f7752cc6a5a2b24d28e44d6025816594c74266c25efca8"
       },
       "contracts": {
-        "backend/api/api-parent/03-leave.md": "dbefce3920891c22850ad44604587b3226573cd36378a48e6820dec992a5f8f7"
+        "backend/api/api-parent/03-leave.md": "670dd2d756f299ee8c5efbd3437b8adebbd1f5c2dc6ca40c44133c03497468a0"
       },
       "states": [
         "default",
         "error"
       ],
-      "reviewedAt": "2026-12-05",
-      "reason": "Head 1a5e44da；parent/09-leave-create PRD 行为真实点击验收 PASS。"
+      "reviewedAt": "2026-12-29",
+      "reason": "DMP 合成 HTTP 已核对创建时显式选择孩子，查询参数和请求体必须一致。仅传请求体和跨孩请求均拒绝。"
     },
     "parent/10-leave-detail": {
       "scope": "v1",
@@ -746,10 +746,10 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-10-leave-detail.md",
-        "hash": "0a708b465f5485d52a3ab8581293d9b93a725f5a2657d254afce564499fb8a13"
+        "hash": "8a487c5dd731935cce936231d72102a0f1cebb973f4ebd091d352562c9e04db9"
       },
       "contracts": {
-        "backend/api/api-parent/03-leave.md": "dbefce3920891c22850ad44604587b3226573cd36378a48e6820dec992a5f8f7"
+        "backend/api/api-parent/03-leave.md": "670dd2d756f299ee8c5efbd3437b8adebbd1f5c2dc6ca40c44133c03497468a0"
       },
       "states": [
         "default",
@@ -757,8 +757,8 @@
         "approved",
         "rejected"
       ],
-      "reviewedAt": "2026-12-17",
-      "reason": "377e62b8 复核共享 review-states 条件入口，未指定 state 时不改变默认流程，状态脚本仅用于原型"
+      "reviewedAt": "2026-12-29",
+      "reason": "DMP 已核对同胞之间的查看、修改和撤销被拒绝。本人已选孩子可改撤，详情附件不随修改替换。"
     },
     "parent/02-login": {
       "scope": "v1",
@@ -777,14 +777,14 @@
         "hash": "c16617b4763f39ac8c2eee6cf40fc0c5ba7311b7026e2e7666351e3b5276baeb"
       },
       "contracts": {
-        "backend/api/api-common.md": "67cd16fcf38391e5b22b1cf01c19d605b50cff181da5eaf3a7f6dc66e240caf9"
+        "backend/api/api-common.md": "55359f359770d44af944dca1c71f770f50876ef72f49da76e2c0218f880d4b39"
       },
       "states": [
         "default",
         "need-consent"
       ],
-      "reviewedAt": "2026-12-27",
-      "reason": "微信登录遇 40900 提示人工核实，区分旧刷新凭证升级和解绑后失效"
+      "reviewedAt": "2026-12-29",
+      "reason": "enable-dedicated-miniapp-pairs 补充园方公告上传用途。登录和同意返回字段未变，不依赖园方公告上传。"
     },
     "parent/03-bind": {
       "scope": "v1",
@@ -803,8 +803,8 @@
         "hash": "1a6febce94c77bc4633b7ee13dc82e28ae9f5c5acd09f34dcdc033ed92dc7947"
       },
       "contracts": {
-        "backend/api/api-common.md": "67cd16fcf38391e5b22b1cf01c19d605b50cff181da5eaf3a7f6dc66e240caf9",
-        "backend/api/api-parent/09-student.md": "c803930bf7d3a1fa71524e0f3d24098362e0a1af1d53edece23b762748409306"
+        "backend/api/api-common.md": "55359f359770d44af944dca1c71f770f50876ef72f49da76e2c0218f880d4b39",
+        "backend/api/api-parent/09-student.md": "c1a8bcfb0b453192a8e1c8911e91ca99372df032128034fcee2cf100e5faede5"
       },
       "states": [
         "default",
@@ -815,8 +815,8 @@
         "notfound",
         "network"
       ],
-      "reviewedAt": "2026-12-27",
-      "reason": "学号加绑仍使用学生接口，重复加绑的 409 与本次微信身份冲突分开处理"
+      "reviewedAt": "2026-12-29",
+      "reason": "enable-dedicated-miniapp-pairs 补充园方公告上传用途。绑定仍校验登录身份与孩子关系，不使用公告用途。"
     },
     "parent/04-consent": {
       "scope": "v1",
@@ -835,7 +835,7 @@
         "hash": "7bc18f5da17e7d75dcc7efb9f54882376311707c98492d4631d8ece0bd955428"
       },
       "contracts": {
-        "backend/api/api-common.md": "67cd16fcf38391e5b22b1cf01c19d605b50cff181da5eaf3a7f6dc66e240caf9"
+        "backend/api/api-common.md": "55359f359770d44af944dca1c71f770f50876ef72f49da76e2c0218f880d4b39"
       },
       "states": [
         "default",
@@ -843,8 +843,8 @@
         "all",
         "decline"
       ],
-      "reviewedAt": "2026-12-27",
-      "reason": "核对同意优先分流及 GET 和 POST 版本校验均保留，身份冲突不视作已同意"
+      "reviewedAt": "2026-12-29",
+      "reason": "enable-dedicated-miniapp-pairs 补充园方公告上传用途。同意记录仍按当前身份和政策版本处理。"
     },
     "parent/05-policy": {
       "scope": "v1",
@@ -863,15 +863,15 @@
         "hash": "f576b267c69784be73a951fe23e72a0dc323a7bc24df909fa20cb6d8ad217afe"
       },
       "contracts": {
-        "backend/api/api-common.md": "67cd16fcf38391e5b22b1cf01c19d605b50cff181da5eaf3a7f6dc66e240caf9"
+        "backend/api/api-common.md": "55359f359770d44af944dca1c71f770f50876ef72f49da76e2c0218f880d4b39"
       },
       "states": [
         "default",
         "doc-minor",
         "doc-terms"
       ],
-      "reviewedAt": "2026-12-27",
-      "reason": "本页仅读取 v2 正文与政策版本，共用接口的绑定和续期变更不改变正文与生效日"
+      "reviewedAt": "2026-12-29",
+      "reason": "enable-dedicated-miniapp-pairs 补充园方公告上传用途。政策版本、阅读和返回路径均未改动。"
     },
     "parent/25-class": {
       "scope": "v1",
@@ -945,18 +945,18 @@
       },
       "prd": {
         "path": "docs/product/prd/pages/parent-27-student.md",
-        "hash": "b15190be15d4d984ad04ad0acf73c855286e653f2ad1133ca4bca138c2217594"
+        "hash": "bf11c453ef0afd36f8dacf402bd44e06e690ea491052339bbb8d1eae5606f3a6"
       },
       "contracts": {
-        "backend/api/api-parent/09-student.md": "c803930bf7d3a1fa71524e0f3d24098362e0a1af1d53edece23b762748409306"
+        "backend/api/api-parent/09-student.md": "c1a8bcfb0b453192a8e1c8911e91ca99372df032128034fcee2cf100e5faede5"
       },
       "states": [
         "default",
         "edit-sheet",
         "saved"
       ],
-      "reviewedAt": "2026-12-17",
-      "reason": "377e62b8 复核共享 review-states 条件入口，未指定 state 时不改变默认流程，状态脚本仅用于原型。9386b0bf 核对园内幼儿 ID、学号冲突、切园与旧会话隔离"
+      "reviewedAt": "2026-12-29",
+      "reason": "DMP 已核对有效监护人原样保留同一孩子头像及并发换图。档案页只改健康备注，未新增改头像入口。"
     },
     "parent/29-settings": {
       "scope": "v1",
@@ -1004,7 +1004,7 @@
         "hash": "629a31066c1bd62c9b6245d441cdc7fb24997a5c5c285842326e35362055300a"
       },
       "contracts": {
-        "backend/api/api-common.md": "67cd16fcf38391e5b22b1cf01c19d605b50cff181da5eaf3a7f6dc66e240caf9",
+        "backend/api/api-common.md": "55359f359770d44af944dca1c71f770f50876ef72f49da76e2c0218f880d4b39",
         "backend/api/api-parent/01-home.md": "f6abb04b7a0bf63b333c9933097b9f43700ecdd90af6f82bcf7cdb0d98c81fb0"
       },
       "states": [
@@ -1015,8 +1015,8 @@
         "unknown-context",
         "consent-required"
       ],
-      "reviewedAt": "2026-12-27",
-      "reason": "详情、单条和全部已读的孩子范围未变，身份失效仍由通用鉴权层拦截"
+      "reviewedAt": "2026-12-29",
+      "reason": "enable-dedicated-miniapp-pairs 补充园方公告上传用途。家长消息读取和已读回传字段未改动，公告用途只用于园方文件。"
     },
     "parent/31-profile": {
       "scope": "v1",
@@ -1035,17 +1035,17 @@
         "hash": "9b3a8012c0297cf752db6e09e088b4a038f494a08ab73a45360954170c8ba512"
       },
       "contracts": {
-        "backend/api/api-common.md": "67cd16fcf38391e5b22b1cf01c19d605b50cff181da5eaf3a7f6dc66e240caf9",
+        "backend/api/api-common.md": "55359f359770d44af944dca1c71f770f50876ef72f49da76e2c0218f880d4b39",
         "backend/api/api-parent/01-home.md": "f6abb04b7a0bf63b333c9933097b9f43700ecdd90af6f82bcf7cdb0d98c81fb0",
-        "backend/api/api-parent/09-student.md": "c803930bf7d3a1fa71524e0f3d24098362e0a1af1d53edece23b762748409306"
+        "backend/api/api-parent/09-student.md": "c1a8bcfb0b453192a8e1c8911e91ca99372df032128034fcee2cf100e5faede5"
       },
       "states": [
         "default",
         "switch",
         "about"
       ],
-      "reviewedAt": "2026-12-27",
-      "reason": "切园核对原微信身份，区分身份失效和园所资格校验拒绝，不消费身份不符的刷新凭证"
+      "reviewedAt": "2026-12-29",
+      "reason": "enable-dedicated-miniapp-pairs 补充园方公告上传用途。资料仍以 avatar 上传本人头像，不能引用公告封面。"
     },
     "parent/32-unavailable": {
       "scope": "v1",

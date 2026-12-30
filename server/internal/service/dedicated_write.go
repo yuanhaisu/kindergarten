@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/callbacks"
 	"kindergarten-server/internal/domain"
+	"kindergarten-server/internal/issuance"
 )
 
 // The handler resolves a member once. The selected class or child is supplied
@@ -35,8 +36,11 @@ func selectWriteTarget(ctx context.Context, uid, kg, class, student uint64, role
 	s := m.write
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// Resolving a teacher's class may precede selecting a single record in that class.
+	// Once selected, the student cannot change or be dropped from the scope.
+	narrow := role == domain.ClientRoleTeacher && s.student == 0 && student != 0
 	if uid != m.uid || kg != m.app.KindergartenID || role != m.proof.Role || class == 0 ||
-		(s.class != 0 && (s.class != class || s.student != student)) {
+		(s.class != 0 && (s.class != class || (s.student != student && !narrow))) {
 		s.invalid = true
 		s.denial = ErrTokenRevoked
 		return ErrTokenRevoked
@@ -165,11 +169,13 @@ func (m miniSession) checkWrite(tx *gorm.DB, consent *miniConsent) error {
 		return ErrTokenRevoked
 	}
 	var row struct {
-		AppID, OpenID, ReleaseVersion, Fingerprint, Phone    string
-		CredentialVersion, MemberVersion, ApplicationVersion uint64
+		App                   pairedApp `gorm:"embedded"`
+		PeerID, OpenID, Phone string
+		MemberVersion         uint64
 	}
 	err := tx.Raw(`SELECT c.app_id, i.open_id, c.release_version, v.fingerprint, dc.phone,
- e.credential_version, dc.auth_version member_version, e.auth_version application_version
+ e.credential_version, dc.auth_version member_version, e.auth_version, e.role, e.name,
+ e.build_sha256, e.brand_version, e.review_ref, r.receipt_digest, peer.app_id peer_id
  FROM kindergartens k
  JOIN miniapp_pairs p ON p.kindergarten_id=k.id AND p.business_open=1
  JOIN miniapp_endpoints e ON e.kindergarten_id=k.id AND e.role=? AND e.suspended=0 AND e.verified_at IS NOT NULL
@@ -177,6 +183,9 @@ func (m miniSession) checkWrite(tx *gorm.DB, consent *miniConsent) error {
  AND c.status=? AND c.deleted_at IS NULL
  JOIN miniapp_verifications v ON v.client_id=e.client_id AND v.credential_version=e.credential_version
  JOIN miniapp_releases r ON r.client_id=e.client_id AND BINARY r.release_version=BINARY c.release_version AND r.served=1
+ LEFT JOIN miniapp_endpoints pe ON pe.kindergarten_id=k.id AND pe.role<>e.role
+ LEFT JOIN clients peer ON peer.id=pe.client_id AND peer.scope_id=k.id AND peer.role=pe.role
+ AND peer.scope_kind=c.scope_kind AND peer.deleted_at IS NULL
  JOIN users u ON u.id=? AND u.deleted_at IS NULL
  JOIN user_identities i ON i.user_id=u.id AND BINARY i.app_id=BINARY c.app_id AND i.id=?
  JOIN dedicated_contacts dc ON dc.id=? AND dc.kindergarten_id=k.id AND dc.user_id=u.id
@@ -188,16 +197,29 @@ func (m miniSession) checkWrite(tx *gorm.DB, consent *miniConsent) error {
 		return ErrAuthStorageUnavailable
 	}
 	if row.OpenID != m.openID || row.Phone != m.phone || row.MemberVersion != m.proof.MemberVersion ||
-		row.ApplicationVersion != m.proof.ApplicationVersion || row.ReleaseVersion != m.app.ReleaseVersion ||
-		row.AppID != m.app.Target.AppID || row.CredentialVersion != m.app.Target.Version ||
-		row.Fingerprint != m.app.Target.Fingerprint {
+		row.App.AuthVersion != m.proof.ApplicationVersion || row.App.ReleaseVersion != m.app.ReleaseVersion ||
+		row.App.credential() != m.app.Target {
 		return ErrTokenRevoked
 	}
+	if err := m.checkWriteAssignment(tx, class, student); err != nil {
+		return err
+	}
+	// All required rows are now locked. Re-read the local evidence even when
+	// lockGrant checked it earlier, before those locking reads could block.
 	if m.pairs.keys == nil || !m.pairs.keys.DedicatedReady(m.app.Target) {
 		return ErrAuthStorageUnavailable
 	}
+	target := issuance.Target{KindergartenID: kg, AppID: row.App.AppID, Role: role, Name: row.App.Name, PeerID: row.PeerID}
+	if _, err := m.pairs.resolveReceipt(target, &row.App); err != nil {
+		return ErrAuthStorageUnavailable
+	}
+	return nil
+}
+
+func (m miniSession) checkWriteAssignment(tx *gorm.DB, class, student uint64) error {
+	kg, role := m.app.KindergartenID, m.proof.Role
 	var roles []domain.UserRole
-	if err = tx.Raw("SELECT role,kindergarten_id FROM user_roles WHERE user_id=? AND deleted_at IS NULL FOR SHARE", m.uid).Scan(&roles).Error; err != nil {
+	if err := tx.Raw("SELECT role,kindergarten_id FROM user_roles WHERE user_id=? AND deleted_at IS NULL FOR SHARE", m.uid).Scan(&roles).Error; err != nil {
 		return ErrAuthStorageUnavailable
 	}
 	local := 0
@@ -238,9 +260,14 @@ func (m miniSession) checkWrite(tx *gorm.DB, consent *miniConsent) error {
 		if class == 0 {
 			return nil
 		}
-		return requireLiveAssignment(tx, `SELECT ct.id FROM class_teachers ct JOIN classes c ON c.id=ct.class_id
+		if err := requireLiveAssignment(tx, `SELECT ct.id FROM class_teachers ct JOIN classes c ON c.id=ct.class_id
    WHERE ct.user_id=? AND ct.class_id=? AND ct.status=1 AND ct.deleted_at IS NULL
-   AND c.kindergarten_id=? AND c.status=1 AND c.deleted_at IS NULL LIMIT 1 FOR SHARE`, m.uid, class, kg)
+   AND c.kindergarten_id=? AND c.status=1 AND c.deleted_at IS NULL LIMIT 1 FOR SHARE`, m.uid, class, kg); err != nil || student == 0 {
+			return err
+		}
+		// Retaining the class does not preserve access to a child who changed classes or left.
+		return requireLiveAssignment(tx, `SELECT id FROM students WHERE id=? AND kindergarten_id=?
+   AND class_id=? AND status=1 AND deleted_at IS NULL LIMIT 1 FOR SHARE`, student, kg, class)
 	}
 	return ErrTokenRevoked
 }

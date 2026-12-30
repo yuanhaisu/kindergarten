@@ -374,20 +374,29 @@ func (m miniSession) lockGrant(tx *gorm.DB, uid, kg uint64, role string) error {
 	return m.lockSession(tx, uid, kg, role)
 }
 
-// Read-only grants can authorize an album read or a privacy consent.
-// All ordinary writes use lockGrant, which explicitly rejects this mode.
-func (m miniSession) lockSession(tx *gorm.DB, uid, kg uint64, role string) error {
-	if m.pairs == nil || m.uid != uid || m.app.KindergartenID != kg || m.proof.Role != role {
-		return ErrTokenRevoked
-	}
-	active, err := m.pairs.currentApp(tx, kg, role, true)
+// The garden lock serializes registry changes, but local delivery files
+// can change independently. Pending writes repeat this check before commit.
+func (m miniSession) lockApp(tx *gorm.DB) error {
+	active, err := m.pairs.currentApp(tx, m.app.KindergartenID, m.proof.Role, true)
 	if err != nil {
 		return authSourceError(err)
 	}
 	if active != m.app {
 		return ErrTokenRevoked
 	}
-	v, err := m.pairs.loginGrant(tx, active, uid, m.openID, m.proof.ContactID == 0)
+	return nil
+}
+
+// Read-only grants can authorize an album read or a privacy consent.
+// All ordinary writes use lockGrant, which explicitly rejects this mode.
+func (m miniSession) lockSession(tx *gorm.DB, uid, kg uint64, role string) error {
+	if m.pairs == nil || m.uid != uid || m.app.KindergartenID != kg || m.proof.Role != role {
+		return ErrTokenRevoked
+	}
+	if err := m.lockApp(tx); err != nil {
+		return err
+	}
+	v, err := m.pairs.loginGrant(tx, m.app, uid, m.openID, m.proof.ContactID == 0)
 	if err != nil {
 		if errors.Is(authSourceError(err), ErrAuthStorageUnavailable) {
 			return ErrAuthStorageUnavailable

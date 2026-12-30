@@ -46,7 +46,8 @@
 }
 ```
 
-- `teacher_name` / `teacher_avatar`：当前老师展示资料；为空时客户端使用中性「老师」兜底。
+- `teacher_name` 优先显示本园业务档案中的姓名。专属老师没有可用姓名时，使用本园当前任职和绑定下的昵称，仍为空则显示「老师」。
+- 专属老师的 `teacher_avatar` 只使用[本园当前身份的头像](../dedicated-media.md#个人显示资料)。无头像时返回空字符串。工作台不使用其他园或共享账号的昵称和头像补齐。共享园沿用原有资料来源。
 - `class_name` / `class_info.title_label`：当前班级与职务；为空时客户端不得编造班级名或「主班老师」。
 - `pending_approvals`：仅请假审批数量；工作台「待处理」总数以 `GET /teacher/home/todos` 返回条数为准。
 - `todo_count`：服务端给出的待处理总数参考值；客户端 sheet 仍以实际 todos 列表渲染。

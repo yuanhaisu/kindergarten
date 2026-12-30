@@ -74,12 +74,25 @@ func TestDedicatedScheduledNoticeEvidence(t *testing.T) {
 			f.checkDispatch(published, "published")
 
 			require.NoError(t, os.WriteFile(path, data, 0600))
+			// 恢复证据不能重新授权同一次已拒绝的写入。重试须使用原令牌另起请求。
+			if kind == "teacher" || kind == "brand" {
+				require.ErrorIs(t, service.DedicatedWriteDenial(f.ctx), service.ErrAuthStorageUnavailable)
+				_, err = f.portal.RemindNotice(f.ctx, f.tc, published)
+				require.ErrorIs(t, err, service.ErrAuthStorageUnavailable)
+				assertRowCount(t, f.h, &domain.NoticeReminder{}, 0, "notice_id=?", published)
+				assertRowCount(t, f.h, &domain.Message{}, 0, "reference_id=?", published)
+			}
 			require.NoError(t, f.decide(pending, due, domain.AuditStatusApproved))
 			for i := 0; i < 2; i++ {
 				ok, err = f.repo.PublishScheduledNotice(ctx, queued, due)
 				require.NoError(t, err)
 				require.Equal(t, i == 0, ok)
-				row, err := f.portal.RemindNotice(f.ctx, f.tc, published)
+				retry, err := f.h.Auth.DedicatedRequest(context.Background(), f.claims)
+				require.NoError(t, err)
+				tc, err := f.portal.ResolveContext(retry, f.tc.UserID, f.kg.ID)
+				require.NoError(t, err)
+				require.Equal(t, f.tc.ClassID, tc.ClassID)
+				row, err := f.portal.RemindNotice(retry, tc, published)
 				require.NoError(t, err)
 				require.EqualValues(t, 1-i, row["reminded_count"])
 			}

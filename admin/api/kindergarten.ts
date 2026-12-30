@@ -4,6 +4,12 @@ export function getKindergartenInfo() {
   return useHttp().get<KindergartenInfo>('/admin/kindergarten/info')
 }
 
+export type GardenMiniapps = Record<'teacher' | 'parent', { name: string; available: boolean }>
+
+export function getGardenMiniapps() {
+  return useHttp().get<GardenMiniapps>('/admin/kindergarten/miniapps')
+}
+
 export function updateKindergartenInfo(body: Partial<KindergartenInfo>) {
   return useHttp().put<{ id: number; updated_at: string }>('/admin/kindergarten/info', body)
 }

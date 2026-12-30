@@ -624,11 +624,27 @@ func (s *TeacherPortalService) buildTeacherAlbum(
 	explicitStudents := make([]uint64, 0, len(participants))
 	explicitStudents = append(explicitStudents, participants...)
 
-	// file_id 归属一次批量校验：最多 50 张照片，逐张查会退化成 50 条 SQL。
+	// 专属园编辑原图时，上传者可能已被移出本园。只有本相册原有的
+	// 照片和文件配对才按发布规则核验来源，其余 file_id 仍查上传者角色。
+	retainsFile := func(in TeacherAlbumPhotoInput) bool {
+		old := existingPhotos[in.ID]
+		return dedicated && in.FileID != 0 && old.FileID != nil && *old.FileID == in.FileID
+	}
+	var retained []domain.AlbumPhoto
 	fileIDs := make([]uint64, 0, len(req.Photos))
 	for _, in := range req.Photos {
-		if in.SourceMediaID == 0 && in.FileID > 0 {
+		if in.SourceMediaID != 0 || in.FileID == 0 {
+			continue
+		}
+		if retainsFile(in) {
+			retained = append(retained, existingPhotos[in.ID])
+		} else {
 			fileIDs = append(fileIDs, in.FileID)
+		}
+	}
+	if len(retained) > 0 {
+		if err := checkAlbumSources(ctx, s.db, tc, retained); err != nil {
+			return nil, err
 		}
 	}
 	filesByID := map[uint64]domain.File{}
@@ -692,18 +708,12 @@ func (s *TeacherPortalService) buildTeacherAlbum(
 			if media.LogID != nil {
 				pendingLogID[i] = *media.LogID
 			}
+		case retainsFile(in):
+			old := existingPhotos[in.ID]
+			photo.FileID, photo.FileURL, photo.ThumbURL = old.FileID, old.FileURL, old.ThumbURL
 		case in.FileID > 0:
 			f, ok := filesByID[in.FileID]
-			if !ok || f.FileType != "image" {
-				return nil, ErrTeacherInvalidParams
-			}
-			old := existingPhotos[in.ID]
-			retain := old.FileID != nil && *old.FileID == in.FileID && old.FileURL == f.FileURL
-			biz := "album"
-			if retain && f.BizType == "growth" {
-				biz = "growth"
-			}
-			if !mediaFileAllowed(ctx, f, tc.KindergartenID, tc.UserID, biz, retain) {
+			if !ok || f.FileType != "image" || !mediaFileAllowed(ctx, f, tc.KindergartenID, tc.UserID, "album", false) {
 				return nil, ErrTeacherInvalidParams
 			}
 			fid := in.FileID

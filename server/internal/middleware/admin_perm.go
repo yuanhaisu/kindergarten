@@ -78,11 +78,12 @@ var adminRoutePermission = map[string]string{
 	"POST /api/v1/admin/teachers/:id/contact/confirm":           "teacher:manage",
 
 	// parents
-	"GET /api/v1/admin/parents":            "parent:view",
-	"POST /api/v1/admin/parents":           "parent:manage",
-	"GET /api/v1/admin/parents/:id":        "parent:view",
-	"PUT /api/v1/admin/parents/:id":        "parent:manage",
-	"PUT /api/v1/admin/parents/:id/status": "parent:manage",
+	"GET /api/v1/admin/parents":                       "parent:view",
+	"POST /api/v1/admin/parents":                      "parent:manage",
+	"GET /api/v1/admin/parents/:id":                   "parent:view",
+	"PUT /api/v1/admin/parents/:id":                   "parent:manage",
+	"PUT /api/v1/admin/parents/:id/status":            "parent:manage",
+	"POST /api/v1/admin/parents/:id/student-bindings": "parent:manage",
 	// 身份支持（#172）：解绑客户端身份属于账号管理写操作。
 	"DELETE /api/v1/admin/parents/:id/identities/:identity_id": "parent:manage",
 	// 身份支持（#172）：支持视图读取与手机号更正同属家长账号管理。
@@ -284,6 +285,10 @@ var adminRoutePermission = map[string]string{
 const teacherManagementKey = "admin.teacher.manage"
 const parentManagementKey = "admin.parent.manage"
 const dualManagementKey = "admin.parent.and.teacher.manage"
+const parentStudentBindingKey = "admin.parent.student.binding"
+
+// Only a parent manager with student access may create a new guardian link.
+func CanAddParentStudentBinding(c *gin.Context) bool { return c.GetBool(parentStudentBindingKey) }
 
 // CanManageBothRoles is derived solely from the logged-in operator's
 // permission snapshot, never from a role or boolean in the request.
@@ -347,6 +352,9 @@ func RequirePermission(resolver PermissionResolver) gin.HandlerFunc {
 			}
 			if code == "parent:view" || code == "parent:manage" {
 				c.Set(parentManagementKey, wildcard || codeIn(codes, "parent:manage"))
+			}
+			if code == "parent:manage" {
+				c.Set(parentStudentBindingKey, wildcard || codeIn(codes, "student:view"))
 			}
 			c.Next()
 			return

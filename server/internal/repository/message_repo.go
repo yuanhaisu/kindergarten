@@ -10,27 +10,29 @@ import (
 )
 
 type MessageRepo struct {
-	db *gorm.DB
+	db       *gorm.DB
+	guardian *MessageGuardianGrant
 }
 
 func NewMessageRepo(db *gorm.DB) *MessageRepo {
 	return &MessageRepo{db: db}
 }
 
-func messageScopeQuery(db *gorm.DB, userID uint64, scope domain.MessageScope) *gorm.DB {
+func (r *MessageRepo) WithGuardian(grant MessageGuardianGrant) *MessageRepo {
+	return &MessageRepo{db: r.db, guardian: &grant}
+}
+
+func (r *MessageRepo) messageScopeQuery(db *gorm.DB, userID uint64, scope domain.MessageScope) *gorm.DB {
 	q := db.Where("user_id = ? AND kindergarten_id = ?", userID, scope.KindergartenID)
 	if !scope.RequireChild {
 		return q.Where("context = ?", domain.MessageContextGlobal)
 	}
 	// 在读写语句内复核，不能在解析完作用域到实际访问之间沿用已撤销的关系。
-	return q.Where(`EXISTS (
-		SELECT 1 FROM student_parents sp
-		JOIN students st ON st.id = sp.student_id AND st.deleted_at IS NULL
-		JOIN user_roles ur ON ur.user_id = sp.user_id AND ur.kindergarten_id = st.kindergarten_id
-			AND ur.role = 'parent' AND ur.deleted_at IS NULL
-		WHERE sp.user_id = ? AND sp.student_id = ? AND sp.deleted_at IS NULL
-		AND st.kindergarten_id = ? AND st.status <> 3
-	)`, userID, scope.StudentID, scope.KindergartenID).
+	eligible := messageGuardianQuery(db, scope.KindergartenID, scope.StudentID, userID, r.guardian).
+		Select("1").Where(`BINARY nk.app_channel = 'dedicated' OR (s.status <> 3 AND EXISTS (
+			SELECT 1 FROM user_roles ur WHERE ur.user_id = sp.user_id AND ur.kindergarten_id = s.kindergarten_id
+			AND ur.role = 'parent' AND ur.deleted_at IS NULL))`)
+	return q.Where("EXISTS (?)", eligible).
 		Where("context = ? OR (context = ? AND student_id = ?)",
 			domain.MessageContextGlobal, domain.MessageContextChild, scope.StudentID)
 }
@@ -66,7 +68,7 @@ func (r *MessageRepo) Exists(
 }
 
 func (r *MessageRepo) List(ctx context.Context, userID uint64, scope domain.MessageScope, msgType string, isRead *bool, page, pageSize int) ([]domain.Message, int64, error) {
-	q := messageScopeQuery(r.db.WithContext(ctx), userID, scope)
+	q := r.messageScopeQuery(r.db.WithContext(ctx), userID, scope)
 	if msgType != "" {
 		q = q.Where("type = ?", msgType)
 	}
@@ -89,7 +91,7 @@ func (r *MessageRepo) List(ctx context.Context, userID uint64, scope domain.Mess
 
 func (r *MessageRepo) FindByID(ctx context.Context, id, userID uint64, scope domain.MessageScope) (*domain.Message, error) {
 	var m domain.Message
-	err := messageScopeQuery(r.db.WithContext(ctx), userID, scope).
+	err := r.messageScopeQuery(r.db.WithContext(ctx), userID, scope).
 		Where("id = ?", id).First(&m).Error
 	if err == gorm.ErrRecordNotFound {
 		return nil, nil
@@ -99,7 +101,7 @@ func (r *MessageRepo) FindByID(ctx context.Context, id, userID uint64, scope dom
 
 func (r *MessageRepo) MarkRead(ctx context.Context, id, userID uint64, scope domain.MessageScope) error {
 	now := time.Now()
-	return messageScopeQuery(r.db.WithContext(ctx), userID, scope).
+	return r.messageScopeQuery(r.db.WithContext(ctx), userID, scope).
 		Model(&domain.Message{}).
 		Where("id = ? AND is_read = ?", id, false).
 		Updates(map[string]any{"is_read": true, "read_at": now}).Error
@@ -134,7 +136,7 @@ func (r *MessageRepo) MarkAllRead(ctx context.Context, userID uint64, scope doma
 			contexts = []domain.MessageContext{domain.MessageContextChild}
 		}
 		for _, messageContext := range contexts {
-			q := messageScopeQuery(tx.Model(&domain.Message{}), userID, scope).
+			q := r.messageScopeQuery(tx.Model(&domain.Message{}), userID, scope).
 				Where("context = ? AND is_read = ?", messageContext, false)
 			if msgType != "" {
 				q = q.Where("type = ?", msgType)
@@ -162,7 +164,7 @@ type UnreadCount struct {
 
 func (r *MessageRepo) UnreadCounts(ctx context.Context, userID uint64, scope domain.MessageScope) ([]UnreadCount, error) {
 	var counts []UnreadCount
-	err := messageScopeQuery(r.db.WithContext(ctx), userID, scope).
+	err := r.messageScopeQuery(r.db.WithContext(ctx), userID, scope).
 		Model(&domain.Message{}).
 		Select("context, type, count(*) as count").
 		Where("is_read = ?", false).

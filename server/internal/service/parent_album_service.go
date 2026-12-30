@@ -67,7 +67,7 @@ const (
 )
 
 // parentAlbumRetentionWindow 毕业后保留只读访问的窗口（design D8）。
-const parentAlbumRetentionWindow = 90 * 24 * time.Hour
+const parentAlbumRetentionWindow = domain.ClassAlbumRetentionWindow
 
 // parentAlbumAccessAllowed 判断当前孩子此刻能否访问班级相册。
 //

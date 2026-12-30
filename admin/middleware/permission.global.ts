@@ -19,7 +19,7 @@ function firstAccessiblePath(can: (need: string) => boolean): string | null {
 }
 
 export default defineNuxtRouteMiddleware(async (to) => {
-  if (to.path === '/login') return
+  if (to.path === '/login' || to.path.startsWith('/platform')) return
   const token = useCookie<string | null>(ADMIN_TOKEN_COOKIE)
   if (!token.value) return
 
@@ -28,12 +28,21 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
   // 首次进入：先用服务端码集覆盖未加载的默认态，再判定
   if (!perm.loaded) {
+    const version = auth.sessionVersion
     try {
       await auth.fetchProfile()
     } catch (e: unknown) {
-      // 不静默：记录后放行，由页面接口的 403 兜底提示；不做锁定式跳转
-      console.error('[permission] 获取用户资料失败，本次跳过权限判定', e)
-      return
+      if (auth.ownsSession(version)) {
+        // 会话仍有效时记录故障，由页面接口的 403 兜底提示。
+        console.error('[permission] 获取用户资料失败，本次跳过权限判定', e)
+        return
+      }
+    }
+    if (!auth.ownsSession(version)) {
+      if (auth.wasSessionCleared(version)) {
+        return navigateTo({ path: '/login', query: { redirect: to.fullPath } })
+      }
+      return false
     }
   }
 

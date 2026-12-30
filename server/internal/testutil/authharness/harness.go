@@ -437,14 +437,14 @@ func authOnlyHandler(h *Harness, adminSvc *service.AdminService, settingsSvc *se
 		nil, // pointSvc
 		nil, // achievementSvc
 		nil, // noticeSvc
-		nil, // announcementSvc
+		service.NewAnnouncementService(repository.NewAnnouncementRepo(h.DB), repository.NewOperationLogRepo(h.DB)),
 		nil, // auditSvc
 		oplogSvc,
 		nil, // exportSvc
 		nil, // teacherPortalSvc
 		parentPortalSvc,
 		nil, // dictSvc
-		nil, // healthCheckSvc
+		service.NewHealthCheckService(h.DB, repository.NewHealthCheckRepo(h.DB), repository.NewMessageRepo(h.DB), repository.NewFileRepo(h.DB), settingsSvc),
 		nil, // faceSvc
 		nil, // gardenCalendarSvc
 		nil, // timetableSvc

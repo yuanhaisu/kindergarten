@@ -54,6 +54,7 @@ func TestDedicatedScheduledNoticeRecipientRoles(t *testing.T) {
 				count = 1
 			}
 			assert.EqualValues(t, count, row["reminded_count"])
+			assert.EqualValues(t, count, row["unread_count"])
 			assertRowCount(t, f.h, &domain.Message{}, count, "reference_id=?", published)
 			assertRowCount(t, f.h, &domain.NoticeReminder{}, count, "notice_id=?", published)
 			if want {

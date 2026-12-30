@@ -569,7 +569,7 @@ func (s *PickupService) NotifyOverdueParents(
 	content := fmt.Sprintf("%s 已超过放学时间（%s）仍未被接走，请尽快安排接回",
 		student.Name, ResolvePickupDeadline(deadline))
 
-	sent := notifyStudentParents(ctx, s.db, s.msg, studentID, title, content, studentID)
+	sent := notifyStudentParents(ctx, s.db, s.msg, kindergartenID, studentID, title, content, studentID)
 	return map[string]interface{}{
 		"student_id":  studentID,
 		"notified":    sent > 0,

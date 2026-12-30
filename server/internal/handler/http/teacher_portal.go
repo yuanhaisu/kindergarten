@@ -20,6 +20,10 @@ import (
 func (h *Handler) teacherPortalContext(c *gin.Context) (*service.TeacherPortalContext, bool) {
 	tc, err := h.teacherPortalSvc.ResolveContext(c.Request.Context(), middleware.GetUserID(c), middleware.GetKindergartenID(c))
 	if err != nil {
+		if errors.Is(err, service.ErrAuthStorageUnavailable) {
+			mediaFailure(c, err)
+			return nil, false
+		}
 		if errors.Is(err, service.ErrTeacherContext) {
 			response.ErrForbidden(c, "未绑定老师班级，请联系管理员")
 			return nil, false
@@ -67,6 +71,9 @@ func teacherTaskListRecordOnly(c *gin.Context) bool {
 }
 
 func teacherPortalErr(c *gin.Context, err error, fallback string) {
+	if writeDirectoryError(c, err) {
+		return
+	}
 	switch {
 	case errors.Is(err, service.ErrTeacherNotFound):
 		response.ErrNotFound(c, "数据不存在或无权访问")
@@ -174,6 +181,11 @@ func teacherNoticeErr(c *gin.Context, err error, fallback string) {
 	if writeNoticeAuthorityError(c, err, "发布权限或接收范围已变化，请刷新后重新提交") {
 		return
 	}
+	// 催读会在事务内复核接收端和全部目标班级。任一范围失效时整单拒绝。
+	if errors.Is(err, service.ErrPairForbidden) || errors.Is(err, service.ErrTokenRevoked) {
+		response.ErrForbidden(c, "当前无权向该范围发送通知，请联系园方核对")
+		return
+	}
 	if errors.Is(err, service.ErrTeacherInvalidParams) {
 		response.ErrBadRequest(c, 40014, "请求参数无效")
 		return
@@ -250,6 +262,10 @@ func (h *Handler) TeacherHomeOverview(c *gin.Context) {
 	}
 	data, err := h.teacherPortalSvc.HomeOverview(c.Request.Context(), tc)
 	if err != nil {
+		if errors.Is(err, service.ErrAuthStorageUnavailable) || errors.Is(err, service.ErrTokenRevoked) || errors.Is(err, service.ErrMediaForbidden) {
+			mediaFailure(c, err)
+			return
+		}
 		teacherPortalErr(c, err, "获取首页概览失败")
 		return
 	}
@@ -1525,6 +1541,9 @@ func (h *Handler) TeacherTaskCheckins(c *gin.Context) {
 }
 
 func teacherTaskCheckinHistoryErr(c *gin.Context, err error) {
+	if writeDirectoryError(c, err) {
+		return
+	}
 	switch {
 	case errors.Is(err, service.ErrTeacherNotFound):
 		response.ErrNotFound(c, "提交或任务不存在")

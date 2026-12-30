@@ -367,10 +367,11 @@ func (s *StudentService) GetStudent(ctx context.Context, kindergartenID, student
 			IsPrimary:     p.IsPrimary,
 		}
 		if p.User != nil {
-			item.Name = p.User.Nickname
-			item.Phone, _ = roster.forUser(p.User)
-			item.Avatar = p.User.Avatar
-			item.IDCardNumber = p.User.IDCardNumber
+			display, phone, _ := roster.forUser(p.User)
+			item.Name = display.Nickname
+			item.Phone = phone
+			item.Avatar = display.Avatar
+			item.IDCardNumber = display.IDCardNumber
 		}
 		parents = append(parents, item)
 	}
@@ -487,7 +488,13 @@ func (s *StudentService) persistStudentWithParentsInTx(
 		return err
 	}
 	st.StudentNo = number
-	if err := tx.Create(st).Error; err != nil {
+	create := tx
+	if st.Birthday.IsZero() {
+		// The import contract allows an unknown birthday. Leave the nullable
+		// column unset instead of inserting a synthetic or MySQL zero date.
+		create = tx.Omit("Birthday")
+	}
+	if err := create.Create(st).Error; err != nil {
 		return err
 	}
 	for _, p := range parents {
@@ -829,6 +836,59 @@ type ImportStudentsResult struct {
 	FailDetails  []ImportFailDetail `json:"fail_details"`
 }
 
+// Keep the calendar date as entered, even for a timestamp with a time
+// zone. Excel's localized short-date display may drop the century. Decode
+// the stored serial only for a date-formatted cell, never a bare number.
+func importedBirthday(f *excelize.File, sheet string, row int, value, today string) (time.Time, error) {
+	invalid := errors.New("invalid spreadsheet birthday")
+	date, err := parseDate(value)
+	if err != nil {
+		axis := mustCell(row, 5)
+		typ, err := f.GetCellType(sheet, axis)
+		if err != nil || (typ != excelize.CellTypeNumber && typ != excelize.CellTypeUnset) {
+			return time.Time{}, invalid
+		}
+		styleID, err := f.GetCellStyle(sheet, axis)
+		if err != nil {
+			return time.Time{}, invalid
+		}
+		style, err := f.GetStyle(styleID)
+		if err != nil || style == nil {
+			return time.Time{}, invalid
+		}
+		switch style.NumFmt {
+		case 14, 15, 22: // Excel built-in dates that include year, month and day
+		default:
+			return time.Time{}, invalid
+		}
+		raw, err := f.GetCellValue(sheet, axis, excelize.Options{RawCellValue: true})
+		if err != nil {
+			return time.Time{}, invalid
+		}
+		n, err := strconv.ParseFloat(raw, 64)
+		if err != nil || !(n >= 1 && n < 2958466) {
+			return time.Time{}, invalid
+		}
+		props, err := f.GetWorkbookProps()
+		if err != nil {
+			return time.Time{}, invalid
+		}
+		mac := props.Date1904 != nil && *props.Date1904
+		if !mac && int(n) == 60 { // Excel's fictitious 1900-02-29
+			return time.Time{}, invalid
+		}
+		date, err = excelize.ExcelDateToTime(n, mac)
+		if err != nil {
+			return time.Time{}, invalid
+		}
+	}
+	day := date.Format(time.DateOnly)
+	if date.Year() < 1000 || date.Year() > 9999 || day > today {
+		return time.Time{}, invalid
+	}
+	return time.ParseInLocation(time.DateOnly, day, time.Local)
+}
+
 // ImportStudentsExcel 解析 .xlsx：列 姓名、班级、家长手机；可选列 性别、生日。首行可为表头（首格含「姓名」则跳过）。
 func (s *StudentService) ImportStudentsExcel(
 	ctx context.Context,
@@ -861,7 +921,6 @@ func (s *StudentService) ImportStudentsExcel(
 		start = 1
 	}
 	out := &ImportStudentsResult{FailDetails: []ImportFailDetail{}}
-	defaultBD, _ := time.ParseInLocation("2006-01-02", "2018-01-01", time.Local)
 	enrollStr := time.Now().Format("2006-01-02")
 
 	for i := start; i < len(rows); i++ {
@@ -925,10 +984,12 @@ func (s *StudentService) ImportStudentsExcel(
 		if len(r) > 3 {
 			gender = parseGenderCell(r[3])
 		}
-		bd := defaultBD
+		var bd time.Time
 		if len(r) > 4 && strings.TrimSpace(r[4]) != "" {
-			if t, e := parseDate(r[4]); e == nil {
-				bd = t
+			bd, err = importedBirthday(f, sheet, excelRow, r[4], enrollStr)
+			if err != nil {
+				fail("生日格式错误")
+				continue
 			}
 		}
 		parentName := name + "家长"

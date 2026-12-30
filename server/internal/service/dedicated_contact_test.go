@@ -122,6 +122,68 @@ func importSheet(t *testing.T, rows ...[]string) []byte {
 	return buf.Bytes()
 }
 
+// A blank spreadsheet date means unknown. A supplied but invalid value
+// must fail just that row before creating a student, parent or grant.
+func TestStudentImportBirthday(t *testing.T) {
+	for _, channel := range []string{domain.AppChannelDedicated, domain.AppChannelShared} {
+		t.Run(channel, func(t *testing.T) {
+			f := setupContacts(t)
+			kg := f.kgA.ID
+			require.NoError(t, f.db.Model(&f.kgA).Update("app_channel", channel).Error)
+			book := excelize.NewFile()
+			t.Cleanup(func() { _ = book.Close() })
+			date := time.Date(2020, time.February, 29, 0, 0, 0, 0, time.UTC)
+			for i, row := range [][]any{
+				{"姓名", "班级", "家长手机", "性别", "生日"},
+				{"unknown", "Class A", "13000000421"},
+				{"whitespace", "Class A", "13000000422", "", "  "},
+				{"valid", "Class A", "13000000423", "", "2021-07-03"},
+				{"invalid", "Class A", "13000000424", "", "2021-02-29"},
+				{"number", "Class A", "13000000425", "", 123},
+				{"typed", "Class A", "13000000426", "", date},
+				{"future", "Class A", "13000000427", "", "2999-01-01"},
+			} {
+				require.NoError(t, book.SetSheetRow("Sheet1", fmt.Sprintf("A%d", i+1), &row))
+			}
+			out, err := book.WriteToBuffer()
+			require.NoError(t, err)
+			result, err := f.students.ImportStudentsExcel(f.ctx, kg, f.actor.AdminUserID, out.Bytes(), "", "")
+			require.NoError(t, err)
+			require.Equal(t, 7, result.Total)
+			require.Equal(t, 4, result.SuccessCount)
+			require.Equal(t, 3, result.FailCount)
+			require.Len(t, result.FailDetails, 3)
+			for i, row := range []int{5, 6, 8} {
+				require.Equal(t, row, result.FailDetails[i].Row)
+				require.Equal(t, "生日格式错误", result.FailDetails[i].Reason)
+			}
+			var rows []domain.Student
+			require.NoError(t, f.db.Where("kindergarten_id=?", kg).Find(&rows).Error)
+			require.Len(t, rows, 4)
+			want := map[string]string{"unknown": "", "whitespace": "", "valid": "2021-07-03", "typed": "2020-02-29"}
+			for _, st := range rows {
+				require.Contains(t, want, st.Name)
+				info, err := f.students.GetStudent(f.ctx, kg, st.ID)
+				require.NoError(t, err)
+				require.Equal(t, want[st.Name], info.Birthday)
+				if info.Birthday == "" {
+					var n int64
+					require.NoError(t, f.db.Model(&domain.Student{}).Where("id=? AND birthday IS NULL", st.ID).Count(&n).Error)
+					require.EqualValues(t, 1, n)
+					require.Empty(t, info.Age)
+				}
+				delete(want, st.Name)
+			}
+			require.Empty(t, want)
+			for _, model := range []any{&domain.User{}, &domain.DedicatedContact{}} {
+				var n int64
+				require.NoError(t, f.db.Model(model).Where("phone IN ?", []string{"13000000424", "13000000425", "13000000427"}).Count(&n).Error)
+				require.Zero(t, n)
+			}
+		})
+	}
+}
+
 func TestDedicatedContactParentsAndChildren(t *testing.T) {
 	f := setupContacts(t)
 	const phone = "13000000041"
@@ -380,10 +442,14 @@ func TestDedicatedContactParentStatusAndRoster(t *testing.T) {
 	before, err := f.parents.GetParent(f.ctx, kg, uid)
 	require.NoError(t, err)
 	require.Len(t, before.Children, 2)
-	req := UpdateParentReq{Nickname: "cannot change another garden", StudentBindings: []studentBindingItem{{StudentID: one.ID, Relation: string(domain.RelationFather), IsPrimary: true}}}
+	req := UpdateParentReq{Nickname: rosterTestLabel("cannot change another garden"), StudentBindings: []studentBindingItem{{StudentID: one.ID, Relation: string(domain.RelationFather), IsPrimary: true}}}
 	_, err = f.parents.UpdateParent(f.ctx, kg, admin, uid, req, "", "")
 	require.ErrorIs(t, err, ErrDedicatedContactReview)
-	req.Nickname = before.Nickname
+	req.Nickname = &before.Nickname
+	_, err = f.parents.UpdateParent(f.ctx, kg, admin, uid, req, "", "")
+	require.ErrorIs(t, err, ErrDedicatedContactChanged)
+	req.AuthVersion = &before.Contact.AuthVersion
+	require.NoError(t, f.db.Model(&domain.UserRole{}).Where("kindergarten_id=? AND user_id=? AND role='admin'", kg, admin).Update("admin_role", "super_admin").Error)
 	_, err = f.parents.UpdateParent(f.ctx, kg, admin, uid, req, "", "")
 	require.NoError(t, err)
 	saved, err := f.parents.GetParent(f.ctx, kg, uid)
@@ -410,7 +476,12 @@ func TestDedicatedContactParentStatusAndRoster(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, other.Contact.Confirmed)
 	require.EqualValues(t, 1, other.Contact.AuthVersion)
-	require.Equal(t, before.Nickname, other.Nickname)
+	require.Equal(t, "Guardian", before.Nickname)
+	require.Empty(t, other.RealName)
+	require.Empty(t, other.Nickname, "a missing local archive name must not inherit the other garden's nickname")
+	var account domain.User
+	require.NoError(t, f.db.First(&account, uid).Error)
+	require.Equal(t, "Guardian", account.Nickname)
 }
 
 func TestDedicatedContactAssignmentRevisions(t *testing.T) {

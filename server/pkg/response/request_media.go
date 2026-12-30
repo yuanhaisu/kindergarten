@@ -85,12 +85,20 @@ func walkMedia(value any, parent media.Reference, visit func(media.Reference) st
 		row := media.Reference{ID: mediaRowID(item, "id", "checkin_id", "response_id", "user_id", "student_id"), ParentID: parent.ID,
 			FileID: mediaRowID(item, "file_id", "media_file_id"), CheckinID: mediaRowID(item, "checkin_id", "check_in_id")}
 		row.Source, _ = item["source"].(string)
+		if pickupID := mediaRowID(item, "pickup_record_id"); pickupID != 0 {
+			row.PickupRecordID = pickupID
+			row.StudentID = mediaRowID(item, "student_id")
+			row.ClassID = mediaRowID(item, "class_id")
+		}
+		_, hasNickname := item["nickname"]
+		_, hasParent := item["parent_name"]
 		for key, child := range item {
 			if !isMediaKey(key) {
 				walkMedia(child, row, visit)
 				continue
 			}
 			row.Field = strings.ToLower(key)
+			row.MemberAvatar = row.Field == "teacher_avatar" || row.Field == "avatar" && (hasNickname || hasParent)
 			item[key] = mediaField(child, row, visit)
 		}
 	}

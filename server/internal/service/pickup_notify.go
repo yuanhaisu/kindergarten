@@ -27,7 +27,11 @@ type messageRecipient struct {
 	KindergartenID uint64
 	StudentID      uint64
 	ContextSource  domain.MessageContextSource
+	Grant          repository.MessageGuardianGrant `gorm:"embedded"`
+	TaskClassID    uint64                          // 仅班级任务需要原班级。个体任务按原幼儿复核。
 }
+
+const guardianMessageColumns = "sp.user_id, sp.student_id, mg.id AS contact_id, mg.auth_version AS member_version"
 
 // isInternalActionPath 只放行小程序内部页面路径。
 // 消息深链由服务端拼装，客户端按原样 navigateTo；放行外部路径等于给出跳网页的入口。
@@ -80,6 +84,7 @@ func sendMessageToRecipients(
 			failed++
 			continue
 		}
+		dedicated := messageContext == domain.MessageContextChild && rc.Grant.ContactID != 0
 		if dedupe {
 			exists, err := msgRepo.Exists(ctx, rc.UserID, string(msgType), referenceID, title,
 				messageContext, rc.KindergartenID, rc.StudentID)
@@ -90,7 +95,9 @@ func sendMessageToRecipients(
 				continue
 			}
 			if exists {
-				sent++
+				if !dedicated {
+					sent++
+				}
 				continue
 			}
 		}
@@ -106,57 +113,43 @@ func sendMessageToRecipients(
 			ReferenceID:    referenceID,
 			ActionPath:     rc.ActionPath,
 		}
-		if err := msgRepo.Create(ctx, msg); err != nil {
+		var err error
+		delivered := true
+		if dedicated {
+			delivered, err = msgRepo.CreateGuardianMessage(ctx, msg, rc.Grant, rc.TaskClassID)
+		} else {
+			err = msgRepo.Create(ctx, msg)
+		}
+		if err != nil {
 			slog.Default().Error("notify: insert message failed",
 				"type", msgType, "user_id", rc.UserID, "error", err)
 			failed++
 			continue
 		}
-		sent++
+		if delivered {
+			sent++
+		}
 	}
 	return sent, failed
 }
 
-// sendPickupMessage 向指定用户各写一条接送类站内消息。
-// 返回真正写入成功的条数，便于调用方留痕（如一键通知的 notified 计数）。
-func sendPickupMessage(
-	ctx context.Context,
-	msgRepo *repository.MessageRepo,
-	userIDs []uint64,
-	kindergartenID, studentID uint64,
-	title, content string,
-	referenceID uint64,
-) int {
-	recipients := make([]messageRecipient, 0, len(userIDs))
-	for _, uid := range userIDs {
-		recipients = append(recipients, messageRecipient{
-			UserID:         uid,
-			Context:        domain.MessageContextChild,
-			KindergartenID: kindergartenID,
-			StudentID:      studentID,
-			ContextSource:  domain.MessageContextSourcePickup,
-		})
-	}
-	sent, _ := sendMessageToRecipients(ctx, msgRepo, recipients, domain.MessageTypePickup, title, content, referenceID, false)
-	return sent
-}
-
-// parentUserIDs 取某学生的全部家长用户 ID（经 StudentParent 关联）。
-func parentUserIDs(ctx context.Context, db *gorm.DB, studentID uint64) []uint64 {
-	var parents []domain.StudentParent
-	if err := db.WithContext(ctx).
-		Where("student_id = ?", studentID).Find(&parents).Error; err != nil {
-		slog.Default().Error("pickup notify: load parents failed",
-			"student_id", studentID, "error", err)
+// parentMessageRecipients 按接送或晨检记录的原园所核对当前监护关系，转园不改投。
+func parentMessageRecipients(ctx context.Context, db *gorm.DB, kindergartenID, studentID uint64, source domain.MessageContextSource) []messageRecipient {
+	var recipients []messageRecipient
+	if err := db.WithContext(ctx).Table("students AS s").
+		Scopes(repository.EligibleMessageGuardians).
+		Where("s.kindergarten_id = ? AND s.id = ? AND sp.user_id <> 0", kindergartenID, studentID).
+		Select("DISTINCT " + guardianMessageColumns).Scan(&recipients).Error; err != nil {
+		slog.Default().Error("notify: load parents failed",
+			"kindergarten_id", kindergartenID, "student_id", studentID, "error", err)
 		return nil
 	}
-	ids := make([]uint64, 0, len(parents))
-	for _, p := range parents {
-		if p.UserID != 0 {
-			ids = append(ids, p.UserID)
-		}
+	for i := range recipients {
+		recipients[i].Context = domain.MessageContextChild
+		recipients[i].KindergartenID = kindergartenID
+		recipients[i].ContextSource = source
 	}
-	return ids
+	return recipients
 }
 
 // notifyStudentParents 向某学生的家长推送一条接送类站内消息。
@@ -165,15 +158,11 @@ func notifyStudentParents(
 	ctx context.Context,
 	db *gorm.DB,
 	msgRepo *repository.MessageRepo,
-	studentID uint64,
+	kindergartenID, studentID uint64,
 	title, content string,
 	referenceID uint64,
 ) int {
-	var student domain.Student
-	if err := db.WithContext(ctx).Select("id", "kindergarten_id").First(&student, studentID).Error; err != nil {
-		slog.Default().Error("pickup notify: load student context failed",
-			"student_id", studentID, "error", err)
-		return 0
-	}
-	return sendPickupMessage(ctx, msgRepo, parentUserIDs(ctx, db, studentID), student.KindergartenID, studentID, title, content, referenceID)
+	recipients := parentMessageRecipients(ctx, db, kindergartenID, studentID, domain.MessageContextSourcePickup)
+	sent, _ := sendMessageToRecipients(ctx, msgRepo, recipients, domain.MessageTypePickup, title, content, referenceID, false)
+	return sent
 }

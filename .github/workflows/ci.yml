@@ -734,7 +734,7 @@ jobs:
           grep -q '"Action":"pass".*"Test":"TestDedicatedContactAdminHTTP"' /tmp/authharness.json
           grep -q '"Action":"pass".*"Test":"TestMiniappPublicNamesRejectedBeforeWrite"' /tmp/authharness.json
           grep -q '"Action":"pass".*"Test":"TestTeacherInvitationUnbindRejectsPreviousCode"' /tmp/authharness.json
-          for suffix in StaleSibling ReceiptRevoked ReceiptAndReminder; do
+          for suffix in StaleSibling ReceiptRevoked ReceiptAndReminder Evidence LateRelease; do
             grep -q "\"Action\":\"pass\".*\"Test\":\"TestDedicatedScheduledNotice$suffix\"" /tmp/authharness.json
           done
           for test in TestDedicatedPlatformOnboardThroughOpeningAndClose \
@@ -744,9 +744,35 @@ jobs:
             TestDedicatedBusinessAlbumDetails TestDedicatedBusinessPickupRevocation \
             TestDedicatedPlatformUnbindDuringAlbumRead TestDedicatedParentLeaveGraduatedSibling \
             TestDedicatedParentPickupLateRevocation \
+            TestDedicatedHealthSubmitReturnsCurrentPhoto TestDedicatedHealthSubmitRequiresClassBeforeWrite \
+            TestDedicatedHealthLateEnrollment TestDedicatedHealthConcurrentDecision \
+            TestDedicatedHealthMediaPhoto TestDedicatedHealthMediaQueue \
+            TestDedicatedTeacherHomeDisplayProfile TestDedicatedTeacherHomeProfileUnavailable TestDedicatedTeacherHomeRosterUnavailable \
+            TestDedicatedTeacherMemberDisplays TestDedicatedClassMemberAvatarSource \
+            TestDedicatedCurrentLabels TestDedicatedTaskRevisionActors TestDedicatedReminderTargetRefusal \
+            TestDedicatedParentClassTeacherDisplays TestDedicatedParentClassTeacherEligibility \
+            TestDedicatedParentClassDisplayUnavailable TestDedicatedBindingReplayAfterAvatar \
+            TestDedicatedFamilyDirectory TestDedicatedFamilyDirectoryAudience TestDedicatedAdminBusinessNames \
+            TestDedicatedNoticeReceiptAudience TestDedicatedNoticeReceiptHistory \
+            TestDedicatedNoticePeerAvatars TestDedicatedGuardianRelationAvatar TestDedicatedTeacherCommentAudience \
+            TestDedicatedHealthBatchLateEnrollment \
+            TestDedicatedPickupGuardianRetainsPhoto TestDedicatedWithdrawnTaskPhoto \
+            TestDedicatedAlbumEditAfterUploaderRemoval TestDedicatedScheduledNoticeAuthorOnlyHTTP \
+            TestDedicatedNoticeEditAfterAssignmentChange TestDedicatedMediaAdminRetainsNoticeFiles TestDedicatedMediaAdminNoticeTeacherFiles \
+            TestDedicatedMediaAdminCreateNoticeRejectsWrongPurpose TestDedicatedTaskReactionFamily TestDedicatedNoticeParentStatus \
+            TestDedicatedStudentAvatarRetainedByOtherGuardian TestDedicatedStudentAvatarRequiresCurrentChildAndGuardian \
+            TestDedicatedStudentAvatarRechecksRetainedSource TestDedicatedStudentAvatarChecksLatestCommittedPhoto \
+            TestDedicatedMediaAdminRetainsGardenLogo TestDedicatedMediaAdminRejectsInvalidGardenLogo \
+            TestDedicatedMediaAdminRetainsAnnouncementFiles TestDedicatedMediaAdminAnnouncementCoverPolicy TestDedicatedMediaAdminAnnouncementUploadPermission \
+            TestDedicatedParentStudentBindingHTTP TestDedicatedParentBindingRechecksOperator TestDedicatedParentAnnouncementAudience \
+            TestDedicatedMediaSigningBoundaryEvidence TestDedicatedMediaSigningBoundaryRetention \
+            TestDedicatedMediaSigningBoundaryBatch TestDedicatedMediaSigningBoundaryRepeatedSources \
+            TestDedicatedHealthAssignedQueue TestDedicatedFamilyNoticeMedia TestDedicatedTeacherNoticeMedia \
+            TestDedicatedWriteProof TestDedicatedWriteProofCurrentDigest \
+            TestDedicatedWriteProofPending TestDedicatedWriteProofPendingPhone \
             TestDedicatedHistoryAmbiguousParent TestDedicatedHistoryParentNumberRecycled \
             TestDedicatedHistoryMixedRolesPreserveAudit \
-            TestDedicatedAlbumRetentionNeverUpgradesExistingSession TestDedicatedAlbumRetentionConsentRechecksFinalInstant \
+            TestDedicatedAlbumRetentionProtectsClass TestDedicatedAlbumRetentionNeverUpgradesExistingSession TestDedicatedAlbumRetentionConsentRechecksFinalInstant \
             TestDedicatedWriteLateDenialReturnsUnauthorized TestDedicatedWriteLosingCredentialsDuringProfileReturnsUnavailable \
             TestDedicatedMediaSigningRechecksGrowthAndLiveChild TestDedicatedMediaRechecksConsentAndAdminPermissionBeforeSigning \
             TestDedicatedMediaAlbumRevocationSimulatedExpiry TestDedicatedWriteWithdrawnUnbindScope; do
@@ -784,18 +810,31 @@ jobs:
           KDG_TEST_MYSQL_DSN: "root:root@tcp(127.0.0.1:3306)/kindergarten_test?charset=utf8mb4&parseTime=True&loc=Local"
         run: |
           set -euo pipefail
-          go test -json ./internal/repository ./internal/service ./internal/handler/http ./internal/middleware -count=1 -timeout=300s -p 1 \
-            -run '^Test(DedicatedContact|SharedRoster|DedicatedTeacherPhoneEditRequiresCurrentRosterPhone)' | tee /tmp/dmp-contacts.json
+          go test -json ./internal/repository ./internal/service ./internal/handler/http ./internal/middleware ./pkg/response -count=1 -timeout=300s -p 1 \
+            -run '^Test(DashboardMetricsMySQL$|DedicatedMediaAdminCurrentGrant$|StudentImportBirthday$|DedicatedContact|SharedRoster|DedicatedTeacherPhoneEditRequiresCurrentRosterPhone|MemberAvatarKeepsSeparateObjectScope|DedicatedMemberDisplaysParent|AdminRosterDisplay|DedicatedAdministratorNameIsolation|DedicatedPortalChannelMatch|DedicatedAlbumMessage|DedicatedTaskNotify|DedicatedPickupNotifyCurrentGuardian|DedicatedHealthNotify)' | tee /tmp/dmp-contacts.json
           ! grep -q '"Action":"skip"' /tmp/dmp-contacts.json || exit 1
           for suffix in ScopeAndRevocation TeacherRoster ParentsAndChildren AdminScope ReviewAfterRecycle \
             TeacherTurnover ParentStatusAndRoster AssignmentRevisions StudentChanges HistoricalScope \
             ConcurrentEnrollment SharedLoginCompatibility UnbindRollback ClassDirectory PortalRoster PrivateCodes \
-            SupportErrors TeacherView TeacherPermissions ClassChanges ClassGuard DeletedClass \
+            SupportErrors TeacherView TeacherPermissions ClassChanges ClassGuard ClassRelease DeletedClass \
             DepartedTeacherAssignments LegacyRelease LegacyHistoryBoundaries CurrentRosterAfterSnapshot \
             ReviewSnapshot LegacyReviewVersion LegacyCurrentRead MigrationRetry ParentView PortalLinks ReviewScope; do
             grep -q "\"Action\":\"pass\".*\"Test\":\"TestDedicatedContact$suffix\"" /tmp/dmp-contacts.json
           done
-          for test in TestSharedRosterRechecksPhoneAfterSnapshot TestDedicatedTeacherPhoneEditRequiresCurrentRosterPhone \
+          for test in TestDashboardMetricsMySQL TestDedicatedMediaAdminCurrentGrant TestStudentImportBirthday \
+            TestDedicatedMemberDisplaysParent TestMemberAvatarKeepsSeparateObjectScope \
+            TestAdminRosterDisplayUsesLocalArchive TestAdminRosterDisplayLocalAndHistoricalRecords \
+            TestAdminRosterDisplayAdministratorSearch TestAdminRosterDisplayHistoricalEdits \
+            TestDedicatedAlbumMessage TestDedicatedTaskNotifyPublishUsesEnrolledSibling \
+            TestDedicatedTaskNotifyBatchUsesFirstStillEligibleCheckin TestDedicatedTaskNotifyIndividualResponseStaysWithTarget \
+            TestDedicatedTaskNotifyAdminCountsZeroEligibleGuardians TestDedicatedTaskNotifyPreservesSharedFamilySelection \
+            TestDedicatedTaskNotifyRequiresNamedChild TestDedicatedTaskNotifyParentStatus TestDedicatedTaskNotifyGuardianGrant \
+            TestDedicatedTaskNotifyRevokedMessageScope TestDedicatedTaskNotifyChangedDuringDelivery \
+            TestDedicatedTaskNotifyDeliveryDedupe TestDedicatedTaskNotifySenderGuard \
+            TestDedicatedTaskNotifyLocksGuardianAccountAndRoles TestDedicatedTaskNotifyTransferRenewsGrant \
+            TestDedicatedPickupNotifyCurrentGuardian TestDedicatedHealthNotifyCurrentGuardian TestDedicatedHealthNotifyDoesNotFollowTransfer \
+            TestDedicatedAdministratorNameIsolation TestDedicatedPortalChannelMatch TestDedicatedContactDirectoryHTTP \
+            TestSharedRosterRechecksPhoneAfterSnapshot TestDedicatedTeacherPhoneEditRequiresCurrentRosterPhone \
             TestSharedRosterSupportRestrictsOtherScopes TestSharedRosterUnbindTeacherInvitations TestSharedRosterCorrectionAudit; do
             grep -q "\"Action\":\"pass\".*\"Test\":\"$test\"" /tmp/dmp-contacts.json
           done
@@ -847,11 +886,11 @@ jobs:
             ArchiveMatrix ArchiveDelivery; do
             grep -q "\"Action\":\"pass\".*\"Test\":\"TestPair$suffix\"" /tmp/dmp-pairs.json
           done
-          for suffix in TeacherTurnover HalfPublication UpgradeRollback CloseReopen \
+          for suffix in TeacherTurnover LegacyTeacherTurnover HalfPublication UpgradeRollback CloseReopen \
             SourceOutage SourceSecondGarden SourcePlatformScope SourceCredential; do
             grep -q "\"Action\":\"pass\".*\"Test\":\"TestPairProcess$suffix\"" /tmp/dmp-pairs.json
           done
-          for test in TestPairProcessRestart TestPairRegistrationIsClosedAndSurvivesRestart TestPairConcurrentRegistrationSameAppHasOnlyOneWinner TestPairRegistrationOwnershipAndSharedSync TestPlatformOnboardDedicatedListExposesOnlySummary TestPairHalfPublicationAndIndependentRestart TestPairSuspendResumeRotationAndClose TestPairActionRechecksRevisionAfterExternalCall TestPairUpgradeAndRollbackCheckBoundEvidence TestPairCredentialDriftBeforeCommitRollsBack; do
+          for test in TestPairProcessRestart TestPairRegistrationIsClosedAndSurvivesRestart TestPairConcurrentRegistrationSameAppHasOnlyOneWinner TestPairConcurrentOwnerAndAudit TestPairRegistrationOwnershipAndSharedSync TestPlatformOnboardDedicatedListExposesOnlySummary TestPairHalfPublicationAndIndependentRestart TestPairSuspendResumeRotationAndClose TestPairActionRechecksRevisionAfterExternalCall TestPairUpgradeAndRollbackCheckBoundEvidence TestPairCredentialDriftBeforeCommitRollsBack; do
             grep -q "\"Action\":\"pass\".*\"Test\":\"$test\"" /tmp/dmp-pairs.json
           done
       # #208 首批 service 数据库测试：认证/园所入口、家长档案、平台服务三个域。
@@ -923,7 +962,7 @@ jobs:
         run: |
           set -o pipefail
           go test -json ./internal/service -count=1 -timeout 600s -p 1 \
-            -run '^(TestTeacherNoticeStatusAndScheduleValidation|TestTeacherNoticePreview_|TestTeacherNoticeDetail_|TestTeacherNoticeList_|TestTeacherNoticeRemind_|TestTeacherNoticeHomeTodo_|TestTeacherNoticeReceipt_SearchesParentAndStudent|TestParentNoticeRevoked_DetailReadOnly|TestParentNoticeRevokeVs|TestParentConfirm_|TestIdentityMerge_DedupesPerTableUniqueKeys)' \
+            -run '^(TestNoticeDraft_SharedScheduledPeerEdit$|TestTeacherNoticeStatusAndScheduleValidation|TestTeacherNoticePreview_|TestTeacherNoticeDetail_|TestTeacherNoticeList_|TestTeacherNoticeRemind_|TestTeacherNoticeHomeTodo_|TestTeacherNoticeReceipt_SearchesParentAndStudent|TestParentNoticeRevoked_DetailReadOnly|TestParentNoticeRevokeVs|TestParentConfirm_|TestIdentityMerge_DedupesPerTableUniqueKeys)' \
             | tee /tmp/notice-backend.json
           if grep -q '"Action":"skip"' /tmp/notice-backend.json; then
             echo "::error::notice backend 出现 skip：CI 不允许静默跳过"
@@ -931,6 +970,7 @@ jobs:
             exit 1
           fi
           for name in \
+            TestNoticeDraft_SharedScheduledPeerEdit \
             TestTeacherNoticeStatusAndScheduleValidation \
             TestTeacherNoticePreview_DedupesParentsAndDefaultsToReadOnly \
             TestTeacherNoticePreview_RejectsSameInvalidStatusAndScheduleAsCreate \

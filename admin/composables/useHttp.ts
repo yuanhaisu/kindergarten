@@ -5,6 +5,8 @@ import axios, {
   type AxiosResponse,
 } from 'axios'
 import type { ApiEnvelope } from '~/types/api'
+import { createSessionRenewal } from '~/utils/sessionRenewal'
+import { useAuthStore } from '~/stores/auth'
 import {
   ADMIN_AUTH_LOGIN_PATH,
   ADMIN_AUTH_REFRESH_PATH,
@@ -12,12 +14,6 @@ import {
   ADMIN_CONSENT_PAGE_PATH,
   ADMIN_LOGIN_PAGE_PATH,
 } from '~/utils/authPaths'
-import {
-  ADMIN_REFRESH_COOKIE,
-  ADMIN_TOKEN_COOKIE,
-  ADMIN_TOKEN_MAX_AGE,
-  buildAuthCookieOptions,
-} from '~/utils/authCookie'
 
 declare module 'axios' {
   interface AxiosRequestConfig {
@@ -25,6 +21,12 @@ declare module 'axios' {
     skipAdminAuthRefresh?: boolean
     /** 已用新凭证重放过一次，再次 401 不再续期 */
     adminAuthRetried?: boolean
+    /** 文件上传、身份及复核变更不可自动重放，仍须携带当前登录态。 */
+    noAdminAuthReplay?: boolean
+    /** 发送时的园方登录代次，仅用于本地判断响应归属。 */
+    adminSessionVersion?: number
+    /** 同一登录内正常续期的轮次，不记录凭据。 */
+    adminCredentialRevision?: number
   }
 }
 
@@ -46,6 +48,8 @@ export interface AdminAuthTokens {
 
 /** 管理端会话的读写与跳转；拦截器只依赖这个接口，便于单测注入替身。 */
 export interface AdminSessionAdapter {
+  getSessionVersion?(): number
+  ownsSession?(): boolean
   getAccessToken(): string | null
   getRefreshToken(): string | null
   saveTokens(tokens: AdminAuthTokens): void
@@ -122,7 +126,7 @@ function shouldAttemptRefresh(
   session: AdminSessionAdapter,
 ): boolean {
   if (!config) return false
-  if (config.skipAdminAuthRefresh || config.adminAuthRetried) return false
+  if (config.skipAdminAuthRefresh || config.adminAuthRetried || config.noAdminAuthReplay) return false
   const url = config.url ?? ''
   // 登录 401 是「账号或密码错误」，续期 401 是「续期凭证失效」——都不能再触发续期。
   if (url === ADMIN_AUTH_LOGIN_PATH || url === ADMIN_AUTH_REFRESH_PATH) return false
@@ -145,51 +149,32 @@ export function createAdminHttpClient(options: CreateAdminHttpOptions): AxiosIns
     ...(options.adapter ? { adapter: options.adapter } : {}),
   })
 
-  let refreshPromise: Promise<void> | null = null
+  const renewal = createSessionRenewal('admin', session, async (token, version) => {
+    const res = await instance.post<AdminAuthTokens>(
+      ADMIN_AUTH_REFRESH_PATH,
+      { refresh_token: token },
+      { skipAdminAuthRefresh: true, adminSessionVersion: version },
+    )
+    return res.data
+  }, unauthorizedError)
+  const { currentLogin } = renewal
 
-  async function performRefresh(): Promise<void> {
-    try {
-      const refreshToken = session.getRefreshToken()
-      if (!refreshToken) throw unauthorizedError()
-      const res = await instance.post<AdminAuthTokens>(
-        ADMIN_AUTH_REFRESH_PATH,
-        { refresh_token: refreshToken },
-        { skipAdminAuthRefresh: true },
-      )
-      const tokens = res.data
-      if (!tokens || typeof tokens !== 'object' || !tokens.token) {
-        throw unauthorizedError()
-      }
-      // 成功必须同时写回 access 与 refresh：只写 access 会让下一次过期无法续期。
-      session.saveTokens(tokens)
-    } catch (err) {
-      // 单飞体内只执行一次：并发等待者不会再各自清态/跳转。
-      session.clearSession()
-      session.redirectToLogin()
-      throw err
-    }
-  }
-
-  function refreshOnce(): Promise<void> {
-    if (!refreshPromise) {
-      refreshPromise = performRefresh().finally(() => {
-        refreshPromise = null
-      })
-    }
-    return refreshPromise
-  }
-
+  // 同步绑定账号，避免排队期间借用后来登录的身份。
   instance.interceptors.request.use((req) => {
+    if (!currentLogin(req.adminSessionVersion)) throw unauthorizedError()
+    req.adminSessionVersion = session.getSessionVersion?.()
+    req.adminCredentialRevision = renewal.revision
     if (req.skipAdminAuthRefresh) return req
     const token = session.getAccessToken()
     if (token) {
       req.headers.Authorization = `Bearer ${token}`
     }
     return req
-  })
+  }, (error) => { throw error }, { synchronous: true })
 
   instance.interceptors.response.use(
     (res) => {
+      if (!currentLogin(res.config.adminSessionVersion)) throw unauthorizedError()
       if (res.config.responseType === 'blob' || res.config.responseType === 'arraybuffer') {
         return res
       }
@@ -201,9 +186,12 @@ export function createAdminHttpClient(options: CreateAdminHttpOptions): AxiosIns
       const config = err.config as AxiosRequestConfig | undefined
       const data = err.response?.data
 
+      // 同样丢弃旧账号的错误详情，不续期、不清理也不跳转新账号。
+      if (!currentLogin(config?.adminSessionVersion)) throw unauthorizedError()
+
       if (status === 401 && shouldAttemptRefresh(config, session)) {
         try {
-          await refreshOnce()
+          await renewal.refreshOnce(config?.adminSessionVersion, config?.adminCredentialRevision)
         } catch (refreshErr) {
           throw wrapError(refreshErr)
         }
@@ -211,10 +199,8 @@ export function createAdminHttpClient(options: CreateAdminHttpOptions): AxiosIns
         return instance.request({ ...config, adminAuthRetried: true })
       }
 
-      if (status === 401 && config?.adminAuthRetried) {
-        // 续期成功但重放仍 401：会话已不可用，收口一次登录态。
-        session.clearSession()
-        session.redirectToLogin()
+      if (status === 401 && (config?.adminAuthRetried || config?.noAdminAuthReplay)) {
+        await renewal.rejectWithoutReplay(config.adminSessionVersion, config.adminCredentialRevision)
       }
 
       const bizCode =
@@ -239,26 +225,14 @@ export function createAdminHttpClient(options: CreateAdminHttpOptions): AxiosIns
 }
 
 export function createNuxtAdminSession(): AdminSessionAdapter {
-  const accessCookie = () =>
-    useCookie<string | null>(
-      ADMIN_TOKEN_COOKIE,
-      buildAuthCookieOptions({ maxAge: ADMIN_TOKEN_MAX_AGE }),
-    )
-  // admin_refresh 是会话级 Cookie（不传 maxAge）
-  const refreshCookie = () =>
-    useCookie<string | null>(ADMIN_REFRESH_COOKIE, buildAuthCookieOptions())
-
   return {
-    getAccessToken: () => accessCookie().value ?? null,
-    getRefreshToken: () => refreshCookie().value ?? null,
-    saveTokens: (tokens) => {
-      accessCookie().value = tokens.token
-      if (tokens.refresh_token) refreshCookie().value = tokens.refresh_token
-    },
-    clearSession: () => {
-      accessCookie().value = null
-      refreshCookie().value = null
-    },
+    getSessionVersion: () => useAuthStore().sessionVersion,
+    ownsSession: () => useAuthStore().ownsSession(),
+    getAccessToken: () => useAuthStore().getAccessToken(),
+    getRefreshToken: () => useAuthStore().getRefreshToken(),
+    saveTokens: (tokens) => useAuthStore().saveTokens(tokens),
+    // 与主动退出共用清理路径，同一标签页重新登录时须重新读取园方权限。
+    clearSession: () => useAuthStore().clearSession(),
     redirectToLogin: () => {
       const route = useRoute()
       if (route.path !== ADMIN_LOGIN_PAGE_PATH) {

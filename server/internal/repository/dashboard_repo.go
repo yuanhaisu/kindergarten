@@ -232,8 +232,10 @@ func (r *DashboardRepo) MonthAttendanceRollup(
 func (r *DashboardRepo) FirstTeacherNickname(ctx context.Context, classID uint64) (string, error) {
 	var nick string
 	err := r.db.WithContext(ctx).Table("class_teachers AS ct").
-		Select("users.nickname").
-		Joins("INNER JOIN users ON users.id = ct.user_id").
+		Select(RosterNicknameSQL("users", "cl.kindergarten_id", domain.ClientRoleTeacher)).
+		Joins("INNER JOIN users ON users.id = ct.user_id AND users.deleted_at IS NULL").
+		Joins("INNER JOIN classes cl ON cl.id=ct.class_id AND cl.deleted_at IS NULL").
+		Where("ct.deleted_at IS NULL AND ct.status = 1").
 		Where("ct.class_id = ? AND ct.title = ?", classID, domain.TeacherTitleHead).
 		Limit(1).
 		Scan(&nick).Error
@@ -244,8 +246,10 @@ func (r *DashboardRepo) FirstTeacherNickname(ctx context.Context, classID uint64
 		return nick, nil
 	}
 	err = r.db.WithContext(ctx).Table("class_teachers AS ct").
-		Select("users.nickname").
-		Joins("INNER JOIN users ON users.id = ct.user_id").
+		Select(RosterNicknameSQL("users", "cl.kindergarten_id", domain.ClientRoleTeacher)).
+		Joins("INNER JOIN users ON users.id = ct.user_id AND users.deleted_at IS NULL").
+		Joins("INNER JOIN classes cl ON cl.id=ct.class_id AND cl.deleted_at IS NULL").
+		Where("ct.deleted_at IS NULL AND ct.status = 1").
 		Where("ct.class_id = ?", classID).
 		Limit(1).
 		Scan(&nick).Error

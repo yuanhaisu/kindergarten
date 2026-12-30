@@ -604,17 +604,24 @@
     },
     "I-08a-notice-detail-01": {
       "ac": [
-        "AC2"
+        "AC2",
+        "AC3",
+        "AC4"
       ]
     },
     "I-08a-notice-detail-02": {
       "ac": [
-        "AC7"
+        "AC3",
+        "AC4",
+        "AC8"
       ]
     },
     "I-08a-notice-detail-03": {
       "ac": [
-        "AC3"
+        "AC2",
+        "AC5",
+        "AC8",
+        "AC11"
       ]
     },
     "I-10a-tasks-create-01": {

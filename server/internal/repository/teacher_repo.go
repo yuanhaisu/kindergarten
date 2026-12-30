@@ -36,8 +36,9 @@ func (r *TeacherRepo) teacherListQuery(
 			// viewer must not be able to distinguish two identical masks.
 			phone = "CONCAT(LEFT(" + rosterPhoneSQL + ",3),'****',RIGHT(" + rosterPhoneSQL + ",4))"
 		}
+		name := RosterNicknameSQL("users", "rk.id", domain.ClientRoleTeacher)
 		q = rosterPhoneSearch(q, kindergartenID, domain.ClientRoleTeacher).
-			Where("users.nickname LIKE ? OR "+phone+" LIKE ?", kw, kw)
+			Where(name+" LIKE ? OR "+phone+" LIKE ?", kw, kw)
 	}
 	if status != nil {
 		q = q.Where("tp.status = ?", *status)

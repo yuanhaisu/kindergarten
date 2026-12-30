@@ -324,7 +324,8 @@ func (s *IdentitySupportService) ViewUser(
 		if err != nil {
 			return nil, err
 		}
-		user.Phone, _ = roster.forUser(user)
+		display, phone, _ := roster.forUser(user)
+		user.Nickname, user.Phone = display.Nickname, phone
 	}
 	return &SupportUserView{
 		UserID:      user.ID,

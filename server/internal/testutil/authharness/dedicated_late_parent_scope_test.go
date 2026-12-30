@@ -60,6 +60,37 @@ func TestDedicatedParentLeaveGraduatedSibling(t *testing.T) {
 	oldID, liveID := create(graduate.ID, oldReason, true), create(active.ID, "合成在读请假", false)
 	oldPath, livePath := fmt.Sprintf("%s/%d", leaves, oldID), fmt.Sprintf("%s/%d", leaves, liveID)
 	oldQuery, liveQuery := studentQuery(graduate.ID), studentQuery(active.ID)
+	// Both children are still enrolled. A body field cannot choose a child,
+	// and paging/status must never broaden the counts to include a sibling.
+	body := service.ParentLeaveInput{StudentID: active.ID, Reason: "合成另单", StartDate: "2027-03-26", EndDate: "2027-03-27"}
+	expectBusiness(t, h.Get(t, leaves, before), 422, nil)
+	expectBusiness(t, h.PostJSONWithToken(t, leaves, before, body), 422, nil)
+	expectBusiness(t, h.PostJSONWithToken(t, leaves+oldQuery, before, body), 403, nil)
+	expectBusiness(t, h.Get(t, livePath, before), 422, nil)
+	expectBusiness(t, h.PutJSONWithToken(t, livePath, before, body), 422, nil)
+	expectBusiness(t, h.PutJSONWithToken(t, livePath+"/cancel", before, nil), 422, nil)
+	expectBusiness(t, h.Get(t, livePath+oldQuery, before), 404, nil)
+	expectBusiness(t, h.PutJSONWithToken(t, livePath+oldQuery, before, body), 404, nil)
+	expectBusiness(t, h.PutJSONWithToken(t, livePath+"/cancel"+oldQuery, before, nil), 404, nil)
+	for query, want := range map[string]uint64{oldQuery: oldID, liveQuery: liveID} {
+		var data struct {
+			Total int
+			Stats map[string]int
+			List  []struct{ ID uint64 }
+		}
+		expectBusiness(t, h.Get(t, leaves+query, before), 200, &data)
+		require.Equal(t, 1, data.Total)
+		require.Len(t, data.List, 1)
+		require.Equal(t, want, data.List[0].ID)
+		require.Equal(t, map[string]int{"all": 1, "pending": 1, "approved": 0}, data.Stats)
+		var filtered struct {
+			Total int
+			Stats map[string]int
+		}
+		expectBusiness(t, h.Get(t, leaves+query+"&status=approved", before), 200, &filtered)
+		require.Zero(t, filtered.Total)
+		require.Equal(t, data.Stats, filtered.Stats)
+	}
 	var old struct {
 		Attachments []service.UploadResult
 		Contact     *service.ParentLeaveContactInput `json:"emergency_contact"`

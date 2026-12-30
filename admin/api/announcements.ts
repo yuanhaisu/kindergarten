@@ -1,7 +1,10 @@
 import type { AnnouncementDetail, AnnouncementItem, PageParams, PageResult } from '~/types/api'
 
 export function getAnnouncements(params?: PageParams & { status?: number }) {
-  return useHttp().get<PageResult<AnnouncementItem>>('/admin/announcements', { params })
+  return useHttp().get<PageResult<AnnouncementItem> & { cover_upload_required?: boolean }>(
+    '/admin/announcements',
+    { params },
+  )
 }
 
 export function getAnnouncement(id: number) {
