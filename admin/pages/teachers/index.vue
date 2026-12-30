@@ -208,6 +208,7 @@ const saving = ref(false)
 const editingId = ref<number | null>(null)
 const canKeepEmptyNickname = computed(() =>
   !!editingId.value && editingContact.value && original.value?.nickname === '')
+type ClassAssignment = Pick<TeacherItem['classes'][number], 'class_id' | 'title'>
 const form = reactive({
   real_name: '',
   nickname: '',
@@ -217,7 +218,7 @@ const form = reactive({
   major: '学前教育',
   certificate_no: '',
   join_date: '',
-  class_assignments: [] as { class_id: number; title: string }[],
+  class_assignments: [] as ClassAssignment[],
 })
 
 const classList = ref<ClassItem[]>([])
@@ -283,6 +284,14 @@ function addClassAssignment() {
 }
 function removeClassAssignment(i: number) {
   form.class_assignments.splice(i, 1)
+}
+
+function sameClassAssignments(current: ClassAssignment[], original: ClassAssignment[]) {
+  if (current.length !== original.length) return false
+  const sortedKeys = (assignments: ClassAssignment[]) =>
+    assignments.map(({ class_id, title }) => `${class_id}:${title}`).sort()
+  const originalKeys = sortedKeys(original)
+  return sortedKeys(current).every((key, index) => key === originalKeys[index])
 }
 
 async function openEdit(row: TeacherItem) {
@@ -351,10 +360,7 @@ async function submit() {
       const changed = phoneEdited && phone !== currentPhone.value
       const reopenDetail = changed && !!editingContact.value
       // 换号等普通编辑不应撤回其他管理员刚刚完成的调班。
-      const replaceClasses = !assignmentsLocked.value && (
-        class_assignments.length !== originalClasses.value.length ||
-        class_assignments.some(({ class_id, title }, i) =>
-          class_id !== originalClasses.value[i].class_id || title !== originalClasses.value[i].title))
+      const replaceClasses = !assignmentsLocked.value && !sameClassAssignments(class_assignments, originalClasses.value)
       const updates = {
         ...(nickname !== original.value?.nickname ? { nickname } : {}),
         ...(gender && gender !== original.value?.gender ? { gender } : {}),
