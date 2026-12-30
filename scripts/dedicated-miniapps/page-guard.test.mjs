@@ -87,3 +87,26 @@ test('家长专属详情在当前表单成功落地后确认范围，提交、�
   const oldWall = readFileSync(join(root, 'parent/src', wall + '.vue'), 'utf8')
   assert.doesNotMatch(protectPage(oldWall, wall, 'parent'), /dmpEpoch|confirmDetail/)
 })
+
+test('专属任务只在换孩时重置详情、草稿与历史，清理后不能回写旧缩略图', () => {
+  const path = 'pages/tasks/detail'
+  const raw = readFileSync(join(root, 'parent/src', path + '.vue'), 'utf8')
+  const output = protectPage(raw, path, 'parent')
+  assert.match(output, /epoch: dmpEpoch, reset: dmpResetTask/)
+  const body = output.match(/function dmpResetTask\(\) \{[\s\S]+?\n\}/)?.[0]
+  assert.ok(body)
+  const calls = []
+  const state = {
+    invalidateChildRequests: () => calls.push('cancel'), clearForm: () => calls.push('clear'),
+    currentSid: { value: 1 }, detail: { value: { current_checkin: { media_url: 'old' } } },
+    history: { value: [{ media_url: 'old' }] }, historyTotal: { value: 1 },
+    childLabel: { value: '原孩子' }
+  }
+  new Function(...Object.keys(state), body + '\ndmpResetTask()')(...Object.values(state))
+  assert.deepEqual(calls, ['cancel', 'clear'])
+  assert.deepEqual(state.detail.value, {})
+  assert.deepEqual(state.history.value, [])
+  assert.equal(state.historyTotal.value, 0)
+  assert.equal(state.currentSid.value, 0)
+  assert.equal(state.childLabel.value, '当前孩子')
+})

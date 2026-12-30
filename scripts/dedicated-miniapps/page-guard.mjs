@@ -75,12 +75,23 @@ export function protectPage(raw, path, role) {
     ? 'state="error" title="当前身份已失效，请重新登录" action-text="重新登录" @action="dmpRetryLogin"'
     : 'error="当前身份已失效，请重新登录" @retry="dmpRetryLogin"'
   const parentTask = key === 'parent/pages/tasks/detail'
+  const resetTask = parentTask ? `
+const dmpEpoch = dmpRef('')
+function dmpResetTask() {
+  invalidateChildRequests()
+  currentSid.value = 0
+  childLabel.value = "当前孩子"
+  detail.value = {}
+  history.value = []
+  historyTotal.value = 0
+  clearForm()
+}` : ''
   const imageImports = photos ? `
 import { onShow as onShowDmp, onHide as onHideDmp } from '@dcloudio/uni-app'
 import DmpImagePreview from '@/components/DmpImagePreview.vue'
-const dmpPhoto = dmpRef('')${parentTask ? "\nconst dmpEpoch = dmpRef('')" : ''}
+const dmpPhoto = dmpRef('')${resetTask}
 ` : ''
-  const imageOptions = parentTask ? ', dmpPhoto, undefined, dmpEpoch'
+  const imageOptions = parentTask ? ', dmpPhoto, undefined, { epoch: dmpEpoch, reset: dmpResetTask }'
     : photos ? ', dmpPhoto' + (key === 'teacher/pages/tasks/detail' ? ', () => taskId.value' : '') : ''
   const imageHooks = photos ? 'onShowDmp(dmpPage.show)\nonHideDmp(dmpPage.hide)\n' : ''
   const overlay = photos ? '    <DmpImagePreview v-if="dmpPhoto" :src="dmpPhoto" @close="dmpPage.closePhoto" />\n' : ''

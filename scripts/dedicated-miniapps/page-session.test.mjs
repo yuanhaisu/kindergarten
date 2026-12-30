@@ -258,7 +258,7 @@ function taskPreview() {
   const photo = { value: '' }
   const epoch = { value: '' }
   const open = { value: true }
-  const binding = bindPage(session, open, () => null, {}, photo, undefined, epoch)
+  const binding = bindPage(session, open, () => null, {}, photo, undefined, { epoch, reset() {} })
   const event = () => ({ currentTarget: { dataset: { dmpEpoch: epoch.value } } })
   const tap = e => binding.preview({ urls: ['wxfile://tmp/same.jpg'] }, e)
   return { session, binding, photo, open, tap, event }
@@ -338,5 +338,40 @@ test('任务详情即使原账号重新登录、孩子相同，也不能恢复�
   binding.confirmDetail(1)
   tap(event())
   assert.equal(photo.value, '')
+  binding.stop()
+})
+
+test('专属任务换到无图孩子前同步撤下原生媒体和表单，不闪登录提示也不清理同孩暂存', () => {
+  const session = current('parent')
+  session.restoreStudents([{ id: 1 }, { id: 2 }])
+  const open = { value: true }
+  const src = { value: '' }
+  const epoch = { value: '' }
+  const native = {
+    data: { r0: 1, r1: 2, a: true, z: 'old signed image', rows: [{ url: 'history' }] },
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+  let reset = 0
+  const binding = bindPage(session, open, () => native, {}, src, undefined, {
+    epoch, reset: () => { reset++ }
+  })
+  binding.confirmDetail(1)
+  binding.hide()
+  binding.show()
+  session.choose(1, { id: 1 })
+  assert.equal(reset, 0)
+  assert.equal(native.data.z, 'old signed image')
+  session.choose(2, { id: 2 })
+  assert.deepEqual(native.data, { r0: 1, r1: 2, a: true, z: '', rows: [] })
+  assert.equal(reset, 1)
+  assert.equal(open.value, true)
+  binding.confirmDetail(2)
+  native.data.z = 'second signed image'
+  session.choose(1, { id: 1 })
+  assert.equal(native.data.z, '')
+  assert.equal(reset, 2)
+  session.clear()
+  assert.equal(open.value, false)
+  assert.equal(native.data.a, false)
   binding.stop()
 })
