@@ -11,6 +11,10 @@ const lockDigest = '37e7f7df2dfea25b4532899e0a5800f35fb92719c6eaf00b529ab704c9df
 const reviewDigest = 'e975d704c7828a7210cdb6f1ceca9df6437b7016449fd236b9386aefe9bfc04e';
 const supplementFile = path.join(root, 'docs/design/history/teacher-dmp-review-supplement-1230.json');
 const supplementDigest = '54e455fed6703af045bc2599b88a4f2a6172a42a92024174a58c3441e33c8cec';
+const shareReviewFile = path.join(root, 'docs/design/history/teacher-dmp-share-review-1230.json');
+const shareReviewDigest = '70bd799befa32da9f1a8f9cbe568cb5e8cec8663e4652c34303b465457846dde';
+const sharePages = ['teacher/10-tasks-detail', 'teacher/10a-tasks-create'];
+const shareFiles = ['teacher/src/utils/dedicatedShare.mjs', 'teacher/src/utils/task-share.mjs'];
 
 // Only the three WeChat commands and the two direct compiler dependencies
 // changed here. Unrelated scripts or package updates need no page re-review.
@@ -48,6 +52,38 @@ function verifySupplement({ supplement, compiler, review, supplementDigest: dige
   }
 }
 
+function verifyShareReview({ shareReview, shareReviewDigest: digest, review, support, shareConsumers }) {
+  assert.equal(digest, shareReviewDigest, '任务转发复核记录已改变');
+  assert.equal(shareReview.status, 'candidate', '任务转发复核仍是候选');
+  assert.equal(shareReview.reviewDigest, reviewDigest, '任务转发复核的逐页记录摘要不符');
+  assert.equal(shareReview.supplementDigest, supplementDigest, '任务转发复核的补充记录摘要不符');
+  assert.match(shareReview.sourceCommit, /^[a-f0-9]{40}$/);
+  assert.match(shareReview.baselineCommit, /^[a-f0-9]{40}$/);
+  assert.deepEqual(keys(shareReview.pages), sharePages, '任务转发复核页面范围有变化');
+  assert.deepEqual(keys(shareReview.support), shareFiles, '任务转发复核依赖范围有变化');
+  assert.deepEqual(keys(shareConsumers), shareFiles, '任务转发依赖清单有变化');
+
+  const expectedSupport = { ...review.support };
+  for (const [file, row] of Object.entries(shareReview.support)) {
+    assert.equal(row.before, review.support[file], `${file} 上次候选指纹不符`);
+    assert.notEqual(row.current, row.before, `${file} 缺少本次指纹变化`);
+    assert.deepEqual([...shareConsumers[file]].sort(), sharePages, `${file} 依赖页面范围有变化`);
+    expectedSupport[file] = row.current;
+  }
+  assert.deepEqual(support, expectedSupport, '专属包公共代码有变化');
+
+  for (const [key, row] of Object.entries(shareReview.pages)) {
+    assert.ok(Object.hasOwn(review.pages, key), `${key} 缺少上次逐页复核`);
+    assert.equal(row.source, review.pages[key].source, `${key} 页面来源不符`);
+    assert.deepEqual(row.before, review.pages[key].current, `${key} 上次候选指纹不符`);
+    assert.notDeepEqual(row.current, row.before, `${key} 缺少本次指纹变化`);
+    assert.ok(row.reason?.trim(), key);
+    assert.ok(Array.isArray(row.evidence) && row.evidence.length > 0 &&
+      new Set(row.evidence).size === row.evidence.length, `${key} 缺少转发回归用例或有重复`);
+    for (const test of row.evidence) checkTestFile(test);
+  }
+}
+
 function checkTestFile(file) {
   assert.match(file, /^teacher\/tests\/[a-z0-9-]+\.test\.mjs$/);
   assert.ok(fs.lstatSync(path.join(root, file)).isFile(), file);
@@ -66,22 +102,29 @@ export function loadReviewInputs(entries) {
   const extraDigest = sha256File(supplementFile);
   assert.equal(extraDigest, supplementDigest, '本次补充复核记录已改变');
   const supplement = JSON.parse(fs.readFileSync(supplementFile, 'utf8'));
+  const forwardingDigest = sha256File(shareReviewFile);
+  assert.equal(forwardingDigest, shareReviewDigest, '任务转发复核记录已改变');
+  const shareReview = JSON.parse(fs.readFileSync(shareReviewFile, 'utf8'));
   const support = Object.fromEntries(Object.keys(review.support).map(name => [name, fingerprint(name)]));
+  const shareConsumers = Object.fromEntries(shareFiles.map(file => [file, []]));
   const current = {};
   for (const entry of entries) {
     const key = `${entry.surface}/${entry.slug}`;
     assert.ok(!Object.hasOwn(current, key), key);
     current[key] = { sha256: fingerprint(entry.path), depsSha: depsSha(entry) };
+    const modules = unboundModules(entry);
     if (Object.hasOwn(review.pages, key)) {
-      for (const file of unboundModules(entry)) {
+      for (const file of modules) {
         assert.ok(Object.hasOwn(support, file), `${key} 新增依赖尚未复核 ${file}`);
       }
     }
+    for (const file of modules) shareConsumers[file]?.push(key);
   }
   return {
     lock: loadLock(), lockDigest: sha256File(path.join(BATCH, 'design.lock.json')),
     review, reviewDigest: digest, current, support,
     supplement, supplementDigest: extraDigest, compiler: compilerInputs(supplement.compiler),
+    shareReview, shareReviewDigest: forwardingDigest, shareConsumers,
   };
 }
 
@@ -90,14 +133,14 @@ function keys(value) {
 }
 
 export function verifyReview(data) {
-  const { lock, review, current, support } = data;
+  const { lock, review, current, shareReview } = data;
   assert.equal(data.lockDigest, lockDigest, '常规锁与留存版本不一致');
   assert.equal(data.reviewDigest, reviewDigest, '复核记录与已核对版本不一致');
   assert.equal(review.lock, lockDigest);
   assert.equal(review.status, 'candidate');
   verifySupplement(data);
+  verifyShareReview(data);
   assert.deepEqual(keys(current), keys(lock.pages), '常规页面清单有变化');
-  assert.deepEqual(support, review.support, '专属包公共代码有变化');
   const changed = [];
   for (const [key, saved] of Object.entries(lock.pages)) {
     const before = { sha256: saved.sha256, depsSha: saved.depsSha };
@@ -112,7 +155,7 @@ export function verifyReview(data) {
     assert.equal(saved.status, 'accepted', key);
     assert.equal(row.source, saved.source, key);
     assert.deepEqual(row.before, before, `${key} 原始指纹不符`);
-    assert.deepEqual(next, row.current, `${key} 超出本次复核范围`);
+    assert.deepEqual(next, shareReview.pages[key]?.current ?? row.current, `${key} 超出本次复核范围`);
     assert.ok(row.reason?.trim(), key);
     checkTestFile(row.evidence);
   }

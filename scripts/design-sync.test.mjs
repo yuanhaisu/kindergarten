@@ -459,3 +459,44 @@ test('dedicated review binds the old lock, the exact candidate and no other drif
   const stale = entries.filter(entry => staleReasons(entry, lock.pages[`${entry.surface}/${entry.slug}`]).length);
   assert.deepEqual(stale.map(entry => `${entry.surface}/${entry.slug}`).sort(), Object.keys(source.review.pages).sort());
 });
+
+test('dedicated task forwarding review binds both pages and only their sharing dependencies', async (t) => {
+  const source = loadReviewInputs(entries);
+  const detail = 'teacher/10-tasks-detail';
+  const create = 'teacher/10a-tasks-create';
+  const other = 'teacher/09-tasks-index';
+  const share = 'teacher/src/utils/dedicatedShare.mjs';
+  const poster = 'teacher/src/utils/task-share.mjs';
+  const changed = '0'.repeat(64);
+
+  verifyReview(source);
+  assert.deepEqual(Object.keys(source.shareReview.pages).sort(), [detail, create]);
+  assert.deepEqual(Object.keys(source.shareReview.support).sort(), [share, poster]);
+
+  for (const [name, edit, message] of [
+    ['rewritten share review', d => { d.shareReviewDigest = changed; }, /任务转发复核记录已改变/],
+    ['promoted share review', d => { d.shareReview.status = 'accepted'; }, /仍是候选/],
+    ['wrong primary record', d => { d.shareReview.reviewDigest = changed; }, /逐页记录摘要/],
+    ['wrong supplement record', d => { d.shareReview.supplementDigest = changed; }, /补充记录摘要/],
+    ['missing create review', d => { delete d.shareReview.pages[create]; }, /复核页面范围/],
+    ['unreviewed page added', d => { d.shareReview.pages[other] = d.shareReview.pages[detail]; }, /复核页面范围/],
+    ['wrong source mapping', d => { d.shareReview.pages[detail].source = d.shareReview.pages[create].source; }, /页面来源不符/],
+    ['wrong previous page fingerprint', d => { d.shareReview.pages[create].before.sha256 = changed; }, /上次候选指纹不符/],
+    ['detail source rolled back', d => { d.current[detail].sha256 = d.review.pages[detail].current.sha256; }, /超出本次复核范围/],
+    ['create dependencies rolled back', d => { d.current[create].depsSha = d.review.pages[create].current.depsSha; }, /超出本次复核范围/],
+    ['detail dependencies edited', d => { d.current[detail].depsSha = changed; }, /超出本次复核范围/],
+    ['create source edited', d => { d.current[create].sha256 = changed; }, /超出本次复核范围/],
+    ['missing page evidence', d => { d.shareReview.pages[create].evidence = []; }, /缺少转发回归用例/],
+    ['wrong previous utility fingerprint', d => { d.shareReview.support[poster].before = changed; }, /上次候选指纹不符/],
+    ['sharing utility rolled back', d => { d.support[share] = d.review.support[share]; }, /专属包公共代码有变化/],
+    ['poster utility edited', d => { d.support[poster] = changed; }, /专属包公共代码有变化/],
+    ['another page uses sharing', d => { d.shareConsumers[share].push(other); }, /依赖页面范围有变化/],
+    ['detail no longer uses the poster utility', d => { d.shareConsumers[poster] = [create]; }, /依赖页面范围有变化/],
+  ]) {
+    await t.test(name, () => {
+      const data = structuredClone(source);
+      edit(data);
+      assert.throws(() => verifyReview(data), { name: 'AssertionError', message });
+    });
+  }
+});
