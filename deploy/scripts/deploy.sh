@@ -3,7 +3,7 @@
 #   ssh deploy@host "bash -s -- prod v2026.11.04-1 /tmp/admin-....tar.gz $digest" < deploy/scripts/deploy.sh
 # 只校验 deploy.env 时可加 DEPLOY_VALIDATE_ONLY=1：校验通过即退出，不读 tarball、不动容器。
 #
-# 顺序：按摘要拉取并预检 → 迁移 → 基础种子 → 启动 api → /ready 探测 → 切换静态链接 → 记录版本。
+# 顺序：按摘要拉取并预检 → 校验静态包 → 迁移 → 基础种子 → 启动 api → /ready 探测 → 切换静态链接 → 记录版本。
 # api 必须先于静态包就绪：新静态包可能调用新接口，反序会出现「新页面打旧 api」的 502/404 窗口。
 # 迁移或种子失败不动旧 api 与静态包；api 不就绪只回滚 api；静态切换失败须先确认旧入口已恢复。
 set -euo pipefail
@@ -232,7 +232,16 @@ if [[ -e $record || -L $record ]]; then
   fi
 fi
 pending=$(mktemp -d .release-images/.pending.XXXXXXXX)
-trap 'rm -f "$pending/image" "$pending/tag"; rmdir "$pending"' EXIT
+declare -A static_stage=()
+cleanup_pending() {
+  local stage
+  for stage in "${static_stage[@]}"; do
+    rm -rf -- "$stage"
+  done
+  rm -f "$pending/image" "$pending/tag"
+  rmdir "$pending"
+}
+trap cleanup_pending EXIT
 (umask 077; printf '%s %s %s\n' "$env" "$tag" "$release_digest" > "$pending/image")
 printf '%s\n' "$tag" > "$pending/tag"
 
@@ -289,21 +298,39 @@ restore_link() {
   fi
 }
 
+# 在各站点的同一文件系统暂存，校验通过的文件可在 API 就绪后直接移入版本目录。
+prepare_release() {
+  local part=$1 archive=$2
+  local releases="$root/$part/releases" stage index
+  mkdir -p "$releases" || return 1
+  stage=$(mktemp -d "$releases/.pending.XXXXXXXX") || return 1
+  static_stage[$part]=$stage
+  mkdir "$stage/release" || return 1
+  if ! tar -xzf "$archive" -C "$stage/release"; then
+    echo "!! $part extraction failed: $archive" >&2
+    return 1
+  fi
+  index="$stage/release/index.html"
+  if [[ ! -f $index || -L $index || ! -r $index || ! -s $index ]]; then
+    echo "!! $part artifact must contain a readable, nonempty regular index.html: $archive" >&2
+    return 1
+  fi
+}
+
 # 同一镜像摘要不能证明静态包相同。已有目录（含失败残留）一律不覆盖。
 switch_release() {
-  local part=$1 archive=$2
+  local part=$1
   local release="$root/$part/releases/$tag"
+  local staged_release="${static_stage[$part]}/release"
   echo "==> switch $part ($env $tag)"
-  mkdir -p "$root/$part/releases" || return 1
-  mkdir "$release" || return 1
-  tar -xzf "$archive" -C "$release" || return 1
+  mv -Tn "$staged_release" "$release" && [[ ! -e $staged_release ]] || return 1
   set_static_link "$root/$part/current" "$release"
 }
 
 switch_static() {
-  switch_release admin "$admin_tar" || return 1
+  switch_release admin || return 1
   if [ -n "$website_tar" ]; then
-    switch_release website "$website_tar" || return 1
+    switch_release website || return 1
   fi
 }
 
@@ -333,6 +360,9 @@ if [[ -n $prev_digest ]]; then
     exit 1
   fi
 fi
+
+prepare_release admin "$admin_tar"
+if [[ -n $website_tar ]]; then prepare_release website "$website_tar"; fi
 
 echo "==> migrate ($env $tag)"
 pinned_compose "$release_digest" --profile migrate run --rm --pull never --entrypoint /app/kindergarten-migrate migrate deploy-up

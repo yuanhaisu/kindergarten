@@ -95,7 +95,7 @@ STUB
 # ---- 用例 ------------------------------------------------------------------
 
 # 成功路径：预检 → 迁移 → seedbase → 启动 api → /ready → 切 admin → 切 website → 写版本标记。
-# 版本标记的写入顺序由失败用例反向锁定：静态切换完成前写 tag 会让「website 包损坏」
+# 版本标记的写入顺序由失败用例反向锁定：静态切换完成前写 tag 会让「website 链接切换失败」
 # 用例观察到新 tag，从而失败。
 case_success_order() {
   setup_test
@@ -195,8 +195,9 @@ case_ready_timeout() {
   assert_same_dir "$root/website/current" "$root/website/releases/$OLD_TAG"
 }
 
-# admin 包损坏：API 已 ready，失败在切换静态阶段；恢复旧 symlink 并回滚 API。
-case_corrupt_admin_tar() {
+# 任一静态包损坏，迁移、切换链接和 API 都不应发生。
+case_corrupt_tar() {
+  local part=$1
   setup_test
   write_docker_stub
   write_curl_stub ok
@@ -205,39 +206,48 @@ case_corrupt_admin_tar() {
 
   make_root_with_previous
   make_release_tars
-  printf 'not a gzip stream\n' > "$admin_tar"
+  if [[ $part == admin ]]; then
+    printf 'not a gzip stream\n' > "$admin_tar"
+  else
+    printf 'not a gzip stream\n' > "$website_tar"
+  fi
   write_deploy_env
   export KINDERGARTEN_ROOT="$root"
 
   run_capture bash "$scripts_dir/deploy.sh" staging "$TAG" "$admin_tar" "$DIGEST" "$website_tar"
 
   assert_rc 1
-  assert_output_contains "static switch failed"
-  assert_output_contains "restoring links and api"
-  # 两个 symlink 都恢复旧版本，API 回滚到上一个 tag。
-  assert_log_contains "ln -sfn $root/admin/releases/$OLD_TAG $root/admin/current"
-  assert_log_contains "ln -sfn $root/website/releases/$OLD_TAG $root/website/current"
-  assert_log_contains "docker digest=$OLD_DIGEST compose up -d --pull never --no-build api"
-  assert_log_absent "ln -sfn $root/admin/releases/$TAG $root/admin/current"
-  assert_log_absent "ln -sfn $root/website/releases/$TAG $root/website/current"
+  assert_output_contains "$part extraction failed"
+  assert_log_absent "compose --profile migrate run"
+  assert_log_absent "compose up"
+  assert_log_absent "ln -sfn"
 
   assert_file_content "$root/.current_tag" "$OLD_TAG"
   assert_file_absent "$root/.release-images/$TAG"
+  assert_file_absent "$root/admin/releases/$TAG"
+  assert_file_absent "$root/website/releases/$TAG"
   assert_same_dir "$root/admin/current" "$root/admin/releases/$OLD_TAG"
   assert_same_dir "$root/website/current" "$root/website/releases/$OLD_TAG"
 }
 
-# website 包损坏：admin 已切到新版本后失败；两个 symlink 都恢复旧版本并回滚 API。
-case_corrupt_website_tar() {
+# website 链接切换失败时，先恢复两个静态入口，再回滚 API。
+case_website_switch_failure() {
   setup_test
   write_docker_stub
   write_curl_stub ok
-  make_ln_stub
   make_sleep_stub
+  export REAL_LN TAG
+  write_stub ln <<'STUB'
+#!/usr/bin/env bash
+printf 'ln %s\n' "$*" >> "$STUB_LOG"
+if [[ $2 == */website/releases/"$TAG" ]]; then
+  exit 1
+fi
+exec "$REAL_LN" "$@"
+STUB
 
   make_root_with_previous
   make_release_tars
-  printf 'not a gzip stream\n' > "$website_tar"
   write_deploy_env
   export KINDERGARTEN_ROOT="$root"
 
@@ -250,10 +260,10 @@ case_corrupt_website_tar() {
   assert_log_contains "ln -sfn $root/admin/releases/$TAG $root/admin/current"
   assert_before "ln -sfn $root/admin/releases/$TAG $root/admin/current" \
     "ln -sfn $root/admin/releases/$OLD_TAG $root/admin/current"
-  # website 从未切到新版本，但仍被显式恢复（幂等）。
-  assert_log_absent "ln -sfn $root/website/releases/$TAG $root/website/current"
-  assert_log_contains "ln -sfn $root/website/releases/$OLD_TAG $root/website/current"
-  assert_log_contains "docker digest=$OLD_DIGEST compose up -d --pull never --no-build api"
+  assert_before "ln -sfn $root/website/releases/$TAG $root/website/current" \
+    "ln -sfn $root/website/releases/$OLD_TAG $root/website/current"
+  assert_before "ln -sfn $root/website/releases/$OLD_TAG $root/website/current" \
+    "docker digest=$OLD_DIGEST compose up -d --pull never --no-build api"
 
   assert_file_content "$root/.current_tag" "$OLD_TAG"
   assert_file_absent "$root/.release-images/$TAG"
@@ -371,8 +381,9 @@ run_case() {
 run_case "success-order" case_success_order
 run_case "api-start-failure" case_api_start_failure
 run_case "ready-timeout" case_ready_timeout
-run_case "corrupt-admin-tar" case_corrupt_admin_tar
-run_case "corrupt-website-tar" case_corrupt_website_tar
+run_case "corrupt-admin-tar" case_corrupt_tar admin
+run_case "corrupt-website-tar" case_corrupt_tar website
+run_case "website-switch-failure" case_website_switch_failure
 run_case "migrate-failure" case_migrate_failure
 run_case "seedbase-failure" case_seedbase_failure
 run_case "first-deploy-ready-failure" case_first_deploy_ready_failure
