@@ -534,7 +534,7 @@ async function removeFace(f: StudentFace) {
 const importing = ref(false)
 const importVersion = ref(0)
 const importRule = '仅当爸爸担任主要联系人时才能批量导入。系统会按此关系登记整份文件中的每一行。'
-const importChecks = '请逐行核实真实监护关系。第 3 列填写爸爸的手机号。专属园关联已有家长时，第 6 列须填核实过的本园家长 ID，第 3 列须与已确认的预录手机号一致。'
+const importChecks = '请逐行核实真实监护关系。第 3 列填写爸爸的手机号。第 5 列生日可留空，填写时请用 YYYY-MM-DD。专属园关联已有家长时，第 6 列须填核实过的本园家长 ID，第 3 列须与已确认的预录手机号一致。'
 const importError = ref('')
 const failedRows = ref<{ row: number; hint: string }[]>([])
 const importHints = new Map([
@@ -542,6 +542,7 @@ const importHints = new Map([
   ['班级不能为空', '请补充班级名称。'],
   ['班级不存在', '请核实本园班级名称。'],
   ['手机号格式错误', '请核实爸爸的手机号（第 3 列）。'],
+  ['生日格式错误', '请核实第 5 列的生日，按 YYYY-MM-DD 填写有效日期，不能晚于今天。'],
   ['请核对园内家长 ID', '请核实第 6 列的本园家长 ID。'],
   ['请核对本园家长 ID 与已确认手机号，或在家长详情关联孩子', '请在家长详情核实本园家长 ID、手机号及复核状态。'],
 ])

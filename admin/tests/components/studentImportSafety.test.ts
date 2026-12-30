@@ -403,6 +403,23 @@ async function chooseFile(page: VueWrapper) {
 }
 
 describe('导入 Excel', () => {
+  it('说明生日可留空，遇到错误时只标明日期列和所在行', async () => {
+    const page = await openPage()
+    confirm.mockResolvedValueOnce('confirm')
+    http.raw.post.mockResolvedValueOnce({ data: {
+      success_count: 1, fail_count: 1,
+      fail_details: [{ row: 4, name: 'dummy-name', reason: '生日格式错误' }],
+    } })
+    await chooseFile(page)
+    for (const context of [page.text(), confirm.mock.calls[0][0]]) {
+      expect(context).toMatch(/第 5 列.*生日.*留空/)
+      expect(context).toContain('YYYY-MM-DD')
+    }
+    expect(page.text()).toContain('第 4 行')
+    expect(page.text()).toContain('请核实第 5 列的生日')
+    expect(page.text()).not.toContain('dummy-name')
+  })
+
   it('页面说明关系限制，确认全表均符合条件后才上传选中的原文件', async () => {
     const page = await openPage()
     const pending = deferred<string>()
