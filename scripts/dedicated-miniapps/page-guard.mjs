@@ -26,8 +26,10 @@ function bindParentTask(raw) {
     raw = raw.replace(before, () => after)
   }
   for (const url of ['currentCheckin.media_url', 'formMediaPreview', 'row.media_url']) {
+    // 过期的原生回调可能在提交已撤下后才执行。读取地址在校验代次之前，不能解引用空值。
+    const value = url === 'currentCheckin.media_url' ? 'currentCheckin && ' + url : url
     once('@click="previewImage(' + url + ')"',
-      ':data-dmp-epoch="dmpEpoch" @click="previewImage(' + url + ', $event)"')
+      ':data-dmp-epoch="dmpEpoch" @click="previewImage(' + value + ', $event)"')
   }
   once('function previewImage(url)', 'function previewImage(url, event)')
   once('uni.previewImage({ urls: [url], current: url })', 'dmpPage.preview({ urls: [url], current: url }, event)')

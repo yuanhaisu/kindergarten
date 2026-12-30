@@ -73,7 +73,8 @@ test('家长专属详情在当前表单成功落地后确认范围，提交、�
   const output = protect(raw)
   assert.equal(output.match(/:data-dmp-epoch="dmpEpoch"/g)?.length, 3)
   for (const name of ['currentCheckin.media_url', 'formMediaPreview', 'row.media_url']) {
-    assert.ok(output.includes('@click="previewImage(' + name + ', $event)"'))
+    const arg = name === 'currentCheckin.media_url' ? 'currentCheckin && ' + name : name
+    assert.ok(output.includes('@click="previewImage(' + arg + ', $event)"'))
     assert.throws(() => protect(raw.replace('@click="previewImage(' + name + ')"', '')), /家长任务预览/)
   }
   assert.match(output, /dmpPage\.preview\(\{ urls: \[url\], current: url \}, event\)/)
@@ -112,4 +113,20 @@ test('专属任务只在换孩时重置详情、草稿与历史，清理后不�
   assert.equal(state.historyTotal.value, 0)
   assert.equal(state.currentSid.value, 0)
   assert.equal(state.childLabel.value, '当前孩子')
+})
+
+test('提交缩略图旧点击在换到无提交孩子或撤权后执行，不读取空记录', () => {
+  const path = 'pages/tasks/detail'
+  const raw = readFileSync(join(root, 'parent/src', path + '.vue'), 'utf8')
+  const output = protectPage(raw, path, 'parent')
+  const handler = output.match(/class="submission-image"[\s\S]*?@click="([^"]+)"/)[1]
+  const events = []
+  const tap = new Function('currentCheckin', '$event', 'previewImage', handler)
+  const event = { currentTarget: { dataset: { dmpEpoch: 'v2' } } }
+  const preview = (url, detail) => { if (url) events.push([url, detail]) }
+  tap(null, event, preview)
+  tap(undefined, event, preview)
+  assert.deepEqual(events, [])
+  tap({ media_url: 'current' }, event, preview)
+  assert.deepEqual(events, [['current', event]])
 })
