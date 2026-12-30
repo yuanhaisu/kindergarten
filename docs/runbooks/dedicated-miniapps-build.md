@@ -70,16 +70,38 @@ node $tool verify @garden @versions @store --fingerprint '<独立保存的候选
 
 ## 升级前与实发后分开核对
 
-以下命令只读核对本地归档和发行负责人独立保管的证据。登记目录对应本次目标版本，两个候选摘要分别取自存档时的独立记录。按服务端发行索引使用同一环境的扁平 JSON，禁止从候选清单生成实发证明或兼容结论。
+以下命令只读核对本地归档和发行负责人独立保管的证据。`.pair.json` 和 `@versions` 填本次目标版本。每项候选摘要取自存档时的独立记录。按服务端发行索引使用同一环境的扁平 JSON，由负责人分别提供实发证明和兼容记录。
 
 ```powershell
 $proof = @('--evidence', 'D:/dmp/evidence/staging', '--fingerprint', '<本次候选摘要>')
+```
+
+### 选择升级起点
+
+计划起点的双端同属一份候选时，使用单一候选摘要。两端分步升级期间，复核已启用计划也使用该计划起点的候选摘要。
+
+```powershell
 node $tool upgrade-check @garden @versions @store @proof --previous '<现行候选摘要>'
+```
+
+合规单端回退完成后，如果现行老师端和家长端来自不同候选，先读取平台详情，把两端实际版本、实际包指纹、AppID 和当前修订整理到登记目录同前缀的 `.live.json`。格式见[回退前只读核对](#回退前只读核对)。两端摘要分别从各自使用的原归档取值，例如回退到旧老师端、保留新家长端时，提供旧候选和新候选各自的摘要。工具逐端比对快照和原归档，来源候选的修订不得晚于快照或目标候选。整个过程沿用原件即可。
+
+```powershell
+$previous = @('--previous-teacher', '<老师端原候选摘要>', '--previous-parent', '<家长端原候选摘要>')
+node $tool upgrade-check @garden @versions @store @proof @previous
+```
+
+两项端摘要须一起提供，与 `--previous` 二选一。新计划须在上一计划结束后开始。保存混合计划开始前的只读快照和两项摘要。复核同一已启用计划时，在核验副本中使用该起点快照和原两项摘要。每步推进前另从平台读取实际现行版本和最新修订，确认仍按原计划及其待完成端操作，由平台再次校验计划和操作。第一端更新后的过渡状态和目标版本都不能填入计划起点快照。
+
+每端须有其使用的旧包及品牌实发记录。每个变更端的 `upgrade-<新包指纹>.json` 均须绑定同一园所、环境和 teacher_before、teacher_after、parent_before、parent_after 四个包指纹。逐组核对 `compat-<老师指纹>-<家长指纹>.json` 的归属、指纹、compatible、checked_at 和 evidence_ref。双端更新核四组。单端更新时未改端的前后指纹相同，只核两组。任一缺失、失败、错配均停止升级，保留现行版本。输出 `upgrade-check-only` 仅说明有对应的兼容证据，新包可以尚未实发。
+
+### 审核实发后
+
+```powershell
 node $tool publication-check @garden @versions @store @proof
 ```
 
-- **升级前**核对旧双端实发记录和新旧两份归档。每个变更端的 `upgrade-<新包指纹>.json` 均须绑定同一园所、环境和 teacher_before、teacher_after、parent_before、parent_after 四个包指纹。逐组核对 `compat-<老师指纹>-<家长指纹>.json` 的归属、指纹、compatible、checked_at 和 evidence_ref。单端更新时未改端的前后指纹相同，只核两组。任一缺失、失败、错配均停止升级，保留现行版本。输出 `upgrade-check-only` 仅说明有对应的兼容证据，新包可以尚未实发。
-- **首发或升级实发后**核对双端 `<AppID>.<版本>.json`、`brand-<园ID>-<品牌版本>.json` 和当前组合的兼容记录。每端须有匹配包指纹、配对、环境、名称、品牌和版本的审核引用与实际发布时间。仅一端实发时检查失败，首发园保持关闭。输出 `publication-check-only` 不能代替升级前的全组合检查、微信审核或平台开放事务。
+核对双端 `<AppID>.<版本>.json`、`brand-<园ID>-<品牌版本>.json` 和当前组合的兼容记录。每端须有匹配包指纹、配对、环境、名称、品牌和版本的审核引用与实际发布时间。仅一端实发时检查失败，首发园保持关闭。输出 `publication-check-only` 不能代替升级前的全组合检查、微信审核或平台开放事务。
 
 核对旧版本时须保留同园同端的全部归档和对应 Git 提交。复验、发行检查及回退预检读取各候选自身 `source_commit` 下的静态清单。本地缺少原始提交时停止，须先取回受控源码。即使包与摘要彼此匹配，缺件包也不能交付。保留失败证据，禁止补写旧归档、重新签发其清单或用当前源码代替旧提交。同一端同一版本出现不同包指纹时停止核验，按独立记录核查归档来源。时间须是过去或当前的真实日历时间，不能用自动进位后的日期补证。
 
@@ -104,6 +126,7 @@ TC-DMP-0022 至 0025 的编译包回放仅使用本机可信源码编译的 stag
 - `registry/` 放两园的公开合成品牌和 PNG。甲园 17 用示例 AppID，乙园 18 用同格式、分别以 21 和 22 结尾的合成 AppID。甲园前后保持同一品牌。
 - `archive/` 放本次构建归档的完整副本。将独立保存的三份 build 命令 JSON 输出依次命名为 `before.json`（甲园旧双端）、`after.json`（甲园新双端）和 `control.json`（乙园对照），放在回放目录根部。
 - 两组混合版本独立编译时，再放入相应的归档及 `old-new.json`、`new-old.json`（老师在前）。程序复验两份混合归档，并要求单端指纹与对应原包一致。两份均未提供时直接组合已验过的单端包。
+- 复验任一端回退后再开启升级时，加入第三个双端版本的归档和 `next.json`。该回放中主园只放 `before`、`after`、`next` 三份归档。程序分别模拟老师端或家长端单独回退，从两份原候选取在用单端，再核验通往 `next` 的四组兼容结果。
 
 ```powershell
 $env:DMP_UPGRADE_REPLAY = 'D:/dmp/synthetic-replay'

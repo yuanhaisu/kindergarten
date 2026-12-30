@@ -1,6 +1,6 @@
 // 仅供显式启用的本地合成包测试。发行 CLI 不加载或执行候选 JS。
 import assert from 'node:assert/strict'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -179,6 +179,43 @@ export async function replay(t, input, syntheticEvidence) {
         put(pairFile, pair)
         put(liveFile, { ...live, teacher_rollback_version: '', parent_rollback_version: '' })
         assert.throws(rollback, /关闭本园入口/)
+      } finally {
+        put(pairFile, pair)
+        put(liveFile, live)
+      }
+    })
+  }
+  if (existsSync(join(root, 'next.json'))) {
+    await t.test('合成证据 · 任一端先回退后用原两份归档预检再次升级', () => {
+      assert.equal(mixed, false)
+      const pairFile = join(registry, `staging-${garden}.pair.json`)
+      const pair = read(pairFile)
+      const rollbacks = roles.map(role => checkRollback({ ...options, role, target: before[role + '_version'] }))
+      try {
+        const next = check('next', garden)
+        const archives = readdirSync(store).filter(name => name.startsWith(`staging-${garden}-`)).sort()
+        assert.deepEqual(archives, [before.directory, after.directory, next.directory].sort())
+        syntheticEvidence(options, before, next)
+        syntheticEvidence(options, after, next)
+        const target = { ...options, teacher: next.teacher_version, parent: next.parent_version, fingerprint: next.candidate_sha256 }
+        for (const rollback of rollbacks) {
+          const { role } = rollback
+          const teacher = role === 'teacher' ? before : after
+          const parent = role === 'parent' ? before : after
+          const current = { ...live, revision: live.revision + 1, [role + '_version']: before[role + '_version'],
+            [role + '_rollback_version']: after[role + '_version'], teacher_build_sha256: rollback.teacher_build_sha256,
+            parent_build_sha256: rollback.parent_build_sha256 }
+          put(liveFile, current)
+          const nextPlan = { kindergarten_id: garden, environment: 'staging',
+            teacher_before: rollback.teacher_build_sha256, teacher_after: next.teacher_build_sha256,
+            parent_before: rollback.parent_build_sha256, parent_after: next.parent_build_sha256 }
+          for (const side of roles) put(evidence('upgrade-' + nextPlan[side + '_after']), nextPlan)
+          const report = checkUpgrade({ ...target,
+            'previous-teacher': teacher.candidate_sha256, 'previous-parent': parent.candidate_sha256 })
+          assert.deepEqual(report.combinations.map(row => [row.teacher_build_sha256, row.parent_build_sha256]),
+            [teacher, next].flatMap(t => [parent, next].map(p => [t.teacher_build_sha256, p.parent_build_sha256])))
+          t.diagnostic(JSON.stringify({ rollbackRole: role, ...report }))
+        }
       } finally {
         put(pairFile, pair)
         put(liveFile, live)

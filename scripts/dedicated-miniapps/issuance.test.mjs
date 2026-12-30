@@ -8,7 +8,7 @@ import { application, hash, inspectBrand, roles } from './config.mjs'
 import { inspectPackage } from './artifact.mjs'
 import { verify } from './store.mjs'
 import { checkRollback } from './rollback.mjs'
-import { checkPublication } from './issuance.mjs'
+import { checkPublication, checkUpgrade } from './issuance.mjs'
 import { staticSources } from './compile.mjs'
 
 const source_commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: import.meta.dirname, encoding: 'utf8' }).trim()
@@ -250,6 +250,121 @@ test('TC-DMP-0024 先核对新旧双端计划和四项兼容结果，缺一项�
   }
   put(evidence('upgrade-' + plan.teacher_after), { ...plan, parent_after: before.parent_build_sha256 })
   assert.equal(run().status, 1)
+})
+
+function upgradeAfterTeacherRollback(t, parentVersion = '2.2') {
+  const { options, before, after, evidence, live, liveFile } = fixture(t)
+  const rollback = checkRollback({ ...options, role: 'teacher', target: before.teacher_version })
+  const current = { ...live, revision: live.revision + 1, teacher_version: before.teacher_version,
+    teacher_build_sha256: rollback.teacher_build_sha256, teacher_rollback_version: after.teacher_version }
+  const next = archive(options, '1.2', parentVersion, 3)
+  syntheticEvidence(options, before, next)
+  syntheticEvidence(options, after, next)
+  put(liveFile, current)
+  const plan = { kindergarten_id: 17, environment: 'staging',
+    teacher_before: before.teacher_build_sha256, teacher_after: next.teacher_build_sha256,
+    parent_before: after.parent_build_sha256, parent_after: next.parent_build_sha256 }
+  for (const role of roles) {
+    if (plan[role + '_before'] !== plan[role + '_after']) put(evidence('upgrade-' + plan[role + '_after']), plan)
+  }
+  const opts = { ...options, teacher: next.teacher_version, parent: next.parent_version, fingerprint: next.candidate_sha256 }
+  const split = { 'previous-teacher': before.candidate_sha256, 'previous-parent': after.candidate_sha256 }
+  return { opts, split, before, after, next, evidence, current, liveFile, plan }
+}
+
+test('TC-DMP-0024/0025 单端回退后沿用原双端候选核验下一次双端升级', t => {
+  const { opts, split, before, after, next, evidence, current } = upgradeAfterTeacherRollback(t)
+  for (const row of [before, after]) {
+    const legacy = invoke('upgrade-check', { ...opts, previous: row.candidate_sha256 })
+    assert.equal(legacy.status, 1)
+    assert.match(legacy.stderr, /外部发行证据不匹配/)
+  }
+  t.diagnostic('两份原候选分别作为 --previous 时，均与混合现行计划不符。')
+  // 仅当前实际使用的两端须有实发记录，两个来源中未选用的端和新包都可以不提供。
+  for (const [row, role] of [[before, 'parent'], [after, 'teacher'], [next, 'teacher'], [next, 'parent']]) {
+    rmSync(evidence(row[role + '_app_id'] + '.' + row[role + '_version']))
+  }
+  const result = invoke('upgrade-check', { ...opts, ...split })
+  assert.equal(result.status, 0, result.stderr)
+  const report = JSON.parse(result.stdout)
+  assert.equal(report.status, 'upgrade-check-only')
+  assert.equal(report.live_revision, current.revision)
+  assert.equal(report.previous_teacher_sha256, before.candidate_sha256)
+  assert.equal(report.previous_parent_sha256, after.candidate_sha256)
+  assert.deepEqual(report.combinations.map(row => [row.teacher_version, row.parent_version]),
+    [['1.0', '2.1'], ['1.0', '2.2'], ['1.2', '2.1'], ['1.2', '2.2']])
+  assert.deepEqual(readdirSync(opts.store).sort(), [before.directory, after.directory, next.directory].sort())
+})
+
+test('TC-DMP-0024/0025 混合现行预检拒绝错误参照、归档和外部证据', t => {
+  const { opts, split, before, after, next, evidence, current, liveFile, plan } = upgradeAfterTeacherRollback(t)
+  const run = extra => checkUpgrade({ ...opts, ...split, ...extra })
+  for (const args of [{ ...split, previous: before.candidate_sha256 },
+    { 'previous-teacher': before.candidate_sha256 }, { 'previous-parent': after.candidate_sha256 }]) {
+    const result = invoke('upgrade-check', { ...opts, ...args })
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /同时提供/)
+  }
+  assert.throws(() => run({ 'previous-teacher': 'd'.repeat(64) }), /同园候选/)
+  assert.throws(() => run({ 'previous-teacher': after.candidate_sha256, 'previous-parent': before.candidate_sha256 }), /现行端/)
+  rmSync(liveFile)
+  assert.throws(run, { code: 'ENOENT' })
+  for (const change of [{ kindergarten_id: 18 }, { environment: 'production' }, { revision: 0 }, { revision: 1 },
+    { teacher_app_id: testBrand(18).teacher_app_id }, { parent_app_id: testBrand(18).parent_app_id },
+    { teacher_version: next.teacher_version }, { parent_version: before.parent_version },
+    { teacher_build_sha256: after.teacher_build_sha256 }, { parent_build_sha256: before.parent_build_sha256 }]) {
+    put(liveFile, { ...current, ...change })
+    assert.throws(run, /快照|现行端/)
+  }
+  put(liveFile, current)
+  for (const [role, row] of [['teacher', before], ['parent', after]]) {
+    const packageFile = join(opts.store, row.directory, role, 'pages/tasks/detail.js')
+    const original = readFileSync(packageFile)
+    writeFileSync(packageFile, 'Page({onLoad(){}})')
+    assert.throws(run, /产物指纹/)
+    writeFileSync(packageFile, original)
+
+    const receiptFile = evidence(row[role + '_app_id'] + '.' + row[role + '_version'])
+    const receipt = read(receiptFile)
+    rmSync(receiptFile)
+    assert.throws(run, { code: 'ENOENT' })
+    put(receiptFile, { ...receipt, role: role === 'teacher' ? 'parent' : 'teacher' })
+    assert.throws(run, /发行证据不匹配/)
+    put(receiptFile, receipt)
+
+    const planFile = evidence('upgrade-' + plan[role + '_after'])
+    rmSync(planFile)
+    assert.throws(run, { code: 'ENOENT' })
+    put(planFile, { ...plan, parent_before: before.parent_build_sha256 })
+    assert.throws(run, /发行证据不匹配/)
+    put(planFile, plan)
+  }
+  const brandFile = evidence('brand-17-' + before.brand_version)
+  const approval = read(brandFile)
+  put(brandFile, { ...approval, brand_sha256: 'f'.repeat(64) })
+  assert.throws(run, /发行证据不匹配/)
+  put(brandFile, approval)
+
+  const result = run()
+  for (const row of result.combinations) {
+    const file = evidence('compat-' + row.teacher_build_sha256 + '-' + row.parent_build_sha256)
+    const compatibility = read(file)
+    rmSync(file)
+    assert.throws(run, { code: 'ENOENT' })
+    put(file, { ...compatibility, compatible: false })
+    assert.throws(run, /发行证据不匹配/)
+    put(file, compatibility)
+  }
+})
+
+test('TC-DMP-0024 混合现行配对只更新老师端时沿用家长端原归档、计划及两组兼容证据', t => {
+  const { opts, split, after, next, evidence, plan } = upgradeAfterTeacherRollback(t, '2.1')
+  const run = extra => checkUpgrade({ ...opts, ...split, ...extra })
+  assert.equal(next.parent_build_sha256, after.parent_build_sha256)
+  assert.equal(existsSync(evidence('upgrade-' + plan.parent_after)), false)
+  const report = run()
+  assert.deepEqual(report.combinations.map(row => [row.teacher_version, row.parent_version]), [['1.0', '2.1'], ['1.2', '2.1']])
+  assert.throws(() => run({ 'previous-parent': next.candidate_sha256 }), /现行端/)
 })
 
 if (process.env.DMP_UPGRADE_REPLAY) test('TC-DMP-0022–0025 已编译双端归档和合成发行证据', async t => {
