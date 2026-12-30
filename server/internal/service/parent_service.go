@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -523,46 +522,12 @@ var ErrParentBindingInvalid = errors.New("invalid parent student binding")
 
 var ErrParentBindingForbidden = errors.New("guardian binding permission changed")
 
-// Recheck the operator after waiting for the garden lock. These must be
-// locking reads: a prior consistent read may predate a committed revocation.
-// Keep both the role and its actual grants stable until the link and audit commit.
 func lockParentBindingGrant(tx *gorm.DB, kg, uid uint64) error {
-	lock := clause.Locking{Strength: "SHARE"}
-	var roles []domain.UserRole
-	if err := tx.Clauses(lock).Select("user_roles.id, user_roles.admin_role").
-		Joins("JOIN users u ON u.id=user_roles.user_id AND u.deleted_at IS NULL").
-		Where("user_roles.user_id=? AND user_roles.kindergarten_id=? AND user_roles.role='admin'", uid, kg).
-		Limit(2).Find(&roles).Error; err != nil {
-		return err
-	}
-	if len(roles) != 1 {
+	allowed, err := lockDedicatedAdminGrant(tx, kg, uid, "parent:manage", "student:view")
+	if errors.Is(err, ErrTokenRevoked) || (err == nil && !allowed) {
 		return ErrParentBindingForbidden
 	}
-	var assignments []domain.UserAdminRole
-	if err := tx.Clauses(lock).Where("user_id=? AND kindergarten_id=?", uid, kg).Limit(2).Find(&assignments).Error; err != nil {
-		return err
-	}
-	// Match the legacy fallback only for an unassigned, same-garden super admin.
-	if len(assignments) == 0 && strings.TrimSpace(roles[0].AdminRole) == "super_admin" {
-		return nil
-	}
-	if len(assignments) != 1 {
-		return ErrParentBindingForbidden
-	}
-
-	var codes []string
-	if err := tx.Raw(`SELECT p.code FROM admin_roles r
- JOIN admin_role_permissions rp ON rp.role_id=r.id AND rp.deleted_at IS NULL
- JOIN admin_permissions p ON p.id=rp.permission_id AND p.deleted_at IS NULL
- WHERE r.id=? AND r.kindergarten_id=? AND r.deleted_at IS NULL
- AND BINARY p.code IN ('parent:manage','student:view','*') FOR SHARE`,
-		assignments[0].AdminRoleID, kg).Scan(&codes).Error; err != nil {
-		return err
-	}
-	if hasWildcard(codes) || (slices.Contains(codes, "parent:manage") && slices.Contains(codes, "student:view")) {
-		return nil
-	}
-	return ErrParentBindingForbidden
+	return err
 }
 
 type AddParentStudentBindingReq struct {
