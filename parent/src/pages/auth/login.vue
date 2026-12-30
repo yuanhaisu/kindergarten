@@ -35,6 +35,10 @@ const gate = parentSession && createParentGate(parentSession, {
 })
 const stage = ref("login")
 const children = ref([])
+// 微信按字段合并 setData。即使选择区已隐藏，也要把旧名单替换为空数组。
+const selecting = computed(() => !loading.value && !loginError.value?.terminal &&
+  (stage.value === "choose" || stage.value === "task-choice"))
+const visibleChildren = computed(() => selecting.value ? children.value : [])
 const verifiedSchool = ref(null)
 let stopGateView
 
@@ -252,13 +256,6 @@ onUnload(() => {
           <text v-if="stage === 'task-choice'" class="gate-note">当前孩子暂时无法查看。可选择本园其他孩子，或返回任务列表。</text>
           <text v-else-if="parentSession.albumReadOnly" class="gate-note">选择孩子后，可在班级相册切换。</text>
           <text v-else class="gate-note">选择后，可在首页或「我的」切换。</text>
-          <button v-for="child in children" :key="child.id" class="child-choice" :disabled="loading" @click="pickStudent(child.id)">
-            <text>{{ child.name || "孩子" }}</text>
-            <text class="child-class">{{ child.album_read_only ? "班级相册只读" : child.class_name }}</text>
-          </button>
-          <DnaButton v-if="stage === 'task-choice'" type="ghost" size="md" :disabled="loading" @click="runGate(gate.returnToTasks, 'task-choice')">
-            返回任务列表
-          </DnaButton>
         </view>
         <view v-else-if="stage === 'entry'">
           <text class="gate-title">无法确认这个入口</text>
@@ -307,6 +304,13 @@ onUnload(() => {
         </view>
         <text v-if="consentError" class="consent-error" role="alert">{{ consentError }}</text>
         </template>
+        <button v-for="child in visibleChildren" :key="child.id" class="child-choice" :disabled="loading" @click="pickStudent(child.id)">
+          <text>{{ child.name || "孩子" }}</text>
+          <text class="child-class">{{ child.album_read_only ? "班级相册只读" : child.class_name }}</text>
+        </button>
+        <DnaButton v-if="selecting && stage === 'task-choice'" type="ghost" size="md" :disabled="loading" @click="runGate(gate.returnToTasks, 'task-choice')">
+          返回任务列表
+        </DnaButton>
       </view>
 
       <text class="support-note">遇到问题？请联系园所老师协助绑定</text>

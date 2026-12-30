@@ -477,6 +477,27 @@ function dedicatedLogin(t, { bound = true, consent = true, valid = true, navigat
   return { ...h, app, session, signed: () => signed }
 }
 
+test("登录页退出选孩时向微信显式下发空名单，旧分支不能留下姓名", async t => {
+  // 微信只合并本次 setData 的字段。名单位于 v-if 下时，分支退出不会再下发它。
+  const loops = []
+  function inspect(node, conditional = false) {
+    const directives = (node.props || []).filter(prop => prop.type === 7)
+    const gated = conditional || directives.some(prop => ["if", "else", "else-if"].includes(prop.name))
+    if (node.props?.some(prop => prop.value?.content === "child-choice")) {
+      loops.push({ gated, value: directives.find(prop => prop.name === "for")?.exp.content })
+    }
+    for (const child of node.children || []) inspect(child, gated)
+  }
+  inspect(descriptor.template.ast)
+  assert.deepEqual(loops, [{ gated: false, value: "child in visibleChildren" }])
+  const list = [{ id: 7, name: "示例甲" }, { id: 8, name: "示例乙" }]
+  const h = dedicatedLogin(t, { api: { fetchStudents: async () => ({ data: { list } }) } })
+  await h.load()
+  assert.deepEqual(h.api.visibleChildren.value.map(row => row.id), [7, 8])
+  h.session.clear({ interrupted: true })
+  assert.deepEqual(h.api.visibleChildren.value, [])
+})
+
 for (const reason of ["断网", "热入口", "凭证失效"]) {
   test(`${reason}且首次回登录失败，撤下登录页名册并忽略上一入口的选人操作`, async t => {
     const list = [{ id: 7, name: "示例幼儿甲", class_name: "星星班" }, { id: 8, name: "示例幼儿乙", class_name: "月亮班" }]
