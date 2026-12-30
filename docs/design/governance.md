@@ -81,3 +81,9 @@ PR 与正式门禁均不写锁、不上传文件、不调用外部视觉服务�
 [发行工具复核记录](history/teacher-dmp-upgrade-review-1230.json)对应 `c2fd9af7`。单端回退后，两个在用版本可能来自不同的归档。复核命令参数、实发证据、回退快照与编译包回放四个文件，并单独核对[发行回归测试](../../scripts/dedicated-miniapps/issuance.test.mjs)。两端页面、构建器和原始归档不变。
 
 PR 自测先核对原常规锁、逐页记录、编译补充与转发记录，再按文件核对这四项的新旧指纹。缺项、扩大范围、擅改代码或测试均会失败。发行工具复核只登记候选，正式发布仍执行原有设计检查。
+
+## 2026-12-31 专属登录与图片预览复核
+
+[专属预览记录](history/teacher-dmp-preview-review-1231.json)对应 `e0bb25c4`。两个构建脚本只在专属副本中引入[预览组件](../../scripts/dedicated-miniapps/DmpImagePreview.vue)。只看老师端源码快照会漏掉这一步。常规自测同时核对先前的发行工具记录、两个脚本的新旧指纹、组件和两份测试。遇到新的图片入口或依赖变化，先按[构建检查](../../scripts/dedicated-miniapps/page-guard.test.mjs)和[页面生命周期](../../scripts/dedicated-miniapps/page-session.test.mjs)逐项核实。
+
+老师端通知列表在常规同步中用 `23-notice-index`，在设计基线中用 `08-notice-index`，都对应 `teacher/src/pages/notice/index.vue`。任务详情使用 `10-tasks-detail`。家长端另登记登录、任务详情和仍隐藏的班级墙。按[变更说明](../design-changes/2026-12-28-dmp-runtime.md)区分可见入口、保护代码和真机待验项。本次只追加候选，旧基线、A12 和双端正式锁继续保留。

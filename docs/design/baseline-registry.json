@@ -666,6 +666,27 @@
         "teacher/10-tasks-detail": "已有海报也要重新核对当前任务与配对。超时、换账号、任务变更或撤权时不再转发任务编号。",
         "teacher/10a-tasks-create": "发布成功页保留通用预览。仅使用当前表单和有效老师会话本次核对通过的任务入口。"
       }
+    },
+    {
+      "version": "parent-dmp-preview-1231",
+      "snapshot": "parent-dmp-preview-1231",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "parent/02-login": "旧相册身份热开任务先重验并保留入口。退出选择后下发空名单，拦住迟到的应答和点击。",
+        "parent/22-tasks-detail": "专属包的任务图片只在本次孩子、任务和登录范围内展示。换孩时撤下旧详情与图片地址，只有新详情就绪后才能点开，不响应旧画面的点击。",
+        "parent/pages/tasks/wall": "班级墙仍处于隐藏状态。只复核不可用转向和专属预览保护代码，不计作已打开班级墙或看过图片。"
+      }
+    },
+    {
+      "version": "teacher-dmp-preview-1231",
+      "snapshot": "teacher-dmp-preview-1231",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "teacher/08-notice-index": "保留地址复核。专属页内预览在隐藏和失效时卸载。关闭、重新打开或切换通知后，忽略迟到的签名响应。",
+        "teacher/10-tasks-detail": "保留提交和历史访问复核。任务被拒绝时关闭预览，离页或再次点击后丢弃上一轮图片响应。"
+      }
     }
   ]
 }
