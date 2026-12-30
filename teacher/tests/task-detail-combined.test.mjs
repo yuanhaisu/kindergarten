@@ -651,7 +651,9 @@ test("编辑页拒绝同步撤下栈内同一任务的详情，换会话清空�
 test("10 专属分享不使用共享转发路径、任务标题和微信页面截图", async t => {
   const preview = { title:"亲子任务", path:"/pages/auth/login?id=7", imageUrl:"/static/images/task-share-cover.png" }
   const inputs = []
+  let current
   const h = createDetailHarness(t,{
+    prepareTaskSharePoster: async options => { current = options.current; return { filePath:"prepared.png" } },
     schoolShare: input => { inputs.push(input); return preview },
     fetchTeacherTaskDetail: async () => ({ data:{ task:recordTask, stats:{}, checkins:{list:[]} } })
   })
@@ -660,6 +662,9 @@ test("10 专属分享不使用共享转发路径、任务标题和微信页面�
   const poster = await h.api.ensureSharePoster()
   assert.deepEqual(h.share(),preview)
   assert.deepEqual(inputs,[{taskId:7,poster}])
+  assert.equal(current(),true)
+  h.api.task.value = { ...h.api.task.value, title:"另一个版本" }
+  assert.equal(current(),false)
   h.show()
   assert.equal(h.api.sharePoster.value,null)
 })

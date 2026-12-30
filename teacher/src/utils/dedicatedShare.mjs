@@ -2,20 +2,36 @@
 // 防止微信缺省使用当前任务或回应页截图。共享版原有内容排版由 task-share 单独处理。
 const issued = new WeakMap()
 
-export function registerPoster(poster, taskId, version) {
-  issued.set(poster,{taskId,version})
+export function registerPoster(poster, taskId, version, current, recheck) {
+  issued.set(poster,{taskId,version,current,recheck,attempt:0})
   return Object.freeze(poster)
 }
 
 export function taskPreview(session, taskId, poster, imageUrl) {
+  // 微信可能直接使用同步结果。只有当次复核通过的异步结果可以携带任务编号。
+  const fallback = { title:"本园老师端", path:"/pages/auth/login", imageUrl }
   const record = issued.get(poster)
-  if (record && taskId === record.taskId) {
+  if (!record || taskId !== record.taskId) return fallback
+  const attempt = ++record.attempt
+  const current = () => {
     try {
       session.requireReady(record.version)
-      return { title:"亲子任务", path:"/pages/auth/login?id=" + taskId, imageUrl }
-    } catch { /* 旧身份不能给出任务入口 */ }
+      return record.attempt === attempt && (!record.current || record.current())
+    } catch {
+      return false
+    }
   }
-  return { title:"本园老师端", path:"/pages/auth/login", imageUrl }
+  if (!current()) return fallback
+  const promise = (async () => {
+    try {
+      await record.recheck(current)
+      if (current()) return { title:"亲子任务", path:"/pages/auth/login?id=" + taskId, imageUrl }
+    } catch {
+      if (current()) uni.showToast?.({ title:"任务暂时无法分享，请稍后重试", icon:"none" })
+    }
+    return fallback
+  })()
+  return { ...fallback, promise }
 }
 
 export function checkCard(session, version, taskId, response) {
