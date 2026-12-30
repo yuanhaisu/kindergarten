@@ -460,6 +460,33 @@ test('dedicated review binds the old lock, the exact candidate and no other drif
   assert.deepEqual(stale.map(entry => `${entry.surface}/${entry.slug}`).sort(), Object.keys(source.review.pages).sort());
 });
 
+test('dedicated upgrade review pins only the four issuance tools after a rollback', async (t) => {
+  const source = loadReviewInputs(entries);
+  const paths = ['cli', 'compiled-upgrade', 'issuance', 'rollback'].map(name => 'scripts/dedicated-miniapps/' + name + '.mjs');
+  assert.deepEqual(Object.keys(source.upgradeReview.support).sort(), paths);
+  verifyReview(source);
+  const changed = '0'.repeat(64);
+  for (const [description, edit, expected] of [
+    ['rewritten upgrade record', d => { d.upgradeDigest = changed; }, /升级复核记录已改变/],
+    ['silently promoted', d => { d.upgradeReview.status = 'accepted'; }, /升级复核仍是候选/],
+    ['detached from the page review', d => { d.upgradeReview.reviewDigest = changed; }, /逐页记录摘要/],
+    ['detached from forwarding', d => { d.upgradeReview.shareReviewDigest = changed; }, /转发记录摘要/],
+    ['missing rollback evidence', d => { delete d.upgradeReview.support[paths[3]]; }, /发行工具范围/],
+    ['extra guard change', d => { d.upgradeReview.support['scripts/dedicated-miniapps/page-guard.mjs'] =
+      d.upgradeReview.support[paths[0]]; }, /发行工具范围/],
+    ['different previous code', d => { d.upgradeReview.support[paths[1]].before = changed; }, /上次候选指纹/],
+    ['wrong upgrade test', d => { d.upgradeTestDigest = changed; }, /发行回归用例/],
+    ['new tool change', d => { d.support[paths[2]] = changed; }, /专属包公共代码有变化/],
+    ['silent CLI rollback', d => { d.support[paths[0]] = d.review.support[paths[0]]; }, /专属包公共代码有变化/],
+  ]) {
+    await t.test(description, () => {
+      const copy = structuredClone(source);
+      edit(copy);
+      assert.throws(() => verifyReview(copy), expected);
+    });
+  }
+});
+
 test('dedicated task forwarding review binds both pages and only their sharing dependencies', async (t) => {
   const source = loadReviewInputs(entries);
   const detail = 'teacher/10-tasks-detail';

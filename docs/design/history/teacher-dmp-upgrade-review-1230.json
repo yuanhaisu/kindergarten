@@ -1,0 +1,33 @@
+{
+  "status": "candidate",
+  "sourceCommit": "c2fd9af737518b04c1d087a6a9c7b3ef0445d408",
+  "baselineCommit": "a30e3f837e450a8c3a1a7f401505cf252ca21940",
+  "reviewDigest": "e975d704c7828a7210cdb6f1ceca9df6437b7016449fd236b9386aefe9bfc04e",
+  "shareReviewDigest": "70bd799befa32da9f1a8f9cbe568cb5e8cec8663e4652c34303b465457846dde",
+  "test": {
+    "file": "scripts/dedicated-miniapps/issuance.test.mjs",
+    "sha256": "53a4569b236938c113c920627af6c4b195e3b95606e5ccec52c9e4bceb7d2d67"
+  },
+  "support": {
+    "scripts/dedicated-miniapps/cli.mjs": {
+      "before": "21dc02d8dfc5fa916dc71116a3d373b391259c6e8c3c9d067bfed0aa4dcdbdb7",
+      "current": "fcd6698e5ba2dad67ee5f81912b253f416aaa1fdb83cd364dfd0f08f1420e250",
+      "reason": "升级预检允许单一来源或两个逐端来源，二者互斥。其余命令拒绝新增参数。"
+    },
+    "scripts/dedicated-miniapps/compiled-upgrade.mjs": {
+      "before": "922e7ccafac1a33c6099d98cb97f55fecf51169e6b1b7edaeb29e426d5745d54",
+      "current": "b1295913cb9051e8b2b48778a0c28a5dbb47fe34b0c3bf1b69d1426d7285e85c",
+      "reason": "使用第三版双端测试包复验两种单端回退后的再升级。仅测试加载编译包。"
+    },
+    "scripts/dedicated-miniapps/issuance.mjs": {
+      "before": "3f4c17a1f249b815036e45eab566dfdcba5c45d51c3beca8b05c4da604ba4e75",
+      "current": "05aaafc6e8d6fad5ccb9bec130ebf211c1edb167a30c8734ebc0f6b88f4e0917",
+      "reason": "按计划起点的快照分别核对两份原归档和实发证据，再核对统一计划及所需兼容组合。"
+    },
+    "scripts/dedicated-miniapps/rollback.mjs": {
+      "before": "58a0934cf4e640f3707ba6d4febfaa712a9a21dd87b49ca45db0afdf3788d457",
+      "current": "ed5d67e8f4aaba93f07f9d837d0710bc7f179f1ab6fc4da146ab77af7a73abeb",
+      "reason": "与升级预检合用快照读取。回退仍核对现行版本、修订、允许回退的版本和兼容记录。"
+    }
+  }
+}

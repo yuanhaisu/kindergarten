@@ -13,6 +13,10 @@ const supplementFile = path.join(root, 'docs/design/history/teacher-dmp-review-s
 const supplementDigest = '54e455fed6703af045bc2599b88a4f2a6172a42a92024174a58c3441e33c8cec';
 const shareReviewFile = path.join(root, 'docs/design/history/teacher-dmp-share-review-1230.json');
 const shareReviewDigest = '70bd799befa32da9f1a8f9cbe568cb5e8cec8663e4652c34303b465457846dde';
+const upgradeFile = path.join(root, 'docs/design/history/teacher-dmp-upgrade-review-1230.json');
+const upgradeDigest = 'f14b2955ddaa4f925f9dd4f649a567804e6f596b8fba369d539c9bc2acb5d2b1';
+const upgradeFiles = ['cli', 'compiled-upgrade', 'issuance', 'rollback'].map(name => 'scripts/dedicated-miniapps/' + name + '.mjs');
+const upgradeTest = 'scripts/dedicated-miniapps/issuance.test.mjs';
 const sharePages = ['teacher/10-tasks-detail', 'teacher/10a-tasks-create'];
 const shareFiles = ['teacher/src/utils/dedicatedShare.mjs', 'teacher/src/utils/task-share.mjs'];
 
@@ -52,7 +56,7 @@ function verifySupplement({ supplement, compiler, review, supplementDigest: dige
   }
 }
 
-function verifyShareReview({ shareReview, shareReviewDigest: digest, review, support, shareConsumers }) {
+function verifyShareReview({ shareReview, shareReviewDigest: digest, review, shareConsumers }) {
   assert.equal(digest, shareReviewDigest, '任务转发复核记录已改变');
   assert.equal(shareReview.status, 'candidate', '任务转发复核仍是候选');
   assert.equal(shareReview.reviewDigest, reviewDigest, '任务转发复核的逐页记录摘要不符');
@@ -70,7 +74,6 @@ function verifyShareReview({ shareReview, shareReviewDigest: digest, review, sup
     assert.deepEqual([...shareConsumers[file]].sort(), sharePages, `${file} 依赖页面范围有变化`);
     expectedSupport[file] = row.current;
   }
-  assert.deepEqual(support, expectedSupport, '专属包公共代码有变化');
 
   for (const [key, row] of Object.entries(shareReview.pages)) {
     assert.ok(Object.hasOwn(review.pages, key), `${key} 缺少上次逐页复核`);
@@ -82,6 +85,27 @@ function verifyShareReview({ shareReview, shareReviewDigest: digest, review, sup
       new Set(row.evidence).size === row.evidence.length, `${key} 缺少转发回归用例或有重复`);
     for (const test of row.evidence) checkTestFile(test);
   }
+  return expectedSupport;
+}
+
+// Apply only the reviewed issuance-tool changes. The compiler and page fingerprints stay pinned.
+function verifyUpgradeReview(data, expectedSupport) {
+  const { upgradeReview: row, review } = data;
+  assert.equal(data.upgradeDigest, upgradeDigest, '升级复核记录已改变');
+  assert.equal(row.status, 'candidate', '升级复核仍是候选');
+  assert.equal(row.reviewDigest, reviewDigest, '升级复核的逐页记录摘要不符');
+  assert.equal(row.shareReviewDigest, shareReviewDigest, '升级复核的转发记录摘要不符');
+  assert.equal(row.test.file, upgradeTest, '发行回归用例路径不符');
+  assert.equal(row.test.sha256, data.upgradeTestDigest, '发行回归用例已改变');
+  assert.deepEqual(keys(row.support), upgradeFiles, '发行工具范围有变化');
+  for (const [file, change] of Object.entries(row.support)) {
+    assert.equal(change.before, review.support[file], `${file} 上次候选指纹不符`);
+    assert.equal(change.before, expectedSupport[file], `${file} 与其他复核重复`);
+    assert.notEqual(change.current, change.before, `${file} 缺少本次指纹变化`);
+    assert.ok(change.reason?.trim(), file);
+    expectedSupport[file] = change.current;
+  }
+  assert.deepEqual(data.support, expectedSupport, '专属包公共代码有变化');
 }
 
 function checkTestFile(file) {
@@ -105,6 +129,9 @@ export function loadReviewInputs(entries) {
   const forwardingDigest = sha256File(shareReviewFile);
   assert.equal(forwardingDigest, shareReviewDigest, '任务转发复核记录已改变');
   const shareReview = JSON.parse(fs.readFileSync(shareReviewFile, 'utf8'));
+  const issuanceDigest = sha256File(upgradeFile);
+  assert.equal(issuanceDigest, upgradeDigest, '升级复核记录已改变');
+  const upgradeReview = JSON.parse(fs.readFileSync(upgradeFile, 'utf8'));
   const support = Object.fromEntries(Object.keys(review.support).map(name => [name, fingerprint(name)]));
   const shareConsumers = Object.fromEntries(shareFiles.map(file => [file, []]));
   const current = {};
@@ -125,6 +152,7 @@ export function loadReviewInputs(entries) {
     review, reviewDigest: digest, current, support,
     supplement, supplementDigest: extraDigest, compiler: compilerInputs(supplement.compiler),
     shareReview, shareReviewDigest: forwardingDigest, shareConsumers,
+    upgradeReview, upgradeDigest: issuanceDigest, upgradeTestDigest: fingerprint(upgradeTest),
   };
 }
 
@@ -139,7 +167,8 @@ export function verifyReview(data) {
   assert.equal(review.lock, lockDigest);
   assert.equal(review.status, 'candidate');
   verifySupplement(data);
-  verifyShareReview(data);
+  const expectedSupport = verifyShareReview(data);
+  verifyUpgradeReview(data, expectedSupport);
   assert.deepEqual(keys(current), keys(lock.pages), '常规页面清单有变化');
   const changed = [];
   for (const [key, saved] of Object.entries(lock.pages)) {
