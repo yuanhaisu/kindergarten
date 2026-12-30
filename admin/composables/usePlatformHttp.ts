@@ -7,6 +7,7 @@ import axios, {
 import { defineStore } from 'pinia'
 import { usePlatformAuthStore } from '~/stores/platformAuth'
 import type { ApiEnvelope } from '~/types/api'
+import { createSessionRenewal } from '~/utils/sessionRenewal'
 import {
   PLATFORM_AUTH_LOGIN_PATH,
   PLATFORM_AUTH_REFRESH_PATH,
@@ -19,10 +20,12 @@ declare module 'axios' {
     skipPlatformAuthRefresh?: boolean
     /** 已用新凭证重放过一次，再次 401 不再续期 */
     platformAuthRetried?: boolean
-    /** 写操作必须由操作人核对后重新发起。照常携带认证，401 时直接回登录页。 */
+    /** 写操作必须由操作人核对后重新发起，不自动重放。 */
     noPlatformAuthReplay?: boolean
     /** 仅在本地判断请求、重放和响应是否仍属于原操作人。 */
     platformSessionVersion?: number
+    /** 同一登录内正常续期的轮次，不记录凭据。 */
+    platformCredentialRevision?: number
   }
 }
 
@@ -116,45 +119,21 @@ export function createPlatformHttpClient(options: CreatePlatformHttpOptions): Ax
     ...(options.adapter ? { adapter: options.adapter } : {}),
   })
 
-  const currentLogin = (version?: number) =>
-    (version === undefined || version === session.getSessionVersion?.()) && session.ownsSession?.() !== false
-  const refreshes = new Map<number | undefined, Promise<void>>()
+  const renewal = createSessionRenewal('platform', session, async (token, version) => {
+    const res = await client.post<PlatformAuthTokens>(
+      PLATFORM_AUTH_REFRESH_PATH,
+      { refresh_token: token },
+      { skipPlatformAuthRefresh: true, platformSessionVersion: version },
+    )
+    return res.data
+  }, unauthorizedError)
+  const { currentLogin } = renewal
 
-  async function performRefresh(version?: number): Promise<void> {
-    try {
-      const refreshToken = session.getRefreshToken()
-      if (!refreshToken) throw unauthorizedError()
-      const res = await client.post<PlatformAuthTokens>(
-        PLATFORM_AUTH_REFRESH_PATH,
-        { refresh_token: refreshToken },
-        { skipPlatformAuthRefresh: true, platformSessionVersion: version },
-      )
-      const tokens = res.data
-      if (!currentLogin(version) || !tokens || typeof tokens !== 'object' || !tokens.token) {
-        throw unauthorizedError()
-      }
-      session.saveTokens(tokens)
-    } catch (err) {
-      // 单飞体内只执行一次：并发等待者不会再各自清态/跳转。
-      if (currentLogin(version)) {
-        session.clearSession()
-        session.redirectToLogin()
-      }
-      throw err
-    }
-  }
-
-  function refreshOnce(version?: number): Promise<void> {
-    const pending = refreshes.get(version)
-    if (pending) return pending
-    const next = performRefresh(version).finally(() => refreshes.delete(version))
-    refreshes.set(version, next)
-    return next
-  }
-
+  // 同步绑定账号，避免排队期间借用后来登录的身份。
   client.interceptors.request.use((req) => {
     if (!currentLogin(req.platformSessionVersion)) throw unauthorizedError()
     req.platformSessionVersion = session.getSessionVersion?.()
+    req.platformCredentialRevision = renewal.revision
     if (req.skipPlatformAuthRefresh || req.url === PLATFORM_AUTH_LOGIN_PATH) return req
     const token = session.getAccessToken()
     if (token) {
@@ -176,7 +155,7 @@ export function createPlatformHttpClient(options: CreatePlatformHttpOptions): Ax
 
       if (status === 401 && shouldAttemptRefresh(config, session)) {
         try {
-          await refreshOnce(config?.platformSessionVersion)
+          await renewal.refreshOnce(config?.platformSessionVersion, config?.platformCredentialRevision)
         } catch (refreshErr) {
           throw wrapError(refreshErr)
         }
@@ -185,8 +164,7 @@ export function createPlatformHttpClient(options: CreatePlatformHttpOptions): Ax
       }
 
       if (status === 401 && (config?.platformAuthRetried || config?.noPlatformAuthReplay)) {
-        session.clearSession()
-        session.redirectToLogin()
+        await renewal.rejectWithoutReplay(config.platformSessionVersion, config.platformCredentialRevision)
       }
 
       throw wrapError(err)

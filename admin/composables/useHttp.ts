@@ -5,6 +5,7 @@ import axios, {
   type AxiosResponse,
 } from 'axios'
 import type { ApiEnvelope } from '~/types/api'
+import { createSessionRenewal } from '~/utils/sessionRenewal'
 import { useAuthStore } from '~/stores/auth'
 import {
   ADMIN_AUTH_LOGIN_PATH,
@@ -24,6 +25,8 @@ declare module 'axios' {
     noAdminAuthReplay?: boolean
     /** 发送时的园方登录代次，仅用于本地判断响应归属。 */
     adminSessionVersion?: number
+    /** 同一登录内正常续期的轮次，不记录凭据。 */
+    adminCredentialRevision?: number
   }
 }
 
@@ -146,48 +149,21 @@ export function createAdminHttpClient(options: CreateAdminHttpOptions): AxiosIns
     ...(options.adapter ? { adapter: options.adapter } : {}),
   })
 
-  const currentLogin = (version?: number) =>
-    (version === undefined || version === session.getSessionVersion?.()) && session.ownsSession?.() !== false
-  // 同一轮登录共享续期。换账号后无须等待上一轮请求。
-  const refreshes = new Map<number | undefined, Promise<void>>()
+  const renewal = createSessionRenewal('admin', session, async (token, version) => {
+    const res = await instance.post<AdminAuthTokens>(
+      ADMIN_AUTH_REFRESH_PATH,
+      { refresh_token: token },
+      { skipAdminAuthRefresh: true, adminSessionVersion: version },
+    )
+    return res.data
+  }, unauthorizedError)
+  const { currentLogin } = renewal
 
-  async function performRefresh(version?: number): Promise<void> {
-    try {
-      const refreshToken = session.getRefreshToken()
-      if (!refreshToken) throw unauthorizedError()
-      const res = await instance.post<AdminAuthTokens>(
-        ADMIN_AUTH_REFRESH_PATH,
-        { refresh_token: refreshToken },
-        { skipAdminAuthRefresh: true },
-      )
-      const tokens = res.data
-      if (!currentLogin(version) || !tokens || typeof tokens !== 'object' || !tokens.token) {
-        throw unauthorizedError()
-      }
-      // 成功必须同时写回 access 与 refresh：只写 access 会让下一次过期无法续期。
-      session.saveTokens(tokens)
-    } catch (err) {
-      // 单飞体内只执行一次：并发等待者不会再各自清态/跳转。
-      if (currentLogin(version)) {
-        session.clearSession()
-        session.redirectToLogin()
-      }
-      throw err
-    }
-  }
-
-  function refreshOnce(version?: number): Promise<void> {
-    const pending = refreshes.get(version)
-    if (pending) return pending
-    const next = performRefresh(version).finally(() => refreshes.delete(version))
-    refreshes.set(version, next)
-    return next
-  }
-
-  // 同步绑定账号，避免排队时换登录后借用新令牌。
+  // 同步绑定账号，避免排队期间借用后来登录的身份。
   instance.interceptors.request.use((req) => {
     if (!currentLogin(req.adminSessionVersion)) throw unauthorizedError()
     req.adminSessionVersion = session.getSessionVersion?.()
+    req.adminCredentialRevision = renewal.revision
     if (req.skipAdminAuthRefresh) return req
     const token = session.getAccessToken()
     if (token) {
@@ -215,7 +191,7 @@ export function createAdminHttpClient(options: CreateAdminHttpOptions): AxiosIns
 
       if (status === 401 && shouldAttemptRefresh(config, session)) {
         try {
-          await refreshOnce(config?.adminSessionVersion)
+          await renewal.refreshOnce(config?.adminSessionVersion, config?.adminCredentialRevision)
         } catch (refreshErr) {
           throw wrapError(refreshErr)
         }
@@ -224,8 +200,7 @@ export function createAdminHttpClient(options: CreateAdminHttpOptions): AxiosIns
       }
 
       if (status === 401 && (config?.adminAuthRetried || config?.noAdminAuthReplay)) {
-        session.clearSession()
-        session.redirectToLogin()
+        await renewal.rejectWithoutReplay(config.adminSessionVersion, config.adminCredentialRevision)
       }
 
       const bizCode =
