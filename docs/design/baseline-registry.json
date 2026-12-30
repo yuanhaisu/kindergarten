@@ -377,6 +377,18 @@
         "platform-admin/platform/kindergartens/index": "区分登记、两端核验和开放。核对目标园、修订、停复与可回退版本，无权限时不能提交。",
         "platform-admin/platform/logs/index": "按园与模块核对变更结果。核验成功及被拒请求的影响，不在操作摘要中显示凭据。"
       }
+    },
+    {
+      "version": "kindergarten-admin-dmp-1230",
+      "snapshot": "kindergarten-admin-dmp-1230",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-27-dmp-admin.md",
+      "targets": {
+        "kindergarten-admin/parents/index": "添加家长时仅提交页面实际核对的资料。按当前本园档案版本逐个关联在读孩子。分别核对学生查看权限、班级读取失败、查询重试、重复关联与更换账号。关闭表单后迟到的结果不打开旧详情。",
+        "kindergarten-admin/teachers/index": "共享园修改昵称保留其他人刚调整的带班。取码后再读有效邀请，两次不符时撤下二维码和路径。重新登录或撤销权限后原确认失效。",
+        "kindergarten-admin/students/index": "批量导入须确认父亲及主要联系人限制。关闭表单时忽略迟到响应。切换园所或学生后清除旧资料，后续操作不沿用上次选择。",
+        "kindergarten-admin/announcements/index": "仅授权人员可编辑和上传公告封面。取消和撤权后废弃旧操作，仅换图不覆盖另一位管理员刚保存的其他字段。"
+      }
     }
   ]
 }
