@@ -112,7 +112,8 @@ function authError(err) {
 function failToLogin(err, tokenUsed) {
   const current = getToken()
   if (current && current !== tokenUsed) return authError(err)
-  if (config.dedicated && parentSession?.studentId) parentSession.forgetStudent()
+  // 401 也可能发生在名单加载或选人确认时。已绑定会话失效后，即使仅剩一人仍须重选。
+  if (config.dedicated && parentSession?.bound) parentSession.forgetStudent()
   clearAuth()
   // 登录页自己不能成为回跳目标，否则登录成功后又被送回登录页。
   const path = currentRoutePath()

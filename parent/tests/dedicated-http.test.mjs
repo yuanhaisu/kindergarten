@@ -171,6 +171,52 @@ test("专属请求只认本园会话，不能读取共享首页的待重选状�
   assert.deepEqual(c.routes, [])
 })
 
+test("已绑定但尚在选人时被撤权，重登只剩一名孩子也不能代选，旧任务不跨会话恢复", async () => {
+  for (const savedAlbum of [false, true]) {
+    for (const onSwitch of [true, false]) {
+      const app = { role: "parent", app_id: "demo", environment: "staging", release_version: "2.0", kindergarten_id: 17 }
+      const records = new Map()
+      const storage = {
+        getStorageSync: key => records.get(key),
+        setStorageSync: (key, value) => records.set(key, value),
+        removeStorageSync: key => records.delete(key)
+      }
+      const open = () => createParentSession(app, storage, () => ({ appId: "demo", envVersion: "develop" }))
+      const login = { user: { id: 30, roles: [{ role: "parent", kindergarten_id: 17 }] }, token: "demo", refresh_token: "next" }
+      const retained = { id: 7, album_read_only: true }
+      if (savedAlbum) {
+        const first = open()
+        first.acceptLogin({ ...login, album_read_only: true })
+        first.restoreStudents([retained])
+      }
+      const session = open()
+      session.beginEntry({ path: "pages/tasks/detail", query: { id: "34" } })
+      session.acceptLogin(login)
+      session.setConsent(true)
+      const requests = []
+      const http = parentHttp(app, session, {
+        request(options) { requests.push(options) },
+        reLaunch(options) { options.complete?.() }
+      })
+      if (onSwitch) assert.equal(session.restoreStudents([retained, { id: 8 }, { id: 9 }]), null)
+      const req = http.requestWithAuth(onSwitch
+        ? { url: "/parent/home/switch-student", method: "PUT", data: { student_id: 8 } }
+        : { url: "/parent/students" })
+      assert.equal(requests.length, 1)
+      requests[0].success({ statusCode: 401, data: { code: 40100 } })
+      await assert.rejects(req, { code: 40100 })
+      assert.equal(session.token, "")
+      assert.equal(session.entry.taskId, null)
+      assert.deepEqual([...records.values()], ["choose"])
+      for (const fresh of [session, open()]) {
+        fresh.acceptLogin(login)
+        assert.equal(fresh.restoreStudents([{ id: 9 }]), null)
+      }
+      assert.equal(requests.length, 1)
+    }
+  }
+})
+
 test("共享绑定凭证失效不消费 refresh 或重放授权码，须重新登录", async () => {
   const c = connect(true)
   const request = c.requestWithAuth({ url: "/common/user/bind-parent-phone", method: "POST" })
