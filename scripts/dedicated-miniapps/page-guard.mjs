@@ -18,8 +18,30 @@ const imageCalls = new Map([
   ['teacher/pages/notice/index', 1]
 ])
 
+// 只有家长任务页在换孩后复用同一实例并重新拉取详情。原生事件包装器也会复用，
+// 不能只检查回调执行时的 URL（两位孩子的图片可能同址）。绑定实际渲染的代次。
+function bindParentTask(raw) {
+  const once = (before, after) => {
+    check(raw.split(before).length === 2, '家长任务预览入口需复核')
+    raw = raw.replace(before, () => after)
+  }
+  for (const url of ['currentCheckin.media_url', 'formMediaPreview', 'row.media_url']) {
+    once('@click="previewImage(' + url + ')"',
+      ':data-dmp-epoch="dmpEpoch" @click="previewImage(' + url + ', $event)"')
+  }
+  once('function previewImage(url)', 'function previewImage(url, event)')
+  once('uni.previewImage({ urls: [url], current: url })', 'dmpPage.preview({ urls: [url], current: url }, event)')
+  const ready = /preserveForm: preserveCurrentForm\r?\n    \}\)\)(?=\r?\n    if \(isRecord\.value\))/
+  const clear = /^( +)detail\.value = \{\}\r?$/gm
+  check(raw.includes('if (scoped && scoped.key !== taskSelectionKey())') &&
+    raw.match(clear)?.length === 6 && ready.test(raw), '家长任务预览范围需复核')
+  return raw.replace(clear, '$1dmpPage.clearDetail()\n$&')
+    .replace(ready, '$&\n    if (active() && scoped.key === taskSelectionKey() && Number(taskData.id) === taskId.value) dmpPage.confirmDetail(scoped.sid)\n    else dmpPage.clearDetail()')
+}
+
 function bindPreviews(raw, key, count) {
   if (!count) return raw
+  if (key === 'parent/pages/tasks/detail') return bindParentTask(raw)
   if (key.startsWith('parent/')) return raw.replaceAll('uni.previewImage(', 'dmpPage.preview(')
   if (key === 'teacher/pages/notice/index') {
     // 详情是同一路由内的弹层，关闭它不会触发页面的 onHide。
@@ -52,12 +74,14 @@ export function protectPage(raw, path, role) {
   const retry = parent
     ? 'state="error" title="当前身份已失效，请重新登录" action-text="重新登录" @action="dmpRetryLogin"'
     : 'error="当前身份已失效，请重新登录" @retry="dmpRetryLogin"'
+  const parentTask = key === 'parent/pages/tasks/detail'
   const imageImports = photos ? `
 import { onShow as onShowDmp, onHide as onHideDmp } from '@dcloudio/uni-app'
 import DmpImagePreview from '@/components/DmpImagePreview.vue'
-const dmpPhoto = dmpRef('')
+const dmpPhoto = dmpRef('')${parentTask ? "\nconst dmpEpoch = dmpRef('')" : ''}
 ` : ''
-  const imageOptions = photos ? ', dmpPhoto' + (key === 'teacher/pages/tasks/detail' ? ', () => taskId.value' : '') : ''
+  const imageOptions = parentTask ? ', dmpPhoto, undefined, dmpEpoch'
+    : photos ? ', dmpPhoto' + (key === 'teacher/pages/tasks/detail' ? ', () => taskId.value' : '') : ''
   const imageHooks = photos ? 'onShowDmp(dmpPage.show)\nonHideDmp(dmpPage.hide)\n' : ''
   const overlay = photos ? '    <DmpImagePreview v-if="dmpPhoto" :src="dmpPhoto" @close="dmpPage.closePhoto" />\n' : ''
   return bindPreviews(raw, key, photos).replace(script, opening => opening + `

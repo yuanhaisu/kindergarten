@@ -65,3 +65,25 @@ test('专属任务、班级墙和通知共用页内预览，新增原生调用�
     assert.throws(() => protectPage(raw + '\nwx.previewMedia({})', path, role), /预览入口需复核/)
   }
 })
+
+test('家长专属详情在当前表单成功落地后确认范围，提交、草稿和历史缩略图均绑定本次渲染', () => {
+  const path = 'pages/tasks/detail'
+  const raw = readFileSync(join(root, 'parent/src', path + '.vue'), 'utf8')
+  const protect = text => protectPage(text, path, 'parent')
+  const output = protect(raw)
+  assert.equal(output.match(/:data-dmp-epoch="dmpEpoch"/g)?.length, 3)
+  for (const name of ['currentCheckin.media_url', 'formMediaPreview', 'row.media_url']) {
+    assert.ok(output.includes('@click="previewImage(' + name + ', $event)"'))
+    assert.throws(() => protect(raw.replace('@click="previewImage(' + name + ')"', '')), /家长任务预览/)
+  }
+  assert.match(output, /dmpPage\.preview\(\{ urls: \[url\], current: url \}, event\)/)
+  assert.match(output, /preserveForm: preserveCurrentForm\s+\}\)\)\s+if \(.*\) dmpPage\.confirmDetail\(scoped\.sid\)/)
+  assert.equal(output.match(/dmpPage\.confirmDetail\(/g)?.length, 1)
+  assert.equal(output.match(/dmpPage\.clearDetail\(\)\s+detail\.value = \{\}/g)?.length, raw.match(/detail\.value = \{\}/g).length)
+  for (const anchor of ['preserveForm: preserveCurrentForm', 'detail.value = {}', 'function previewImage(url)', 'scoped.key !== taskSelectionKey()']) {
+    assert.throws(() => protect(raw.replace(anchor, 'changed')), /家长任务预览/)
+  }
+  const wall = 'pages/tasks/wall'
+  const oldWall = readFileSync(join(root, 'parent/src', wall + '.vue'), 'utf8')
+  assert.doesNotMatch(protectPage(oldWall, wall, 'parent'), /dmpEpoch|confirmDetail/)
+})

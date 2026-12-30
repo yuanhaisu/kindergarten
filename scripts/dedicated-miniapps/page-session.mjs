@@ -1,17 +1,35 @@
 // 仅专属包业务页使用。一次登录结束后，旧页面不能因重试或新登录而恢复。
-export function bindPage(session, open, page, runtime, photo, taskId) {
+export function bindPage(session, open, page, runtime, photo, taskId, detailEpoch) {
   let mounted = true
   let visible = true
   let denied = false
   let previewAttempt = 0
-  const version = session.version
+  let version = session.version
+  let renderId = 0
 
   // 微信原生预览不属于页面栈。私有图只在原页面、原会话和原孩子仍有效时显示。
   function closePhoto() {
     previewAttempt++
     if (photo) photo.value = ''
   }
-  const stopMedia = photo && session.onMediaInvalidated?.(closePhoto)
+  // 默认锁定挂载版本。仅显式接入的家长任务页可在新的详情提交成功后更换版本。
+  function clearDetail() {
+    closePhoto()
+    if (detailEpoch) detailEpoch.value = ''
+  }
+  let stopMedia = photo && session.onMediaInvalidated?.(clearDetail)
+  function confirmDetail(sid) {
+    if (!detailEpoch || !mounted || !visible || !open.value || !session.consented ||
+        !session.bound || !sid || sid !== session.studentId) return
+    if (version !== session.version) {
+      // 换孩会清空一次性媒体订阅。不要在清空过程中重新订阅。
+      stopMedia?.()
+      stopMedia = session.onMediaInvalidated(clearDetail)
+      version = session.version
+    }
+    closePhoto()
+    detailEpoch.value = 'v' + ++renderId
+  }
   const stopTask = taskId && session.onTaskInvalidated(id => {
     if (id === taskId()) {
       denied = true
@@ -37,13 +55,16 @@ export function bindPage(session, open, page, runtime, photo, taskId) {
     return photo && mounted && visible && !denied && open.value && version === session.version &&
       session.consented && session.bound
   }
-  function preview({ urls, current }) {
+  function preview({ urls, current }, event) {
+    if (detailEpoch && (!detailEpoch.value || event?.currentTarget?.dataset?.dmpEpoch !== detailEpoch.value)) return
     if (!canPreview() || !Array.isArray(urls) || urls.length !== 1) return
     const url = urls[0]
     if (typeof url === 'string' && url && (!current || current === url)) photo.value = url
   }
   return {
     preview,
+    confirmDetail,
+    clearDetail,
     beginPreview() {
       // 异步取图前登记这次点击。前后台切换、关闭或另一次点击后，旧应答不再可用。
       if (!canPreview()) return () => {}
@@ -56,6 +77,7 @@ export function bindPage(session, open, page, runtime, photo, taskId) {
     hide() {
       visible = false
       closePhoto()
+      if (detailEpoch?.value) detailEpoch.value = 'v' + ++renderId
     },
     show() { visible = true },
     stop() {
