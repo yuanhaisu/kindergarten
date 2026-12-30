@@ -460,6 +460,37 @@ test('dedicated review binds the old lock, the exact candidate and no other drif
   assert.deepEqual(stale.map(entry => `${entry.surface}/${entry.slug}`).sort(), Object.keys(source.review.pages).sort());
 });
 
+test('dedicated private image review pins only the reviewed guards, component and interactions', async (t) => {
+  const source = loadReviewInputs(entries);
+  const files = ['page-guard', 'page-session'].map(name => 'scripts/dedicated-miniapps/' + name + '.mjs');
+  const changed = '0'.repeat(64);
+  assert.deepEqual(Object.keys(source.previewReview.support).sort(), files);
+  assert.deepEqual(Object.keys(source.previewReview.pages).sort(), ['teacher/10-tasks-detail', 'teacher/23-notice-index']);
+  verifyReview(source);
+  for (const [description, edit, expected] of [
+    ['rewritten preview record', d => { d.previewDigest = changed; }, /图片复核记录已改变/],
+    ['preview signed off by mistake', d => { d.previewReview.status = 'accepted'; }, /图片复核仍是候选/],
+    ['lost prior binding', d => { d.previewReview.upgradeDigest = changed; }, /发行复核摘要不符/],
+    ['missing teacher notice', d => { delete d.previewReview.pages['teacher/23-notice-index']; }, /图片涉及的老师端页面/],
+    ['extra teacher page', d => { d.previewReview.pages['teacher/01-workbench'] = '新页面'; }, /图片涉及的老师端页面/],
+    ['missing page transformation', d => { delete d.previewReview.support[files[0]]; }, /页面保护范围/],
+    ['other compiler change', d => { d.previewReview.support['scripts/dedicated-miniapps/compile.mjs'] =
+      d.previewReview.support[files[0]]; }, /页面保护范围/],
+    ['different guard origin', d => { d.previewReview.support[files[0]].before = changed; }, /原页面保护指纹不符/],
+    ['different guard source', d => { d.support[files[1]] = changed; }, /专属包公共代码有变化/],
+    ['preview removed', d => { delete d.previewInputs['scripts/dedicated-miniapps/DmpImagePreview.vue']; }, /图片预览输入有变化/],
+    ['new viewer code', d => { d.previewInputs['scripts/dedicated-miniapps/DmpImagePreview.vue'] = changed; }, /图片预览输入有变化/],
+    ['session test drift', d => { d.previewInputs['scripts/dedicated-miniapps/page-session.test.mjs'] = changed; }, /图片预览输入有变化/],
+    ['extra input', d => { d.previewInputs['scripts/dedicated-miniapps/other.mjs'] = changed; }, /图片预览输入有变化/],
+  ]) {
+    await t.test(description, () => {
+      const copy = structuredClone(source);
+      edit(copy);
+      assert.throws(() => verifyReview(copy), expected);
+    });
+  }
+});
+
 test('dedicated upgrade review pins only the four issuance tools after a rollback', async (t) => {
   const source = loadReviewInputs(entries);
   const paths = ['cli', 'compiled-upgrade', 'issuance', 'rollback'].map(name => 'scripts/dedicated-miniapps/' + name + '.mjs');

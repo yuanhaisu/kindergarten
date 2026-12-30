@@ -17,6 +17,11 @@ const upgradeFile = path.join(root, 'docs/design/history/teacher-dmp-upgrade-rev
 const upgradeDigest = 'f14b2955ddaa4f925f9dd4f649a567804e6f596b8fba369d539c9bc2acb5d2b1';
 const upgradeFiles = ['cli', 'compiled-upgrade', 'issuance', 'rollback'].map(name => 'scripts/dedicated-miniapps/' + name + '.mjs');
 const upgradeTest = 'scripts/dedicated-miniapps/issuance.test.mjs';
+const previewFile = path.join(root, 'docs/design/history/teacher-dmp-preview-review-1231.json');
+const previewDigest = '1af9bdb50b75c5017dcbcdef03ccdd1f55986a9ab8ed05c5cc93d58518211707';
+const previewGuards = ['page-guard', 'page-session'].map(name => 'scripts/dedicated-miniapps/' + name + '.mjs');
+const previewFiles = ['DmpImagePreview.vue', 'page-guard.test.mjs', 'page-session.test.mjs'].map(name => 'scripts/dedicated-miniapps/' + name);
+const previewPages = ['teacher/10-tasks-detail', 'teacher/23-notice-index'];
 const sharePages = ['teacher/10-tasks-detail', 'teacher/10a-tasks-create'];
 const shareFiles = ['teacher/src/utils/dedicatedShare.mjs', 'teacher/src/utils/task-share.mjs'];
 
@@ -105,7 +110,27 @@ function verifyUpgradeReview(data, expectedSupport) {
     assert.ok(change.reason?.trim(), file);
     expectedSupport[file] = change.current;
   }
-  assert.deepEqual(data.support, expectedSupport, '专属包公共代码有变化');
+}
+
+// These two build-time helpers apply to dedicated packages only. Keep the shared
+// page hashes and the old review intact, and pin the injected UI separately.
+function verifyPreviewReview(data, expectedSupport) {
+  const { previewReview: row, review } = data;
+  assert.equal(data.previewDigest, previewDigest, '图片复核记录已改变');
+  assert.equal(row.status, 'candidate', '图片复核仍是候选');
+  assert.equal(row.upgradeDigest, upgradeDigest, '发行复核摘要不符');
+  assert.deepEqual(keys(row.pages), previewPages, '图片涉及的老师端页面有变化');
+  for (const key of previewPages) assert.ok(Object.hasOwn(review.pages, key) && row.pages[key]?.trim(), key);
+  assert.deepEqual(keys(row.inputs), previewFiles, '图片预览输入范围有变化');
+  assert.deepEqual(data.previewInputs, row.inputs, '图片预览输入有变化');
+  assert.deepEqual(keys(row.support), previewGuards, '页面保护范围有变化');
+  for (const [file, change] of Object.entries(row.support)) {
+    assert.equal(change.before, review.support[file], file + ' 原页面保护指纹不符');
+    assert.equal(change.before, expectedSupport[file], file + ' 与先前复核重叠');
+    assert.notEqual(change.current, change.before, file + ' 页面保护未变化');
+    assert.ok(change.reason?.trim(), file);
+    expectedSupport[file] = change.current;
+  }
 }
 
 function checkTestFile(file) {
@@ -132,6 +157,10 @@ export function loadReviewInputs(entries) {
   const issuanceDigest = sha256File(upgradeFile);
   assert.equal(issuanceDigest, upgradeDigest, '升级复核记录已改变');
   const upgradeReview = JSON.parse(fs.readFileSync(upgradeFile, 'utf8'));
+  const imageDigest = sha256File(previewFile);
+  assert.equal(imageDigest, previewDigest, '图片复核记录已改变');
+  const previewReview = JSON.parse(fs.readFileSync(previewFile, 'utf8'));
+  const previewInputs = Object.fromEntries(previewFiles.map(name => [name, fingerprint(name)]));
   const support = Object.fromEntries(Object.keys(review.support).map(name => [name, fingerprint(name)]));
   const shareConsumers = Object.fromEntries(shareFiles.map(file => [file, []]));
   const current = {};
@@ -153,6 +182,7 @@ export function loadReviewInputs(entries) {
     supplement, supplementDigest: extraDigest, compiler: compilerInputs(supplement.compiler),
     shareReview, shareReviewDigest: forwardingDigest, shareConsumers,
     upgradeReview, upgradeDigest: issuanceDigest, upgradeTestDigest: fingerprint(upgradeTest),
+    previewReview, previewDigest: imageDigest, previewInputs,
   };
 }
 
@@ -169,6 +199,8 @@ export function verifyReview(data) {
   verifySupplement(data);
   const expectedSupport = verifyShareReview(data);
   verifyUpgradeReview(data, expectedSupport);
+  verifyPreviewReview(data, expectedSupport);
+  assert.deepEqual(data.support, expectedSupport, '专属包公共代码有变化');
   assert.deepEqual(keys(current), keys(lock.pages), '常规页面清单有变化');
   const changed = [];
   for (const [key, saved] of Object.entries(lock.pages)) {
