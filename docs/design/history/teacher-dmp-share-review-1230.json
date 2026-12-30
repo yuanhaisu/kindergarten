@@ -1,0 +1,51 @@
+{
+  "status": "candidate",
+  "sourceCommit": "3e9e7aa0cb08f68ce7046b103de96723f85187ab",
+  "baselineCommit": "e1b94387f72f781529b1ab7b7afbf79060000cef",
+  "reviewDigest": "e975d704c7828a7210cdb6f1ceca9df6437b7016449fd236b9386aefe9bfc04e",
+  "supplementDigest": "54e455fed6703af045bc2599b88a4f2a6172a42a92024174a58c3441e33c8cec",
+  "pages": {
+    "teacher/10-tasks-detail": {
+      "source": "teacher/src/pages/tasks/detail.vue",
+      "before": {
+        "sha256": "5905580025d8a3a6b4b7b4c5bd4074df0677ee61e8a60e4b698f25509d5dba23",
+        "depsSha": "f58b3d7f5468a90c759eb88c64f65b44ec8eaf682287970b067fbdcf1033e042"
+      },
+      "current": {
+        "sha256": "27ab2768d6fe6b41afa0dd03bd9b83f66b33a916dc2fe09894f0f128081fc4ee",
+        "depsSha": "0fe11450313c8ddce0ce8284dcb5073f4c5a3ca421b092313075b5528a0d36d7"
+      },
+      "evidence": [
+        "teacher/tests/task-detail-combined.test.mjs",
+        "teacher/tests/dedicated-share.test.mjs"
+      ],
+      "reason": "核对详情页在当前任务、页面和会话仍有效时才使用当次转发复核结果。超时、家长端停用、任务失效及旧请求均使用通用卡片。"
+    },
+    "teacher/10a-tasks-create": {
+      "source": "teacher/src/pages/tasks/create.vue",
+      "before": {
+        "sha256": "3028633fccec0d46ae0c8dcb1e0ef56dc99aebc3b31a1db398d920d1a3b685ca",
+        "depsSha": "c6d14e559f9d1a2c24226306857e42677c39dc917e5fa1ec0ec1a34be691f692"
+      },
+      "current": {
+        "sha256": "730d87c4b46b9b93461b0118df8acc37cf61995d2cbf3842d90329c95d68fb3e",
+        "depsSha": "6e983a0db87f1c6b8d1fd29bdd3622fe62ea43c5608e89de58768bf6507cfb29"
+      },
+      "evidence": [
+        "teacher/tests/task-create-roster.test.mjs",
+        "teacher/tests/dedicated-share.test.mjs"
+      ],
+      "reason": "核对任务保存后的原生转发。表单内容或页面状态变化后，旧海报引用不得提供任务入口。每次转发重新核对任务和本园家长端。"
+    }
+  },
+  "support": {
+    "teacher/src/utils/dedicatedShare.mjs": {
+      "before": "65a469b3dcc75379ee91e4fd2c5a69db49d0ba69f8902f300512a3283d88419b",
+      "current": "dc1633f1fd777bb0928e671a07bd28f04d099ce2e8ed0eaad53153dbb4fbeacb"
+    },
+    "teacher/src/utils/task-share.mjs": {
+      "before": "2cd2396fe3a20a4e9f4fa8f7d5a793b8caf389908ed9712c6f4993e3229a35ac",
+      "current": "cb0479b957a0dd6c8d956dc6fb5d431774097c016e1bb1c84105aa857637511e"
+    }
+  }
+}
