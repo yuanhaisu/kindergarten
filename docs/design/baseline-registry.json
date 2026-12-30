@@ -508,6 +508,16 @@
       "targets": {
         "teacher/pages/profile/index": "专属园退出统一回到本端登录。跳转失败时撤下旧内容，允许重试，保留共享端原返回路径。"
       }
+    },
+    {
+      "version": "parent-dmp-task-choice-1230",
+      "snapshot": "parent-dmp-task-choice-1230",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "parent/02-login": "分享任务仅列同园在读孩子。相册旧选择在任务内暂停。选人被拒后复核身份与名单，已绑定会话失效后重登必须手选，不代替家长选择剩余同胞。",
+        "parent/22-tasks-detail": "选择前不读取任务。会话未失效时保留原任务，切换请求不自动重放。另开入口、退出或会话失效后不允许旧结果恢复原任务。"
+      }
     }
   ]
 }
