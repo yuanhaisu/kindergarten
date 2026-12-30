@@ -40,7 +40,7 @@ const dmpPhoto = dmpRef('')
 ` : ''
   const imageOptions = photos ? ', dmpPhoto' + (key === 'teacher/pages/tasks/detail' ? ', () => taskId.value' : '') : ''
   const imageHooks = photos ? 'onShowDmp(dmpPage.show)\nonHideDmp(dmpPage.hide)\n' : ''
-  const overlay = photos ? '    <DmpImagePreview :src="dmpPhoto" @close="dmpPage.closePhoto" />\n' : ''
+  const overlay = photos ? '    <DmpImagePreview v-if="dmpPhoto" :src="dmpPhoto" @close="dmpPage.closePhoto" />\n' : ''
   return raw.replaceAll('uni.previewImage(', 'dmpPage.preview(').replace(script, opening => opening + `
 import { getCurrentInstance as dmpInstance, ref as dmpRef } from 'vue'
 import { onUnload as onUnloadDmp } from '@dcloudio/uni-app'
