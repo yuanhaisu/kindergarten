@@ -296,7 +296,13 @@ export interface StudentDetail {
   created_at: string
 }
 
+export interface RosterContact {
+  confirmed: boolean
+  auth_version: number
+}
+
 export interface TeacherItem {
+  contact?: RosterContact
   id: number
   nickname: string
   avatar: string
@@ -310,6 +316,7 @@ export interface TeacherItem {
 }
 
 export interface TeacherDetail {
+  contact?: RosterContact
   id: number
   nickname: string
   real_name: string
@@ -340,6 +347,7 @@ export interface TeacherInvitation {
 }
 
 export interface ParentItem {
+  contact?: RosterContact
   id: number
   nickname: string
   avatar: string
@@ -355,6 +363,11 @@ export interface ParentItem {
   status: number
   status_label: string
   created_at: string
+}
+
+export interface ParentDetail extends ParentItem {
+  real_name: string
+  last_login_at: string
 }
 
 export interface NoticeItem {

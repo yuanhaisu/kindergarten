@@ -63,7 +63,7 @@ func readPairRequest(c *gin.Context, out any) bool {
 func pairRequestKey(key string) bool {
 	switch key {
 	case "revision", "teacher", "parent", "name", "app_id", "reason", "action", "role", "release_version", "phone", "auth_version",
-		"app_channel", "principal", "address", "admin_password":
+		"app_channel", "principal", "address", "admin_password", "class_id", "student_id", "relation", "is_primary":
 		return true
 	}
 	return false

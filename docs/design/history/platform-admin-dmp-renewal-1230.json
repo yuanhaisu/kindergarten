@@ -1,0 +1,20 @@
+{
+  "app": "platform-admin",
+  "system": "4a185005bcdc094ecc59116784ae697548723ddc615b1ae31c8f396b1dd01e77",
+  "common": "2ab4211807475de4145e205c687f9f1c165e6f0e594c584a54c49a39d6ab7717",
+  "auth": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "inventory": "5570fa6f14ac8a07ace456b1757bbe0529cb82ffa87217a721452b81742b576a",
+  "design": null,
+  "pages": {
+    "admin/pages/platform/accounts/index.vue": "c17235bfeb23140c0e1811a499cdf92fbe40e5330b06feb10d63b88bb65cdf59",
+    "admin/pages/platform/commissions/index.vue": "daa950ef2f3add5de4baf35365fb26fb076f9e9fb97cf257fe6c037e8fab5e98",
+    "admin/pages/platform/distributors/index.vue": "210bf585d3b7ba9fd0d186ae74bcbd6a7a649858afa0a69ae6c892060c5f6fb3",
+    "admin/pages/platform/index.vue": "c8a53ab972204f8473ded3812b09b28d5743f72fe89909b7fcb0548ecc0d2a6a",
+    "admin/pages/platform/kindergartens/index.vue": "e234f4f4602bb92d11ecbd91e0ec95f1cd463201ac32c8c18e1dc5ee41e74bd1",
+    "admin/pages/platform/login.vue": "058c507d5307de4c5ba4bf928e9ef60ded8d84b55c95cf71c7da5bf5f419f1e2",
+    "admin/pages/platform/logs/index.vue": "b2147707fc403df27cb0c5187005fe409325baf877483856f4cce58762f37d83",
+    "admin/pages/platform/orders/index.vue": "ad973c59c1d46104ce7d4bba005679ffa1a9b3c8d1430eeb42ab52d12e8dc1ae",
+    "admin/pages/platform/plans/index.vue": "84cb10326e128e99f37a2d1ff5dd5336d2e93f08317f10f01adf57240ccf4090"
+  },
+  "external": {}
+}

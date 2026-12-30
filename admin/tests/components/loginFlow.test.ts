@@ -2,6 +2,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubNuxtPageMeta, stubResizeObserver } from '../helpers/stubs'
 import { flushPromises, mount } from '@vue/test-utils'
 import { reactive, ref } from 'vue'
+import { holdSessionQueue } from '../helpers/sessionQueue'
 
 /**
  * 登录页去向（#199）：
@@ -19,6 +20,7 @@ vi.mock('~/api/auth', () => ({
   changePassword: (...args: unknown[]) => changePassword(...args),
 }))
 
+const ownsSession = vi.fn()
 const setSession = vi.fn()
 const navigateTo = vi.fn()
 const messageBoxPrompt = vi.fn()
@@ -49,7 +51,7 @@ beforeAll(async () => {
   vi.stubGlobal('ref', ref)
   vi.stubGlobal('reactive', reactive)
   stubNuxtPageMeta()
-  vi.stubGlobal('useAuthStore', () => ({ user: null, setSession }))
+  vi.stubGlobal('useAuthStore', () => ({ user: null, sessionVersion: 1, ownsSession, setSession }))
   vi.stubGlobal('useRoute', () => ({ query: { redirect: '/billing' } }))
   vi.stubGlobal('navigateTo', navigateTo)
   vi.stubGlobal('ElMessage', { error: vi.fn(), success: vi.fn(), warning: vi.fn() })
@@ -62,7 +64,8 @@ beforeEach(() => {
   document.body.innerHTML = ''
   loginPassword.mockReset()
   changePassword.mockReset()
-  setSession.mockReset()
+  ownsSession.mockReset().mockReturnValue(true)
+  setSession.mockReset().mockReturnValue(true)
   navigateTo.mockReset()
   messageBoxPrompt.mockReset()
 })
@@ -77,6 +80,30 @@ async function mountAndSubmit() {
 }
 
 describe('登录后去向', () => {
+  it.each(['保持原登录', '另一页换号'])('登录写入等待同端续期，排队时%s', async outcome => {
+    loginPassword.mockResolvedValue(loginResult(false, false))
+    const queue = holdSessionQueue('admin')
+    const wrapper = await mountAndSubmit()
+    try {
+      expect(loginPassword).toHaveBeenCalledTimes(1)
+      expect(setSession).not.toHaveBeenCalled()
+      expect(navigateTo).not.toHaveBeenCalled()
+      if (outcome === '另一页换号') ownsSession.mockReturnValue(false)
+      queue.release()
+      await flushPromises()
+      if (outcome === '另一页换号') {
+        expect(setSession).not.toHaveBeenCalled()
+        expect(navigateTo).not.toHaveBeenCalled()
+      } else {
+        expect(setSession).toHaveBeenCalledTimes(1)
+        expect(navigateTo).toHaveBeenCalledWith({ path: '/billing' })
+      }
+    } finally {
+      queue.restore()
+      wrapper.unmount()
+    }
+  })
+
   it('未同意时先走同意页，即使同时未改密', async () => {
     loginPassword.mockResolvedValue(loginResult(true, true))
 

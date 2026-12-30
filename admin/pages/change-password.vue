@@ -58,6 +58,7 @@
 <script setup lang="ts">
 import type { FormInstance, FormRules } from 'element-plus'
 import { changePassword } from '~/api/auth'
+import { commitSessionChange } from '~/utils/sessionRenewal'
 
 definePageMeta({ layout: 'auth' })
 
@@ -89,10 +90,11 @@ function validateNewPassword(password: string): string {
 }
 
 async function onSubmit() {
+  const version = auth.sessionVersion
   // 校验失败由 Element Plus 在字段上展示；这里只负责中止提交，
   // 不再把 reject 抛成未处理异常（与订单页等表单页保持同一写法）。
   const valid = await formRef.value?.validate().catch(() => false)
-  if (!valid) return
+  if (!valid || !auth.ownsSession(version)) return
   error.value = ''
 
   const weak = validateNewPassword(form.new_password)
@@ -113,8 +115,8 @@ async function onSubmit() {
     })
     // 改密会推进账号级失效时间（#182），当前 access / refresh 都已失效。
     // 不能继续用旧会话回原页；清掉本地会话并让用户用新口令重新登录。
+    if (!await commitSessionChange('admin', auth, version, () => auth.clearSession())) return
     ElMessage.success('密码已更新，请使用新密码重新登录')
-    auth.clearSession()
     await navigateTo({ path: '/login' })
   } catch (e: unknown) {
     // 原密码错 / 新密码强度不足等由服务端判定，必须让用户看到原因。

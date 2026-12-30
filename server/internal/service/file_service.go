@@ -187,6 +187,7 @@ func (s *FileService) BatchUpload(ctx context.Context, userID, kindergartenID ui
 
 	var results []UploadResult
 	failCount := 0
+	adminAnnouncement := bizType == "announcement" && mediaFrom(ctx).admin
 
 	for i, fh := range files {
 		if m, ok := sessionFrom(ctx); ok && i > 0 {
@@ -194,9 +195,15 @@ func (s *FileService) BatchUpload(ctx context.Context, userID, kindergartenID ui
 				return nil, err
 			}
 		}
+		if adminAnnouncement && i > 0 {
+			if err := s.authorizeUpload(ctx, userID, kindergartenID, bizType); err != nil {
+				return nil, err
+			}
+		}
 		result, err := s.uploadFile(ctx, userID, kindergartenID, fh, bizType)
 		if err != nil {
-			if errors.Is(err, ErrTokenRevoked) || errors.Is(err, ErrAuthStorageUnavailable) {
+			if errors.Is(err, ErrTokenRevoked) || errors.Is(err, ErrAuthStorageUnavailable) ||
+				(adminAnnouncement && errors.Is(err, ErrMediaForbidden)) {
 				return nil, err
 			}
 			log.L(ctx).Warn("batch upload single file failed")
@@ -245,7 +252,10 @@ func (s *FileService) authorizeUpload(ctx context.Context, userID, kindergartenI
 			return ErrMediaForbidden
 		}
 		switch bizType {
-		case "notice", "announcement", "logo", "avatar", "health", "diet", "growth_report", "face":
+		case "announcement":
+			// Recheck this permission before storage, at file creation and when signing the response.
+			RequireMediaPermission(ctx, "announcement:manage")
+		case "notice", "logo", "avatar", "health", "diet", "growth_report", "face":
 		default:
 			return ErrMediaForbidden
 		}

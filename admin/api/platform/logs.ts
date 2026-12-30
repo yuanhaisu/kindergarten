@@ -1,4 +1,5 @@
 import { usePlatformHttp } from '~/composables/usePlatformHttp'
+import type { PlatformLogQuery } from '~/utils/platformLogs'
 import type { Paged } from './types'
 
 /** 平台操作审计记录，字段与 `backend/api/api-platform/06-audit.md` 对齐。 */
@@ -20,6 +21,6 @@ export type PlatformLogRow = {
 }
 
 /** 查询平台操作审计。参数由 `buildPlatformLogQuery` 生成（时间区间左闭右开）。 */
-export function listPlatformLogs(params: Record<string, unknown>) {
+export function listPlatformLogs(params: PlatformLogQuery) {
   return usePlatformHttp().get<Paged<PlatformLogRow>>('/platform/logs', { params })
 }

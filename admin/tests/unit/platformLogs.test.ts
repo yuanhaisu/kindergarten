@@ -4,6 +4,8 @@ import {
   formatLogTime,
   moduleLabel,
   actionLabel,
+  miniappLogSummary,
+  supportLogSummary,
   PLATFORM_LOG_MODULES,
 } from '../../utils/platformLogs'
 
@@ -102,6 +104,21 @@ describe('formatLogTime', () => {
 })
 
 describe('moduleLabel / actionLabel', () => {
+  it('专属小程序摘要只展示审计结果、修订号和原因，无法识别的原文不回显', () => {
+    expect(miniappLogSummary('{"reason":"紧急处理","result":"failed","revision":7,"debug":"内部"}'))
+      .toBe('失败 · 修订号 7 · 紧急处理')
+    expect(miniappLogSummary('invalid-details')).toBe('摘要不可用')
+    expect(miniappLogSummary('{"reason":"dummy-sensitive-debug","result":"success","revision":8}')).toBe('摘要不可用')
+    expect(miniappLogSummary('{"reason":"故障处置","result":"success","revision":8}')).toBe('成功 · 修订号 8 · 故障处置')
+  })
+  it('身份支持仅展示可核对的掩码，不透出历史号码、明文微信标识或额外字段', () => {
+    expect(supportLogSummary('correct_phone', 'phone 138****0123 -> 139****4567')).toBe('138****0123 → 139****4567')
+    expect(supportLogSummary('correct_phone', 'phone  -> 139****4567')).toBe('未记录原号 → 139****4567')
+    expect(supportLogSummary('unbind_identity', 'app_id=wxaaaaaaaaaaaaaaaa open_id=abcd****efgh')).toContain('abcd****efgh')
+    expect(supportLogSummary('correct_phone', 'phone 13800000123 -> 139****4567')).toBe('摘要不可用')
+    expect(supportLogSummary('unbind_identity', 'app_id=wxaaaaaaaaaaaaaaaa open_id=dummy-sensitive-debug')).toBe('摘要不可用')
+    expect(supportLogSummary('correct_phone', 'phone 138****0123 -> 139****4567 dummy-sensitive-debug')).toBe('摘要不可用')
+  })
   it('已知模块与动作使用中文标签', () => {
     expect(moduleLabel('order')).toBe('订单')
     expect(moduleLabel('payment')).toBe('收款')
@@ -117,7 +134,12 @@ describe('moduleLabel / actionLabel', () => {
 
   it('模块筛选项与展示标签同源，包含账号模块', () => {
     const values = PLATFORM_LOG_MODULES.map((item) => item.value)
-    expect(values).toEqual(['kindergarten', 'order', 'payment', 'plan', 'distributor', 'account'])
+    expect(values).toEqual(['kindergarten', 'order', 'payment', 'plan', 'distributor', 'account', 'miniapps', 'support'])
+    expect(moduleLabel('support')).toBe('身份支持')
+    expect(actionLabel('unbind_identity')).toBe('解绑微信')
+    expect(actionLabel('correct_phone')).toBe('更正手机号')
+    expect(actionLabel('suspend/parent')).toBe('停用家长端')
+    expect(actionLabel('verify/teacher')).toBe('核验老师端')
     for (const item of PLATFORM_LOG_MODULES) {
       expect(moduleLabel(item.value)).toBe(item.label)
     }

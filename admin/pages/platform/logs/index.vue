@@ -3,7 +3,7 @@
     <div>
       <h1 class="text-2xl font-semibold tracking-tight text-platform-textPrimary">审计</h1>
       <p class="mt-1 text-sm text-platform-textMuted">
-        平台操作留痕：只记录成功操作。可按时间范围、操作人、模块与目标园所检索。
+        按时间、操作人、模块与园所检索。专属小程序的操作结果和原因可在摘要中核对。
       </p>
     </div>
 
@@ -64,7 +64,7 @@
         <template #default="{ row }">{{ formatLogTime(row.created_at) }}</template>
       </el-table-column>
       <el-table-column prop="operator" label="操作人" width="120" />
-      <el-table-column label="模块" width="90">
+      <el-table-column label="模块" width="108">
         <template #default="{ row }">{{ moduleLabel(row.module) }}</template>
       </el-table-column>
       <el-table-column label="动作" width="150" show-overflow-tooltip>
@@ -76,7 +76,9 @@
         <template #default="{ row }">{{ kindergartenName(row.kindergarten_id) }}</template>
       </el-table-column>
       <el-table-column label="摘要" min-width="180" show-overflow-tooltip>
-        <template #default="{ row }">{{ row.detail || '—' }}</template>
+        <template #default="{ row }">
+          {{ summary(row) }}
+        </template>
       </el-table-column>
       <el-table-column label="请求链路" min-width="230" show-overflow-tooltip>
         <template #default="{ row }">
@@ -95,6 +97,8 @@ import {
   actionLabel,
   buildPlatformLogQuery,
   formatLogTime,
+  miniappLogSummary,
+  supportLogSummary,
   moduleLabel,
 } from '~/utils/platformLogs'
 
@@ -123,7 +127,15 @@ const emptyText = computed(() => {
   return hasFilters.value ? '没有符合筛选条件的审计记录' : '暂无审计记录'
 })
 
+function summary(row: PlatformLogRow) {
+  if (row.module === 'miniapps') return miniappLogSummary(row.detail)
+  if (row.module === 'support') return supportLogSummary(row.action, row.detail)
+  return row.detail || '—'
+}
+
+let latestRequest = 0
 async function load() {
+  const request = ++latestRequest
   loading.value = true
   try {
     const data = await listPlatformLogs(
@@ -136,16 +148,18 @@ async function load() {
         range: range.value,
       }),
     )
+    if (request !== latestRequest) return
     rows.value = data.list || []
     total.value = data.total || 0
     errorMessage.value = ''
-  } catch (e) {
+  } catch {
+    if (request !== latestRequest) return
     // 请求失败时清空旧数据：保留上一次结果会与当前筛选条件对不上，容易被误读。
     rows.value = []
     total.value = 0
-    errorMessage.value = e instanceof Error ? e.message : '加载失败'
+    errorMessage.value = '暂时无法读取，请稍后重试。'
   } finally {
-    loading.value = false
+    if (request === latestRequest) loading.value = false
   }
 }
 
@@ -172,9 +186,8 @@ async function loadKindergartens() {
   try {
     const data = await listKindergartens({ page: 1, page_size: 100 })
     kindergartens.value = data.list || []
-  } catch (e) {
+  } catch {
     // 选项失败不阻断列表，但必须让用户知道园所筛选当前不可用。
-    console.error('[platform-logs] 园所选项加载失败', e)
     ElMessage.warning('园所选项加载失败，园所筛选暂不可用')
   }
 }

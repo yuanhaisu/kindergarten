@@ -437,6 +437,7 @@ func registerAdminRoutes(adminG *gin.RouterGroup, h *handler.Handler) {
 		pg.POST("", h.CreateParent)
 		pg.GET("/:id", h.GetParent)
 		pg.PUT("/:id", h.UpdateParent)
+		pg.POST("/:id/student-bindings", h.AddParentStudentBinding)
 		pg.PUT("/:id/status", h.UpdateParentStatus)
 		// 身份支持（#172）：解绑客户端身份（换微信）。账号、角色与孩子关系不动。
 		pg.DELETE("/:id/identities/:identity_id", h.AdminUnbindParentIdentity)

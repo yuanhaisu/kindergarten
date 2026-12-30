@@ -16,10 +16,13 @@ const updateSettings = vi.fn()
 const getAcademicYears = vi.fn()
 const createAcademicYear = vi.fn()
 const getKindergartenInfo = vi.fn()
+const getGardenMiniapps = vi.fn()
+const permissions = { loaded: true, can: vi.fn(() => true) }
 const updateKindergartenInfo = vi.fn()
 const getParentEntryQRCode = vi.fn()
 const uploadFile = vi.fn()
 const downloadBlob = vi.fn()
+const showSuccess = vi.fn()
 
 vi.mock('~/api/settings', () => ({
   getSettings: (...args: unknown[]) => getSettings(...args),
@@ -29,6 +32,7 @@ vi.mock('~/api/settings', () => ({
 }))
 
 vi.mock('~/api/kindergarten', () => ({
+  getGardenMiniapps: (...args: unknown[]) => getGardenMiniapps(...args),
   getKindergartenInfo: (...args: unknown[]) => getKindergartenInfo(...args),
   updateKindergartenInfo: (...args: unknown[]) => updateKindergartenInfo(...args),
   getParentEntryQRCode: (...args: unknown[]) => getParentEntryQRCode(...args),
@@ -97,9 +101,9 @@ beforeAll(async () => {
   vi.stubGlobal('computed', computed)
   vi.stubGlobal('onMounted', onMounted)
   stubNuxtPageMeta()
-  vi.stubGlobal('usePermissionStore', () => ({ can: () => true }))
+  vi.stubGlobal('usePermissionStore', () => permissions)
   vi.stubGlobal('useMediaRefresh', () => () => {})
-  vi.stubGlobal('ElMessage', { error: vi.fn(), success: vi.fn(), warning: vi.fn() })
+  vi.stubGlobal('ElMessage', { error: vi.fn(), success: showSuccess, warning: vi.fn() })
   ElementPlus = (await import('element-plus')).default
   Page = (await import('~/pages/settings/index.vue')).default
 })
@@ -109,8 +113,15 @@ beforeEach(() => {
   getSettings.mockReset().mockResolvedValue({ ...settingsPayload })
   getAcademicYears.mockReset().mockResolvedValue({ list: [] })
   getKindergartenInfo.mockReset().mockResolvedValue({ ...kindergartenPayload })
+  getGardenMiniapps.mockReset().mockResolvedValue({
+    teacher: { name: '本园老师', available: true, app_id: '内部标识' },
+    parent: { name: '本园家长', available: false, review_ref: '内部证据' },
+  })
+  permissions.loaded = true
+  permissions.can.mockReturnValue(true)
   getParentEntryQRCode.mockReset()
   downloadBlob.mockReset()
+  showSuccess.mockClear()
 })
 
 function mountPage() {
@@ -134,6 +145,76 @@ async function generate(wrapper: ReturnType<typeof mountPage>) {
 
 const qrImage = (wrapper: ReturnType<typeof mountPage>) =>
   wrapper.find('img[alt="家长端园所入口二维码"]')
+
+describe('园所品牌资料', () => {
+  it('说明共享端如何使用资料及专属端何时换版', async () => {
+    const wrapper = mountPage()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Logo 和主题色保存到园所资料')
+    expect(wrapper.text()).toContain('共享家长端和老师端登录后按园所资料展示，主题色留空使用默认主题')
+    expect(wrapper.text()).toContain('专属家长端和老师端更新品牌需审核并发布新版')
+  })
+
+  it('上传 Logo 后提示保存园所资料，保存成功时只确认资料已保存', async () => {
+    const logo = new File(['test-logo'], 'logo.png', { type: 'image/png' })
+    uploadFile.mockResolvedValueOnce({ file_url: '/logos/preview.png' })
+    updateKindergartenInfo.mockResolvedValueOnce({ id: kindergartenPayload.id })
+    const wrapper = mountPage()
+    await flushPromises()
+
+    const input = wrapper.get('input[type="file"]')
+    Object.defineProperty(input.element, 'files', { value: [logo] })
+    await input.trigger('change')
+    await flushPromises()
+
+    expect(uploadFile).toHaveBeenCalledWith(logo, 'logo')
+    expect.soft(showSuccess).toHaveBeenLastCalledWith('Logo 已上传，请保存园所信息')
+
+    await button(wrapper, '保存园所信息').trigger('click')
+    await flushPromises()
+
+    expect(updateKindergartenInfo).toHaveBeenCalledWith(expect.objectContaining({ logo_url: '/logos/preview.png' }))
+    expect(showSuccess).toHaveBeenLastCalledWith('园所信息已保存')
+  })
+})
+
+describe('本园专属小程序', () => {
+  it('仅显示本园两端公开名称和可用状态，不接受园所参数，不显示操作和平台字段', async () => {
+    const wrapper = mountPage()
+    await flushPromises()
+    expect(getGardenMiniapps).toHaveBeenCalledWith()
+    const section = wrapper.get('[aria-label="本园专属小程序"]')
+    expect(section.text()).toContain('本园老师')
+    expect(section.text()).toContain('本园家长')
+    expect(section.text()).toContain('暂不可用')
+    expect(section.text()).not.toContain('内部')
+    expect(section.find('input').exists()).toBe(false)
+    expect(section.findAll('button').map(b => b.text())).toEqual(['刷新状态'])
+  })
+
+  it.each([false, true])('权限未加载或不具备 system:kindergarten 时不读取状态（loaded=%s）', async loaded => {
+    permissions.loaded = loaded
+    permissions.can.mockReturnValue(!loaded)
+    const wrapper = mountPage()
+    await flushPromises()
+    expect(getGardenMiniapps).not.toHaveBeenCalled()
+    expect(wrapper.text()).not.toContain('本园专属小程序')
+  })
+
+  it('共享园不展示专属面板，刷新失败后移除失效状态', async () => {
+    const wrapper = mountPage()
+    await flushPromises()
+    getGardenMiniapps.mockRejectedValueOnce({ status: 503 }).mockRejectedValueOnce({ status: 403 })
+    await button(wrapper, '刷新状态').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('本园老师')
+    expect(wrapper.text()).toContain('读取失败')
+    await button(wrapper, '刷新状态').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('本园专属小程序')
+  })
+})
 
 describe('家长入口二维码', () => {
   it('生成后展示真实 PNG 与入口码', async () => {

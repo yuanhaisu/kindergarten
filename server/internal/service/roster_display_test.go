@@ -17,6 +17,7 @@ import (
 func TestAdminRosterDisplayUsesLocalArchive(t *testing.T) {
 	f := setupContacts(t)
 	ctx, db, kg, admin := f.ctx, f.db, f.kgA.ID, f.actor.AdminUserID
+	require.NoError(t, db.Model(&domain.UserRole{}).Where("kindergarten_id=? AND user_id=? AND role='admin'", kg, admin).Update("admin_role", "super_admin").Error)
 	shared := domain.Kindergarten{Name: "Shared sample", AppChannel: domain.AppChannelShared}
 	require.NoError(t, db.Create(&shared).Error)
 	const phone = "13000000452"
