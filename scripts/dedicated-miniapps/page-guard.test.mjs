@@ -30,3 +30,23 @@ test('出现不支持的页面结构或新认证入口时禁止静默遗漏', ()
   assert.throws(() => protectPage('<template>old</template>', 'pages/notice/index', 'teacher'))
   assert.throws(() => protectPage('<script setup></script><template>new</template>', 'pages/auth/new', 'parent'))
 })
+
+test('专属任务、班级墙和通知共用页内预览，新增原生调用须复核', () => {
+  const overlay = readFileSync(new URL('./DmpImagePreview.vue', import.meta.url), 'utf8')
+  assert.match(overlay, /v-if="src"/)
+  assert.match(overlay, /:src="src"/)
+  assert.match(overlay, /movable-view/)
+  assert.match(overlay, /关闭预览/)
+  for (const [role, page] of [['parent', 'tasks/detail'], ['parent', 'tasks/wall'], ['teacher', 'tasks/detail'], ['teacher', 'notice/index']]) {
+    const path = 'pages/' + page
+    const raw = readFileSync(join(root, role, 'src', path + '.vue'), 'utf8')
+    const output = protectPage(raw, path, role)
+    assert.match(raw, /uni\.previewImage\(/)
+    assert.doesNotMatch(output, /(?:uni|wx)\.previewImage\(/)
+    assert.match(output, /dmpPage\.preview\(/)
+    assert.match(output, /onHideDmp\(dmpPage\.hide\)/)
+    assert.match(output, /<DmpImagePreview :src="dmpPhoto" @close="dmpPage.closePhoto" \/>/)
+    assert.throws(() => protectPage(raw.replace('uni.previewImage(', 'wx.previewImage('), path, role), /预览入口需复核/)
+    assert.throws(() => protectPage(raw + '\nwx.previewMedia({})', path, role), /预览入口需复核/)
+  }
+})
