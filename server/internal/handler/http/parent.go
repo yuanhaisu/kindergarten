@@ -172,6 +172,10 @@ func (h *Handler) AddParentStudentBinding(c *gin.Context) {
 		return
 	}
 	if err := h.parentSvc.AddStudentBinding(c.Request.Context(), adminSupportActor(c, domain.ClientRoleParent), id, req); err != nil {
+		if err == service.ErrParentBindingForbidden {
+			response.ErrForbidden(c, "需要家长管理和学生查看权限")
+			return
+		}
 		if err == service.ErrParentBindingInvalid {
 			response.ErrValidation(c, "请核对家长版本、幼儿、班级及监护关系")
 			return

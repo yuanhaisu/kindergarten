@@ -6,15 +6,126 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
 	"kindergarten-server/internal/app"
+	"kindergarten-server/internal/auth"
 	"kindergarten-server/internal/domain"
+	"kindergarten-server/internal/repository"
+	"kindergarten-server/internal/service"
 	"kindergarten-server/internal/testutil/authharness"
 )
+
+type bindingOperator struct {
+	id, role uint64
+	token    string
+}
+
+func newBindingOperator(t *testing.T, h *authharness.Harness, kg *domain.Kindergarten, codes ...string) bindingOperator {
+	t.Helper()
+	ctx := context.Background()
+	u := seedMember(t, h, "", "", memberRole{"admin", kg})
+	token, err := auth.SignAccess(h.Secret, fmt.Sprint(u.ID), []string{"admin"}, kg.ID, time.Hour)
+	require.NoError(t, err)
+	op := bindingOperator{id: u.ID, token: token}
+	if len(codes) == 0 {
+		require.NoError(t, h.DB.Model(&domain.UserRole{}).Where("user_id=? AND kindergarten_id=? AND role='admin'", u.ID, kg.ID).Update("admin_role", "super_admin").Error)
+		return op
+	}
+	grants := repository.NewAdminRepo(h.DB)
+	roles := service.NewRoleService(h.DB, grants, repository.NewOperationLogRepo(h.DB))
+	role, err := roles.CreateRole(ctx, kg.ID, u.ID, service.CreateRoleReq{Name: "binding", Permissions: codes}, "", "")
+	require.NoError(t, err)
+	op.role = role.ID
+	t.Cleanup(func() {
+		h.HardDelete(t, &domain.UserAdminRole{}, "user_id=? AND kindergarten_id=?", u.ID, kg.ID)
+		h.HardDelete(t, &domain.AdminRolePermission{}, "role_id=?", role.ID)
+		h.HardDelete(t, &domain.AdminRole{}, "id=? AND kindergarten_id=?", role.ID, kg.ID)
+		h.HardDelete(t, &domain.OperationLog{}, "kindergarten_id=? AND user_id=?", kg.ID, u.ID)
+	})
+	require.NoError(t, grants.CreateUserAdminRole(ctx, &domain.UserAdminRole{UserID: u.ID, KindergartenID: kg.ID, AdminRoleID: role.ID}))
+	return op
+}
+
+// Preserve the real middleware decision, then commit a change before the
+// handler starts. A write cannot rely on the earlier decision alone.
+type bindingHandoff struct {
+	authz     *service.AdminAuthzService
+	afterRead func()
+}
+
+func (g bindingHandoff) ResolveAdminCodes(ctx context.Context, kg, uid uint64) ([]string, bool, error) {
+	codes, wildcard, err := g.authz.ResolveAdminCodes(ctx, kg, uid)
+	if err == nil && g.afterRead != nil {
+		g.afterRead()
+	}
+	return codes, wildcard, err
+}
+
+func TestDedicatedParentBindingRechecksOperator(t *testing.T) {
+	for _, change := range []string{"parent:manage", "student:view", "membership", "account", "role_scope", "wildcard", "legacy_super"} {
+		t.Run(change, func(t *testing.T) {
+			l := newHistoryLab(t)
+			h := l.h
+			a, b := l.bindPair(uniqueOpenID("grant-change"))
+			a.cleanHistory()
+			peer := seedParentAccount(t, h, uniquePhone(), a.kg)
+			child := seedSupportChild(t, h, a.kg, peer.ID, "second-child")
+			kg := a.kg.ID
+			before := a.parentRecord(a.parentID, a.child.ID, businessTestPhone())
+			codes := []string{"parent:manage", "student:view"}
+			switch change {
+			case "wildcard":
+				codes = []string{"*"}
+			case "legacy_super":
+				codes = nil
+			}
+			op := newBindingOperator(t, h, a.kg, codes...)
+			unchanged := l.unchanged(t,
+				businessRows{"student_parents", "user_id=?", a.parentID},
+				businessRows{"dedicated_contacts", "user_id=?", a.parentID},
+				businessRows{"operation_logs", "kindergarten_id=? AND module='parents'", kg})
+			grants := repository.NewAdminRepo(h.DB)
+			applied := false
+			gate := bindingHandoff{authz: service.NewAdminAuthzService(grants, repository.NewUserRoleRepo(h.DB)), afterRead: func() {
+				require.False(t, applied)
+				applied = true
+				switch change {
+				case "student:view", "parent:manage":
+					ids, err := grants.FindPermissionIDsByCodes(context.Background(), []string{change})
+					require.NoError(t, err)
+					require.NotZero(t, ids[change])
+					require.NoError(t, grants.ReplaceRolePermissionLinks(context.Background(), op.role, []uint64{ids[change]}))
+				case "membership":
+					require.NoError(t, h.DB.Where("user_id=? AND kindergarten_id=? AND role='admin'", op.id, kg).Delete(&domain.UserRole{}).Error)
+				case "account":
+					require.NoError(t, h.DB.Delete(&domain.User{}, op.id).Error)
+				case "role_scope":
+					require.NoError(t, h.DB.Model(&domain.AdminRole{}).Where("id=?", op.role).Update("kindergarten_id", b.kg.ID).Error)
+					t.Cleanup(func() { h.HardDelete(t, &domain.AdminRole{}, "id=? AND kindergarten_id=?", op.role, b.kg.ID) })
+				}
+			}}
+			engine, err := app.NewRouter(app.NewAppHandler(h.Handler), h.Enforcer, app.JWTSecret(h.Secret), app.PlatformJWTSecret(h.PlatformSecret), gate, nil, nil, nil)
+			require.NoError(t, err)
+			admin := &authharness.Harness{Engine: engine}
+			res := admin.PostJSONWithToken(t, fmt.Sprintf("/api/v1/admin/parents/%d/student-bindings", a.parentID), op.token, gin.H{
+				"auth_version": before.AuthVersion, "class_id": child.ClassID, "student_id": child.ID, "relation": "father", "is_primary": false,
+			})
+			require.True(t, applied)
+			if change == "wildcard" || change == "legacy_super" {
+				require.Equal(t, http.StatusOK, res.Status)
+				assertRowCount(t, h, &domain.StudentParent{}, 1, "student_id=? AND user_id=?", child.ID, a.parentID)
+				return
+			}
+			require.Equal(t, http.StatusForbidden, res.Status)
+			unchanged()
+		})
+	}
+}
 
 type bindingPermissions []string
 
@@ -34,7 +145,8 @@ func TestDedicatedParentStudentBindingHTTP(t *testing.T) {
 	child := seedSupportChild(t, h, a.kg, peer.ID, "second-child")
 	parent := a.parentID
 	kg := a.kg.ID
-	token := adminSupportToken(t, h, kg)
+	op := newBindingOperator(t, h, a.kg, "parent:manage", "student:view")
+	token := op.token
 	path := fmt.Sprintf("/api/v1/admin/parents/%d", parent)
 	url := path + "/student-bindings"
 	var perms bindingPermissions
@@ -78,7 +190,7 @@ func TestDedicatedParentStudentBindingHTTP(t *testing.T) {
 		require.Equal(t, http.StatusForbidden, send(request()).Status, code)
 	}
 	perms = bindingPermissions{"parent:manage", "student:view"}
-	expectBusiness(t, admin.PostJSONWithToken(t, url, adminSupportToken(t, h, b.kg.ID), request()), 404, nil)
+	expectBusiness(t, admin.PostJSONWithToken(t, url, newBindingOperator(t, h, b.kg).token, request()), 404, nil)
 	teacherPath := fmt.Sprintf("/api/v1/admin/parents/%d/student-bindings", a.teacherID)
 	expectBusiness(t, admin.PostJSONWithToken(t, teacherPath, token, request()), 404, nil)
 	for key, disabled := range map[string]string{"status": domain.KindergartenStatusSuspended, "app_channel": domain.AppChannelShared} {
@@ -155,7 +267,7 @@ func TestDedicatedParentStudentBindingHTTP(t *testing.T) {
 	retry["auth_version"] = before.AuthVersion + 1
 	requireHistoryConflict(t, send(retry))
 	protected()
-	assertRowCount(t, h, &domain.OperationLog{}, 1, "kindergarten_id=? AND module='parents' AND user_id=990001 AND target_id=?", kg, parent)
+	assertRowCount(t, h, &domain.OperationLog{}, 1, "kindergarten_id=? AND module='parents' AND user_id=? AND target_id=?", kg, op.id, parent)
 
 	perms = bindingPermissions{"parent:view", "parent:manage"}
 	var detail struct {
