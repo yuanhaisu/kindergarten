@@ -19,20 +19,25 @@ const ICON = {
 const status = ref({ policy_version: "", consented: false })
 const loading = ref(false)
 const submitting = ref(false)
+const navigationState = ref("")
 const agreed = ref(false)
 const error = ref("")
 const copied = ref(false)
 const version = teacherSession?.version
 let disposed = false
+let submissionAttempt = 0
 const current = () => !disposed && version === teacherSession?.version
 onUnload(() => { disposed = true })
 
 const versionLabel = computed(() =>
   status.value.policy_version ? `版本 ${status.value.policy_version}` : ""
 )
+const actionsLocked = computed(() => !!teacherSession && (submitting.value || navigationState.value !== ""))
+const submitDisabled = computed(() => loading.value || submitting.value || actionsLocked.value)
+const reloadDisabled = computed(() => loading.value || submitting.value || navigationState.value === "pending")
 
 async function loadStatus() {
-  if (!current() || loading.value || submitting.value) return
+  if (!current() || reloadDisabled.value) return
   status.value = { policy_version: "", consented: false }
   agreed.value = false
   loading.value = true
@@ -49,6 +54,7 @@ async function loadStatus() {
       return
     }
     if (data.consented) return goHome()
+    navigationState.value = ""
     status.value = data
   } catch {
     if (current()) error.value = "读取协议状态失败，请检查网络后重试"
@@ -60,17 +66,19 @@ async function loadStatus() {
 onLoad(loadStatus)
 
 async function submit() {
-  if (!current() || loading.value || submitting.value || !status.value.policy_version) return
+  if (!current() || submitDisabled.value || !status.value.policy_version) return
   if (teacherSession && status.value.policy_version !== teacherSession.policy) return
   if (!agreed.value) {
     uni.showToast({ title: "请先勾选同意", icon: "none" })
     return
   }
+  if (teacherSession) submissionAttempt++
   submitting.value = true
   error.value = ""
   try {
     await recordConsent(status.value.policy_version)
     if (!current()) return
+    if (teacherSession) navigationState.value = "pending"
     uni.showToast({ title: "已同意", icon: "success" })
     setTimeout(goHome, 600)
   } catch (e) {
@@ -90,9 +98,11 @@ async function submit() {
 function goHome() {
   if (!current()) return
   if (teacherSession) {
+    navigationState.value = "pending"
     // 同意已经生效，不允许因导航失败重复提交。只重新核实协议状态。
     const failed = () => {
       if (!current()) return
+      navigationState.value = "failed"
       status.value = { policy_version: "", consented: false }
       agreed.value = false
       error.value = "暂时无法返回，请重新读取协议"
@@ -108,13 +118,19 @@ function goHome() {
   uni.reLaunch({ url: "/pages/index/index" })
 }
 
+function toggleAgreed() {
+  if (!actionsLocked.value) agreed.value = !agreed.value
+}
+
 function decline() {
+  if (actionsLocked.value) return
+  const attempt = submissionAttempt
   uni.showModal({
     title: "暂不同意",
     content: "不同意隐私政策将无法使用老师端。",
     confirmText: "退出登录",
     success(res) {
-      if (!res.confirm || !current()) return
+      if (!res.confirm || !current() || actionsLocked.value || attempt !== submissionAttempt) return
       clearAuth()
       if (teacherSession) teacherSession.redirectToAuth(uni)
       else uni.reLaunch({ url: "/pages/auth/login" })
@@ -167,18 +183,18 @@ function copyPolicy(type) {
 
       <view v-if="error" class="error" role="alert">{{ error }}</view>
 
-      <button v-if="!status.policy_version" class="btn" :disabled="loading || submitting" @click="loadStatus">
+      <button v-if="!status.policy_version" class="btn" :disabled="reloadDisabled" @click="loadStatus">
         {{ loading ? "正在读取协议…" : "重新读取协议" }}
       </button>
 
-      <view v-if="status.policy_version" class="agree-row" @click="agreed = !agreed">
+      <view v-if="status.policy_version" class="agree-row" @click="toggleAgreed">
         <view class="agree-box" :class="{ 'is-checked': agreed }">
           <text class="agree-check">{{ ICON.check }}</text>
         </view>
         <text class="agree-text">我已阅读并同意《用户协议》和《隐私政策》</text>
       </view>
 
-      <button v-if="status.policy_version" class="btn" :disabled="submitting || loading" @click="submit">
+      <button v-if="status.policy_version" class="btn" :disabled="submitDisabled" @click="submit">
         {{ submitting ? "提交中..." : "同意并继续" }}
       </button>
       <text class="decline" @click="decline">暂不同意</text>

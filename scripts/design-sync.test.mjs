@@ -460,6 +460,48 @@ test('dedicated review binds the old lock, the exact candidate and no other drif
   assert.deepEqual(stale.map(entry => `${entry.surface}/${entry.slug}`).sort(), Object.keys(source.review.pages).sort());
 });
 
+test('dedicated consent review accepts the consent support change outside the regular gallery', () => {
+  const source = loadReviewInputs(entries);
+  const file = 'teacher/src/pages/auth/consent.vue';
+  assert.ok(!entries.some(entry => entry.path === file));
+  assert.ok(Object.hasOwn(source.review.support, file));
+  verifyReview(source);
+});
+
+test('dedicated consent review rejects changes beyond the reviewed page and its test inputs', async (t) => {
+  const source = loadReviewInputs(entries);
+  const file = 'teacher/src/pages/auth/consent.vue';
+  const dedicatedTest = 'teacher/tests/dedicated-consent-page.test.mjs';
+  const sharedTest = 'teacher/tests/shared-consent-page.test.mjs';
+  const helper = 'teacher/tests/helpers/consent-page.mjs';
+  const changed = '0'.repeat(64);
+  assert.deepEqual(Object.keys(source.consentReview.support), [file]);
+  assert.deepEqual(Object.keys(source.consentReview.inputs).sort(), [dedicatedTest, helper, sharedTest]);
+  for (const [description, edit, expected] of [
+    ['rewritten consent record', d => { d.consentDigest = changed; }, /协议页复核记录已改变/],
+    ['consent candidate promoted', d => { d.consentReview.status = 'accepted'; }, /协议页复核仍是候选/],
+    ['lost previous review binding', d => { d.consentReview.previewDigest = changed; }, /图片复核摘要不符/],
+    ['extra supported file in review', d => { d.consentReview.support['teacher/src/utils/auth.js'] =
+      d.consentReview.support[file]; }, /协议页依赖范围/],
+    ['wrong previous consent fingerprint', d => { d.consentReview.support[file].before = changed; }, /原协议页指纹不符/],
+    ['consent page rolled back', d => { d.support[file] = d.review.support[file]; }, /专属包公共代码有变化/],
+    ['consent page changed again', d => { d.support[file] = changed; }, /专属包公共代码有变化/],
+    ['extra support file detected', d => { d.support['teacher/src/pages/auth/other.vue'] = changed; }, /专属包公共代码有变化/],
+    ['additional test in the record', d => { d.consentReview.inputs['teacher/tests/other.test.mjs'] = changed; }, /协议页测试输入范围/],
+    ['missing test helper', d => { delete d.consentInputs[helper]; }, /协议页测试输入有变化/],
+    ['additional test input detected', d => { d.consentInputs['teacher/tests/other.test.mjs'] = changed; }, /协议页测试输入有变化/],
+    ['dedicated comparison edited', d => { d.consentInputs[dedicatedTest] = changed; }, /协议页测试输入有变化/],
+    ['shared comparison edited', d => { d.consentInputs[sharedTest] = changed; }, /协议页测试输入有变化/],
+    ['test helper edited', d => { d.consentInputs[helper] = changed; }, /协议页测试输入有变化/],
+  ]) {
+    await t.test(description, () => {
+      const copy = structuredClone(source);
+      edit(copy);
+      assert.throws(() => verifyReview(copy), expected);
+    });
+  }
+});
+
 test('dedicated private image review pins only the reviewed guards, component and interactions', async (t) => {
   const source = loadReviewInputs(entries);
   const files = ['page-guard', 'page-session'].map(name => 'scripts/dedicated-miniapps/' + name + '.mjs');

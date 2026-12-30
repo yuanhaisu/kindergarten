@@ -1,0 +1,22 @@
+{
+  "status": "candidate",
+  "sourceCommit": "c20eb69d3e5e8e788fb2f3e57c0526845d509f31",
+  "baselineCommit": "4e3ca651378aad9e330d645b25d6309f162e06b7",
+  "previewDigest": "1af9bdb50b75c5017dcbcdef03ccdd1f55986a9ab8ed05c5cc93d58518211707",
+  "support": {
+    "teacher/src/pages/auth/consent.vue": {
+      "before": "143b9fe6ffeafe5f021532c3aa6980cf1ff35ce49586fdc46684042a973de7a4",
+      "current": "bdeeadc10979090168291154d947523db8dcf389904fe9e6741478b9bd5781ea",
+      "reason": "#324 专属老师端在提交中及等待跳转时锁定勾选、重复提交和退出确认。导航失败后重新读取协议状态。提交失败可手动重试，旧退出确认、卸载和会话切换后的回调不能再触发退出或覆盖当前会话。此页沿用常规同步的额外依赖核验。"
+    }
+  },
+  "inputs": {
+    "teacher/tests/dedicated-consent-page.test.mjs": "0c24c13ad9ffd00508068c2bf3c378d3154963b9b6a558e5f38d3947c4e01ac9",
+    "teacher/tests/helpers/consent-page.mjs": "6c653541395e670665fcb211eeaa3f17b872b6fb3613e97e32e8de9b8789addb",
+    "teacher/tests/shared-consent-page.test.mjs": "637de8cb865328a18aa8dd36c088c4f0959723657b7b550b149360e7c8dc00bc"
+  },
+  "verification": {
+    "dedicated": "实际 Vue 模板、会话和 HTTP 请求层对照。旧源码 13 项中 7 项失败，候选 13 项全部通过。",
+    "shared": "旧源码和候选的 2 项对照均通过。#324 仍跟踪两项已知问题：提交期间仍可取消勾选和确认退出，提交成功等待跳转时仍可重复发出同意请求。"
+  }
+}

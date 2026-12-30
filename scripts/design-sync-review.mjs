@@ -22,6 +22,11 @@ const previewDigest = '1af9bdb50b75c5017dcbcdef03ccdd1f55986a9ab8ed05c5cc93d5851
 const previewGuards = ['page-guard', 'page-session'].map(name => 'scripts/dedicated-miniapps/' + name + '.mjs');
 const previewFiles = ['DmpImagePreview.vue', 'page-guard.test.mjs', 'page-session.test.mjs'].map(name => 'scripts/dedicated-miniapps/' + name);
 const previewPages = ['teacher/10-tasks-detail', 'teacher/23-notice-index'];
+const consentFile = path.join(root, 'docs/design/history/teacher-dmp-consent-review-1231.json');
+const consentDigest = 'f02e7ab8bc398b01a7ec25e0fc53109f31768209202b6e6c49c387e347111058';
+const consentPage = 'teacher/src/pages/auth/consent.vue';
+const consentFiles = ['dedicated-consent-page.test.mjs', 'helpers/consent-page.mjs', 'shared-consent-page.test.mjs']
+  .map(name => 'teacher/tests/' + name);
 const sharePages = ['teacher/10-tasks-detail', 'teacher/10a-tasks-create'];
 const shareFiles = ['teacher/src/utils/dedicatedShare.mjs', 'teacher/src/utils/task-share.mjs'];
 
@@ -133,6 +138,23 @@ function verifyPreviewReview(data, expectedSupport) {
   }
 }
 
+// Consent is excluded from the regular gallery and already tracked in support.
+function verifyConsentReview(data, expectedSupport) {
+  const { consentReview: row, review } = data;
+  assert.equal(data.consentDigest, consentDigest, '协议页复核记录已改变');
+  assert.equal(row.status, 'candidate', '协议页复核仍是候选');
+  assert.equal(row.previewDigest, previewDigest, '图片复核摘要不符');
+  assert.deepEqual(keys(row.inputs), consentFiles, '协议页测试输入范围有变化');
+  assert.deepEqual(data.consentInputs, row.inputs, '协议页测试输入有变化');
+  assert.deepEqual(keys(row.support), [consentPage], '协议页依赖范围有变化');
+  const change = row.support[consentPage];
+  assert.equal(change.before, review.support[consentPage], '原协议页指纹不符');
+  assert.equal(change.before, expectedSupport[consentPage], '协议页与先前复核重叠');
+  assert.notEqual(change.current, change.before, '协议页缺少本次指纹变化');
+  assert.ok(change.reason?.trim(), consentPage);
+  expectedSupport[consentPage] = change.current;
+}
+
 function checkTestFile(file) {
   assert.match(file, /^teacher\/tests\/[a-z0-9-]+\.test\.mjs$/);
   assert.ok(fs.lstatSync(path.join(root, file)).isFile(), file);
@@ -161,6 +183,10 @@ export function loadReviewInputs(entries) {
   assert.equal(imageDigest, previewDigest, '图片复核记录已改变');
   const previewReview = JSON.parse(fs.readFileSync(previewFile, 'utf8'));
   const previewInputs = Object.fromEntries(previewFiles.map(name => [name, fingerprint(name)]));
+  const agreementDigest = sha256File(consentFile);
+  assert.equal(agreementDigest, consentDigest, '协议页复核记录已改变');
+  const consentReview = JSON.parse(fs.readFileSync(consentFile, 'utf8'));
+  const consentInputs = Object.fromEntries(consentFiles.map(name => [name, fingerprint(name)]));
   const support = Object.fromEntries(Object.keys(review.support).map(name => [name, fingerprint(name)]));
   const shareConsumers = Object.fromEntries(shareFiles.map(file => [file, []]));
   const current = {};
@@ -183,6 +209,7 @@ export function loadReviewInputs(entries) {
     shareReview, shareReviewDigest: forwardingDigest, shareConsumers,
     upgradeReview, upgradeDigest: issuanceDigest, upgradeTestDigest: fingerprint(upgradeTest),
     previewReview, previewDigest: imageDigest, previewInputs,
+    consentReview, consentDigest: agreementDigest, consentInputs,
   };
 }
 
@@ -200,6 +227,7 @@ export function verifyReview(data) {
   const expectedSupport = verifyShareReview(data);
   verifyUpgradeReview(data, expectedSupport);
   verifyPreviewReview(data, expectedSupport);
+  verifyConsentReview(data, expectedSupport);
   assert.deepEqual(data.support, expectedSupport, '专属包公共代码有变化');
   assert.deepEqual(keys(current), keys(lock.pages), '常规页面清单有变化');
   const changed = [];
