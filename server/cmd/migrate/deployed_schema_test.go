@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql/driver"
 	"encoding/json"
+	"errors"
 	"slices"
 	"testing"
 
@@ -49,4 +50,83 @@ func (requiredBusinessOpen) Match(value driver.Value) bool {
 		}
 	}
 	return false
+}
+
+// MySQL 8.0 reports escaped quotes in some sessions. These are the
+// three keys observed on a clean run of migrations 13, 27 and 30.
+const queueKey = "if((`state` = _ascii\\'queued\\'),`notice_id`,NULL)"
+const contactKey = "if(`active`,`phone`,NULL)"
+const loginKey = "if(((`deleted_at` is null) and (`phone` <> _utf8mb4\\'\\')),`phone`,NULL)"
+
+func generatedKeyRows(dispatch, member, user string) *sqlmock.Rows {
+	keys := sqlmock.NewRows([]string{"table_name", "generation_expression"}).
+		AddRow("miniapp_notice_dispatches", dispatch).
+		AddRow("dedicated_contacts", member)
+	if user != "" {
+		keys.AddRow("users", user)
+	}
+	return keys
+}
+
+const generatedKeyQuery = "(?i)SELECT .*generation_expression.*information_schema\\.columns"
+
+func TestDeployUpCannotInspectGeneratedKeys(t *testing.T) {
+	for _, failure := range []string{"query", "row", "scan"} {
+		t.Run(failure, func(t *testing.T) {
+			db, mock, err := sqlmock.New()
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = db.Close() })
+			query := mock.ExpectQuery(generatedKeyQuery)
+			switch failure {
+			case "query":
+				query.WillReturnError(errors.New("private details"))
+			case "row":
+				query.WillReturnRows(generatedKeyRows(queueKey, contactKey, loginKey).RowError(1, errors.New("private details"))).RowsWillBeClosed()
+			case "scan":
+				query.WillReturnRows(sqlmock.NewRows([]string{"table_name", "generation_expression"}).AddRow("users", nil)).RowsWillBeClosed()
+			}
+			err = checkGeneratedKeys(context.Background(), db)
+			require.ErrorContains(t, err, "cannot inspect generated keys")
+			require.NotContains(t, err.Error(), "private details")
+			require.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
+}
+
+func TestDeployUpRequiresGeneratedKeys(t *testing.T) {
+	const queue, contact, login = queueKey, contactKey, loginKey
+	for _, tc := range []struct {
+		name, dispatch, member, user string
+		valid                        bool
+	}{
+		{"current schema", queue, contact, login, true},
+		{"unescaped quotes", "if((`state` = _ascii'queued'),`notice_id`,NULL)", contact, "if(((`deleted_at` is null) and (`phone` <> _utf8mb4'')),`phone`,NULL)", true},
+		{"changed literal", "if((`state` = _ascii'que ued'),`notice_id`,NULL)", contact, login, false},
+		{"changed state case", "if((`state` = _ascii'QUEUED'),`notice_id`,NULL)", contact, login, false},
+		{"inverted contact", queue, "if(not(`active`),`phone`,NULL)", login, false},
+		{"deleted login", queue, contact, "if(((`deleted_at` is not null) and (`phone` <> _utf8mb4'')),`phone`,NULL)", false},
+		{"missing login", queue, contact, "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db, mock, err := sqlmock.New()
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = db.Close() })
+			mock.ExpectQuery(listHistory).WillReturnRows(deploymentHistory(32, -1))
+			expectDeploymentGrants(mock, "GRANT ALL PRIVILEGES ON `kg_test`.* TO 'synthetic'@'%'")
+			expectLedgerShape(mock, true)
+			mock.ExpectQuery("(?i)SELECT .*information_schema.tables.*dedicated_user_profiles").
+				WillReturnRows(sqlmock.NewRows([]string{"compatible"}).AddRow(true))
+			mock.ExpectQuery("(?i)SELECT .*JSON_TABLE.*information_schema.statistics").
+				WillReturnRows(sqlmock.NewRows([]string{"compatible"}).AddRow(true))
+			mock.ExpectQuery(generatedKeyQuery).WillReturnRows(generatedKeyRows(tc.dispatch, tc.member, tc.user)).RowsWillBeClosed()
+
+			err = checkForwardMetadata(context.Background(), db, "deploy-up", nil)
+			if tc.valid {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, "required database structure")
+			}
+			require.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
 }

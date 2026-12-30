@@ -155,6 +155,7 @@ func TestDeployUpRequiresDeployedSchemaAtVersion32(t *testing.T) {
 			if tc.want == "" {
 				mock.ExpectQuery(`(?i)SELECT .*JSON_TABLE.*information_schema\.columns.*information_schema\.statistics`).
 					WillReturnRows(sqlmock.NewRows([]string{"compatible"}).AddRow(true))
+				mock.ExpectQuery(generatedKeyQuery).WillReturnRows(generatedKeyRows(queueKey, contactKey, loginKey)).RowsWillBeClosed()
 			}
 
 			err = checkForwardMetadata(context.Background(), db, "deploy-up", nil)

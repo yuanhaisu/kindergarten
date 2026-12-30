@@ -95,16 +95,57 @@ func checkDedicatedContract(ctx context.Context, db *sql.DB) error {
 		 AND BINARY actual.index_name=BINARY wanted.wanted_index
 		 AND BINARY actual.indexed_columns=BINARY wanted.wanted_columns
 		WHERE actual.index_name IS NULL
-	) AND (SELECT COUNT(*) FROM information_schema.columns
-		WHERE BINARY table_schema=BINARY DATABASE() AND extra='STORED GENERATED'
-		  AND (BINARY table_name, BINARY column_name) IN (
-		    ('users','phone_active'), ('dedicated_contacts','active_phone'), ('miniapp_notice_dispatches','active_notice_id')
-		  ))=3`, string(required), string(required)).Scan(&compatible)
+	)`, string(required), string(required)).Scan(&compatible)
 	if err != nil {
 		return errors.New("deploy-up: cannot inspect database structure; check migration account visibility before retrying")
 	}
 	if !compatible {
 		return errors.New("deploy-up: required database structure is missing or inconsistent; follow deployment runbook §1.2 and preserve the ledger")
+	}
+	return checkGeneratedKeys(ctx, db)
+}
+
+// The unique indexes can remain intact even when their generated keys no
+// longer cover active accounts, contacts or queued notices. Check the same
+// eligibility rules as migrations 13, 27 and 30 before accepting the ledger.
+func checkGeneratedKeys(ctx context.Context, db *sql.DB) error {
+	unreadable := errors.New("deploy-up: cannot inspect generated keys; check migration account visibility before retrying")
+	inconsistent := errors.New("deploy-up: required database structure is missing or inconsistent; review generated keys and preserve the ledger")
+	rows, err := db.QueryContext(ctx, `SELECT table_name, generation_expression FROM information_schema.columns
+		WHERE BINARY table_schema=BINARY DATABASE() AND extra='STORED GENERATED' AND is_nullable='YES'
+		  AND ((BINARY table_name='users' AND BINARY column_name='phone_active' AND column_type='varchar(20)')
+		    OR (BINARY table_name='dedicated_contacts' AND BINARY column_name='active_phone'
+		        AND column_type='varchar(11)' AND collation_name='ascii_bin')
+		    OR (BINARY table_name='miniapp_notice_dispatches' AND BINARY column_name='active_notice_id'
+		        AND column_type='bigint unsigned'))`)
+	if err != nil {
+		return unreadable
+	}
+	defer func() { _ = rows.Close() }()
+
+	want := map[string]string{
+		"users":                     "if(((`deleted_at` is null) and (`phone` <> _utf8mb4'')),`phone`,NULL)",
+		"dedicated_contacts":        "if(`active`,`phone`,NULL)",
+		"miniapp_notice_dispatches": "if((`state` = _ascii'queued'),`notice_id`,NULL)",
+	}
+	for rows.Next() {
+		var table, expr string
+		if err := rows.Scan(&table, &expr); err != nil {
+			return unreadable
+		}
+		// MySQL may escape the quote delimiters. Preserve case and all
+		// whitespace within literals, in particular the exact queue state.
+		expected, ok := want[table]
+		if !ok || strings.ReplaceAll(expr, `\'`, "'") != expected {
+			return inconsistent
+		}
+		delete(want, table)
+	}
+	if rows.Err() != nil {
+		return unreadable
+	}
+	if len(want) != 0 {
+		return inconsistent
 	}
 	return nil
 }
