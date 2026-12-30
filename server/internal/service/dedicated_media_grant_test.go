@@ -4,6 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"testing"
+	"time"
+
+	"github.com/go-sql-driver/mysql"
 
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -22,6 +25,7 @@ func TestDedicatedMediaAdminCurrentGrant(t *testing.T) {
 	}{
 		{"unchanged", nil},
 		{"legacy-super-admin", nil},
+		{"unscoped-legacy-marker", ErrMediaForbidden},
 		{"permission-removed", ErrMediaForbidden},
 		{"assignment-removed", ErrMediaForbidden},
 		{"role-removed", ErrTokenRevoked},
@@ -38,9 +42,16 @@ func TestDedicatedMediaAdminCurrentGrant(t *testing.T) {
 			t.Cleanup(func() {
 				require.NoError(t, db.Model(&school).Update("app_channel", original).Error)
 			})
-			if tc.name == "legacy-super-admin" {
+			switch tc.name {
+			case "legacy-super-admin":
 				uid = testAuthzSuperID
-			} else {
+			case "unscoped-legacy-marker":
+				// A separate historical row without a garden cannot confer school rights.
+				uid = testAuthzNoneID
+				require.NoError(t, db.Create(&domain.UserRole{
+					UserID: uid, Role: "admin", AdminRole: "super_admin",
+				}).Error)
+			default:
 				require.NoError(t, db.Create(&domain.UserRole{
 					UserID: uid, KindergartenID: &kg, Role: "admin", AdminRole: "admin",
 				}).Error)
@@ -67,6 +78,9 @@ func TestDedicatedMediaAdminCurrentGrant(t *testing.T) {
 				admin: true, kg: kg, uid: uid, permission: "test-authz:view",
 			}, tx: tx}
 			require.ErrorIs(t, reader.lock(ctx), tc.want)
+			if tc.name == "unchanged" {
+				checkMediaGrantHeld(t, db)
+			}
 		})
 	}
 }
@@ -75,4 +89,30 @@ func oneMediaGrantChange(t *testing.T, result *gorm.DB) {
 	t.Helper()
 	require.NoError(t, result.Error)
 	require.EqualValues(t, 1, result.RowsAffected)
+}
+
+// Probe each row from a separate transaction. A writer cannot replace the
+// current grant while a caller is still using it to register or sign media.
+func checkMediaGrantHeld(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for _, stmt := range []struct {
+		query string
+		id    uint64
+	}{
+		{"SELECT id FROM user_roles WHERE user_id=? AND role='admin'", testAuthzUser},
+		{"SELECT id FROM user_admin_roles WHERE user_id=?", testAuthzUser},
+		{"SELECT id FROM admin_roles WHERE id=?", testAuthzRoleID},
+		{"SELECT id FROM admin_role_permissions WHERE role_id=?", testAuthzRoleID},
+		{"SELECT id FROM admin_permissions WHERE id=?", testAuthzPermID},
+	} {
+		err := db.WithContext(ctx).Transaction(func(other *gorm.DB) error {
+			var id uint64
+			return other.Raw(stmt.query+" FOR UPDATE NOWAIT", stmt.id).Row().Scan(&id)
+		})
+		var busy *mysql.MySQLError
+		require.ErrorAs(t, err, &busy, stmt.query)
+		require.EqualValues(t, 3572, busy.Number, stmt.query)
+	}
 }
