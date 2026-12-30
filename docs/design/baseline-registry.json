@@ -414,6 +414,15 @@
         "platform-admin/platform/kindergartens/index": "创建园所、登记配对、停用和发行操作均核对操作人。其他页签换号时原页面提示刷新，不以新登录重放旧提交。",
         "platform-admin/platform/logs/index": "查询仍按园所、模块和权限筛选，切换平台账号后不使用旧请求的迟到结果。"
       }
+    },
+    {
+      "version": "kindergarten-admin-dmp-brand-1230",
+      "snapshot": "kindergarten-admin-dmp-brand-1230",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-27-dmp-admin.md",
+      "targets": {
+        "kindergarten-admin/settings/index": "园方保存 Logo 和主题色只更新园所资料。共享端登录后读取，主题色留空使用默认值。专属端更新品牌需审核并发布新版。"
+      }
     }
   ]
 }
