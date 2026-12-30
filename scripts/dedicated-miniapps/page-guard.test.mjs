@@ -54,7 +54,11 @@ test('专属任务、班级墙和通知共用页内预览，新增原生调用�
     const output = protectPage(raw, path, role)
     assert.match(raw, /uni\.previewImage\(/)
     assert.doesNotMatch(output, /(?:uni|wx)\.previewImage\(/)
-    assert.match(output, /dmpPage\.preview\(/)
+    if (role === 'teacher') {
+      assert.match(output, /const dmpPreview = dmpPage\.beginPreview\(\)/)
+      assert.match(output, /dmpPreview\(\{ urls/)
+      assert.throws(() => protectPage(raw.replace('async function preview', 'async function changed'), path, role), /老师图片核验流程需复核/)
+    } else assert.match(output, /dmpPage\.preview\(/)
     assert.match(output, /onHideDmp\(dmpPage\.hide\)/)
     assert.match(output, /<DmpImagePreview v-if="dmpPhoto" :src="dmpPhoto" @close="dmpPage.closePhoto" \/>/)
     assert.throws(() => protectPage(raw.replace('uni.previewImage(', 'wx.previewImage('), path, role), /预览入口需复核/)

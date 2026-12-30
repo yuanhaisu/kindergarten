@@ -3,10 +3,12 @@ export function bindPage(session, open, page, runtime, photo, taskId) {
   let mounted = true
   let visible = true
   let denied = false
+  let previewAttempt = 0
   const version = session.version
 
   // 微信原生预览不属于页面栈。私有图只在原页面、原会话和原孩子仍有效时显示。
   function closePhoto() {
+    previewAttempt++
     if (photo) photo.value = ''
   }
   const stopMedia = photo && session.onMediaInvalidated?.(closePhoto)
@@ -31,12 +33,24 @@ export function bindPage(session, open, page, runtime, photo, taskId) {
     }
     current.setData(cleared)
   })
+  function canPreview() {
+    return photo && mounted && visible && !denied && open.value && version === session.version &&
+      session.consented && session.bound
+  }
+  function preview({ urls, current }) {
+    if (!canPreview() || !Array.isArray(urls) || urls.length !== 1) return
+    const url = urls[0]
+    if (typeof url === 'string' && url && (!current || current === url)) photo.value = url
+  }
   return {
-    preview({ urls, current }) {
-      if (!photo || !mounted || !visible || denied || !open.value || version !== session.version ||
-          !session.consented || !session.bound || !Array.isArray(urls) || urls.length !== 1) return
-      const url = urls[0]
-      if (typeof url === 'string' && url && (!current || current === url)) photo.value = url
+    preview,
+    beginPreview() {
+      // 异步取图前登记这次点击。前后台切换、关闭或另一次点击后，旧应答不再可用。
+      if (!canPreview()) return () => {}
+      const attempt = ++previewAttempt
+      return options => {
+        if (previewAttempt === attempt) preview(options)
+      }
     },
     closePhoto,
     hide() {

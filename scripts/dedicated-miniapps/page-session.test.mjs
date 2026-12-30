@@ -175,3 +175,79 @@ test('老师任务拒绝只关对应任务的照片，旧点击不能再打开',
   assert.equal(src.value, '')
   page.stop()
 })
+
+for (const [path, name] of [['pages/notice/index', 'previewAttachment'], ['pages/tasks/detail', 'previewMedia']]) {
+  test(name + ' 回到前台、关闭或切到另一张后，迟到的签名不能重新弹图', async () => {
+    const session = current('teacher')
+    const photo = { value: '' }
+    const page = bindPage(session, { value: true }, () => null, {}, photo, () => 17)
+    const row = { media_url: 'before', file_url: 'before' }
+    const requests = []
+    const ctx = {
+      dmpPage: page, teacherSession: session, resolveTeacherPreview: () => new Promise(resolve => requests.push(resolve)),
+      detail: { value: { id: 17 } }, detailVisible: { value: true },
+      taskId: { value: 17 }, canUseTask: () => true,
+      historyOpen: { value: true }, historyItems: { value: [row] }, historyRow: { value: { id: 23 } },
+      taskSeq: 1, historySeq: 1, access: { denied: () => false }, uni: { showToast: assert.fail }
+    }
+    const raw = readFileSync(new URL('../../teacher/src/' + path + '.vue', import.meta.url), 'utf8')
+    const source = protectPage(raw, path, 'teacher')
+    const handler = source.match(new RegExp('async function ' + name + '\\([^)]*\\) \\{[\\s\\S]*?\\n\\}'))[0]
+    const tap = new Function(...Object.keys(ctx), handler + '\nreturn ' + name)(...Object.values(ctx))
+    const old = tap(row)
+    assert.equal(requests.length, 1)
+    page.hide()
+    page.show()
+    requests.shift()('hidden')
+    await old
+    assert.equal(photo.value, '')
+    const first = tap(row)
+    const second = tap(row)
+    requests.pop()('current')
+    await second
+    assert.equal(photo.value, 'current')
+    requests.shift()('earlier')
+    await first
+    assert.equal(photo.value, 'current')
+    const pending = tap(row)
+    page.closePhoto()
+    requests.shift()('closed')
+    await pending
+    assert.equal(photo.value, '')
+    const fresh = tap(row)
+    requests.shift()('allowed')
+    await fresh
+    assert.equal(photo.value, 'allowed')
+    page.stop()
+  })
+}
+
+test('同一个通知关闭又打开，上一轮详情的图片应答不能再弹出', async () => {
+  const session = current('teacher')
+  const photo = { value: '' }
+  const page = bindPage(session, { value: true }, () => null, {}, photo)
+  const ctx = {
+    dmpPage: page, teacherSession: session, detail: { value: { id: 17 } }, detailVisible: { value: true },
+    detailLoading: { value: false }, detailError: { value: '' }, resetReceiptState() {},
+    resolveTeacherPreview: async () => 'image', uni: { showToast: assert.fail }
+  }
+  const path = 'pages/notice/index'
+  const raw = readFileSync(new URL('../../teacher/src/' + path + '.vue', import.meta.url), 'utf8')
+  const source = protectPage(raw, path, 'teacher')
+  const tap = source.match(/async function previewAttachment\(file\) \{[\s\S]*?\n\}/)[0]
+  const exit = source.match(/function dismissDetail\(\) \{[\s\S]*?\n\}/)[0]
+  const ui = new Function(...Object.keys(ctx), tap + '\n' + exit +
+    '\nreturn {previewAttachment, dismissDetail} ')(...Object.values(ctx))
+  const file = { file_url: 'thumbnail' }
+  const pending = ui.previewAttachment(file)
+  ui.dismissDetail()
+  ctx.detail.value = { id: 17 }
+  ctx.detailVisible.value = true
+  await pending
+  assert.equal(photo.value, '')
+  await ui.previewAttachment(file)
+  assert.equal(photo.value, 'image')
+  ui.dismissDetail()
+  assert.equal(photo.value, '')
+  page.stop()
+})
