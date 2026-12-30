@@ -10,8 +10,8 @@ const active = {
   token: "demo", refresh_token: "next", user: { id: 30, roles: [{ role: "parent", kindergarten_id: 17 }] },
   kindergartens: [{ kindergarten_id: 17 }]
 }
-function fixture({ bound = true, list = [{ id: 1 }], code = "abc123", consented = true, ...extra } = {}) {
-  const session = createParentSession(app, {}, () => ({ appId: "demo", envVersion: "develop" }))
+function fixture({ bound = true, list = [{ id: 1 }], code = "abc123", consented = true, storage = {}, ...extra } = {}) {
+  const session = createParentSession(app, storage, () => ({ appId: "demo", envVersion: "develop" }))
   const calls = []
   const api = {
     async silentLogin() { calls.push("login"); session.acceptLogin(bound ? active : pending) },
@@ -171,6 +171,86 @@ test("绑定或选孩在途期间切换入口、退出或页面销毁，旧响�
   }
   await assert.rejects(second.gate.choose(2), { code: "SESSION_CHANGED" })
   assert.equal(second.session.studentId, null)
+})
+
+function priorAlbumSelection() {
+  const saved = new Map()
+  const storage = {
+    getStorageSync: key => saved.get(key),
+    setStorageSync: (key, value) => saved.set(key, value),
+    removeStorageSync: key => saved.delete(key)
+  }
+  const first = fixture({ storage })
+  first.session.acceptLogin({ ...active, album_read_only: true })
+  first.session.restoreStudents([{ id: 7, album_read_only: true }])
+  assert.equal(first.session.studentId, 7)
+  return storage
+}
+
+const mixedFamily = [{ id: 7, name: "甲", album_read_only: true }, { id: 8, name: "乙" }]
+
+test("未收到旧会话失效通知的冷启动，仍可从普通入口恢复只读相册", async () => {
+  const { session, gate } = fixture({ list: mixedFamily, storage: priorAlbumSelection() })
+  session.beginEntry({ path: "pages/index/index" })
+  assert.deepEqual(await gate.open(), { stage: "ready", url: "/pages/album/index?student_id=7" })
+  assert.equal(session.albumReadOnly, true)
+})
+
+test("混合家庭分享任务不沿用只读相册，也不能把唯一在读同胞当作家长选择", async () => {
+  for (const saved of [true, false]) {
+    for (const scene of [false, true]) {
+      const storage = saved ? priorAlbumSelection() : {}
+      const { session, gate, api, calls } = fixture({ list: mixedFamily, storage, consented: false })
+      session.beginEntry(scene ? { query: { scene: "kg_abc123&t=34" } } : { path: "pages/tasks/detail", query: { id: "34" } })
+      assert.equal((await gate.open()).stage, "consent")
+      assert.deepEqual(calls, ["login", "consent"])
+      api.getConsentStatus = async () => ({ data: { consented: true, policy_version: "v1" } })
+      const step = await gate.open()
+      assert.equal(step.stage, "choose")
+      assert.deepEqual(step.students.map(child => child.id), [8])
+      assert.equal(session.studentId, null)
+      assert.equal(session.albumReadOnly, false)
+      assert.equal(session.entry.taskId, 34)
+      await assert.rejects(gate.choose(7))
+      await assert.rejects(gate.returnToTasks())
+      assert.deepEqual(calls, ["login", "consent", ...(scene ? ["garden"] : []), "students"])
+      const switchStudent = api.switchStudent
+      api.switchStudent = async () => { throw new Error("offline") }
+      await assert.rejects(gate.choose(8), /offline/)
+      assert.equal(session.entry.taskId, 34)
+      assert.equal(session.studentId, null)
+      assert.equal((await gate.open()).stage, "choose")
+      api.switchStudent = switchStudent
+      assert.deepEqual(await gate.choose(8), { stage: "ready", url: "/pages/tasks/detail?id=34" })
+      assert.deepEqual(calls.at(-1), ["switch", 8])
+      assert.equal(session.studentId, 8)
+      assert.equal(session.entry.taskId, null)
+    }
+  }
+})
+
+test("只读相册后多个在读同胞独立核验任务，拒绝旧选择且不覆盖新入口", async () => {
+  const { session, api, gate } = fixture({ list: mixedFamily.concat({ id: 9 }), storage: priorAlbumSelection() })
+  session.beginEntry({ path: "pages/tasks/detail", query: { id: "34" } })
+  const initial = await gate.open()
+  assert.equal(initial.stage, "choose")
+  assert.deepEqual(initial.students.map(child => child.id), [8, 9])
+  api.fetchTaskDetail = async (id, { student_id }) => {
+    assert.equal(id, 34)
+    assert.equal(student_id, 8)
+    throw { code: 40300 }
+  }
+  const next = await gate.choose(8)
+  assert.equal(next.stage, "task-choice")
+  assert.deepEqual(next.students.map(child => child.id), [9])
+  await assert.rejects(gate.choose(7))
+  api.switchStudent = async id => {
+    session.beginEntry({ path: "pages/messages/index" })
+    return { data: { current_student: { id } } }
+  }
+  await assert.rejects(gate.choose(9), { code: "SESSION_CHANGED" })
+  assert.equal(session.entry.take(), "/pages/messages/index")
+  assert.equal(session.studentId, null)
 })
 
 function taskFamily() {

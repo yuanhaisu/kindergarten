@@ -173,7 +173,9 @@ export function createParentSession(app, storage, readMiniProgram) {
     // 只记服务端授予的孩子编号和访问范围，不缓存姓名、头像或班级。
     allowed = new Map(list.map(item => [item.id, item.album_read_only === true]))
     const saved = studentId || savedChoice()
-    if (allowed.has(saved)) select(saved)
+    // 旧相册选择不能替家长处理新收到的任务。即使仅一名同胞在读，也须主动选择。
+    const albumForTask = entry.taskId && !credentials.albumReadOnly && allowed.get(saved) === true
+    if (allowed.has(saved) && !albumForTask) select(saved)
     else if (saved) select(null, true)
     else select(list.length === 1 ? list[0].id : null)
     return studentId

@@ -74,6 +74,7 @@ export function createParentGate(session, api) {
     check(version)
     const selected = session.restoreStudents(list)
     roster = list.map(({ id, name, class_name, album_read_only }) => ({ id, name, class_name, album_read_only }))
+    if (session.entry.taskId && !session.albumReadOnly) roster = roster.filter(child => !child.album_read_only)
     if (selected) return ready()
     if (!roster.length) return { stage: "empty" }
     return { stage: "choose", students: roster }
@@ -86,7 +87,7 @@ export function createParentGate(session, api) {
       check(reselect.version)
       if (!reselect.ids.includes(id)) throw new Error("请重新选择孩子")
     }
-    if (!session.canChoose(id)) throw new Error("请重新选择孩子")
+    if (!session.canChoose(id) || !roster.some(child => child.id === id)) throw new Error("请重新选择孩子")
     const current = await session.confirmStudent(id, api)
     check(version)
     session.choose(id, current)
