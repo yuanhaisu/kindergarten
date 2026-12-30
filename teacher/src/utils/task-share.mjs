@@ -261,14 +261,15 @@ function checkPosterAccess(version, current) {
   if (current && !current()) throw shareError("generate","任务已失效")
 }
 
-async function schoolPoster({ taskId, canvasId, palette, fetchShareCard, current }, version) {
+async function checkedSchoolCard(taskId, fetchShareCard, current, version, forwarding = false) {
   checkPosterAccess(version, current)
-  if (!Number.isSafeInteger(taskId) || taskId < 1 || !canvasId || !palette) throw shareError("generate","任务不可用")
-  let response
   try {
-    response = await fetchShareCard(taskId,{ silent:true })
+    const request = fetchShareCard(taskId, { silent:true })
+    // 在微信使用默认内容前结束本次确认。失败或超时不生成任务入口。
+    const response = await (forwarding ? withTimeout(request, 2200, "分享核对超时") : request)
     checkPosterAccess(version, current)
     checkCard(teacherSession, version, taskId, response)
+    return response.data.image_base64
   } catch (e) {
     // 分享卡的 404 明确指向本任务。配对或家长端不可用只关闭分享，保留老师独立业务。
     if (e?.code === 40400 && version === teacherSession.version && (!current || current())) {
@@ -276,11 +277,17 @@ async function schoolPoster({ taskId, canvasId, palette, fetchShareCard, current
     }
     throw shareError("generate","本园家长端暂不可用")
   }
+}
 
+async function schoolPoster({ taskId, canvasId, palette, fetchShareCard, current }, version) {
+  checkPosterAccess(version, current)
+  if (!Number.isSafeInteger(taskId) || taskId < 1 || !canvasId || !palette) throw shareError("generate","任务不可用")
+  const image = await checkedSchoolCard(taskId, fetchShareCard, current, version)
+  checkPosterAccess(version, current)
   const file = [teacherSession.app.app_id, version, taskId, Date.now()].join("-") + ".png"
   const qrPath = wx.env.USER_DATA_PATH + "/" + file
   try {
-    await withTimeout(writeBase64File(qrPath,response.data.image_base64),8000,"写入小程序码失败")
+    await withTimeout(writeBase64File(qrPath,image),8000,"写入小程序码失败")
     checkPosterAccess(version, current)
     const ctx = wx.createCanvasContext(canvasId)
     drawSchoolPoster(ctx,{ layout:TASK_SHARE_LAYOUT, illustration:TASK_SHARE_ILLUSTRATION, qrPath, palette })
@@ -289,7 +296,8 @@ async function schoolPoster({ taskId, canvasId, palette, fetchShareCard, current
     const filePath = await withTimeout(exportCanvas(canvasId),10000,"导出海报失败")
     checkPosterAccess(version, current)
     const { width, height } = TASK_SHARE_LAYOUT
-    return registerPoster({ filePath, width, height },taskId,version)
+    return registerPoster({ filePath, width, height },taskId,version,current,
+      active => checkedSchoolCard(taskId,fetchShareCard,active,version,true))
   } catch {
     throw shareError("draw","海报生成失败，请重新打开任务")
   } finally {

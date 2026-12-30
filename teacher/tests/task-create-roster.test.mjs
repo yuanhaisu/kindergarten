@@ -519,9 +519,11 @@ test("专属编辑提交被拒时只撤下同一任务，迟到的名单不能�
 
 test("10a 专属原生分享只把已核验海报引用和任务编号传给通用预览", async t => {
   const inputs = []
+  let current
   const preview = { title:"亲子任务", path:"/pages/auth/login?id=123", imageUrl:"/static/images/task-share-cover.png" }
   const { api, share, load } = createCreateHarness(t, {
     fetchTeacherClassStudents: async () => ({ data:[] }),
+    prepareTaskSharePoster: async options => { current = options.current; return { filePath:"prepared.png" } },
     schoolShare: input => { inputs.push(input); return preview }
   })
   load({ from:"09" })
@@ -532,7 +534,9 @@ test("10a 专属原生分享只把已核验海报引用和任务编号传给通�
   const poster = await api.ensureSharePoster()
   assert.deepEqual(share(),preview)
   assert.deepEqual(inputs,[{taskId:123,poster}])
+  assert.equal(current(),true)
   api.form.value.title = "new"
+  assert.equal(current(),false)
   share()
   assert.equal(inputs.at(-1).poster,null)
 })

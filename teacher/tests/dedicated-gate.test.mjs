@@ -82,3 +82,15 @@ test("匿名中转只能用当前包三项参数找同园目标，不登录、�
   await assert.rejects(parentNavigation(s,async()=>{s.clear();return result}),{code:"SESSION_CHANGED"})
   await assert.rejects(parentNavigation(s,async()=>result))
 })
+
+test("任务匿名中转在测试站统一跳体验版，生产只跳正式版，不沿用来源版本",async()=>{
+  for(const [environment,envVersion,target] of [
+    ["staging","develop","trial"],["staging","trial","trial"],["production","release","release"]
+  ]){
+    const source={...app,environment}
+    const session=createTeacherSession(source,()=>({envVersion,appId:app.app_id,version:source.release_version}))
+    session.begin({path:"pages/auth/login",query:{id:"77"}})
+    const route=await parentNavigation(session,async()=>({code:0,data:{parent_app_id:app.peer_app_id}}))
+    assert.deepEqual(route,{appId:app.peer_app_id,path:"/pages/tasks/detail?id=77",envVersion:target})
+  }
+})

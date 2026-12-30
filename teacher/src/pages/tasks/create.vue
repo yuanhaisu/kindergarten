@@ -494,8 +494,10 @@ async function ensureSharePoster() {
   resetShareState()
   const generation = shareGeneration
   sharePosterPendingSignature = signature
+  const current = () => canUseTask() && generation === shareGeneration &&
+    (!teacherSession || signature === shareSignature.value)
   const promise = prepareTaskSharePoster({
-    current: () => canUseTask() && generation === shareGeneration,
+    current,
     taskId: id,
     task: shareTask.value,
     className: className.value,
@@ -505,7 +507,7 @@ async function ensureSharePoster() {
     palette: SHARE_PALETTE,
     fetchShareCard: fetchTaskShareCard
   }).then((poster) => {
-    if (!canUseTask() || generation !== shareGeneration) throw new Error("分享状态已重置")
+    if (!current()) throw new Error("分享状态已重置")
     sharePoster.value = poster
     sharePosterSignature.value = signature
     uni.showShareMenu?.({ menus: ["shareAppMessage"] })
