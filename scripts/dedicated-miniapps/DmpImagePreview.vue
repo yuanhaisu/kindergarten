@@ -8,7 +8,7 @@ watch(() => props.src, () => { failed.value = false })
 </script>
 
 <template>
-  <view v-if="src" class="photo-viewer" @touchmove.stop>
+  <view class="photo-viewer" @touchmove.stop>
     <view v-if="failed" class="unavailable">图片暂不可用，请关闭后重试</view>
     <movable-area v-else class="photo-stage" scale-area>
       <movable-view class="photo-frame" direction="all" scale :scale-min="1" :scale-max="4">
@@ -50,7 +50,7 @@ watch(() => props.src, () => { failed.value = false })
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: $typography-font-size-sm2;
+  font-size: $typography-font-size-base;
 }
 .photo-actions {
   justify-content: space-between;

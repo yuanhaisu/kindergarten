@@ -31,9 +31,20 @@ test('出现不支持的页面结构或新认证入口时禁止静默遗漏', ()
   assert.throws(() => protectPage('<script setup></script><template>new</template>', 'pages/auth/new', 'parent'))
 })
 
+test('专属预览仅使用双端均可解析的设计变量', () => {
+  const source = readFileSync(new URL('./DmpImagePreview.vue', import.meta.url), 'utf8')
+  const style = source.split('<style lang="scss" scoped>')[1].split('</style>')[0]
+  const names = new Set(style.match(/\$[a-z][\w-]*/g))
+  assert.ok(names.size)
+  for (const role of roles) {
+    const variables = readFileSync(join(root, 'shared-design-tokens/build/scss', 'tokens-' + role + '.scss'), 'utf8')
+    for (const name of names) assert.ok(variables.includes(name + ':'), role + ' 不存在 ' + name)
+  }
+})
+
 test('专属任务、班级墙和通知共用页内预览，新增原生调用须复核', () => {
   const overlay = readFileSync(new URL('./DmpImagePreview.vue', import.meta.url), 'utf8')
-  assert.match(overlay, /v-if="src"/)
+  assert.doesNotMatch(overlay, /v-if="src"/)
   assert.match(overlay, /:src="src"/)
   assert.match(overlay, /movable-view/)
   assert.match(overlay, /关闭预览/)
@@ -45,7 +56,7 @@ test('专属任务、班级墙和通知共用页内预览，新增原生调用�
     assert.doesNotMatch(output, /(?:uni|wx)\.previewImage\(/)
     assert.match(output, /dmpPage\.preview\(/)
     assert.match(output, /onHideDmp\(dmpPage\.hide\)/)
-    assert.match(output, /<DmpImagePreview :src="dmpPhoto" @close="dmpPage.closePhoto" \/>/)
+    assert.match(output, /<DmpImagePreview v-if="dmpPhoto" :src="dmpPhoto" @close="dmpPage.closePhoto" \/>/)
     assert.throws(() => protectPage(raw.replace('uni.previewImage(', 'wx.previewImage('), path, role), /预览入口需复核/)
     assert.throws(() => protectPage(raw + '\nwx.previewMedia({})', path, role), /预览入口需复核/)
   }
