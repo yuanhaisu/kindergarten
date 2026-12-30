@@ -389,6 +389,31 @@
         "kindergarten-admin/students/index": "批量导入须确认父亲及主要联系人限制。关闭表单时忽略迟到响应。切换园所或学生后清除旧资料，后续操作不沿用上次选择。",
         "kindergarten-admin/announcements/index": "仅授权人员可编辑和上传公告封面。取消和撤权后废弃旧操作，仅换图不覆盖另一位管理员刚保存的其他字段。"
       }
+    },
+    {
+      "version": "kindergarten-admin-dmp-session-1230",
+      "snapshot": "kindergarten-admin-dmp-session-1230",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-27-dmp-admin.md",
+      "targets": {
+        "kindergarten-admin/login": "本页重新登录时清空原园所资料和权限。其他页签更换身份后，旧页面提示刷新核对，不能接管新会话。",
+        "kindergarten-admin/students/index": "批量导入时提示可留空的生日和错误行修正方法。确认父亲及主要联系人要求后才可上传，旧表单不随其他页签切换园所。",
+        "kindergarten-admin/parents/index": "更换登录后不再提交原页签的关联操作。服务端持久化前核对当前权限与本园档案，防止迟到响应还原旧详情。",
+        "kindergarten-admin/teachers/index": "登录失效后不沿用旧确认。姓名和带班信息仍按当前本园档案分别核对，已失效的邀请不再显示。",
+        "kindergarten-admin/announcements/index": "封面上传和保存沿用同一登录，发生身份变化时停止旧操作，不重放写入。保持原有权限与接收范围检查。"
+      }
+    },
+    {
+      "version": "platform-admin-dmp-session-1230",
+      "snapshot": "platform-admin-dmp-session-1230",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-27-dmp-admin.md",
+      "targets": {
+        "platform-admin/platform/login": "登录和续期分别处理。平台操作人更换账号后，旧请求不能清除或替换该轮登录，也不能沿用上个账号的续期凭据。",
+        "platform-admin/platform/accounts/index": "核对重置和启停的目标，本人改密完成后仅清理本轮登录。确认过程中更换账号时终止旧操作。",
+        "platform-admin/platform/kindergartens/index": "创建园所、登记配对、停用和发行操作均核对操作人。其他页签换号时原页面提示刷新，不以新登录重放旧提交。",
+        "platform-admin/platform/logs/index": "查询仍按园所、模块和权限筛选，切换平台账号后不使用旧请求的迟到结果。"
+      }
     }
   ]
 }
