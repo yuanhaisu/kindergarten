@@ -153,7 +153,11 @@ func TestMiniappAPIDirectories(t *testing.T) {
 		if err := os.Symlink(records, link); err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { os.Remove(link) })
+		t.Cleanup(func() {
+			if err := os.Remove(link); err != nil {
+				t.Errorf("remove test symlink: %v", err)
+			}
+		})
 		cases["symlink"] = [2]string{keys, link}
 		public := miniappMount(t)
 		if err := os.Chmod(public, 0755); err != nil {
