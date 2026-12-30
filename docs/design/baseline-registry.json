@@ -423,6 +423,26 @@
       "targets": {
         "kindergarten-admin/settings/index": "园方保存 Logo 和主题色只更新园所资料。共享端登录后读取，主题色留空使用默认值。专属端更新品牌需审核并发布新版。"
       }
+    },
+    {
+      "version": "kindergarten-admin-dmp-renewal-1230",
+      "snapshot": "kindergarten-admin-dmp-renewal-1230",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-27-dmp-admin.md",
+      "targets": {
+        "kindergarten-admin/login": "园方续期失败仍回到登录。另一页已换号时，旧续期失败不能让新账号退出。",
+        "kindergarten-admin/teachers/index": "设为离职时遇到旧请求被拒，只提交一次。当前页续期成功后仍能查名册，另一页不得借用新登录。失败提示另记。"
+      }
+    },
+    {
+      "version": "platform-admin-dmp-renewal-1230",
+      "snapshot": "platform-admin-dmp-renewal-1230",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-27-dmp-admin.md",
+      "targets": {
+        "platform-admin/platform/login": "平台登录到期且续期失败时仍须登录。换号后旧请求不能让新账号退出。",
+        "platform-admin/platform/kindergartens/index": "停用园所被拒时不重发。续期成功的原页可查园所，另一页不得借用新登录。"
+      }
     }
   ]
 }
