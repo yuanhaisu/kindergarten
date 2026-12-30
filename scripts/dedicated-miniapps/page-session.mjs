@@ -22,8 +22,12 @@ export function bindPage(session, open, page, runtime, photo, taskId, detail) {
     clearDetail()
     if (!detail || !mounted || !open.value) return
     // 只在换孩时重置原详情。先清除 Vue 的旧值，防止下一帧写回已经隐去的图片地址。
-    detail.reset()
-    clearBusinessData(true)
+    try {
+      detail.reset()
+    } finally {
+      // 取消上传提示等平台操作即便抛错，也要撤下已经投递的图片地址。
+      clearBusinessData(true)
+    }
   }
   let stopMedia = photo && session.onMediaInvalidated?.(invalidateMedia)
   function confirmDetail(sid) {

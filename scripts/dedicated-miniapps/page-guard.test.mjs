@@ -97,13 +97,16 @@ test('专属任务只在换孩时重置详情、草稿与历史，清理后不�
   assert.ok(body)
   const calls = []
   const state = {
-    invalidateChildRequests: () => calls.push('cancel'), clearForm: () => calls.push('clear'),
+    invalidateChildRequests: () => { calls.push('cancel'); throw new Error('平台取消提示异常') },
+    clearForm: () => calls.push('clear'),
     currentSid: { value: 1 }, detail: { value: { current_checkin: { media_url: 'old' } } },
     history: { value: [{ media_url: 'old' }] }, historyTotal: { value: 1 },
     childLabel: { value: '原孩子' }
   }
-  new Function(...Object.keys(state), body + '\ndmpResetTask()')(...Object.values(state))
-  assert.deepEqual(calls, ['cancel', 'clear'])
+  const reset = new Function(...Object.keys(state), 'let loadSeq = 1; ' + body +
+    '\ntry { dmpResetTask() } catch (err) { if (err.message !== "平台取消提示异常") throw err } return loadSeq')
+  assert.equal(reset(...Object.values(state)), 2)
+  assert.deepEqual(calls, ['clear', 'cancel'])
   assert.deepEqual(state.detail.value, {})
   assert.deepEqual(state.history.value, [])
   assert.equal(state.historyTotal.value, 0)

@@ -353,7 +353,10 @@ test('专属任务换到无图孩子前同步撤下原生媒体和表单，不�
   }
   let reset = 0
   const binding = bindPage(session, open, () => native, {}, src, undefined, {
-    epoch, reset: () => { reset++ }
+    epoch, reset: () => {
+      reset++
+      if (reset === 2) throw new Error('平台取消提示异常')
+    }
   })
   binding.confirmDetail(1)
   binding.hide()

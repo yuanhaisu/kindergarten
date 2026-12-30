@@ -78,13 +78,14 @@ export function protectPage(raw, path, role) {
   const resetTask = parentTask ? `
 const dmpEpoch = dmpRef('')
 function dmpResetTask() {
-  invalidateChildRequests()
+  loadSeq += 1
   currentSid.value = 0
   childLabel.value = "当前孩子"
   detail.value = {}
   history.value = []
   historyTotal.value = 0
   clearForm()
+  invalidateChildRequests()
 }` : ''
   const imageImports = photos ? `
 import { onShow as onShowDmp, onHide as onHideDmp } from '@dcloudio/uni-app'
