@@ -1,8 +1,24 @@
 // 仅专属包业务页使用。一次登录结束后，旧页面不能因重试或新登录而恢复。
-export function bindPage(session, open, page, runtime) {
+export function bindPage(session, open, page, runtime, photo, taskId) {
   let mounted = true
+  let visible = true
+  let denied = false
+  const version = session.version
+
+  // 微信原生预览不属于页面栈。私有图只在原页面、原会话和原孩子仍有效时显示。
+  function closePhoto() {
+    if (photo) photo.value = ''
+  }
+  const stopMedia = photo && session.onMediaInvalidated?.(closePhoto)
+  const stopTask = taskId && session.onTaskInvalidated(id => {
+    if (id === taskId()) {
+      denied = true
+      closePhoto()
+    }
+  })
   const unsubscribe = session.onSessionInvalidated(() => {
     open.value = false
+    closePhoto()
     // setData 只合并本次传入的字段。v-if 不再输出的旧列表和签名也必须撤下。
     // 在 Vue 下一次渲染登录提示之前，清除本页已写入的业务值，保留框架状态。
     const current = page()
@@ -16,8 +32,23 @@ export function bindPage(session, open, page, runtime) {
     current.setData(cleared)
   })
   return {
+    preview({ urls, current }) {
+      if (!photo || !mounted || !visible || denied || !open.value || version !== session.version ||
+          !session.consented || !session.bound || !Array.isArray(urls) || urls.length !== 1) return
+      const url = urls[0]
+      if (typeof url === 'string' && url && (!current || current === url)) photo.value = url
+    },
+    closePhoto,
+    hide() {
+      visible = false
+      closePhoto()
+    },
+    show() { visible = true },
     stop() {
       mounted = false
+      closePhoto()
+      stopMedia?.()
+      stopTask?.()
       unsubscribe()
     },
     retry() {
