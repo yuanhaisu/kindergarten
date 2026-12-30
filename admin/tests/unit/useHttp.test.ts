@@ -114,9 +114,38 @@ function createSession(
 const REFRESH_URL = '/auth/refresh'
 const LOGIN_URL = '/auth/login/password'
 
-it.each(['announcement', 'logo', 'face'])('园方 %s 上传经过请求转换及续期仍保留原文件和唯一用途', async bizType => {
+it.each(['announcement', 'logo', 'face'])('园方 %s 已登记文件后返回 401，不重复上传', async bizType => {
+  const file = new File(['synthetic-image'], 'cover.png', { type: 'image/png' })
+  const registrations: string[] = []
+  let renewals = 0
+  const raw = createAdminHttpClient({
+    baseURL: '/api/v1',
+    session: createSession().session,
+    adapter: adapterOf(config => {
+      if (config.url === REFRESH_URL) {
+        renewals++
+        return { status: 200, data: { code: 0, data: { token: 'dummy-renewed' } } }
+      }
+      expect(config.url).toBe('/common/upload')
+      registrations.push(config.data.get('biz_type'))
+      // 模拟先登记、后生成临时链接时访问到期。页面不能据此认定未写入。
+      return { status: 401, data: { code: 40100 } }
+    }),
+  })
+  vi.stubGlobal('useHttp', () => ({ raw }))
+  try {
+    await expect(uploadFile(file, bizType)).rejects.toMatchObject({ status: 401 })
+    expect(registrations).toEqual([bizType])
+    expect(renewals).toBe(0)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it.each(['announcement', 'logo', 'face'])('园方 %s 读取正常续期后单次上传仍保留原文件和唯一用途', async bizType => {
   const file = new File(['synthetic-image'], 'cover.png', { type: 'image/png' })
   const result = { id: 17, file_url: 'images/cover.png' }
+  let reads = 0
   const requests: InternalAxiosRequestConfig[] = []
   const raw = createAdminHttpClient({
     baseURL: '/api/v1',
@@ -126,15 +155,21 @@ it.each(['announcement', 'logo', 'face'])('园方 %s 上传经过请求转换及
         expect(config.headers.getContentType()).toBe('application/json')
         return { status: 200, data: { code: 0, data: { token: 'renewed', refresh_token: 'next' } } }
       }
+      if (config.url === '/common/user/profile') {
+        return ++reads === 1
+          ? { status: 401, data: { code: 40100 } }
+          : { status: 200, data: { code: 0, data: {} } }
+      }
       requests.push(config)
-      if (requests.length === 1) return { status: 401, data: { code: 40100 } }
       return { status: 200, data: { code: 0, data: result } }
     }),
   })
   vi.stubGlobal('useHttp', () => ({ raw }))
   try {
+    await raw.get('/common/user/profile')
+    expect(reads).toBe(2)
     await expect(uploadFile(file, bizType)).resolves.toEqual(result)
-    expect(requests).toHaveLength(2)
+    expect(requests).toHaveLength(1)
     for (const config of requests) {
       expect(config.url).toBe('/common/upload')
       expect(config.data).toBeInstanceOf(FormData)
@@ -142,7 +177,7 @@ it.each(['announcement', 'logo', 'face'])('园方 %s 上传经过请求转换及
       expect(config.data.getAll('biz_type')).toEqual([bizType])
       expect(config.headers.getContentType()).toBe('multipart/form-data')
     }
-    expect(requests[1]?.headers.Authorization).toBe('Bearer renewed')
+    expect(requests[0]?.headers.Authorization).toBe('Bearer renewed')
   } finally {
     vi.unstubAllGlobals()
   }

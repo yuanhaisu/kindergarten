@@ -61,7 +61,7 @@ function createHarness(options: HarnessOptions = {}) {
     getAccessToken: () => options.accessToken ?? 'old-access',
     getRefreshToken: () =>
       options.refreshToken === undefined ? 'old-refresh' : options.refreshToken,
-    saveTokens: (tokens) => {
+    saveTokens: (tokens: LogoutTokenPair) => {
       calls.saved.push(tokens)
     },
     clearSession: () => {
@@ -72,6 +72,7 @@ function createHarness(options: HarnessOptions = {}) {
     },
   }
   const logout = createSessionLogout({
+    domain: 'admin',
     transport,
     session,
     notifyWarning: (message) => calls.warn.push(message),
@@ -170,6 +171,26 @@ describe('createSessionLogout', () => {
     await harness.logout()
     expect(harness.calls.revoke).toHaveLength(1)
     expect(harness.calls.clear).toBe(1)
+  })
+
+  it('浏览器拒绝加锁时不清登录，提示未退出后可以重试', async () => {
+    const lock = vi.fn()
+      .mockRejectedValueOnce(new Error('unavailable'))
+      .mockImplementationOnce((_name: string, work: () => Promise<void>) => work())
+    vi.stubGlobal('navigator', { locks: { request: lock } })
+    const harness = createHarness()
+    try {
+      await harness.logout()
+      expect(harness.calls.revoke).toEqual([])
+      expect(harness.calls.clear).toBe(0)
+      expect(harness.calls.redirect).toBe(0)
+      expect(harness.calls.warn[0]).toContain('未退出')
+      await harness.logout()
+      expect(harness.calls.revoke).toEqual([['old-access', 'old-refresh']])
+      expect(harness.calls.clear).toBe(1)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('没有 refresh 时 revoke 401 视为会话已失效，不续期不告警', async () => {
@@ -288,6 +309,7 @@ describe('createLogoutTransport + 管理端拦截器', () => {
     })
 
     const logout = createSessionLogout({
+      domain: 'admin',
       transport: createLogoutTransport({
         client,
         logoutPath: '/auth/logout',

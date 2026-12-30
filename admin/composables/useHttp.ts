@@ -21,7 +21,7 @@ declare module 'axios' {
     skipAdminAuthRefresh?: boolean
     /** 已用新凭证重放过一次，再次 401 不再续期 */
     adminAuthRetried?: boolean
-    /** 身份及复核变更不可自动重放，仍须携带当前登录态。 */
+    /** 文件上传、身份及复核变更不可自动重放，仍须携带当前登录态。 */
     noAdminAuthReplay?: boolean
     /** 发送时的园方登录代次，仅用于本地判断响应归属。 */
     adminSessionVersion?: number

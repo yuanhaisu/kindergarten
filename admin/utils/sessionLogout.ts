@@ -1,4 +1,5 @@
 import type { AxiosInstance, AxiosRequestConfig } from 'axios'
+import { withSessionLock, type SessionDomain } from './sessionRenewal'
 
 /**
  * 会话登出的纯逻辑层（#199）。
@@ -35,6 +36,7 @@ export interface LogoutSessionPort {
 }
 
 export interface SessionLogoutOptions {
+  domain: SessionDomain
   transport: LogoutTransport
   session: LogoutSessionPort
   /** 网络/5xx 时的一次性提示；401 不告警 */
@@ -58,40 +60,58 @@ export function createSessionLogout(options: SessionLogoutOptions): () => Promis
   let inFlight: Promise<void> | null = null
   let finished = false
 
-  async function run(): Promise<void> {
+  async function revokeCurrent(current: () => boolean) {
     const { transport, session } = options
-    // 退出也可能经过续期。每个异步断点后，只能处理点击退出时的登录。
+    const refreshToken = session.getRefreshToken()
+    const accessToken = session.getAccessToken()
+    try {
+      await transport.revoke(accessToken, refreshToken)
+    } catch (err) {
+      if (!current()) return
+      if (statusOfError(err) !== 401 || !refreshToken) throw err
+      const rotated = await transport.refresh(refreshToken)
+      if (!current()) return
+      if (!rotated?.token) throw new Error('续期响应缺少访问凭证')
+      session.saveTokens(rotated)
+      await transport.revoke(rotated.token, rotated.refresh_token ?? refreshToken)
+    }
+  }
+
+  async function run(): Promise<void> {
+    const { session } = options
+    // 点击时只记住登录代次。排到自己时才成对读取凭据，避免抢用正在轮换的旧凭据。
     const version = session.getSessionVersion?.()
     const current = () => version === session.getSessionVersion?.() && session.ownsSession?.() !== false
+    let redirect: Promise<void> | void = undefined
+    let entered = false
     try {
-      if (!current()) return
-      const refreshToken = session.getRefreshToken()
-      const accessToken = session.getAccessToken()
-      try {
-        await transport.revoke(accessToken, refreshToken)
-      } catch (err) {
-        if (!current()) return
-        // 只有「access 过期/缺失」且手里还有 refresh 时才值得续期一次。
-        if (statusOfError(err) !== 401 || !refreshToken) throw err
-        const rotated = await transport.refresh(refreshToken)
-        if (!current()) return
-        if (!rotated?.token) throw new Error('续期响应缺少访问凭证')
-        session.saveTokens(rotated)
-        await transport.revoke(rotated.token, rotated.refresh_token ?? refreshToken)
-      }
+      await withSessionLock(options.domain, async () => {
+        entered = true
+        try {
+          if (current()) await revokeCurrent(current)
+        } catch (err) {
+          if (current() && statusOfError(err) !== 401) {
+            options.logError?.(err)
+            options.notifyWarning?.(options.warningMessage ?? DEFAULT_WARNING)
+          }
+        } finally {
+          if (current()) {
+            finished = true
+            session.clearSession()
+            redirect = session.redirectToLogin()
+          } else {
+            // 另一页已更换登录或轮换凭据，不能借其身份退出，也不能声称已退出。
+            options.notifyWarning?.('登录状态已变化，本次未退出。请刷新页面，核对账号后再退出。')
+          }
+        }
+      })
+      // 路由守卫可能再次发请求，不在锁中等待导航。
+      await redirect
     } catch (err) {
-      // 401 意味着服务端已经没有任何可吊销的会话，不算失败。
-      if (current() && statusOfError(err) !== 401) {
-        options.logError?.(err)
-        options.notifyWarning?.(options.warningMessage ?? DEFAULT_WARNING)
-      }
+      if (entered) throw err
+      options.notifyWarning?.('暂时未能协调登录状态，本次未退出。请稍后重试。')
     } finally {
-      finished = true
       inFlight = null
-      if (current()) {
-        session.clearSession()
-        await session.redirectToLogin()
-      }
     }
   }
 

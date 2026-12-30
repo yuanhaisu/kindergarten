@@ -16,6 +16,8 @@ export function uploadFile(file: File, bizType: string) {
   // 覆盖默认 JSON 类型，避免 Axios 把文件转为空对象。浏览器补齐 multipart 边界。
   return useHttp()
     .raw.post<UploadedFile>('/common/upload', fd, {
+      // 文件可能已登记，返回临时链接时才发现登录过期。不能据一次 401 再次上传。
+      noAdminAuthReplay: true,
       headers: { 'Content-Type': 'multipart/form-data' },
     })
     .then((r) => r.data as UploadedFile)

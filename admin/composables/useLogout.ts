@@ -33,6 +33,7 @@ export function useAdminLogout() {
   const session = createNuxtAdminSession()
 
   return createSessionLogout({
+    domain: 'admin',
     transport: createLogoutTransport({
       client: useHttp().raw,
       logoutPath: ADMIN_AUTH_LOGOUT_PATH,
@@ -59,6 +60,7 @@ export function usePlatformLogout() {
   const session = createNuxtPlatformSession()
 
   return createSessionLogout({
+    domain: 'platform',
     transport: createLogoutTransport({
       client: usePlatformHttp().raw,
       logoutPath: PLATFORM_AUTH_LOGOUT_PATH,
