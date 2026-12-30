@@ -47,7 +47,7 @@ run_capture bash "$scripts_dir/deploy.sh" staging "$tag" "$admin_tar" "$DIGEST" 
 assert_rc 0
 assert_output_contains "deploy ok: staging $tag"
 
-assert_before "compose --profile migrate run --rm --pull never migrate" \
+assert_before "compose --profile migrate run --rm --pull never --entrypoint /app/kindergarten-migrate migrate deploy-up" \
   "compose run --rm --pull never seedbase"
 assert_before "compose run --rm --pull never seedbase" "compose up -d --pull never --no-build api"
 assert_log_absent "compose pull"

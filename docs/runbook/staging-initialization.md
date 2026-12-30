@@ -324,8 +324,11 @@ check_migration_env() (
   [[ ${COMPOSE_FILE:-docker-compose.yml} == "$wanted" && -n ${MIGRATE_MYSQL_DSN:-} ]] || exit 2
   export IMAGE_DIGEST="$digest" COMPOSE_FILE="$wanted" COMPOSE_PATH_SEPARATOR=:
   if [[ ${1:-} == status ]]; then
+    # §7.1 已用描述符 9 锁定部署根目录。只复用本次锁，禁止重新打开。
+    [[ . -ef /proc/self/fd/9 ]] && flock -n 9 || exit 1
+    DEPLOY_VALIDATE_ONLY=compose bash "$HOME/kindergarten-tools/deploy.sh" staging dry-run /nonexistent "$digest" || exit 1
     docker compose --profile migrate run --rm --no-deps --pull never \
-      --entrypoint /app/kindergarten-migrate migrate status </dev/null
+      --entrypoint /app/kindergarten-migrate migrate -verify-target status </dev/null
   fi
 )
 bash "$tool" check "${COMPOSE_FILE:?}" </dev/null || exit 1
@@ -339,6 +342,8 @@ check_migration_env || exit 1
 ```bash
 DEPLOY_VALIDATE_ONLY=1 bash "$HOME/kindergarten-tools/deploy.sh" staging dry-run /nonexistent || exit 1
 # 期望输出包含 deploy env validation OK 及核准的 COMPOSE_FILE，不输出 DSN。
+# 从 §7.1 至此保持同一 shell 和目录锁。
+cd /opt/kindergarten/staging || exit 1
 check_migration_env status || exit 1
 # 期望成功返回 goose 版本列表。全新空库必须先获准初始化 goose 元数据。
 exec 9<&-

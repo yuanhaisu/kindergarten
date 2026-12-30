@@ -27,7 +27,7 @@ services:
     container_name: kindergarten-migrate-prod
     profiles: ["migrate"]
     restart: "no"
-    entrypoint: ["/app/kindergarten-migrate", "up"]
+    entrypoint: ["/app/kindergarten-migrate", "deploy-up"]
     environment:
       CONFIG_PATH: /etc/kindergarten/app.ini
       TZ: Asia/Shanghai

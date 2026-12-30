@@ -9,6 +9,14 @@ make_ok_stub curl
 make_sleep_stub
 make_ln_stub
 make_compose_stub <<'STUB'
+if [[ ${FAIL_ON_RECHECK:-} == 1 && "$*" == *kindergarten-check-miniapps* && "$IMAGE_DIGEST" == "$INVALID_DIGEST" ]]; then
+  if grep -Fq -- "$IMAGE_DIGEST $* (initial check)" "$STUB_LOG"; then
+    printf '%s %s\n' "$IMAGE_DIGEST" "$* (recheck)" >> "$STUB_LOG"
+    exit 127
+  fi
+  printf '%s %s\n' "$IMAGE_DIGEST" "$* (initial check)" >> "$STUB_LOG"
+  exit 0
+fi
 printf '%s %s\n' "$IMAGE_DIGEST" "$*" >> "$STUB_LOG"
 printf 'files=%s\n' "${COMPOSE_FILE:-unknown}" >> "$STUB_LOG"
 if [[ "$*" == *kindergarten-check-miniapps* && "$IMAGE_DIGEST" == "$INVALID_DIGEST" ]]; then
@@ -22,11 +30,16 @@ STUB
 export KINDERGARTEN_ROOT="$TEST_TMP/deployment"
 export KINDERGARTEN_DEPLOY_ENV="$TEST_TMP/deploy.env"
 write_valid_deploy_env "$KINDERGARTEN_DEPLOY_ENV"
-mkdir -p "$KINDERGARTEN_ROOT/admin/releases/old"
+for part in admin website; do
+  mkdir -p "$KINDERGARTEN_ROOT/$part/releases/old"
+  "$REAL_LN" -s releases/old "$KINDERGARTEN_ROOT/$part/current"
+done
 echo old > "$KINDERGARTEN_ROOT/.current_tag"
 touch "$TEST_TMP/dummy.tar"
 check="compose run --rm --pull missing --no-deps --entrypoint /app/kindergarten-check-miniapps api"
 for target in prod staging; do
+  export FIXTURE_MINIAPP_PROFILE=shared-staging
+  if [[ $target == prod ]]; then export FIXTURE_MINIAPP_PROFILE=production; fi
   write_image_record "$KINDERGARTEN_ROOT" "$target" old "$OLD_DIGEST"
   : > "$STUB_LOG"
   export INVALID_DIGEST="$DIGEST"
@@ -52,12 +65,28 @@ for target in prod staging; do
 
   : > "$STUB_LOG"
   run_capture bash "$scripts_dir/deploy.sh" "$target" candidate "$TEST_TMP/dummy.tar" "$DIGEST"
+  [ "$RC" -ne 0 ] || fail "deploy accepted an incompatible previous image"
+  assert_log_contains "$OLD_DIGEST $check $target"
+  assert_log_absent "migrate"
+  assert_log_absent "seedbase"
+  assert_log_absent "compose up"
+  assert_log_absent "ln -sfn"
+  assert_file_content "$KINDERGARTEN_ROOT/.current_tag" old
+  assert_file_content "$KINDERGARTEN_ROOT/.release-images/old" "$target old $OLD_DIGEST"
+  assert_same_dir "$KINDERGARTEN_ROOT/admin/current" "$KINDERGARTEN_ROOT/admin/releases/old"
+  assert_same_dir "$KINDERGARTEN_ROOT/website/current" "$KINDERGARTEN_ROOT/website/releases/old"
+  [[ ! -e "$KINDERGARTEN_ROOT/.release-images/candidate" ]] || fail "incompatible deploy published a release record"
+
+  : > "$STUB_LOG"
+  FAIL_ON_RECHECK=1 run_capture bash "$scripts_dir/deploy.sh" "$target" candidate "$TEST_TMP/dummy.tar" "$DIGEST"
   [ "$RC" -ne 0 ] || fail "automatic rollback accepted an incompatible image"
-  assert_before "$DIGEST compose up -d --pull never --no-build api" "$OLD_DIGEST $check $target"
+  assert_before "$OLD_DIGEST $check $target (initial check)" "$DIGEST compose --profile migrate run --rm --pull never --entrypoint /app/kindergarten-migrate migrate deploy-up"
+  assert_before "$DIGEST compose up -d --pull never --no-build api" "$OLD_DIGEST $check $target (recheck)"
   assert_log_absent "$OLD_DIGEST compose up"
   assert_log_absent "ln -sfn"
   assert_file_content "$KINDERGARTEN_ROOT/.current_tag" old
 done
+unset FIXTURE_MINIAPP_PROFILE
 
 # The historical local image override must never be selected on a release host.
 for selection in "docker-compose.yml:docker-compose.local.yml" "other.yml"; do

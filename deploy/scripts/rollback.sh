@@ -37,7 +37,9 @@ if [[ -n $requested_compose && $requested_compose != "$COMPOSE_FILE" ]]; then
   exit 2
 fi
 case "$env:$COMPOSE_FILE" in
-  prod:docker-compose.yml|staging:docker-compose.yml|staging:docker-compose.yml:docker-compose.staging-dedicated.yml) ;;
+  prod:docker-compose.yml) readonly miniapp_profile=production ;;
+  staging:docker-compose.yml) readonly miniapp_profile=shared-staging ;;
+  staging:docker-compose.yml:docker-compose.staging-dedicated.yml) readonly miniapp_profile=staging ;;
   *) echo "invalid Compose selection for deployment target" >&2; exit 2 ;;
 esac
 
@@ -64,18 +66,38 @@ recorded_digest() {
   printf '%s\n' "$digest"
 }
 
-# 旧主机上的 Compose 可能仍引用标签。每一步均核对生效的三项服务，不输出配置。
+# 每一步均核对镜像、API 的小程序环境和应用配置挂载。回滚不执行迁移。
 pinned_compose() {
   local -x IMAGE_DIGEST=$1
   shift
   if ! docker compose --profile '*' config --format json </dev/null 2>/dev/null |
-      jq -es --arg digest "$IMAGE_DIGEST" '
-        length == 1 and (.[0].services | [.api, .migrate, .seedbase] |
-          .[0].image as $image |
-          ($image | endswith("/kindergarten-server@" + $digest)) and
-          all(.[]; .image == $image and .build == null))
+      jq -es --arg digest "$IMAGE_DIGEST" --arg profile "$miniapp_profile" '
+        def app_mount($target):
+          [.volumes[]? | select(.target == $target)] |
+          if length == 1 then .[0] else null end;
+
+        def same_app_config:
+          .api.environment.CONFIG_PATH as $target |
+          (.api | app_mount($target) | .source) as $source |
+          ($target | startswith("/") and endswith("/app.ini")) and
+          ($source | startswith("/")) and
+          all(.api, .migrate, .seedbase;
+            .environment.CONFIG_PATH == $target and
+            (app_mount($target) | .type == "bind" and .source == $source and .read_only == true));
+
+        length == 1 and (
+          .[0].services |
+          .api.environment.KINDERGARTEN_MINIAPP_PROFILE == $profile and
+          (.api.environment | has("MYSQL_DSN") | not) and
+          (.seedbase.environment | has("MYSQL_DSN") | not) and
+          same_app_config and
+          ([.api, .migrate, .seedbase] |
+            .[0].image as $image |
+            ($image | endswith("/kindergarten-server@" + $digest)) and
+            all(.[]; .image == $image and .build == null))
+        )
       ' >/dev/null 2>&1; then
-    echo "!! Compose must pin api, migrate and seedbase to the verified image" >&2
+    echo "!! Compose must use the verified image, API miniapp profile $miniapp_profile and verified app.ini settings" >&2
     return 1
   fi
   docker compose "$@" </dev/null

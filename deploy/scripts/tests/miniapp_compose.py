@@ -69,7 +69,7 @@ class MiniappCompose(unittest.TestCase):
             self.assertNotIn("KINDERGARTEN_MINIAPP_PROFILE", job["environment"])
             self.assertEqual(job["environment"].get("MYSQL_DSN"), "dummy-migrate" if name == "migrate" else None)
         self.assertEqual(services["seedbase"]["entrypoint"], ["/app/kindergarten-seedbase"])
-        self.assertEqual(services["migrate"]["entrypoint"], ["/app/kindergarten-migrate", "up"])
+        self.assertEqual(services["migrate"]["entrypoint"], ["/app/kindergarten-migrate", "deploy-up"])
 
     def test_production(self):
         self.check_profile("prod", "production")

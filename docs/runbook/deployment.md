@@ -256,7 +256,7 @@ sudo nginx -t && sudo systemctl reload nginx
 # 5) 首次迁移 + 基础种子。存量库先完成 §1.2 的分段检查与升级。
 cd /opt/kindergarten/prod
 docker compose run --rm --pull missing --no-deps --entrypoint /app/kindergarten-check-miniapps api prod || exit 1
-checked_migrate prod up || exit 1
+checked_migrate prod deploy-up || exit 1
 # 基础数据（幂等；使用 app.ini 里的 DML 账号）
 docker compose run --rm --pull never seedbase || exit 1
 ```
@@ -266,9 +266,12 @@ docker compose run --rm --pull never seedbase || exit 1
 
 ## 1.2 一园双端迁移与恢复（00026–00032）
 
-全新空库通过同摘要预检后可直接执行 `migrate up`。存量库跨越下表版本时，按[迁移说明](../../server/migrations/README.md)从实际版本逐段升级。先核实目标库、快照与隔离恢复演练、迁移账号的触发器可见权限及兼容回退目标。暂停并发结构变更，隔离旧写入，停止运行旧调度的 API 实例。仅关闭公网入口无法暂停调度。
+自动部署使用 `deploy-up`。它将迁移连接与同一份 `app.ini` 中的应用连接逐项核对。网络、主机、端口及库名必须明确且相同，账号和连接参数可不同。在受控环境先核实目标实例、当前库、分权账号与备份。不同别名和端口省略也会被拒绝。禁止为了通过检查改用同一身份。
 
-`deploy.sh` 在双端配置预检后直接执行 `up`，不会停旧服务或等待业务检查。须分段升级时，先在维护窗口用核准摘要完成目标环境预检，按 §7 定义 `checked_migrate`，逐段执行 `up-to`。例如已获批准的预发环境从 25 升到 26 时在预发目录执行 `checked_migrate staging up-to 26`。逐段核实版本和实际结构，全部通过后再调用部署脚本。
+- 全新空库可按核准镜像直接初始化。只有 Goose 初始记录时还要确认账本结构。核实表、视图、例程和事件的可见性，迁移账号须具备本库 `SELECT`、`CREATE ROUTINE`、`EVENT` 及所需的 `TRIGGER` 权限。第 17 版会创建两个触发器。遇到二进制日志策略限制会在执行前停止，交给数据库管理员核对引擎和既有权限。不要为通过检查临时放宽全局设置或给应用账号提权。
+- 存量库版本 1 至 31 自动停止。不得在运行旧服务的同时执行手工迁移。所有节点停止旧调度和写入，控制变更窗口内的并发 DDL 和发布。核实快照及独立恢复结果，按[迁移说明](../../server/migrations/README.md)逐段升级。版本 23 的库先按 §1 核实隐私规则和恢复方案，执行 §7 的 `checked_migrate staging legacy-step 24`。检查结构与数据后再单独执行 `checked_migrate staging legacy-step 25`。更早版本须先完成对应迁移的独立升级和核验。
+- 使用 §7 函数时每次只指定实际版本的下一版。预发从 25 到 26 例如执行 `checked_migrate staging up-to 26`。每一步核实结果并保存脱敏记录。有人工作业和核验待办时保持入口关闭。不得原样复制预发参数操作生产。
+- 已达 32 仍需验证迁移顺序、账本基表与自增键、账本触发器可见权限、专属表必需列和关键索引。缺少权限、账本异常、结构不符或版本超出制品时停止。保留账本及失败现场，核对部分提交的 DDL 后安排隔离恢复或经审查的向前修复。严禁补写版本制造通过。这些检查不能确认业务数据及每一列的历史属性，下表的人工核验仍然必需。
 
 | 目标版本 | 操作与停止条件 |
 | --- | --- |
@@ -279,16 +282,26 @@ docker compose run --rm --pull never seedbase || exit 1
 
 中断时保留已提交的结构、数据和审计，核对实际版本及差异，先在隔离副本验证前向修复。不得删表、降级或手改版本。兼容 API 启动时调度会随之启动。重启后复核队列、园所开放状态、文件签发和跨园资料隔离，再恢复业务写入与流量。
 
+### 1.3 旧站首次切换和工作流交接
+
+**先决定能否原地升级。** 原版本的构建摘要、同环境成功记录、实际运行镜像、兼容的静态包及预检程序必须能核验。缺少记录按[旧站升级说明](../../deploy/config/miniapps.md#镜像摘要与旧站升级)处理。停机或手工创建的 API 也算已有实例。禁止删除 `.current_tag`、伪造旧摘要，或仅改目录把同一运行环境当新站。
+
+1. **构建与待命**。标签会触发预发作业。需要分段或切换时，在创建标签前确认 `staging` 和 `production` 环境具备本次人工等待条件。保护未生效时停止发版。构建完成后先停在对应环境的审批步骤，保存本次运行、提交、镜像仓库与摘要、管理端制品和配置摘要。在隔离目录核验制品与候选一致。不要预先批准后等待迁移错误。工作流误入部署并报分段升级时，先确认未发生写入，保留失败记录，核实恢复点和下述条件，重试仅使用原运行的失败作业。没有可验证的原制品时重新走构建审批。
+2. **有兼容回退版本**。在维护窗口停止旧服务和调度，保留旧版本及回退记录。按 §1.2 分段前先核实回退版本能在目标结构和当前配置下安全运行。用独立副本试恢复并保存结果，要求新旧摘要均通过预检。生产手工迁移前要另行确认本次 RDS 快照和可恢复性。工作流批准后执行的自动快照不能替代迁移前备份。
+3. **旧镜像无法预检或无法回退**。保持原站记录和资源原样，在另一套经批准、独立的主机或虚拟机上按 §1.0 建立无历史部署的目标环境。不得共用原站的库、缓存、队列、对象写入位置、运行凭据目录或活动调度。核实源站停写、调度暂停和已验证的恢复点，在隔离目标恢复本次副本。核对迁移及应用 DSN 均指向新副本，按 §1.2 分段。用隔离的出口和凭据防止演练触达真实用户。正式切换前核实最终一致性、审计、媒体引用、待投递任务、订阅授权和会话失效。未具备独立资源或未批准业务切换时，停在演练阶段。
+4. **确认部署目标**。核对发布环境的 SSH 目标、主机指纹、路径、镜像和配置，再批准相应作业。按 §9 验证版本记录、静态入口、双端和回退路径。预发通过后，生产仍须独立审批、备份和核验。新站没有可自动恢复的旧摘要，初次启动就可能运行调度，必须先确保旧端已停且只有一方能写入。业务流量须另行获准。
+5. **失败处理**。新旧实例保持隔离，先停新调度和写入，保留失败现场。确认没有新写入或外部投递且原站仍满足当前安全规则时，才可按获批的恢复方案在原环境恢复原服务。出现新写入、投递或状态不明时，先核对差异，逐项对账或向前修复，禁止把旧服务接入新库，也禁止自动切回旧库丢弃记录。
+
 ## 2. 日常发布
 
 > 官网（纯静态）可绕过本节的 tag / 全量 release，单独走 [官网发布 Runbook](website-launch.md)；
 > 生产同样经过 `production` 环境人工批准。
 
-1. 核对已合并的目标提交、CI、验收及兼容回退目标。标签会自动触发预发，须事先确认 §1.0 和 §1.2 的适用前置已完成。生产批准前对生产库单独核对 §1.2。确认 GitHub `production` 环境已配置必需审批人。取得发布授权后才可推送符合 `vYYYY.MM.DD-N` 的标签。
+1. 核对已合并的目标提交、CI、验收及兼容回退目标。标签会自动触发预发，须事先确认 §1.0 和 §1.3 的准备条件。遇分段升级，先按 §1.3 在对应环境等待，完成 §1.2 再批准。生产批准前对生产库单独核对。确认 GitHub `production` 环境已配置必需审批人。取得发布授权后才可推送符合 `vYYYY.MM.DD-N` 的标签。
 2. GitHub Actions `release`：
    - 构建后端镜像并推送到 `ghcr.io/<github-owner>/kindergarten-server:<tag>`。核对构建输出的仓库与摘要、拉取权限。预发与生产使用同一构建摘要。
    - 构建 admin 静态包（官网不随 tag release 发布，见官网发布 Runbook）；
-   - 自动部署 staging；
+   - 进入预发作业。等待分段升级时，先核对同一制品和数据库状态，再按 §1.3 放行。
    - 等待 `production` 环境人工批准；
    - 生产发布前调用 `snapshot-rds.sh`，确认本次备份任务达到 `Finished`。若实际数据库不支持此脚本，停止发布并先核实备份恢复方案；
    - 执行迁移与基础种子（`seedbase`）、启动 API 并等 `/ready`、再切 admin symlink（顺序不能反）。
@@ -382,7 +395,8 @@ checked_migrate() (
   [[ $target == prod || $target == staging ]] || exit 2
   [[ $(pwd -P) == "/opt/kindergarten/$target" && $digest =~ ^sha256:[0-9a-f]{64}$ ]] || exit 2
   case "$#:$*" in
-    1:status|1:up|2:up-to\ 2[6-9]|2:up-to\ 3[0-2]) ;;
+    1:status|1:deploy-up|2:up-to\ 2[6-9]|2:up-to\ 3[0-2]) ;;
+    2:legacy-step\ 2[45]) set -- up-to "$2" ;;
     *) exit 2 ;;
   esac
   exec 9< .
@@ -390,7 +404,7 @@ checked_migrate() (
   unset KINDERGARTEN_DEPLOY_ENV KINDERGARTEN_ROOT MIGRATE_MYSQL_DSN
   readonly config="/etc/kindergarten/$target/deploy.env"
   [[ -f $config && ! -L $config && $(stat -c '%u:%a' "$config") == "$EUID:600" ]] || exit 2
-  COMPOSE_FILE="$files" DEPLOY_VALIDATE_ONLY=1 bash "$HOME/kindergarten-tools/deploy.sh" "$target" dry-run /nonexistent || exit 1
+  COMPOSE_FILE="$files" DEPLOY_VALIDATE_ONLY=compose bash "$HOME/kindergarten-tools/deploy.sh" "$target" dry-run /nonexistent "$digest" || exit 1
   unset COMPOSE_FILE
   set -a
   . "$config"
@@ -398,7 +412,7 @@ checked_migrate() (
   [[ ${COMPOSE_FILE:-docker-compose.yml} == "$files" && -n ${MIGRATE_MYSQL_DSN:-} ]] || exit 2
   export COMPOSE_FILE="$files" COMPOSE_PATH_SEPARATOR=: IMAGE_DIGEST="$digest"
   docker compose --profile migrate run --rm --pull never --no-deps \
-    --entrypoint /app/kindergarten-migrate migrate "$@" </dev/null
+    --entrypoint /app/kindergarten-migrate migrate -verify-target "$@" </dev/null
 )
 ```
 

@@ -119,19 +119,64 @@ make_compose_stub() {
     cat <<'STUB'
 #!/usr/bin/env bash
 if [ ! -t 0 ]; then cat >/dev/null; fi
+if [[ "$*" == 'compose ps --all --quiet api' ]]; then
+  printf '%s\n' "$*" >> "${QUERY_LOG:-/dev/null}"
+  case ${PROJECT_API:-} in
+    running|stopped) echo project-api-id ;;
+    failure) exit 1 ;;
+  esac
+  exit 0
+fi
+if [[ "$*" == 'ps --all --filter name=fixture-api --format {{.Names}}' ]]; then
+  printf '%s\n' "$*" >> "${QUERY_LOG:-/dev/null}"
+  case ${NAMED_API:-} in
+    running|stopped) echo fixture-api ;;
+    unrelated) echo fixture-api-backup ;;
+    failure) exit 1 ;;
+  esac
+  exit 0
+fi
 if [[ "$*" == 'compose --profile * config --format json' ]]; then
   image="registry.invalid/fixture/kindergarten-server@${IMAGE_DIGEST:?}"
   migrate=$image
+  profile=shared-staging
+  if [[ ${COMPOSE_FILE:-} == *staging-dedicated.yml ]]; then profile=staging; fi
+  profile=${FIXTURE_MINIAPP_PROFILE-$profile}
   case ${DRIFT:-} in
     legacy) image=registry.invalid/fixture/kindergarten-server:latest; migrate=$image ;;
     migrate) migrate="registry.invalid/fixture/kindergarten-server@$OLD_DIGEST" ;;
     after_preflight) if grep -q kindergarten-check-miniapps "$STUB_LOG"; then migrate=legacy:latest; fi ;;
     after_seedbase) if grep -q seedbase "$STUB_LOG"; then image=legacy:latest; fi ;;
+    profile_after_preflight) if grep -q kindergarten-check-miniapps "$STUB_LOG"; then profile=unexpected; fi ;;
+    profile_after_seedbase) if grep -q seedbase "$STUB_LOG"; then profile=unexpected; fi ;;
     empty) exit 0 ;;
     failure) exit 1 ;;
   esac
-  printf '{"services":{"api":{"image":"%s"},"migrate":{"image":"%s","environment":{"MYSQL_DSN":"do-not-log"}},"seedbase":{"image":"%s"}}}\n' \
-    "$image" "$migrate" "$image"
+  export STUB_API_IMAGE="$image" STUB_MIGRATE_IMAGE="$migrate" STUB_PROFILE="$profile"
+  jq -n '
+    def config_mount:
+      {type: "bind", source: "/fixture/app.ini", target: "/etc/kindergarten/app.ini", read_only: true};
+    def app_config: {CONFIG_PATH: config_mount.target};
+    {services: {
+      api: {image: env.STUB_API_IMAGE, container_name: "fixture-api", volumes: [config_mount],
+        environment: (app_config + (if env.STUB_PROFILE != "" then {KINDERGARTEN_MINIAPP_PROFILE: env.STUB_PROFILE} else {} end))},
+      migrate: {image: env.STUB_MIGRATE_IMAGE, volumes: [config_mount],
+        environment: (app_config + {MYSQL_DSN: (env.MIGRATE_MYSQL_DSN // "do-not-log")})},
+      seedbase: {image: env.STUB_API_IMAGE, volumes: [config_mount], environment: app_config}
+    }} |
+    if env.DRIFT == "api_dsn" then .services.api.environment.MYSQL_DSN = "do-not-log"
+    elif env.DRIFT == "seedbase_dsn" then .services.seedbase.environment.MYSQL_DSN = null
+    elif env.DRIFT == "migrate_dsn_missing" then del(.services.migrate.environment.MYSQL_DSN)
+    elif env.DRIFT == "migrate_dsn_different" then .services.migrate.environment.MYSQL_DSN = "do-not-log"
+    elif env.DRIFT == "migrate_source" then .services.migrate.volumes[0].source = "/fixture/other.ini"
+    elif env.DRIFT == "api_target" then .services.api.volumes[0].target = "/etc/other/app.ini"
+    elif env.DRIFT == "seedbase_target" then .services.seedbase.volumes[0].target = "/etc/other/app.ini"
+    elif env.DRIFT == "seedbase_writable" then .services.seedbase.volumes[0].read_only = false
+    elif env.DRIFT == "migrate_mount_type" then .services.migrate.volumes[0].type = "volume"
+    elif env.DRIFT == "api_path" then .services.api.environment.CONFIG_PATH = "/etc/other/app.ini"
+    elif env.DRIFT == "migrate_path_missing" then del(.services.migrate.environment.CONFIG_PATH)
+    else . end
+  '
   exit 0
 fi
 STUB

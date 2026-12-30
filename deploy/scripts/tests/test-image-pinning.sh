@@ -64,7 +64,7 @@ deploy "$DIGEST"
 assert_rc 0
 assert_output_contains 'deploy ok: staging candidate'
 assert_log_contains "compose run --rm --pull missing --no-deps --entrypoint /app/kindergarten-check-miniapps api staging digest=$DIGEST"
-assert_log_contains "compose --profile migrate run --rm --pull never migrate digest=$DIGEST"
+assert_log_contains "compose --profile migrate run --rm --pull never --entrypoint /app/kindergarten-migrate migrate deploy-up digest=$DIGEST"
 assert_log_contains "compose run --rm --pull never seedbase digest=$DIGEST"
 assert_log_contains "compose up -d --pull never --no-build api digest=$DIGEST"
 assert_log_absent "compose pull"

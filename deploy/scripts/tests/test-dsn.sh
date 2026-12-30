@@ -104,7 +104,7 @@ write_valid_deploy_env "$KINDERGARTEN_DEPLOY_ENV" "DEPLOY_TEST_MARKER=1"
 run_capture bash "$scripts_dir/deploy.sh" staging "$tag" "$admin_tar" "$DIGEST" "$website_tar"
 assert_rc 0
 assert_output_contains "deploy ok: staging $tag"
-assert_log_contains "compose --profile migrate run --rm --pull never migrate"
+assert_log_contains "compose --profile migrate run --rm --pull never --entrypoint /app/kindergarten-migrate migrate deploy-up"
 assert_log_contains "compose run --rm --pull never seedbase"
 assert_log_contains "compose up -d --pull never --no-build api"
 assert_file_content "$root/.current_tag" "$tag"

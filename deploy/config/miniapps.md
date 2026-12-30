@@ -58,6 +58,7 @@ export CLIENTS_RELEASE_DIRECTORY=/run/kindergarten/releases
 
 ## 放行边界
 
-- `DEPLOY_VALIDATE_ONLY=1` 仅检查部署变量及 Compose 文件选择。正常部署在迁移前、手动回滚在切静态文件前、自动回滚在尝试启动旧版前，用目标镜像的 `/app/kindergarten-check-miniapps` 校验配置。它不会连数据库、启动后台任务或访问微信。
+- `DEPLOY_VALIDATE_ONLY=1` 仅检查部署变量及 Compose 文件选择。手动执行迁移前按[部署手册 §7](../../docs/runbook/deployment.md#7-常用命令)使用 `DEPLOY_VALIDATE_ONLY=compose` 及已核准的摘要，校验实际渲染的通道、镜像和只读配置挂载。两个模式都不会启动服务。
+- 首次部署会核对同一 Compose 项目和同名 API 容器。已有实例缺记录时停止。自动部署先核对旧摘要的预检能力，再显式运行 `deploy-up`，不会采信旧模板中直接升级的默认命令。旧站首次切换与分段操作按[部署手册 §1.2–1.3](../../docs/runbook/deployment.md)执行。正常部署在迁移前、手动回滚在切静态文件前、自动回滚在尝试启动旧版前，用目标镜像的 `/app/kindergarten-check-miniapps` 校验配置。它不会连数据库、启动后台任务或访问微信。
 - 专属目录可以先于应用登记就绪。预检不逐个打开应用文件，损坏的单园记录由服务端逐应用拒绝。生产仍需查验未启用共享应用、密钥版本、审核发布、兼容矩阵和园所开放状态。旧版不具备专属能力时禁止回滚，保留隔离与审计。
-- 离线回归在仓库根目录执行 `python -I deploy/scripts/tests/miniapp_compose.py` 和 `bash deploy/scripts/tests/run.sh`，在 server 下执行 `go test ./internal/config ./cmd/checkminiapps`。前者仅解析临时合成环境，脚本测试替换所有外部调用。通过不等同真实主机、真实微信或真机验收。
+- 离线回归在仓库根目录执行 `python -I deploy/scripts/tests/miniapp_compose.py` 和 `bash deploy/scripts/tests/run.sh`，在 server 下执行 `go test ./internal/config ./cmd/checkminiapps ./cmd/migrate`。前者仅解析临时合成环境，脚本测试替换所有外部调用。通过不等同真实主机、真实微信或真机验收。

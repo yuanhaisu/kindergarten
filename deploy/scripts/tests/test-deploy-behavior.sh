@@ -115,8 +115,8 @@ case_success_order() {
   assert_output_contains "deploy ok: staging $TAG"
 
   assert_before "docker digest=$DIGEST compose run --rm --pull missing --no-deps --entrypoint /app/kindergarten-check-miniapps api staging" \
-    "docker digest=$DIGEST compose --profile migrate run --rm --pull never migrate"
-  assert_before "docker digest=$DIGEST compose --profile migrate run --rm --pull never migrate" \
+    "docker digest=$DIGEST compose --profile migrate run --rm --pull never --entrypoint /app/kindergarten-migrate migrate deploy-up"
+  assert_before "docker digest=$DIGEST compose --profile migrate run --rm --pull never --entrypoint /app/kindergarten-migrate migrate deploy-up" \
     "docker digest=$DIGEST compose run --rm --pull never seedbase"
   assert_log_absent "compose pull"
   assert_before "docker digest=$DIGEST compose run --rm --pull never seedbase" \
@@ -273,13 +273,13 @@ case_migrate_failure() {
   make_release_tars
   write_deploy_env
   export KINDERGARTEN_ROOT="$root"
-  export DOCKER_FAIL_WHEN="compose --profile migrate run --rm --pull never migrate"
+  export DOCKER_FAIL_WHEN="compose --profile migrate run --rm --pull never --entrypoint /app/kindergarten-migrate migrate deploy-up"
   export DOCKER_FAIL_DIGEST="$DIGEST"
 
   run_capture bash "$scripts_dir/deploy.sh" staging "$TAG" "$admin_tar" "$DIGEST" "$website_tar"
 
   assert_rc 1
-  assert_log_contains "docker digest=$DIGEST compose --profile migrate run --rm --pull never migrate"
+  assert_log_contains "docker digest=$DIGEST compose --profile migrate run --rm --pull never --entrypoint /app/kindergarten-migrate migrate deploy-up"
   assert_log_absent "seedbase"
   assert_log_absent "compose pull api"
   assert_log_absent "compose up -d --pull never --no-build api"
@@ -310,7 +310,7 @@ case_seedbase_failure() {
   run_capture bash "$scripts_dir/deploy.sh" staging "$TAG" "$admin_tar" "$DIGEST" "$website_tar"
 
   assert_rc 1
-  assert_log_contains "docker digest=$DIGEST compose --profile migrate run --rm --pull never migrate"
+  assert_log_contains "docker digest=$DIGEST compose --profile migrate run --rm --pull never --entrypoint /app/kindergarten-migrate migrate deploy-up"
   assert_log_contains "docker digest=$DIGEST compose run --rm --pull never seedbase"
   assert_log_absent "compose pull api"
   assert_log_absent "compose up -d --pull never --no-build api"

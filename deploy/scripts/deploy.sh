@@ -70,13 +70,60 @@ if [[ -n $requested_compose && $requested_compose != "$COMPOSE_FILE" ]]; then
   exit 2
 fi
 case "$env:$COMPOSE_FILE" in
-  prod:docker-compose.yml|staging:docker-compose.yml|staging:docker-compose.yml:docker-compose.staging-dedicated.yml) ;;
+  prod:docker-compose.yml) readonly miniapp_profile=production ;;
+  staging:docker-compose.yml) readonly miniapp_profile=shared-staging ;;
+  staging:docker-compose.yml:docker-compose.staging-dedicated.yml) readonly miniapp_profile=staging ;;
   *) echo "invalid Compose selection for deployment target" >&2; exit 2 ;;
 esac
+
+# 只输出核对后的 API 容器名，配置和凭据不会进入诊断。
+verified_api_name() {
+  local -x IMAGE_DIGEST=$1
+  if ! docker compose --profile '*' config --format json </dev/null 2>/dev/null |
+      jq -ers --arg digest "$IMAGE_DIGEST" --arg profile "$miniapp_profile" '
+        def app_mount($target):
+          [.volumes[]? | select(.target == $target)] |
+          if length == 1 then .[0] else null end;
+
+        def same_app_config:
+          .api.environment.CONFIG_PATH as $target |
+          (.api | app_mount($target) | .source) as $source |
+          ($target | startswith("/") and endswith("/app.ini")) and
+          ($source | startswith("/")) and
+          all(.api, .migrate, .seedbase;
+            .environment.CONFIG_PATH == $target and
+            (app_mount($target) | .type == "bind" and .source == $source and .read_only == true));
+
+        if length == 1 and (
+          .[0].services |
+          .api.environment.KINDERGARTEN_MINIAPP_PROFILE == $profile and
+          (.api.environment | has("MYSQL_DSN") | not) and
+          (.seedbase.environment | has("MYSQL_DSN") | not) and
+          .migrate.environment.MYSQL_DSN == env.MIGRATE_MYSQL_DSN and
+          same_app_config and
+          ([.api, .migrate, .seedbase] |
+            .[0].image as $image |
+            ($image | endswith("/kindergarten-server@" + $digest)) and
+            all(.[]; .image == $image and .build == null))
+        ) then .[0].services.api.container_name // "" else false end
+      ' 2>/dev/null; then
+    echo "!! Compose must use the verified image, API miniapp profile $miniapp_profile and verified app.ini and migration settings" >&2
+    return 1
+  fi
+}
 
 # 只做配置校验（runbook 的发布前 dry validation）：不要求静态包，也不动容器。
 if [ "${DEPLOY_VALIDATE_ONLY:-}" = "1" ]; then
   echo "==> deploy env validation OK: $deploy_env COMPOSE_FILE=$COMPOSE_FILE"
+  exit 0
+fi
+
+# 手工迁移持有同一把目录锁。这里只核对渲染后的配置，既不拉取镜像也不运行服务。
+if [[ ${DEPLOY_VALIDATE_ONLY:-} == compose ]]; then
+  [[ $# == 4 && $release_digest =~ ^sha256:[0-9a-f]{64}$ ]] || exit 2
+  cd "$root"
+  verified_api_name "$release_digest" >/dev/null || exit 1
+  echo "==> Compose migration settings verified"
   exit 0
 fi
 
@@ -129,21 +176,28 @@ recorded_digest() {
   printf '%s\n' "$digest"
 }
 
-# 旧主机上的 Compose 可能仍引用标签。每一步均核对生效的三项服务，不输出配置。
 pinned_compose() {
   local -x IMAGE_DIGEST=$1
   shift
-  if ! docker compose --profile '*' config --format json </dev/null 2>/dev/null |
-      jq -es --arg digest "$IMAGE_DIGEST" '
-        length == 1 and (.[0].services | [.api, .migrate, .seedbase] |
-          .[0].image as $image |
-          ($image | endswith("/kindergarten-server@" + $digest)) and
-          all(.[]; .image == $image and .build == null))
-      ' >/dev/null 2>&1; then
-    echo "!! Compose must pin api, migrate and seedbase to the verified image" >&2
+  verified_api_name "$IMAGE_DIGEST" >/dev/null || return 1
+  docker compose "$@" </dev/null
+}
+
+# api 服务标签和主机上的同名容器各自都可能代表未记账的旧站。
+require_empty_api() {
+  local -x IMAGE_DIGEST=$release_digest
+  local api_name project_api name_matches
+  api_name=$(verified_api_name "$IMAGE_DIGEST") || return 1
+  if [[ ! $api_name =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] ||
+     ! project_api=$(docker compose ps --all --quiet api </dev/null 2>/dev/null) ||
+     ! name_matches=$(docker ps --all --filter "name=$api_name" --format '{{.Names}}' </dev/null 2>/dev/null); then
+    echo "!! could not verify the absence of an existing API container" >&2
     return 1
   fi
-  docker compose "$@" </dev/null
+  if [[ -n $project_api ]] || grep -Fxq -- "$api_name" <<< "$name_matches"; then
+    echo "!! missing current version for existing API container" >&2
+    return 1
+  fi
 }
 
 check_miniapps() {
@@ -163,6 +217,8 @@ if [[ -e .current_tag ]]; then
 elif [[ -e admin/current || -L admin/current ]]; then
   echo "!! missing current version for existing site" >&2
   exit 1
+else
+  require_empty_api
 fi
 
 # 发布前检查旧站升级前提及同名版本。只在 API 与静态切换均通过后提交记录。
@@ -270,8 +326,16 @@ if [[ -e $record || -L $record || -e admin/releases/$tag || -L admin/releases/$t
   exit 1
 fi
 
+if [[ -n $prev_digest ]]; then
+  echo "==> previous miniapp preflight ($env $prev_tag)"
+  if ! check_miniapps "$prev_digest"; then
+    echo "!! previous API failed miniapp preflight; refusing deployment" >&2
+    exit 1
+  fi
+fi
+
 echo "==> migrate ($env $tag)"
-pinned_compose "$release_digest" --profile migrate run --rm --pull never migrate
+pinned_compose "$release_digest" --profile migrate run --rm --pull never --entrypoint /app/kindergarten-migrate migrate deploy-up
 
 # 幂等基础种子使用 app.ini 中的 DML 账号，不挂载专属密钥、发行证据或迁移账号。
 echo "==> seedbase ($env $tag)"
