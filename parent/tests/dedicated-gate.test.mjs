@@ -70,13 +70,18 @@ test("混合家庭和只读多孩选相册时复查名单，不调用首页切�
 })
 
 test("仅相册账号不能调用园所列表核验扫码，明确返回本园后才读取名单", async () => {
-  const { session, calls, gate } = fixture({ list: [{ id: 7, album_read_only: true }] })
-  session.acceptLogin({ ...active, album_read_only: true })
+  const { session, api, calls, gate } = fixture({ list: [{ id: 7, album_read_only: true }] })
+  session.acceptLogin({ ...active, token: "old", album_read_only: true })
+  api.silentLogin = async () => {
+    calls.push("login")
+    session.acceptLogin({ ...active, album_read_only: true })
+  }
   session.beginEntry({ query: { scene: "kg_abc123&t=3" } })
   assert.deepEqual(await gate.open(), { stage: "entry" })
-  assert.deepEqual(calls, ["consent"])
+  assert.deepEqual(calls, ["login", "consent"])
   session.entry.clear()
   assert.equal((await gate.open()).url, "/pages/album/index?student_id=7")
+  assert.deepEqual(calls, ["login", "consent", "consent", "students"])
 })
 
 test("待绑定先同意，收到正式身份后再核实本园和名单，只有一个孩子直接进入分享任务", async () => {
@@ -188,6 +193,66 @@ function priorAlbumSelection() {
 }
 
 const mixedFamily = [{ id: 7, name: "甲", album_read_only: true }, { id: 8, name: "乙" }]
+const taskCard = { path: "pages/tasks/detail", query: { id: "34" } }
+
+test("相册只读的普通入口、坏任务入口和混合家庭的相册选择均沿用正常门禁", async () => {
+  const child = mixedFamily[0]
+  const onlyAlbum = fixture({ list: [child] })
+  onlyAlbum.session.acceptLogin({ ...active, album_read_only: true })
+  onlyAlbum.session.restoreStudents([child])
+  onlyAlbum.session.beginEntry({ ...taskCard, referrerInfo: { appId: "other" } })
+  assert.equal((await onlyAlbum.gate.open()).stage, "entry")
+  assert.deepEqual(onlyAlbum.calls, [])
+  onlyAlbum.session.beginEntry({ path: "pages/index/index" })
+  assert.deepEqual(await onlyAlbum.gate.open(), { stage: "ready", url: "/pages/album/index?student_id=7" })
+  assert.deepEqual(onlyAlbum.calls, ["consent", "students"])
+
+  const mixed = fixture({ list: mixedFamily, storage: priorAlbumSelection() })
+  mixed.session.acceptLogin(active)
+  assert.equal(mixed.session.restoreStudents(mixedFamily), 7)
+  mixed.session.beginEntry(taskCard)
+  assert.equal((await mixed.gate.open()).stage, "choose")
+  assert.deepEqual(mixed.calls, ["consent", "students"])
+})
+
+test("热开任务换码失败不恢复旧身份，主动重试保留任务与同账号的重选义务", async () => {
+  const { session, api, gate, calls } = fixture({ list: [mixedFamily[1]] })
+  session.acceptLogin({ ...active, token: "old", refresh_token: "old-next", album_read_only: true })
+  session.restoreStudents([mixedFamily[0]])
+  session.forgetStudent()
+  const login = api.silentLogin
+  api.silentLogin = async () => { calls.push("unavailable"); throw { code: 50300 } }
+  session.beginEntry(taskCard)
+  await assert.rejects(gate.open(), { code: 50300 })
+  assert.deepEqual(calls, ["unavailable"])
+  assert.equal(session.token, "")
+  assert.equal(session.refreshToken, "")
+  assert.equal(session.user, null)
+  assert.equal(session.entry.taskId, 34)
+
+  api.silentLogin = login
+  const step = await gate.open()
+  assert.equal(step.stage, "choose")
+  assert.deepEqual(step.students.map(child => child.id), [8])
+  assert.deepEqual(calls, ["unavailable", "login", "consent", "students"])
+  assert.deepEqual(await gate.choose(8), { stage: "ready", url: "/pages/tasks/detail?id=34" })
+})
+
+test("热开分享任务换到另一微信身份时，只能恢复该账号重新核验的孩子", async () => {
+  const { session, api, gate } = fixture({ list: [{ id: 99 }] })
+  session.acceptLogin({ ...active, token: "old", album_read_only: true })
+  session.restoreStudents([mixedFamily[0]])
+  session.forgetStudent()
+  session.cache.setStorageSync("old-album", { id: 7 })
+  api.silentLogin = async () => session.acceptLogin({ ...active, user: { ...active.user, id: 99 } })
+
+  session.beginEntry(taskCard)
+  assert.equal(session.cache.getStorageSync("old-album"), undefined)
+  assert.deepEqual(await gate.open(), { stage: "ready", url: "/pages/tasks/detail?id=34" })
+  assert.equal(session.user.id, 99)
+  assert.equal(session.studentId, 99)
+  assert.equal(session.canChoose(7), false)
+})
 
 test("未收到旧会话失效通知的冷启动，仍可从普通入口恢复只读相册", async () => {
   const { session, gate } = fixture({ list: mixedFamily, storage: priorAlbumSelection() })

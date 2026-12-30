@@ -13,6 +13,7 @@ import { takePendingRoute, resumePendingRoute } from "../src/utils/pendingRoute.
 import { createParentSession } from "../src/utils/dedicatedSession.mjs"
 import { createParentGate } from "../src/utils/dedicatedGate.mjs"
 import { toPhoneBindError } from "../src/utils/authErrors.mjs"
+import { parentHttp } from "./dedicated-fixture.mjs"
 
 const vueBindings = Object.fromEntries(
   Object.entries(vue).filter(([key]) => /^[A-Za-z_$][\w$]*$/.test(key))
@@ -453,7 +454,7 @@ test("onLoad 已登录时保持同意优先、非家长回首页与待回跳恢�
   assert.deepEqual(parentHome.navigations.at(-1), ["reLaunch", { url: "/pages/index/index" }])
 })
 
-function dedicatedLogin(t, { bound = true, consent = true, valid = true, navigate, bind } = {}) {
+function dedicatedLogin(t, { bound = true, consent = true, valid = true, navigate, bind, api = {} } = {}) {
   const app = { role: "parent", app_id: "demo", environment: "staging", kindergarten_id: 17, release_version: "2.0" }
   const session = createParentSession(app, {}, () => ({ appId: valid ? "demo" : "wrong", envVersion: "trial" }))
   session.beginEntry({ path: "pages/tasks/detail", query: { id: "8" } })
@@ -469,10 +470,91 @@ function dedicatedLogin(t, { bound = true, consent = true, valid = true, navigat
       parentSession: session, school: { name: "示例甲园", logo: "/static/dedicated/logo.png", color: "#173220" },
       getConsentStatus: async () => ({ data: { consented: consent, policy_version: "v1" } }),
       bindParentPhone: bind || (() => assert.fail()), fetchMyKindergartens: () => assert.fail(), switchStudent: () => assert.fail(),
-      fetchStudents: async () => ({ data: { list: [{ id: 7 }] } })
+      fetchStudents: async () => ({ data: { list: [{ id: 7 }] } }),
+      ...api
     }
   })
-  return { ...h, session, signed: () => signed }
+  return { ...h, app, session, signed: () => signed }
+}
+
+for (const reason of ["断网", "热入口", "凭证失效"]) {
+  test(`${reason}且首次回登录失败，撤下登录页名册并忽略上一入口的选人操作`, async t => {
+    const list = [{ id: 7, name: "示例幼儿甲", class_name: "星星班" }, { id: 8, name: "示例幼儿乙", class_name: "月亮班" }]
+    const switchResult = deferred()
+    const switches = []
+    const h = dedicatedLogin(t, {
+      navigate(options) { options.fail?.() },
+      api: {
+        fetchStudents: async () => ({ data: { list } }),
+        switchStudent: async id => {
+          switches.push(id)
+          if (reason === "断网") return switchResult.promise
+          return { data: { current_student: list.find(child => child.id === id) } }
+        },
+        fetchTaskDetail: async () => { throw { code: 40300 } }
+      }
+    })
+    await h.load()
+    if (reason === "热入口") {
+      await h.api.pickStudent(7)
+      assert.match(await h.render(), /重新选择孩子.*示例幼儿乙.*月亮班.*返回任务列表/s)
+    } else {
+      assert.match(await h.render(), /示例幼儿甲.*星星班.*示例幼儿乙.*月亮班/s)
+    }
+    const late = reason === "断网" ? h.api.pickStudent(7) : null
+    if (reason === "凭证失效") {
+      const http = parentHttp(h.app, h.session, {
+        request({ success }) { success({ statusCode: 401, data: { code: 40100 } }) }, reLaunch: uni.reLaunch
+      })
+      await assert.rejects(http.fetchStudents(), { code: 40100 })
+    } else {
+      if (reason === "断网") h.session.clear({ interrupted: true })
+      else h.session.beginEntry({ path: "pages/tasks/detail", query: { id: "18" } })
+      h.session.redirectToAuth(uni)
+    }
+    if (late) {
+      switchResult.resolve({ data: { current_student: list[0] } })
+      await late
+    }
+    assert.doesNotMatch(await h.render(), /示例幼儿|星星班|月亮班|返回任务列表|child-choice/)
+    await h.api.pickStudent(8)
+    if (reason === "热入口") await h.api.runGate(h.api.gate.returnToTasks, "task-choice")
+    const html = await h.render()
+    assert.doesNotMatch(html, /示例幼儿|星星班|月亮班|返回任务列表|child-choice|error-strip/)
+    assert.match(html, /微信一键登录/)
+    assert.deepEqual(switches, reason === "凭证失效" ? [] : [7])
+    assert.deepEqual(h.navigations.map(([, { url }]) => url), ["/pages/auth/login"])
+    assert.equal(h.session.entry.taskId, reason === "热入口" ? 18 : null)
+    if (reason === "凭证失效") {
+      list.splice(0, list.length, { id: 9, name: "重新核验的孩子" })
+      h.api.toggleAgreed()
+      await h.api.handleLogin()
+      assert.match(await h.render(), /重新核验的孩子/)
+      assert.equal(h.session.studentId, null)
+      assert.equal(h.signed(), 2)
+      h.session.clear({ interrupted: true })
+      assert.doesNotMatch(await h.render(), /重新核验的孩子|child-choice/)
+    }
+  })
+}
+
+for (const [stage, list] of [
+  ["选人", [{ id: 7, name: "示例幼儿甲" }, { id: 8, name: "示例幼儿乙" }]],
+  ["落地", [{ id: 7, name: "示例幼儿甲" }]]
+]) {
+  test(`名册核对完成但登录页尚未${stage}时失效，旧结果不能展示或导航`, async t => {
+    const response = deferred()
+    const h = dedicatedLogin(t, { api: { fetchStudents: () => response.promise } })
+    const load = h.load()
+    await flush()
+    response.resolve({ data: { list } })
+    queueMicrotask(() => h.session.clear({ interrupted: true }))
+    await load
+    const html = await h.render()
+    assert.doesNotMatch(html, /示例幼儿|child-choice/)
+    assert.match(html, /微信一键登录/)
+    assert.deepEqual(h.navigations, [])
+  })
 }
 
 test("错包首帧不显示其他园名、园标或微信入口，核验前不取微信码", async t => {

@@ -36,6 +36,7 @@ const gate = parentSession && createParentGate(parentSession, {
 const stage = ref("login")
 const children = ref([])
 const verifiedSchool = ref(null)
+let stopGateView
 
 // 不等到 onLoad 或点击时再判断，避免错包的首帧显示园名和登录按钮。
 if (gate) {
@@ -47,14 +48,33 @@ if (gate) {
   }
 }
 
-async function runGate(action) {
-  if (loading.value || loginError.value?.terminal) return
+function showGateStage(next, students = []) {
+  stage.value = next
+  children.value = students
+  stopGateView?.()
+  // 会话撤销时登录页可能仍在原页面栈，名单和旧操作须先消失。
+  stopGateView = parentSession.onSessionInvalidated(() => {
+    stage.value = "login"
+    children.value = []
+    agreed.value = false
+    consentError.value = ""
+    loginError.value = null
+  })
+}
+
+async function runGate(action, fromStage) {
+  if (loading.value || loginError.value?.terminal || (fromStage && stage.value !== fromStage)) return
   loading.value = true
   loginError.value = null
+  const version = parentSession.version
   try {
     const result = await action()
-    stage.value = result.stage
-    children.value = result.students || []
+    // 门禁核对完成与页面接收结果之间，也可能发生断网或新入口。
+    if (["choose", "task-choice", "phone", "empty", "ready"].includes(result.stage) && !parentSession.consented) return
+    if (result.students?.some(child => !parentSession.canChoose(child.id))) return
+    if (result.stage === "ready" && !parentSession.studentId) return
+    if (result.stage === "consent" && !parentSession.token) return
+    showGateStage(result.stage, result.students)
     if (result.stage === "consent" || result.stage === "ready") {
       await gate.navigate(result, options => uni.reLaunch(options))
     }
@@ -65,25 +85,23 @@ async function runGate(action) {
       loginError.value = { title: "协议版本不符", detail: "请更新小程序后重新打开", terminal: true }
     }
   } catch (err) {
-    if (err?.code === "SESSION_CHANGED" || err?.code === 40100) {
-      // 已有会话失效由请求层跳转；首次登录换码失败留在当前页面。
-      if (err?.code === "SESSION_CHANGED" || stage.value !== "login") return
-    }
+    // 已有会话失效由请求层跳转；首次登录换码失败留在当前页面。
+    if (err?.code === "SESSION_CHANGED" || (err?.code === 40100 && parentSession.version !== version)) return
     if (err?.code === "INVALID_APP") verifiedSchool.value = null
     if (err?.code === "NAVIGATION_FAILED") {
-      stage.value = "retry"
+      showGateStage("retry")
       loginError.value = { title: "页面打开失败", detail: "请重新核对后继续。" }
     } else if (err?.code === 40033) {
-      stage.value = "entry"
+      showGateStage("entry")
     } else if (gate.canRetryBinding()) {
-      stage.value = "retry-binding"
+      showGateStage("retry-binding")
       loginError.value = { title: "暂未收到绑定结果", detail: "请再次确认刚才的绑定" }
     } else if (!parentSession.bound && ["phone", "retry-binding"].includes(stage.value)) {
-      stage.value = "phone"
+      showGateStage("phone")
       const issue = toPhoneBindError(err)
       loginError.value = { title: "暂时无法绑定", detail: issue.kind === "error" ? "请稍后重试" : issue.message, terminal: issue.kind === "identity-conflict" }
     } else {
-      stage.value = "retry"
+      showGateStage("retry")
       loginError.value = toLoginError(err)
     }
   } finally {
@@ -92,6 +110,7 @@ async function runGate(action) {
 }
 
 function authorizePhone(event) {
+  if (stage.value !== "phone" || loading.value) return
   const code = event?.detail?.code
   if (!code) {
     loginError.value = { title: "未获取微信手机号", detail: "请重新授权园所登记的手机号" }
@@ -101,12 +120,18 @@ function authorizePhone(event) {
 }
 
 function pickStudent(id) {
+  if (!children.value.some(child => child.id === id)) return
   return runGate(() => gate.choose(id))
 }
 
 function returnToSchool() {
+  if (stage.value !== "entry" || loading.value) return
   parentSession.entry.clear()
   return runGate(gate.open)
+}
+
+function recheck() {
+  if (["empty", "retry", "check-binding"].includes(stage.value)) return runGate(gate.open)
 }
 
 // 一颗按钮承载三态文案：空闲 / 登录中 / 失败后重试
@@ -188,7 +213,10 @@ onLoad(async () => {
   }
   if (!resumePendingRoute()) uni.reLaunch({ url: "/pages/index/index" })
 })
-onUnload(() => gate?.dispose())
+onUnload(() => {
+  stopGateView?.()
+  gate?.dispose()
+})
 </script>
 
 <template>
@@ -228,7 +256,7 @@ onUnload(() => gate?.dispose())
             <text>{{ child.name || "孩子" }}</text>
             <text class="child-class">{{ child.album_read_only ? "班级相册只读" : child.class_name }}</text>
           </button>
-          <DnaButton v-if="stage === 'task-choice'" type="ghost" size="md" :disabled="loading" @click="runGate(gate.returnToTasks)">
+          <DnaButton v-if="stage === 'task-choice'" type="ghost" size="md" :disabled="loading" @click="runGate(gate.returnToTasks, 'task-choice')">
             返回任务列表
           </DnaButton>
         </view>
@@ -240,10 +268,10 @@ onUnload(() => gate?.dispose())
         <view v-else-if="stage === 'empty'">
           <text class="gate-title">还没有关联的孩子</text>
           <text class="gate-note">请联系园所管理员核实孩子与家长的关系。</text>
-          <DnaButton size="lg" pill @click="runGate(gate.open)">重新查看</DnaButton>
+          <DnaButton size="lg" pill @click="recheck">重新查看</DnaButton>
         </view>
-        <DnaButton v-else-if="stage === 'retry-binding'" size="lg" pill @click="runGate(gate.retryBinding)">确认绑定结果</DnaButton>
-        <DnaButton v-else-if="stage === 'retry' || stage === 'check-binding'" size="lg" pill @click="runGate(gate.open)">重新核对</DnaButton>
+        <DnaButton v-else-if="stage === 'retry-binding'" size="lg" pill @click="runGate(gate.retryBinding, 'retry-binding')">确认绑定结果</DnaButton>
+        <DnaButton v-else-if="stage === 'retry' || stage === 'check-binding'" size="lg" pill @click="recheck">重新核对</DnaButton>
         <template v-else-if="stage === 'login'">
         <DnaButton
           class="login-button"

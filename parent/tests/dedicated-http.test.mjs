@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import { createParentGate } from "../src/utils/dedicatedGate.mjs"
 import { createParentSession } from "../src/utils/dedicatedSession.mjs"
 import { prepareParentRequest, checkParentResponse } from "../src/utils/dedicatedRequest.mjs"
 import { parentHttp, parentPageSession } from "./dedicated-fixture.mjs"
@@ -170,6 +171,80 @@ test("专属请求只认本园会话，不能读取共享首页的待重选状�
   assert.deepEqual(reads, [])
   assert.deepEqual(c.routes, [])
 })
+
+for (const [entry, options] of [
+  ["分享任务卡", { path: "pages/tasks/detail", query: { id: "34" } }],
+  ["本园任务码", { query: { scene: "kg_abc123&t=34" } }]
+]) {
+  test(`只读相册家庭新增在读同胞后热开${entry}，重新验证并由家长选人后落地`, async () => {
+    const app = { role: "parent", app_id: "demo", environment: "staging", release_version: "2.0", kindergarten_id: 17 }
+    const session = createParentSession(app, {}, () => ({ appId: "demo", envVersion: "develop" }))
+    const user = { id: 30, roles: [{ role: "parent", kindergarten_id: 17 }] }
+    const album = { id: 7, name: "甲", album_read_only: true }
+    const sibling = { id: 8, name: "乙" }
+    session.acceptLogin({ user, token: "album", refresh_token: "album-next", album_read_only: true, current_policy_version: "v1" })
+    session.setConsent(true)
+    session.restoreStudents([album])
+    assert.equal(session.albumEntry, "/pages/album/index?student_id=7")
+    const login = { user, token: "fresh", refresh_token: "fresh-next", current_policy_version: "v1" }
+    const replies = {
+      "/api/auth/login/wechat": login,
+      "/api/common/consent": { consented: true, policy_version: "v1" },
+      "/api/common/user/kindergartens": [{ kindergarten_id: 17, public_code: "abc123" }],
+      "/api/parent/students": { list: [album, sibling] },
+      "/api/parent/home/switch-student": { current_student: sibling }
+    }
+    const requests = []
+    const redirects = []
+    let pendingAlbum
+    const http = parentHttp(app, session, {
+      request(options) {
+        requests.push(options)
+        const { url, header, success } = options
+        if (url === "/api/parent/class-albums/3") {
+          assert.equal(header.Authorization, "Bearer album")
+          pendingAlbum = success
+          return
+        }
+        // 服务端按最新关系重建证明，已失效的只读会话连同意状态也读不到。
+        if (header.Authorization === "Bearer album") return success({ statusCode: 401, data: { code: 40100 } })
+        assert.equal(header.Authorization, url === "/api/auth/login/wechat" ? undefined : "Bearer fresh")
+        assert.ok(Object.hasOwn(replies, url), `unexpected request to ${url}`)
+        success({ statusCode: 200, data: { code: 0, data: replies[url] } })
+      },
+      reLaunch({ url, complete }) { redirects.push(url); complete() }
+    })
+    const gate = createParentGate(session, {
+      async silentLogin() {
+        const { data } = await http.rawRequest({ url: "/auth/login/wechat", method: "POST",
+          data: { ...session.loginIdentity(), role: "parent", code: "once" } })
+        session.acceptLogin(data)
+      },
+      getConsentStatus: () => http.requestWithAuth({ url: "/common/consent" }),
+      fetchMyKindergartens: () => http.requestWithAuth({ url: "/common/user/kindergartens" }),
+      fetchStudents: http.fetchStudents,
+      switchStudent: id => http.requestWithAuth({ url: "/parent/home/switch-student", method: "PUT", data: { student_id: id } })
+    })
+
+    const oldAlbum = http.requestWithAuth({ url: "/parent/class-albums/3" })
+    session.beginEntry(options)
+    const step = await gate.open()
+    pendingAlbum({ statusCode: 401, data: { code: 40100 } })
+    await assert.rejects(oldAlbum, { code: "SESSION_CHANGED" })
+    assert.equal(step.stage, "choose")
+    assert.deepEqual(step.students.map(child => child.id), [8])
+    assert.equal(session.studentId, null)
+    assert.equal(session.entry.taskId, 34)
+    await assert.rejects(gate.choose(7))
+    assert.deepEqual(requests.map(request => request.url), [
+      "/api/parent/class-albums/3", "/api/auth/login/wechat", "/api/common/consent",
+      ...(options.query.scene ? ["/api/common/user/kindergartens"] : []), "/api/parent/students"
+    ])
+    assert.deepEqual(await gate.choose(8), { stage: "ready", url: "/pages/tasks/detail?id=34" })
+    assert.deepEqual(requests.at(-1).data, { student_id: 8 })
+    assert.deepEqual(redirects, [])
+  })
+}
 
 test("已绑定但尚在选人时被撤权，重登只剩一名孩子也不能代选，旧任务不跨会话恢复", async () => {
   for (const savedAlbum of [false, true]) {
