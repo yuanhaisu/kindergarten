@@ -1,11 +1,7 @@
 import { lstatSync } from 'node:fs'
-import { join } from 'node:path'
-import { check, preflight, record, roles, version } from './config.mjs'
-import { checkCompatibility, checkReceipt } from './issuance.mjs'
+import { check, preflight, roles, version } from './config.mjs'
+import { checkCompatibility, checkReceipt, readLiveSnapshot } from './issuance.mjs'
 import { history, verifyArchived } from './store.mjs'
-
-const liveFields = ['kindergarten_id', 'environment', 'revision',
-  ...roles.flatMap(role => ['app_id', 'version', 'build_sha256', 'rollback_version'].map(key => role + '_' + key))]
 
 // 只读对照平台记录、受控目录和本地包。任何结果都不改变服务器状态。
 export function checkRollback(options) {
@@ -13,11 +9,9 @@ export function checkRollback(options) {
   check(roles.includes(role) && version(target), '回退角色或目标版本无效')
   const { pair } = preflight(options)
   const { kindergarten_id, environment } = pair
-  const live = record(join(registry, environment + '-' + kindergarten_id + '.live.json'), liveFields)
-  check(Number.isSafeInteger(live.revision) && live.revision >= pair.revision &&
-    live.kindergarten_id === kindergarten_id && live.environment === environment &&
-    roles.every(r => live[r + '_app_id'] === pair[r + '_app_id'] && live[r + '_version'] === pair[r + '_version'] &&
-      /^[0-9a-f]{64}$/.test(live[r + '_build_sha256'])), '现行版本或配对与快照不符')
+  const live = readLiveSnapshot(registry, pair)
+  check(live.revision >= pair.revision && roles.every(r => live[r + '_version'] === pair[r + '_version']),
+    '现行版本或配对与快照不符')
   const rollback = live[role + '_rollback_version']
   check(rollback, '无旧版，首发故障应关闭本园入口')
   check(target === rollback && target !== pair[role + '_version'], '指定版本不是平台返回的回退版本')

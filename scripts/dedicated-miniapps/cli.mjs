@@ -12,12 +12,13 @@ function main([command, ...args]) {
   if (['build', 'verify'].includes(command)) keys.push('store')
   if (command === 'rollback-check') keys.push('store', 'role', 'target', 'evidence')
   if (['publication-check', 'upgrade-check'].includes(command)) keys.push('store', 'fingerprint', 'evidence')
-  if (command === 'upgrade-check') keys.push('previous')
+  const optional = command === 'upgrade-check' ? ['previous', 'previous-teacher', 'previous-parent'] : []
+  if (command === 'verify') optional.push('fingerprint')
   while (args.length) {
     const arg = args.shift()
     const value = args.shift()
     const key = arg.slice(2)
-    check(arg.startsWith('--') && value && (keys.includes(key) || (key === 'fingerprint' && command === 'verify')) &&
+    check(arg.startsWith('--') && value && (keys.includes(key) || optional.includes(key)) &&
       !Object.hasOwn(options, key), '参数无效或重复')
     options[key] = value
   }
