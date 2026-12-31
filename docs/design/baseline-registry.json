@@ -728,6 +728,18 @@
         "parent/09-leave-create:error": "仅当前表单允许继续输入和重试。失效表单不保留旧值和提交入口。",
         "parent/20-pickup-authorized-create": "失效后不再接受原生输入。重新打开时无旧姓名、联系方式、证件号、关系、期限或头像。"
       }
+    },
+    {
+      "version": "parent-dmp-task-reentry-1231",
+      "snapshot": "parent-dmp-task-reentry-1231",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "parent/02-login": "有效任务从后台进入时核实当前身份和名单。原选择仅相册时，仍由家长主动选定在读孩子。",
+        "parent/04-consent": "换码后以新身份确认协议。未完成同意前不进入任务。",
+        "parent/15-album-index": "普通入口保留合法的只读选择。任务入口不沿用相册选择，纯相册家庭不能进入任务。",
+        "parent/22-tasks-detail": "当前身份选定在读孩子后再读取目标任务，按实际孩子标读。新入口和断网均撤销上个目标。"
+      }
     }
   ]
 }
