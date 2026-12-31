@@ -77,6 +77,7 @@ printf 'docker %s | current_tag=%s | digest=%s\n' "$*" "$tag" "$IMAGE_DIGEST" >>
 if [[ "$*" == *kindergarten-check-miniapps* && $IMAGE_DIGEST == "$OLD_DIGEST" ]]; then
   case ${FIXTURE_FAILURE:-} in
     source-preflight) exit 1 ;;
+    stopped-recovery-preflight) [[ ! -f $STUB_API.started ]] || exit 1 ;;
     source-marker-changed) printf 'v-operator\n' > "$KINDERGARTEN_ROOT/.current_tag" ;;
   esac
 fi
@@ -331,6 +332,41 @@ assert_rc 0
 assert_target_statics
 assert_file_content "$CASE_ROOT/.current_tag" "$tag"
 assert_file_content "$STUB_API" "$DIGEST"
+
+echo '== rollback: stop the failed target even when the old image preflight fails'
+printf -v stopped_candidate_id '%064d' 5
+setup_failure_case target-fail
+write_valid_deploy_env "$DEPLOY_ENV" "CONFIRMED_STOPPED_API_ID=$stopped_id"
+run_capture env PROJECT_API=stopped FIXTURE_FAILURE=stopped-recovery-preflight bash "$rollback_script" staging "$tag"
+assert_rc 1
+assert_file_content "$STUB_API.status" exited
+assert_log_contains "container stop $stopped_candidate_id"
+assert_file_content "$CASE_ROOT/.current_tag" v-old
+assert_output_contains 'cannot verify pre-rollback API image'
+assert_output_contains 'isolate traffic, manual recovery required'
+assert_output_absent "$stopped_candidate_id"
+
+echo '== rollback: stop the target even when a static link changed out of band'
+setup_failure_case
+add_release v-operator
+write_valid_deploy_env "$DEPLOY_ENV" "CONFIRMED_STOPPED_API_ID=$stopped_id"
+run_capture env PROJECT_API=stopped FIXTURE_FAILURE=foreign-link bash "$rollback_script" staging "$tag"
+assert_rc 1
+assert_file_content "$STUB_API.status" exited
+assert_log_contains "container stop $stopped_candidate_id"
+assert_same_dir "$CASE_ROOT/website/current" "$CASE_ROOT/website/releases/v-operator"
+assert_file_content "$CASE_ROOT/.current_tag" v-old
+assert_output_contains 'isolate traffic, manual recovery required'
+
+echo '== rollback: preserve the committed candidate when the marker move reports a failure'
+setup_failure_case
+write_valid_deploy_env "$DEPLOY_ENV" "CONFIRMED_STOPPED_API_ID=$stopped_id"
+run_capture env PROJECT_API=stopped FIXTURE_FAILURE=marker-reported-failed bash "$rollback_script" staging "$tag"
+assert_rc 1
+assert_target_statics
+assert_file_content "$STUB_API.status" running
+assert_file_content "$CASE_ROOT/.current_tag" "$tag"
+assert_log_absent 'container stop'
 
 for failure in wrong-id wrong-image running missing multiple shell-only; do
   echo "== rollback: 停服记录不匹配 $failure"

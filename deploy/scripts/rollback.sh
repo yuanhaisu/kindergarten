@@ -125,6 +125,8 @@ check_miniapps() {
 
 # 记录绑定仓库摘要，实际容器绑定本机镜像 ID。两者经固定镜像引用核对。
 # 仅交接前允许由运维明确指认的已停源，目标必须运行，恢复则保持交接前状态。
+candidate_api_id=""
+candidate_api_image=""
 api_matches() {
   local -x IMAGE_DIGEST=$1
   local mode=${2:-running} image id expected actual
@@ -140,17 +142,47 @@ api_matches() {
     [[ $id == "$stopped_source" ]] || return 1
     mode=stopped
   fi
-  if [[ $mode == stopped ]]; then
-    [[ $actual == "exited $expected" || $actual == "created $expected" ]]
-  else
-    [[ $actual == "running $expected" ]]
-  fi
+  if [[ -n $candidate_api_id && $mode != stopped &&
+        ( $id != "$candidate_api_id" || $expected != "$candidate_api_image" ) ]]; then return 1; fi
+  case "$mode" in
+    created)
+      [[ $id != "$stopped_source" && $actual == "created $expected" ]] || return 1
+      candidate_api_id=$id
+      candidate_api_image=$expected
+      (umask 077; printf '%s %s\n' "$id" "$expected" > "$pending/candidate-api") ;;
+    candidate-created) [[ $actual == "created $expected" ]] ;;
+    stopped|candidate-stopped) [[ $actual == "exited $expected" || $actual == "created $expected" ]] ;;
+    running|source) [[ $actual == "running $expected" ]] ;;
+    *) return 1 ;;
+  esac
+}
+
+# Compose 故障不应阻止停调度。只用 Engine 复核并停止已记录的完整 ID。
+candidate_api_status() {
+  local actual
+  actual=$(docker container inspect --format '{{.State.Status}} {{.Image}}' "$candidate_api_id" </dev/null 2>/dev/null) &&
+    [[ ${actual#* } == "$candidate_api_image" ]] || return 1
+  printf '%s\n' "${actual%% *}"
+}
+
+stop_candidate_api() {
+  local status
+  [[ -n $candidate_api_id && -n $candidate_api_image ]] || return 1
+  status=$(candidate_api_status) || return 1
+  case "$status" in
+    running|restarting)
+      docker container stop "$candidate_api_id" </dev/null >/dev/null 2>&1 || return 1
+      [[ $(candidate_api_status) == exited ]] || return 1 ;;
+    created|exited) ;;
+    *) return 1 ;;
+  esac
 }
 
 restore_api() {
   if [[ -n $stopped_source ]]; then
     # 启动旧 API 会一并启动调度。只按已复核的原镜像重建，并确认处于停服状态。
-    pinned_compose "$1" up --no-start --no-deps --force-recreate --pull never --no-build api &&
+    api_matches "$target_digest" candidate-stopped &&
+      pinned_compose "$1" up --no-start --no-deps --force-recreate --pull never --no-build api &&
       api_matches "$1" stopped
   else
     pinned_compose "$1" up -d --pull never --no-build api &&
@@ -253,6 +285,7 @@ restore_rollback() {
     echo "!! .current_tag changed during rollback; refusing to overwrite it" >&2
     return 1
   fi
+  if [[ -n $stopped_source && $api_attempted == true ]] && ! stop_candidate_api; then return 1; fi
   for part in "${parts[@]}"; do
     link="$root/$part/current"
     if ! original_link "$link" "${static_stage[$part]}/previous" &&
@@ -311,7 +344,7 @@ cleanup_pending() {
   for stage in "${static_stage[@]}"; do
     rm -f -- "$stage/previous" "$stage/next" "$stage/restore" && rmdir -- "$stage" || return 1
   done
-  rm -f -- "$pending/previous-tag" "$pending/new-tag" "$pending/commit-tag" "$pending/restore-tag" &&
+  rm -f -- "$pending/previous-tag" "$pending/new-tag" "$pending/commit-tag" "$pending/restore-tag" "$pending/candidate-api" &&
     rmdir -- "$pending"
 }
 
@@ -319,7 +352,8 @@ finish_rollback() {
   local result=$?
   trap - EXIT
   trap '' HUP INT TERM
-  if [[ $result != 0 && $switch_started == true ]] && ! restore_rollback; then
+  if [[ $result != 0 && $switch_started == true ]] &&
+      { [[ -z $stopped_source ]] || ! committed_marker; } && ! restore_rollback; then
     echo "!! rollback recovery failed; isolate traffic, manual recovery required" >&2
     printf '!! retained recovery files: %s\n' "$pending" "${static_stage[@]}" >&2
   elif ! cleanup_pending; then
@@ -399,7 +433,17 @@ if [[ -n $stopped_source ]] && ! api_matches "$prev_digest" source; then
   exit 1
 fi
 echo "==> rollback api ($env $tag)"
-if ! pinned_compose "$target_digest" up -d --pull never --no-build api; then
+start_options=()
+if [[ -n $stopped_source ]]; then
+  if ! original_marker ||
+     ! pinned_compose "$target_digest" up --no-start --no-deps --force-recreate --pull never --no-build api >/dev/null 2>&1 ||
+     ! api_matches "$target_digest" created || ! api_matches "$target_digest" candidate-created; then
+    echo "!! could not verify stopped handoff API creation; isolate traffic, manual recovery required" >&2
+    exit 1
+  fi
+  start_options=(--no-recreate)
+fi
+if ! pinned_compose "$target_digest" up -d "${start_options[@]}" --pull never --no-build api; then
   echo "!! rollback target $tag failed to start" >&2
   exit 1
 fi

@@ -225,7 +225,46 @@ PROJECT_API=stopped deploy
 assert_rc 0
 assert_file_content "$KINDERGARTEN_ROOT/.current_tag" candidate
 assert_log_contains 'compose --profile migrate run'
-assert_log_contains "compose up -d --pull never --no-build api digest=$DIGEST"
+assert_before "compose up --no-start --no-deps --force-recreate --pull never --no-build api digest=$DIGEST" "compose up -d --no-recreate --pull never --no-build api digest=$DIGEST"
+
+echo '== segmented upgrade: stop failed target by ID when Compose configuration becomes unavailable'
+printf -v stopped_candidate_id '%064d' 5
+recorded_site stopped-config-unavailable
+PROJECT_API=stopped DRIFT=after_start deploy
+assert_rc 1
+assert_file_content "$KINDERGARTEN_ROOT/.fixture-api-digest.status" exited
+assert_log_contains "container stop $stopped_candidate_id"
+assert_file_content "$KINDERGARTEN_ROOT/.current_tag" live
+assert_file_content "$KINDERGARTEN_ROOT/admin/current/index.html" original
+assert_output_contains 'isolate traffic, manual recovery required'
+assert_output_absent "$stopped_candidate_id"
+
+echo '== segmented upgrade: stop target without replacing a newly discovered project API'
+printf -v foreign_id '%064d' 7
+recorded_site stopped-foreign-id
+PROJECT_API=stopped STOPPED_FAULT=foreign-id deploy
+assert_rc 1
+assert_file_content "$KINDERGARTEN_ROOT/.fixture-api-digest.status" exited
+assert_log_contains "container stop $stopped_candidate_id"
+assert_log_absent "container stop $foreign_id"
+assert_log_absent "compose up --no-start --no-deps --force-recreate --pull never --no-build api digest=$OLD_DIGEST"
+assert_file_content "$KINDERGARTEN_ROOT/.current_tag" live
+assert_output_contains 'isolate traffic, manual recovery required'
+
+echo '== segmented upgrade: stop target if the original image record changes'
+recorded_site stopped-record-changed
+write_stub curl <<'STUB'
+#!/usr/bin/env bash
+printf 'staging live %s\n' "$DIGEST" > "$KINDERGARTEN_ROOT/.release-images/live"
+STUB
+PROJECT_API=stopped deploy
+assert_rc 1
+assert_file_content "$KINDERGARTEN_ROOT/.fixture-api-digest.status" exited
+assert_log_contains "container stop $stopped_candidate_id"
+assert_log_absent "compose up --no-start --no-deps --force-recreate --pull never --no-build api digest=$OLD_DIGEST"
+assert_file_content "$KINDERGARTEN_ROOT/.current_tag" live
+assert_output_contains 'isolate traffic, manual recovery required'
+make_ok_stub curl
 
 for state in running multiple missing paused restarting dead; do
   echo "== segmented upgrade: refuse $state source"

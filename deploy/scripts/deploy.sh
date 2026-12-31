@@ -188,7 +188,7 @@ pinned_compose() {
   local -x IMAGE_DIGEST=$1
   shift
   verified_api_field "$IMAGE_DIGEST" >/dev/null || return 1
-  if [[ $1 == up && $2 == -d ]]; then api_attempted=true; fi
+  if [[ $1 == up && ( $2 == -d || -n $stopped_source ) ]]; then api_attempted=true; fi
   docker compose "$@" </dev/null
 }
 
@@ -209,9 +209,9 @@ require_empty_api() {
   fi
 }
 
-# 首发先创建不启动，记录唯一候选，以便失败时仅停止本次启动的容器。
-first_api_id=""
-first_api_image=""
+# 首发和停服交接均先创建不启动，失败时只停止本次确认的候选。
+candidate_api_id=""
+candidate_api_image=""
 
 # 记录绑定仓库摘要，实际容器绑定本机镜像 ID。两者经固定镜像引用核对。
 # 仅交接前允许由运维明确指认的已停源，目标必须运行，恢复则保持交接前状态。
@@ -226,18 +226,20 @@ api_matches() {
      ! actual=$(docker container inspect --format '{{.State.Status}} {{.Image}}' "$id" </dev/null 2>/dev/null); then
     return 1
   fi
-  if [[ -n $first_api_id && $id != "$first_api_id" ]]; then return 1; fi
   if [[ $mode == source && -n $stopped_source ]]; then
     [[ $id == "$stopped_source" ]] || return 1
     mode=stopped
   fi
+  if [[ -n $candidate_api_id && $mode != stopped &&
+        ( $id != "$candidate_api_id" || $expected != "$candidate_api_image" ) ]]; then return 1; fi
   case "$mode" in
     created)
-      [[ $actual == "created $expected" ]] || return 1
-      first_api_id=$id
-      first_api_image=$expected
-      (umask 077; printf '%s %s\n' "$id" "$expected" > "$pending/first-api") ;;
-    stopped) [[ $actual == "exited $expected" || $actual == "created $expected" ]] ;;
+      [[ $id != "$stopped_source" && $actual == "created $expected" ]] || return 1
+      candidate_api_id=$id
+      candidate_api_image=$expected
+      (umask 077; printf '%s %s\n' "$id" "$expected" > "$candidate_api_receipt") ;;
+    candidate-created) [[ $actual == "created $expected" ]] ;;
+    stopped|candidate-stopped) [[ $actual == "exited $expected" || $actual == "created $expected" ]] ;;
     running|source) [[ $actual == "running $expected" ]] ;;
     *) return 1 ;;
   esac
@@ -245,32 +247,31 @@ api_matches() {
 
 # Compose 配置或查询本身也可能是发布失败的原因。先由 Engine 核对并停止
 # 已记录的完整 ID，再确认项目状态。不能根据名称或新查询到的替代 ID 停服。
-first_api_status() {
+candidate_api_status() {
   local actual
-  actual=$(docker container inspect --format '{{.State.Status}} {{.Image}}' "$first_api_id" </dev/null 2>/dev/null) &&
-    [[ ${actual#* } == "$first_api_image" ]] || return 1
+  actual=$(docker container inspect --format '{{.State.Status}} {{.Image}}' "$candidate_api_id" </dev/null 2>/dev/null) &&
+    [[ ${actual#* } == "$candidate_api_image" ]] || return 1
   printf '%s\n' "${actual%% *}"
 }
 
-stop_first_api() {
+stop_candidate_api() {
   local status
-  [[ -n $first_api_id && -n $first_api_image ]] || return 1
-  status=$(first_api_status) || return 1
+  [[ -n $candidate_api_id && -n $candidate_api_image ]] || return 1
+  status=$(candidate_api_status) || return 1
   case "$status" in
     running|restarting)
-      docker container stop "$first_api_id" </dev/null >/dev/null 2>&1 || return 1
-      [[ $(first_api_status) == exited ]] || return 1 ;;
+      docker container stop "$candidate_api_id" </dev/null >/dev/null 2>&1 || return 1
+      [[ $(candidate_api_status) == exited ]] || return 1 ;;
     created|exited) ;;
     *) return 1 ;;
   esac
-  echo "!! no previous tag recorded; first API stopped" >&2
-  api_matches "$release_digest" stopped
 }
 
 restore_api() {
   if [[ -n $stopped_source ]]; then
     # 启动旧 API 会一并启动调度。只按已复核的原镜像重建，并确认处于停服状态。
-    pinned_compose "$1" up --no-start --no-deps --force-recreate --pull never --no-build api &&
+    api_matches "$release_digest" candidate-stopped &&
+      pinned_compose "$1" up --no-start --no-deps --force-recreate --pull never --no-build api &&
       api_matches "$1" stopped
   else
     pinned_compose "$1" up -d --pull never --no-build api &&
@@ -318,6 +319,8 @@ if [[ -e $record || -L $record ]]; then
   fi
 fi
 pending=$(mktemp -d .release-images/.pending.XXXXXXXX)
+candidate_api_receipt="$pending/candidate-api"
+if [[ -z $prev_tag ]]; then candidate_api_receipt="$pending/first-api"; fi
 declare -A static_stage=()
 cleanup_pending() {
   local stage
@@ -331,7 +334,7 @@ cleanup_pending() {
     fi
     rm -f "$pending/first-api"
   fi
-  rm -f "$pending/image" "$pending/tag" "$pending/commit-tag"
+  rm -f "$pending/image" "$pending/tag" "$pending/commit-tag" "$pending/candidate-api"
   rmdir "$pending"
 }
 trap cleanup_pending EXIT
@@ -435,17 +438,21 @@ release_committed() {
     [[ $(recorded_digest "$tag") == "$release_digest" ]]
 }
 
-previous_marker() {
+previous_tag_marker() {
   if [[ -z $prev_tag ]]; then
     [[ ! -e .current_tag && ! -L .current_tag ]]
   else
     [[ -f .current_tag && ! -L .current_tag ]] &&
-      printf '%s\n' "$prev_tag" | cmp -s - .current_tag &&
-      [[ $(recorded_digest "$prev_tag") == "$prev_digest" ]]
+      printf '%s\n' "$prev_tag" | cmp -s - .current_tag
   fi
 }
 
+previous_marker() {
+  previous_tag_marker && [[ -z $prev_tag || $(recorded_digest "$prev_tag") == "$prev_digest" ]]
+}
+
 record_release() {
+  if [[ -n $stopped_source ]] && ! api_matches "$release_digest"; then return 1; fi
   previous_marker &&
     ln -T "$pending/tag" "$pending/commit-tag" &&
     ln -T "$pending/image" "$record" &&
@@ -467,9 +474,21 @@ recover_link() {
 
 recover_deployment() {
   local restored=true links_restored=true
-  previous_marker || return 1
-  # 首发没有可恢复的旧 API。先停调度，即使后续无法恢复静态入口也不能继续写库。
-  if [[ -z $prev_tag ]]; then stop_first_api || restored=false; fi
+  if [[ -n $stopped_source ]]; then
+    previous_tag_marker || return 1
+  else
+    previous_marker || return 1
+  fi
+  # 即使后续无法恢复静态入口或核对旧镜像，也要先停本次候选的调度。
+  if [[ -z $prev_tag || -n $stopped_source ]]; then
+    if stop_candidate_api; then
+      if [[ -z $prev_tag ]]; then echo "!! no previous tag recorded; first API stopped" >&2; fi
+      api_matches "$release_digest" candidate-stopped || restored=false
+    else
+      restored=false
+    fi
+  fi
+  if [[ -n $stopped_source ]] && ! previous_marker; then return 1; fi
   if [[ -e $record || -L $record ]]; then
     [[ ! -L $record && $record -ef $pending/image ]] && rm -f -- "$record" || return 1
   fi
@@ -483,7 +502,8 @@ recover_deployment() {
       return 1
     fi
   fi
-  if [[ -n $prev_tag ]]; then rollback_api; else [[ $restored == true ]]; fi
+  [[ $restored == true ]] || return 1
+  if [[ -n $prev_tag ]]; then rollback_api; fi
 }
 
 finish_deploy() {
@@ -559,6 +579,14 @@ if [[ -z $prev_tag ]]; then
      ! pinned_compose "$release_digest" up --no-start --no-deps --no-recreate --pull never --no-build api ||
      ! api_matches "$release_digest" created; then
     echo "!! could not verify first API creation; isolate traffic, manual recovery required" >&2
+    exit 1
+  fi
+  start_options=(--no-recreate)
+elif [[ -n $stopped_source ]]; then
+  if ! previous_marker ||
+     ! pinned_compose "$release_digest" up --no-start --no-deps --force-recreate --pull never --no-build api >/dev/null 2>&1 ||
+     ! api_matches "$release_digest" created || ! api_matches "$release_digest" candidate-created; then
+    echo "!! could not verify stopped handoff API creation; isolate traffic, manual recovery required" >&2
     exit 1
   fi
   start_options=(--no-recreate)
