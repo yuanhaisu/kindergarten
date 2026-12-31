@@ -621,6 +621,29 @@ test("专属家长提交成功后换孩，旧页面定时器不得关闭新页�
   assert.equal(harness.navigations.length, 0)
 })
 
+test("专属接送人换孩后，迟到的原生输入与关系选择不再恢复旧联系人", async t => {
+  const students = [{ id: 7 }, { id: 8 }]
+  const session = parentPageSession(students)
+  session.choose(7, students[0])
+  const { api, load, render } = createHarness(t, { parentSession: session })
+  await load()
+  api.form.value.name = "合成旧联系人"
+  assert.equal(api.onPhoneInput({ detail: { value: "321" } }), "321")
+  session.choose(8, students[1])
+  const clean = { ...api.form.value }
+  assert.equal(clean.name, "")
+  assert.equal(clean.phone, "")
+  // 原生输入组件最后的更新可能在页面失效后才交给 v-model。
+  api.form.value.name = "失效输入"
+  api.onPhoneInput({ detail: { value: "456" } })
+  api.onIdInput({ detail: { value: "789" } })
+  api.onExpireChange({ detail: { value: "2099-03-20" } })
+  api.selectRelation("other")
+  assert.deepEqual(api.form.value, clean)
+  assert.equal(api.touched.value.expire, false)
+  assert.doesNotMatch(await render(), /失效输入|合成旧联系人|456|789|2099-03-20/)
+})
+
 test("专属家长等待解析孩子期间换孩，旧页面不再请求概览", async (t) => {
   const selection = deferred()
   const students = [{ id: 7 }, { id: 8 }]

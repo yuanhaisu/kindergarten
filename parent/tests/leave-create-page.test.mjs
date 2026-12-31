@@ -285,6 +285,21 @@ function dedicatedLeaveHarness(t, fetchers = {}) {
   }
 }
 
+test("专属请假换孩后，迟到的原生输入不再写回事由或紧急联系人", async t => {
+  const h = dedicatedLeaveHarness(t)
+  await h.load()
+  fillValidForm(h.api)
+  assert.ok(h.api.form.value.reason)
+  h.changeStudent(8)
+  // 模拟失效后才送到的 textarea 和嵌套 input 更新。
+  h.api.form.value.reason = "迟到的事由"
+  h.api.form.value.emergency_contact.name = "迟到的姓名"
+  h.api.form.value.emergency_contact.phone = "123"
+  assert.equal(h.api.form.value.reason, "")
+  assert.deepEqual(h.api.form.value.emergency_contact, { name: "", phone: "" })
+  assert.doesNotMatch(await h.render(), /迟到的事由|迟到的姓名/)
+})
+
 test("专属请假挑选照片失败可重试，只有本页非取消错误留下不含原文的诊断", async t => {
   const h = dedicatedLeaveHarness(t)
   await h.load()

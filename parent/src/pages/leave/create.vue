@@ -6,7 +6,7 @@
  * （三处红字 + 底栏「还需填写」），不发请求也不弹 toast。
  * 请假类型不作为阻断项：后端 leave_type 缺省落 other。
  */
-import { computed, ref } from "vue"
+import { computed, readonly, ref } from "vue"
 import { onLoad, onUnload } from "@dcloudio/uni-app"
 import { parentSession } from "@/utils/dedicatedSession.mjs"
 import { bindParentDraft } from "@/utils/dedicatedDraft.mjs"
@@ -81,7 +81,8 @@ const draftActive = bindParentDraft(parentSession, onUnload, () => {
   submitting.value = false
   photos.value = []
   child.value = { id: 0, name: "", class_name: "" }
-  form.value = emptyForm()
+  // 旧原生输入可能在页面撤下后才更新 v-model，空表单不再接收更新。
+  form.value = readonly(emptyForm())
   loading.value = false
   loadError.value = "当前身份或孩子已变更"
   finishUpload(uploadKey)
