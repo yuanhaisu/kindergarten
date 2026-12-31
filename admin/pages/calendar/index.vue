@@ -23,11 +23,11 @@
                 <span class="cal-num">{{ Number(data.day.slice(8)) }}</span>
                 <div class="cal-dots">
                   <span
-                    v-for="(dot, i) in dotsFor(data.day)"
+                    v-for="(dot, i) in dotsByDay.get(data.day)"
                     :key="i"
                     class="cal-dot"
-                    :class="{ 'is-unknown': !dot }"
-                    :style="dot ? { backgroundColor: dot } : undefined"
+                    :class="{ 'is-unknown': !dot.color }"
+                    :style="dot.color ? { backgroundColor: dot.color } : undefined"
                   />
                 </div>
               </div>
@@ -303,14 +303,24 @@ const dayEvents = computed(() => {
     })
 })
 
-function dotsFor(day: string): string[] {
-  // 按事件类型去重（同类型只画一个点），颜色取自字典
-  const byType = new Map<string, string>()
-  for (const e of events.value) {
-    if (e.event_date === day && !byType.has(e.event_type)) byType.set(e.event_type, e.color || '')
+const dotsByDay = computed(() => {
+  const days = new Map<string, { type: string; color: string }[]>()
+  for (const event of events.value) {
+    const day = event.event_date
+    let dots = days.get(day)
+    if (!dots) {
+      dots = []
+      days.set(day, dots)
+    }
+    // 每日只显示按列表顺序首次出现的前三个类型。
+    if (dots.length === 3) continue
+    const type = event.event_type
+    if (!dots.some((dot) => dot.type === type)) {
+      dots.push({ type, color: event.color || '' })
+    }
   }
-  return [...byType.values()].slice(0, 3)
-}
+  return days
+})
 
 function timeText(e: GardenCalendarEventItem) {
   if (e.is_all_day) return '全天'
