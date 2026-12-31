@@ -93,3 +93,7 @@ PR 自测先核对原常规锁、逐页记录、编译补充与转发记录，�
 [单页记录](history/teacher-dmp-consent-review-1231.json)绑定 `c20eb69d` 的协议页和三份测试输入。复核时先核对原锁、历史依赖和[前序记录](history/teacher-dmp-preview-review-1231.json)，再逐项确认当前文件指纹。缺少前序记录、替换源码、额外改动测试输入或候选内容不符仍须失败。不得凭专属分支的结果解除共享页的 [#324](https://github.com/yuanhaisu/kindergarten/issues/324) 维护项。
 
 具体复现、编译差异和模拟边界见[双端交互记录](../design-changes/2026-12-28-dmp-runtime.md)。保留常规锁、A12、历史证据和正式门禁。
+
+## 2026-12-31 专属老师端通知请求复核
+
+[通知复核记录](history/teacher-dmp-notice-review-1231.json)从 `272acf9f` 的逐页、预览与协议页复核继续核验。修订 `dae01d5a` 只改变老师端通知页及其生命周期测试。常规检查对照原锁、该页上次候选、当前源码与依赖指纹、5 个额外模块清单和测试文件。其他页面沿用各自记录。设计基线只为 `teacher/08-notice-index` 添加候选，未更新正式锁与历史证据。

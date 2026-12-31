@@ -468,6 +468,91 @@ test('dedicated consent review accepts the consent support change outside the re
   verifyReview(source);
 });
 
+test('dedicated notice review accepts only the recorded follow-up to the earlier page review', () => {
+  const source = loadReviewInputs(entries);
+  const key = 'teacher/23-notice-index';
+  verifyReview(source);
+  assert.deepEqual(Object.keys(source.noticeReview.pages), [key]);
+  assert.deepEqual(Object.keys(source.noticeReview.inputs), ['teacher/tests/notice-lifecycle.test.mjs']);
+  assert.equal(source.noticeReview.pages[key].source, 'teacher/src/pages/notice/index.vue');
+  assert.deepEqual(source.noticeReview.pages[key].before, source.review.pages[key].current);
+  assert.ok(staleReasons(entries.find(entry => entry.path === source.noticeReview.pages[key].source),
+    source.lock.pages[key]).length > 0);
+});
+
+test('dedicated notice review rejects an incomplete or broadened follow-up', async (t) => {
+  const source = loadReviewInputs(entries);
+  const key = 'teacher/23-notice-index';
+  const other = 'teacher/01-workbench';
+  const testFile = 'teacher/tests/notice-lifecycle.test.mjs';
+  const unreviewedModule = 'teacher/src/utils/new-notice-helper.mjs';
+  const changed = '0'.repeat(64);
+  for (const [description, edit, expected] of [
+    ['missing follow-up record', d => { delete d.noticeReview; }, /缺少通知详情复核记录/],
+    ['rewritten follow-up record', d => { d.noticeDigest = changed; }, /通知详情复核记录已改变/],
+    ['missing earlier consent record digest', d => { delete d.consentDigest; }, /协议页复核记录已改变/],
+    ['detached from the previous review', d => { d.noticeReview.consentDigest = changed; }, /前序复核摘要不符/],
+    ['detached from the page review', d => { d.noticeReview.reviewDigest = changed; }, /逐页复核摘要不符/],
+    ['detached from the preview review', d => { d.noticeReview.previewDigest = changed; }, /图片复核摘要不符/],
+    ['follow-up silently promoted', d => { d.noticeReview.status = 'accepted'; }, /通知详情复核仍是候选/],
+    ['wrong fix commit', d => { d.noticeReview.sourceCommit = d.noticeReview.baselineCommit; }, /修复提交不符/],
+    ['wrong baseline commit', d => { d.noticeReview.baselineCommit = d.noticeReview.sourceCommit; }, /基线提交不符/],
+    ['missing notice page in the follow-up', d => { delete d.noticeReview.pages[key]; }, /通知详情复核页面范围/],
+    ['another page added to the follow-up', d => { d.noticeReview.pages[other] = d.noticeReview.pages[key]; }, /通知详情复核页面范围/],
+    ['wrong notice source', d => { d.noticeReview.pages[key].source = d.review.pages[other].source; }, /通知详情页面来源不符/],
+    ['wrong earlier source fingerprint', d => { d.noticeReview.pages[key].before.sha256 = changed; }, /通知详情上次候选指纹不符/],
+    ['wrong earlier dependency fingerprint', d => { d.noticeReview.pages[key].before.depsSha = changed; }, /通知详情上次候选指纹不符/],
+    ['notice source rolled back', d => { d.current[key].sha256 = d.review.pages[key].current.sha256; }, /超出本次复核范围/],
+    ['notice dependencies rolled back', d => { d.current[key].depsSha = d.review.pages[key].current.depsSha; }, /超出本次复核范围/],
+    ['notice source edited again', d => { d.current[key].sha256 = changed; }, /超出本次复核范围/],
+    ['notice dependencies edited again', d => { d.current[key].depsSha = changed; }, /超出本次复核范围/],
+    ['additional module resolved', d => { d.noticeModules.push(unreviewedModule); }, /通知详情额外依赖清单/],
+    ['record and input both omit the module list', d => {
+      delete d.noticeReview.pages[key].modules;
+      delete d.noticeModules;
+    }, /缺少通知详情额外依赖清单/],
+    ['record and input both name an unreviewed module', d => {
+      d.noticeReview.pages[key].modules.push(unreviewedModule);
+      d.noticeModules.push(unreviewedModule);
+    }, /通知详情额外依赖尚未复核/],
+    ['pinned module edited', d => { d.support[d.noticeModules[0]] = changed; }, /专属包公共代码有变化/],
+    ['missing test entry in the record', d => { delete d.noticeReview.inputs[testFile]; }, /通知详情测试输入范围/],
+    ['test input edited', d => { d.noticeInputs[testFile] = changed; }, /通知详情测试输入有变化/],
+    ['test input deleted', d => { delete d.noticeInputs[testFile]; }, /通知详情测试输入有变化/],
+    ['extra test input added', d => { d.noticeInputs['teacher/tests/other.test.mjs'] = changed; }, /通知详情测试输入有变化/],
+    ['another teacher page changed', d => { d.current[other].sha256 = changed; }, /超出本次复核范围/],
+  ]) {
+    await t.test(description, () => {
+      const copy = structuredClone(source);
+      edit(copy);
+      assert.throws(() => verifyReview(copy), { name: 'AssertionError', message: expected });
+    });
+  }
+});
+
+test('dedicated notice review loads only the pinned record and source path', async (t) => {
+  const record = path.join(repoRoot, 'docs/design/history/teacher-dmp-notice-review-1231.json');
+  const existsSync = fs.existsSync;
+  const readFileSync = fs.readFileSync;
+  await t.test('the on-disk record is missing', t => {
+    t.mock.method(fs, 'existsSync', file => file !== record && existsSync(file));
+    assert.throws(() => loadReviewInputs(entries), /通知详情复核记录已改变/);
+  });
+  await t.test('the on-disk record is rewritten', t => {
+    t.mock.method(fs, 'readFileSync', (file, options) => {
+      const contents = readFileSync(file, options);
+      return file === record ? contents.replace('"candidate"', '"accepted"') : contents;
+    });
+    assert.throws(() => loadReviewInputs(entries), /通知详情复核记录已改变/);
+  });
+  await t.test('the gallery entry now points at a different teacher page', () => {
+    const altered = entries.map(entry => entry.surface === 'teacher' && entry.slug === '23-notice-index'
+      ? { ...entry, path: 'teacher/src/pages/auth/consent.vue' }
+      : entry);
+    assert.throws(() => loadReviewInputs(altered), /通知详情清单来源不符/);
+  });
+});
+
 test('dedicated consent review rejects changes beyond the reviewed page and its test inputs', async (t) => {
   const source = loadReviewInputs(entries);
   const file = 'teacher/src/pages/auth/consent.vue';

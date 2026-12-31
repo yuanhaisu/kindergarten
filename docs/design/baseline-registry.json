@@ -696,6 +696,15 @@
       "targets": {
         "parent/07-notice-detail": "专属包离页即撤下正文和预览，回前台重新核对可见范围。等在途确认结束后再读回执，旧图片事件无效，只有保存按钮本身响应保存。"
       }
+    },
+    {
+      "version": "teacher-dmp-notice-recheck-1231",
+      "snapshot": "teacher-dmp-notice-recheck-1231",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "teacher/08-notice-index": "专属老师端每次打开通知都重新核对本次请求和当前会话。切换通知、重试或重开同一条后，旧响应不能改变正文、附件、回执或编辑入口。"
+      }
     }
   ]
 }
