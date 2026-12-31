@@ -139,9 +139,24 @@ func (r *AlbumRepo) ListAllForStudent(
 	ctx context.Context,
 	kindergartenID, classID, studentID uint64,
 ) ([]domain.Album, error) {
+	// Start each branch from its class or student index. The correlated OR in
+	// StudentAlbumQuery can scan the tenant's album and photo history here.
 	var list []domain.Album
-	err := r.StudentAlbumQuery(ctx, kindergartenID, classID, studentID).
-		Order("album_date DESC, id DESC").
+	err := r.db.WithContext(ctx).
+		Joins(`JOIN (
+			SELECT id FROM albums
+			WHERE kindergarten_id = ? AND class_id = ? AND status = ? AND deleted_at IS NULL
+			UNION DISTINCT
+			SELECT album_id FROM album_students
+			WHERE student_id = ? AND kindergarten_id = ? AND deleted_at IS NULL
+			UNION DISTINCT
+			SELECT ap.album_id FROM album_photo_students aps
+			JOIN album_photos ap ON ap.id = aps.photo_id AND ap.deleted_at IS NULL
+			WHERE aps.student_id = ? AND aps.kindergarten_id = ? AND aps.deleted_at IS NULL
+		) AS visible_album_ids ON visible_album_ids.id = albums.id`,
+			kindergartenID, classID, domain.AlbumStatusPublished, studentID, kindergartenID, studentID, kindergartenID).
+		Where("albums.kindergarten_id = ? AND albums.status = ?", kindergartenID, domain.AlbumStatusPublished).
+		Order("albums.album_date DESC, albums.id DESC").
 		Find(&list).Error
 	return list, err
 }
