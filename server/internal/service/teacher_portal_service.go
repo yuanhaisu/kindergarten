@@ -6780,7 +6780,6 @@ func (s *TeacherPortalService) collectTeacherMessages(ctx context.Context, tc *T
 	var items []domain.TeacherMessageItem
 
 	// 1) 已发布/定时发送的通知（本班级、当前老师发布）
-	totalStudents := s.classStudentCount(ctx, tc)
 	{
 		var notices []domain.Notice
 		if err := db.Where("kindergarten_id = ? AND class_id = ? AND creator_id = ? AND status IN ?",
@@ -6790,12 +6789,6 @@ func (s *TeacherPortalService) collectTeacherMessages(ctx context.Context, tc *T
 			return nil, err
 		}
 		for _, n := range notices {
-			var readCount int64
-			_ = db.Model(&domain.NoticeReadLog{}).Where("notice_id = ?", n.ID).Count(&readCount).Error
-			readRate := "0%"
-			if totalStudents > 0 {
-				readRate = fmt.Sprintf("%d%%", readCount*100/totalStudents)
-			}
 			content := n.Content
 			if len([]rune(content)) > 200 {
 				content = string([]rune(content)[:200]) + "..."
@@ -6810,9 +6803,6 @@ func (s *TeacherPortalService) collectTeacherMessages(ctx context.Context, tc *T
 					"category_label": teacherPortalNoticeCategoryLabel(n.Category),
 					"status":         n.Status,
 					"status_label":   teacherPortalNoticeStatusLabel(n.Status),
-					"read_count":     readCount,
-					"total_count":    totalStudents,
-					"read_rate":      readRate,
 				},
 				CreatedAt: n.CreatedAt,
 			})
@@ -6946,11 +6936,57 @@ func (s *TeacherPortalService) ListTeacherMessages(ctx context.Context, tc *Teac
 	unread := total - int64(len(readSet))
 
 	offset := q.Offset()
-	list := make([]map[string]any, 0, q.PageSize)
-	for i := offset; i < len(items) && len(list) < q.PageSize; i++ {
-		list = append(list, teacherMessageView(items[i], readSet))
+	var pageItems []domain.TeacherMessageItem
+	if offset >= 0 && offset < len(items) {
+		pageItems = items[offset:min(offset+q.PageSize, len(items))]
+	}
+	s.enrichTeacherMessageNoticeStats(ctx, tc, pageItems)
+	list := make([]map[string]any, 0, len(pageItems))
+	for _, item := range pageItems {
+		list = append(list, teacherMessageView(item, readSet))
 	}
 	return map[string]any{"list": list, "unread_count": unread, "total": total, "page": q.Page, "page_size": q.PageSize}, nil
+}
+
+// enrichTeacherMessageNoticeStats 只为本页通知计算家长已读数据，不影响消息角标和全部已读。
+func (s *TeacherPortalService) enrichTeacherMessageNoticeStats(ctx context.Context, tc *TeacherPortalContext, items []domain.TeacherMessageItem) {
+	noticeIDs := make([]uint64, 0, len(items))
+	for _, item := range items {
+		if item.Type == domain.TeacherMsgTypeNotice {
+			noticeIDs = append(noticeIDs, item.ReferenceID)
+		}
+	}
+	if len(noticeIDs) == 0 {
+		return
+	}
+
+	totalStudents := s.classStudentCount(ctx, tc)
+	var counts []struct {
+		NoticeID  uint64
+		ReadCount int64
+	}
+	countsByID := make(map[uint64]int64, len(noticeIDs))
+	if err := s.db.WithContext(ctx).Model(&domain.NoticeReadLog{}).
+		Select("notice_id, COUNT(*) AS read_count").
+		Where("notice_id IN ?", noticeIDs).
+		Group("notice_id").Scan(&counts).Error; err == nil {
+		for _, count := range counts {
+			countsByID[count.NoticeID] = count.ReadCount
+		}
+	}
+	for _, item := range items {
+		if item.Type != domain.TeacherMsgTypeNotice {
+			continue
+		}
+		readCount := countsByID[item.ReferenceID]
+		readRate := "0%"
+		if totalStudents > 0 {
+			readRate = fmt.Sprintf("%d%%", readCount*100/totalStudents)
+		}
+		item.Extra["read_count"] = readCount
+		item.Extra["total_count"] = totalStudents
+		item.Extra["read_rate"] = readRate
+	}
 }
 
 // isTeacherMessageType 聚合消息只接受三类；未知 type 一律参数错误。
