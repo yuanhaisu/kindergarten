@@ -53,6 +53,7 @@ assert_same_dir "$KINDERGARTEN_ROOT/website/current" "$KINDERGARTEN_ROOT/website
 
 printf -v first_id '%064d' 3
 assert_log_absent 'container stop'
+[[ -z $(find "$KINDERGARTEN_ROOT/.release-images" -name first-api) ]] || fail 'committed first release kept temporary identity file'
 assert_before 'compose up --no-start --no-deps --no-recreate --pull never --no-build api' 'compose up -d --no-recreate --pull never --no-build api'
 
 assert_first_failed() {
@@ -62,6 +63,14 @@ assert_first_failed() {
   assert_output_absent '==> deploy ok:'
   [[ ! -e "$KINDERGARTEN_ROOT/.current_tag" && ! -e "$KINDERGARTEN_ROOT/.release-images/candidate" ]] ||
     fail 'failed first release was recorded'
+}
+
+assert_candidate_receipt() {
+  local evidence=("$KINDERGARTEN_ROOT"/.release-images/.pending.*/first-api)
+  [[ ${#evidence[@]} == 1 && -f ${evidence[0]} && ! -L ${evidence[0]} ]] || fail 'expected one candidate identity file'
+  [[ $(stat -c %a "${evidence[0]}") == 600 ]] || fail 'unsafe receipt mode'
+  assert_file_content "${evidence[0]}" "$first_id sha256:f${DIGEST:8}"
+  assert_output_absent "$first_id"
 }
 
 echo '== first release: never activate a container that is already running'
@@ -79,6 +88,7 @@ assert_first_failed
 assert_log_contains "container stop $first_id"
 assert_file_content "$KINDERGARTEN_ROOT/.fixture-api-digest.status" exited
 assert_output_contains 'first API stopped'
+assert_candidate_receipt
 
 echo '== first release: preserve an already stopped candidate'
 fixture stopped
@@ -94,6 +104,23 @@ for fault in changed-id changed-image; do
   assert_first_failed
   assert_output_contains 'isolate traffic, manual recovery required'
   assert_log_absent 'container stop'
+  assert_candidate_receipt
+  assert_log_absent 'ln -sfn'
+done
+
+for fault in lookup-error config-error; do
+  echo "== first release: stop the original ID after Compose failed ($fault)"
+  fixture "$fault"
+  if [[ $fault == lookup-error ]]; then
+    FIRST_FAULT=$fault deploy
+  else
+    DRIFT=after_start deploy
+  fi
+  assert_first_failed
+  assert_candidate_receipt
+  assert_log_contains "container stop $first_id"
+  assert_file_content "$KINDERGARTEN_ROOT/.fixture-api-digest.status" exited
+  assert_output_contains 'isolate traffic, manual recovery required'
   assert_log_absent 'ln -sfn'
 done
 
@@ -116,6 +143,7 @@ for fault in switch record blocked-link stop-error still-running; do
   fixture "$fault"
   FIRST_FAULT=$fault deploy
   assert_first_failed
+  assert_candidate_receipt
   assert_log_contains "container stop $first_id"
   assert_file_content "$KINDERGARTEN_ROOT/admin/releases/candidate/index.html" candidate
   if [[ $fault == stop-error || $fault == still-running ]]; then

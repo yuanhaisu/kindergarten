@@ -211,6 +211,7 @@ require_empty_api() {
 
 # 首发先创建不启动，记录唯一候选，以便失败时仅停止本次启动的容器。
 first_api_id=""
+first_api_image=""
 
 # 记录绑定仓库摘要，实际容器绑定本机镜像 ID。两者经固定镜像引用核对。
 # 仅交接前允许由运维明确指认的已停源，目标必须运行，恢复则保持交接前状态。
@@ -233,22 +234,37 @@ api_matches() {
   case "$mode" in
     created)
       [[ $actual == "created $expected" ]] || return 1
-      first_api_id=$id ;;
+      first_api_id=$id
+      first_api_image=$expected
+      (umask 077; printf '%s %s\n' "$id" "$expected" > "$pending/first-api") ;;
     stopped) [[ $actual == "exited $expected" || $actual == "created $expected" ]] ;;
-    candidate) [[ $actual == "running $expected" || $actual == "restarting $expected" ]] ;;
     running|source) [[ $actual == "running $expected" ]] ;;
     *) return 1 ;;
   esac
 }
 
+# Compose 配置或查询本身也可能是发布失败的原因。先由 Engine 核对并停止
+# 已记录的完整 ID，再确认项目状态。不能根据名称或新查询到的替代 ID 停服。
+first_api_status() {
+  local actual
+  actual=$(docker container inspect --format '{{.State.Status}} {{.Image}}' "$first_api_id" </dev/null 2>/dev/null) &&
+    [[ ${actual#* } == "$first_api_image" ]] || return 1
+  printf '%s\n' "${actual%% *}"
+}
+
 stop_first_api() {
-  [[ -n $first_api_id ]] || return 1
-  if ! api_matches "$release_digest" stopped; then
-    api_matches "$release_digest" candidate &&
-      docker container stop "$first_api_id" </dev/null >/dev/null &&
-      api_matches "$release_digest" stopped || return 1
-  fi
+  local status
+  [[ -n $first_api_id && -n $first_api_image ]] || return 1
+  status=$(first_api_status) || return 1
+  case "$status" in
+    running|restarting)
+      docker container stop "$first_api_id" </dev/null >/dev/null || return 1
+      [[ $(first_api_status) == exited ]] || return 1 ;;
+    created|exited) ;;
+    *) return 1 ;;
+  esac
   echo "!! no previous tag recorded; first API stopped" >&2
+  api_matches "$release_digest" stopped
 }
 
 restore_api() {
@@ -308,6 +324,13 @@ cleanup_pending() {
   for stage in "${static_stage[@]}"; do
     rm -rf -- "$stage"
   done
+  if [[ -f $pending/first-api ]]; then
+    if ! release_committed; then
+      echo "!! retained first API identity: $pending/first-api" >&2
+      return 0
+    fi
+    rm -f "$pending/first-api"
+  fi
   rm -f "$pending/image" "$pending/tag" "$pending/commit-tag"
   rmdir "$pending"
 }

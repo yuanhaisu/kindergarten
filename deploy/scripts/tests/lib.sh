@@ -124,6 +124,7 @@ api_state="${STUB_API:-${KINDERGARTEN_ROOT:-.}/.fixture-api-digest}"
 if [[ "$*" == 'compose ps --all --quiet api' ]]; then
   printf '%s\n' "$*" >> "${QUERY_LOG:-/dev/null}"
   state=${PROJECT_API:-}
+  if [[ -f $api_state.started && ${FIRST_FAULT:-} == lookup-error ]]; then exit 1; fi
   if [[ -f $api_state.status && $(cat "$api_state.status") == running && ${FIRST_FAULT:-} == changed-id ]]; then
     printf '%064d\n' 4
     exit 0
@@ -143,6 +144,7 @@ if [[ "$*" == "container inspect --format {{.State.Status}} {{.Image}} $containe
   if [[ -f $api_state.status ]]; then read -r status < "$api_state.status"; fi
   digest=${RUNNING_API_DIGEST:-$OLD_DIGEST}
   if [[ -z ${RUNNING_API_DIGEST:-} && -f $api_state ]]; then read -r digest < "$api_state"; fi
+  if [[ $status == running && ${FIRST_FAULT:-} == changed-id ]]; then exit 1; fi
   if [[ $status == running && ${FIRST_FAULT:-} == changed-image ]]; then digest=$OLD_DIGEST; fi
   # 本机镜像 ID 和仓库清单摘要使用不同值。
   printf '%s sha256:f%s\n' "$status" "${digest:8}"
@@ -160,6 +162,7 @@ fi
 if [[ "$*" == 'compose up -d --no-recreate --pull never --no-build api' ]]; then
   [[ -f $api_state.status && $(cat "$api_state.status") == created ]] || exit 1
   printf '%s\n' "${TARGET_API_STATUS:-running}" > "$api_state.status"
+  : > "$api_state.started"
   if [[ ${FIRST_FAULT:-} == after-start ]]; then exit 1; fi
 fi
 if [[ "$*" == "container stop $container_id" ]]; then
@@ -203,6 +206,7 @@ if [[ "$*" == 'compose --profile * config --format json' ]]; then
   profile=${FIXTURE_MINIAPP_PROFILE-$profile}
   case ${DRIFT:-} in
     legacy) image=registry.invalid/fixture/kindergarten-server:latest; migrate=$image ;;
+    after_start) [[ ! -f $api_state.started ]] || exit 1 ;;
     migrate) migrate="registry.invalid/fixture/kindergarten-server@$OLD_DIGEST" ;;
     after_preflight) if grep -q kindergarten-check-miniapps "$STUB_LOG"; then migrate=legacy:latest; fi ;;
     after_seedbase) if grep -q seedbase "$STUB_LOG"; then image=legacy:latest; fi ;;
