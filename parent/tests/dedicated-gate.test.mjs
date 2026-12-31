@@ -223,13 +223,13 @@ for (const [source, options, checks] of [
     const { session, gate, calls, api } = fixture({
       storage: priorAlbumSelection(), list: [...mixedFamily, { id: 9, name: "丙" }]
     })
-    session.acceptLogin({ ...active, token: "before-change", refresh_token: "before-refresh" })
+    session.acceptLogin({ ...active, token: "old", refresh_token: "old-next" })
     assert.equal(session.restoreStudents(mixedFamily), 7)
     assert.equal(session.albumReadOnly, true)
     session.setConsent(true)
     const previous = api.getConsentStatus
     api.getConsentStatus = async () => {
-      if (session.token === "before-change") {
+      if (session.token === "old") {
         session.clear()
         throw { code: 40100 }
       }
@@ -257,7 +257,7 @@ for (const [source, options, checks] of [
 
 test("在读家庭热开分享任务也先换码，普通入口和不合法入口不消耗换码", async () => {
   const { session, gate, calls } = fixture({ list: [{ id: 8 }] })
-  session.acceptLogin({ ...active, token: "before-change" })
+  session.acceptLogin({ ...active, token: "old" })
   session.restoreStudents([{ id: 8 }])
   session.beginEntry({ path: "pages/index/index" })
   assert.deepEqual(await gate.open(), { stage: "ready", url: "/pages/index/index" })
