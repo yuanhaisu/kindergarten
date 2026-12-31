@@ -285,6 +285,79 @@ function dedicatedLeaveHarness(t, fetchers = {}) {
   }
 }
 
+test("专属请假挑选照片失败可重试，只有本页非取消错误留下不含原文的诊断", async t => {
+  const h = dedicatedLeaveHarness(t)
+  await h.load()
+  const warn = t.mock.method(console, "warn", () => {})
+  const choose = uni.chooseImage
+  h.api.addPhotos()
+  h.cancelSelection()
+  assert.equal(warn.mock.callCount(), 0)
+  assert.deepEqual(h.toasts, [])
+  uni.chooseImage = () => { throw new Error("local-private-path") }
+  h.api.addPhotos()
+  assert.equal(h.toasts[0].title, "选择照片失败")
+  assert.equal(warn.mock.callCount(), 1)
+  assert.doesNotMatch(JSON.stringify(warn.mock.calls[0].arguments), /local-private-path/)
+  uni.chooseImage = choose
+  h.api.addPhotos()
+  await h.choose([{ path: "retry.jpg" }])
+  assert.equal(h.api.photos.value[0].status, "done")
+})
+
+test("专属请假由当前页承接加载与提交失败提示，普通离页不触发全局反馈", async t => {
+  const requests = []
+  const late = deferred()
+  const h = dedicatedLeaveHarness(t, {
+    fetchParentHomeOverview(sid, options) {
+      requests.push(["load", sid, options])
+      return { data: { current_student: { id: sid } } }
+    },
+    createLeave(payload, options) {
+      requests.push(["create", payload.student_id, options])
+      return late.promise
+    }
+  })
+  await h.load()
+  fillValidForm(h.api)
+  const sent = h.api.handleSubmit()
+  h.leave()
+  late.reject(new Error("模拟迟到失败"))
+  await sent
+  assert.deepEqual(requests, [["load", 7, { silent: true }], ["create", 7, { silent: true }]])
+  assert.equal(h.api.submitFailed.value, false)
+  assert.deepEqual(h.toasts, [])
+  assert.equal(h.timers.length, 0)
+})
+
+test("专属请假换孩撤下日期弹层和提交失败操作，迟到的日期事件不能恢复草稿", async t => {
+  const h = dedicatedLeaveHarness(t, {
+    createLeave: async () => { throw new Error("模拟提交失败") }
+  })
+  await h.load()
+  fillValidForm(h.api)
+  await h.api.handleSubmit()
+  h.api.openSheet("start")
+  const picked = { dateStr: "2099-05-17" }
+  h.api.pickDate(picked)
+  const before = await h.render()
+  assert.match(before, /sheet-layer/)
+  assert.match(before, /failure-bar/)
+  assert.equal(h.api.sheetPending.value, picked.dateStr)
+
+  h.changeStudent(8)
+  const after = await h.render()
+  assert.match(after, /返回列表/)
+  assert.doesNotMatch(after, /sheet-layer|failure-bar|submit-dock|重试提交|提交申请/)
+  assert.equal(h.api.sheetPending.value, "")
+  h.api.pickDate(picked)
+  h.api.confirmSheet()
+  h.api.selectType("sick")
+  assert.equal(h.api.sheetPending.value, "")
+  assert.equal(h.api.form.value.start_date, "")
+  assert.equal(h.api.form.value.leave_type, "")
+})
+
 test("专属请假换孩后清除旧表单，切回同一孩子也不再弹选图或提交", async t => {
   const h = dedicatedLeaveHarness(t)
   await h.load()

@@ -10,19 +10,30 @@ import * as vue from "vue"
 import { computed, nextTick, ref } from "vue"
 
 import * as taskRecord from "../src/utils/taskRecord.mjs"
+import { createParentSession } from "../src/utils/dedicatedSession.mjs"
+import { protectPage } from "../../scripts/dedicated-miniapps/page-guard.mjs"
+import { bindPage } from "../../scripts/dedicated-miniapps/page-session.mjs"
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const DETAIL_FILE = join(HERE, "../src/pages/tasks/detail.vue")
-const { descriptor } = parse(readFileSync(DETAIL_FILE, "utf8"), { filename: DETAIL_FILE })
-const detailScript = compileScript(descriptor, { id: "task-detail-race-test" })
-const compiledDetail = detailScript.content
-  .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
-  .replace("export default", "return")
-const renderDetail = new Function("Vue", compile(descriptor.template.content, {
-  mode: "function",
-  prefixIdentifiers: true,
-  bindingMetadata: detailScript.bindings
-}).code)(vue)
+const detailSource = readFileSync(DETAIL_FILE, "utf8")
+
+function compileDetail(source) {
+  const { descriptor } = parse(source, { filename: DETAIL_FILE })
+  const script = compileScript(descriptor, { id: "task-detail-race-test" })
+  const compiled = script.content
+    .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+    .replace("export default", "return")
+  const render = new Function("Vue", compile(descriptor.template.content, {
+    mode: "function",
+    prefixIdentifiers: true,
+    isCustomElement: tag => tag === "block",
+    bindingMetadata: script.bindings
+  }).code)(vue)
+  return { compiled, render }
+}
+
+const rawDetail = compileDetail(detailSource)
 
 const recordTask = {
   recognition_ritual: "sticker",
@@ -85,7 +96,7 @@ function deferred() {
 
 const flush = () => new Promise((resolve) => setImmediate(resolve))
 
-async function renderedControls(api) {
+async function renderedControls({ api, render }) {
   const controls = new Map()
   await renderToString(vue.createSSRApp({
     setup: () => api,
@@ -102,7 +113,7 @@ async function renderedControls(api) {
         }
         children.forEach(visit)
       }
-      visit(renderDetail(...args))
+      visit(render(...args))
       return null
     }
   }))
@@ -110,7 +121,7 @@ async function renderedControls(api) {
 }
 
 async function clickControl(h, label) {
-  const control = (await renderedControls(h.api)).get(label)
+  const control = (await renderedControls(h)).get(label)
   assert.ok(control?.onClick, `当前页面没有按钮 ${label}`)
   assert.ok(!control.disabled, `按钮不可点击 ${label}`)
   await control.onClick()
@@ -129,10 +140,12 @@ function createDetailHarness(t, {
   checkinTask = async () => ({}),
   updateCheckin = async () => ({}),
   chooseImage,
+  session = null,
   withStudentScope
 } = {}) {
   let sid = initialSid
   let loadHandler, showHandler, hideHandler, unloadHandler
+  const dmpHooks = {}
   let version = 0
   let revision = 0
   const toasts = []
@@ -157,8 +170,8 @@ function createDetailHarness(t, {
     else globalThis.uni = previousUni
   })
 
-  const getCurrentStudentId = () => sid
-  const taskSelectionKey = () => [version, revision, sid].join("/")
+  const getCurrentStudentId = () => session ? session.studentId : sid
+  const taskSelectionKey = () => [session?.version ?? version, revision, getCurrentStudentId()].join("/")
   const setCurrentStudentId = (nextSid) => { sid = Number(nextSid) || 0 }
   const DnaPage = {}
   const DnaCard = {}
@@ -172,6 +185,16 @@ function createDetailHarness(t, {
     onShow(handler) { showHandler = handler },
     onHide(handler) { hideHandler = handler },
     onUnload(handler) { unloadHandler = handler },
+    parentSession: session,
+    dmpSession: session,
+    dmpRef: ref,
+    dmpInstance: () => null,
+    bindDmpPage: bindPage,
+    onShowDmp(handler) { dmpHooks.show = handler },
+    onHideDmp(handler) { dmpHooks.hide = handler },
+    onUnloadDmp(handler) { dmpHooks.unload = handler },
+    DmpSessionPrompt: {},
+    DmpImagePreview: {},
     getSessionVersion: () => version,
     getToken,
     taskSelectionKey,
@@ -214,10 +237,14 @@ function createDetailHarness(t, {
     createMediaErrorHandler: (reload) => reload
   }
 
-  const component = new Function(...Object.keys(bindings), compiledDetail)(...Object.values(bindings))
+  const { compiled, render } = session ? compileDetail(protectPage(detailSource, "pages/tasks/detail", "parent")) : rawDetail
+  const component = new Function(...Object.keys(bindings), compiled)(...Object.values(bindings))
   const api = component.setup({}, { expose() {} })
-  return { api, uni: uniMock, toasts, getSid: () => sid,
-    load: options => loadHandler(options), show: () => showHandler?.(), hide: () => hideHandler?.(), unload: () => unloadHandler?.(),
+  return { api, render, uni: uniMock, toasts, getSid: () => sid,
+    load: options => loadHandler(options),
+    show: () => { dmpHooks.show?.(); return showHandler?.() },
+    hide: () => { dmpHooks.hide?.(); return hideHandler?.() },
+    unload: () => { dmpHooks.unload?.(); return unloadHandler?.() },
     changeSession: () => { version++ }, changeSelection: () => { revision++ } }
 }
 
@@ -239,14 +266,14 @@ test("专属任务详情取消修改后，迟到的照片不能进入下一次�
   await clickControl(h, "修改")
   await clickControl(h, "添加照片")
   assert.deepEqual(uploads, ["canceled.jpg"])
-  const duringUpload = await renderedControls(h.api)
+  const duringUpload = await renderedControls(h)
   assert.equal(duringUpload.get("dock-submit").disabled, true)
   await clickControl(h, "dock-cancel")
   await clickControl(h, "修改")
 
   upload.resolve({ data: { id: 99 } })
   await flush()
-  const afterUpload = await renderedControls(h.api)
+  const afterUpload = await renderedControls(h)
   const input = afterUpload.get("这次任务的记录")
   assert.equal(input.disabled, false)
   input["onUpdate:modelValue"]("这次只改文字")
@@ -286,7 +313,7 @@ test("专属任务详情取消修改后，新照片可在旧上传结束前选�
   canceledUpload.reject(new Error("上次上传失败"))
   await flush()
   assert.deepEqual(h.toasts, [])
-  const duringUpload = await renderedControls(h.api)
+  const duringUpload = await renderedControls(h)
   assert.equal(duringUpload.get("media-image").src, "new.jpg")
   assert.equal(duringUpload.get("dock-submit").disabled, true)
   assert.deepEqual(writes, [])
@@ -314,7 +341,7 @@ test("共享任务详情取消修改后仍沿用在途上传行为", async t => 
   await clickControl(h, "添加照片")
   await clickControl(h, "dock-cancel")
   await clickControl(h, "修改")
-  const whileUploading = await renderedControls(h.api)
+  const whileUploading = await renderedControls(h)
   assert.equal(whileUploading.get("添加照片").disabled, true)
   assert.equal(whileUploading.get("dock-submit").disabled, true)
 
@@ -322,6 +349,67 @@ test("共享任务详情取消修改后仍沿用在途上传行为", async t => 
   await flush()
   await clickControl(h, "dock-submit")
   assert.deepEqual(writes, [[20, { content: "孩子 B 的文字", version: 1, media_file_id: 99 }, 1]])
+})
+
+test("专属任务详情会话失效后，迟到的上传失败不恢复旧数据或提示", async t => {
+  const app = { role: "parent", app_id: "test-parent", kindergarten_id: 17, environment: "staging", release_version: "2.0" }
+  const session = createParentSession(app, {}, () => ({ appId: app.app_id, envVersion: "trial" }))
+  const signIn = () => {
+    session.acceptLogin({
+      user: { id: 4, roles: [{ role: "parent", kindergarten_id: 17 }] },
+      token: "test",
+      refresh_token: "test-refresh"
+    })
+    session.setConsent(true)
+    session.restoreStudents([{ id: 1 }])
+  }
+  signIn()
+  const upload = deferred()
+  const uploads = []
+  const reads = []
+  const task = {
+    ...taskB,
+    current_checkin: { ...taskB.current_checkin, media_url: "" },
+    history_summary: [{ id: 35, version: 1, content: "旧版本", media_url: "https://cdn.example.com/old.jpg" }],
+    history_total: 1
+  }
+  const h = createDetailHarness(t, {
+    dedicated: true,
+    session,
+    fetchTaskDetail: async id => { reads.push(id); return { data: task } },
+    chooseImage: options => options.success({ tempFilePaths: ["stale.jpg"] }),
+    uploadFile: ({ filePath }) => { uploads.push(filePath); return upload.promise }
+  })
+  await h.load({ id: task.id })
+  await h.show()
+  await flush()
+  await clickControl(h, "修改")
+  await clickControl(h, "添加照片")
+  assert.deepEqual(uploads, ["stale.jpg"])
+  assert.equal(h.api.originalMediaId.value, 22)
+  assert.equal(h.api.history.value.length, 1)
+
+  h.hide()
+  session.clear({ interrupted: true })
+  assert.equal(h.api.dmpPageActive.value, false)
+  upload.reject(new Error("迟到的网络失败"))
+  await flush()
+  assert.deepEqual(h.toasts, [])
+  assert.deepEqual(h.api.detail.value, {})
+  assert.deepEqual(h.api.history.value, [])
+  assert.equal(h.api.historyTotal.value, 0)
+  assert.equal(h.api.formContent.value, "")
+  assert.equal(h.api.formMediaId.value, 0)
+  assert.equal(h.api.originalMediaId.value, 0)
+  assert.equal(h.api.formMediaPreview.value, "")
+  assert.equal(h.api.uploading.value, false)
+
+  signIn()
+  await h.show()
+  await flush()
+  assert.equal(h.api.dmpPageActive.value, false)
+  assert.deepEqual(reads, [task.id])
+  assert.deepEqual(h.api.detail.value, {})
 })
 
 for (const change of ["changeSession", "changeSelection", "hide", "unload"]) {

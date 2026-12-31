@@ -279,16 +279,21 @@ function pickAvatar() {
       avatarError.value = ""
       uploadAvatar(path, sid)
     },
-    fail: () => {
-      if (avatarPicker === picker) avatarPicker = null
+    fail: err => {
+      if (avatarPicker !== picker) return
+      avatarPicker = null
+      if (!parentSession || !draftActive(sid)) return
+      const message = String(err?.errMsg || err?.message || "")
+      if (/^(?:chooseImage:fail\s+)?cancel(?:led|ed)?(?:\s|$)/i.test(message)) return
+      console.warn("[pickup-authorized-create] avatar selection failed")
+      uni.showToast({ title: "选择照片失败，请重试", icon: "none" })
     }
   }
   try {
     uni.chooseImage(options)
   } catch (err) {
     if (!parentSession) throw err
-    options.fail()
-    uni.showToast({ title: "选择照片失败", icon: "none" })
+    options.fail(err)
   }
 }
 
@@ -467,9 +472,10 @@ async function handleSubmit() {
       return
     }
     if (!draftActive(sid)) return
+    const requestOptions = parentSession ? [{ silent: true }] : []
     const res = isEdit.value
-      ? await updateAuthorizedPerson(editId.value, payload, sid)
-      : await createAuthorizedPerson(payload, sid)
+      ? await updateAuthorizedPerson(editId.value, payload, sid, ...requestOptions)
+      : await createAuthorizedPerson(payload, sid, ...requestOptions)
     if (!draftActive(sid)) return
     const data = res?.data || {}
     const reviewStatus = Number(data.review_status)
@@ -500,7 +506,7 @@ async function handleSubmit() {
     }, 900)
   } catch (err) {
     if (!draftActive()) return
-    // http.js 的拦截器会 toast 具体原因；这里保留填写内容并提供可重试失败条
+    // 仅当前草稿展示提交失败，保留填写内容并允许重试。
     console.warn("[pickup-authorized-create] submit failed:", err?.message || err)
     submitError.value = err?.message || "提交失败，请重试"
   } finally {

@@ -3,6 +3,7 @@ import { computed, nextTick, ref } from "vue"
 import { onLoad, onShow, onHide, onUnload } from "@dcloudio/uni-app"
 import { getCurrentStudentId, setCurrentStudentId } from "@/utils/currentStudent"
 import { getToken } from "@/utils/auth"
+import { parentSession } from "@/utils/dedicatedSession.mjs"
 import { parseSceneTaskId } from "@/utils/taskScene"
 import { fetchParentHomeOverview, switchStudent } from "@/api/parent-home"
 import { ensureLogin } from "@/utils/login"
@@ -97,16 +98,24 @@ let hidden = false
 let pendingLoad = null
 let resumeMedia = null
 let displayedKey = taskSelectionKey()
+let sessionInvalidated = false
+let stopSessionInvalidation
+
+function clearPendingMedia() {
+  resumeMedia = null
+  if (uploading.value) {
+    uploading.value = false
+    uni.hideLoading()
+  }
+}
 
 function invalidateChildRequests() {
   requestGuard.invalidate()
-  resumeMedia = null
-  if (uploading.value) uni.hideLoading()
-  uploading.value = false
   submitting.value = false
   withdrawing.value = false
   historyLoading.value = false
   withdrawConfirm.value = false
+  clearPendingMedia()
 }
 
 function invalidateReadRequests() {
@@ -410,8 +419,33 @@ function leaveDetail() {
   switchingChild.value = false
   retrying.value = false
 }
+
+function clearTaskDetail(sid) {
+  currentSid.value = sid
+  detail.value = {}
+  clearForm()
+}
+
+function invalidateDetailSession() {
+  sessionInvalidated = true
+  leaveDetail()
+  pendingLoad = null
+  clearTaskDetail(0)
+  childLabel.value = "当前孩子"
+  businessDate.value = ""
+  history.value = []
+  historyTotal.value = 0
+  historyPage.value = 0
+  historyExpanded.value = false
+  historyError.value = ""
+  hadUnreadResponse.value = false
+  hadUnreadSupplement.value = false
+  invalidateChildRequests()
+}
+
 onHide(leaveDetail)
 onUnload(() => {
+  stopSessionInvalidation?.()
   leaveDetail()
   invalidateChildRequests()
 })
@@ -472,11 +506,7 @@ function cancelEdit() {
   resetForm()
   if (!config.dedicated) return
   requestGuard.invalidateKinds(["media-picker", "upload"])
-  resumeMedia = null
-  if (uploading.value) {
-    uploading.value = false
-    uni.hideLoading()
-  }
+  clearPendingMedia()
 }
 
 async function uploadMedia(path) {
@@ -715,6 +745,7 @@ function toggleHistory() {
 }
 
 onLoad((options) => {
+  if (config.dedicated) stopSessionInvalidation = parentSession?.onSessionInvalidated(invalidateDetailSession)
   currentSid.value = getCurrentStudentId() || 0
   // 专属列表附带的孩子编号只用于核对。过期链接不能代选，也不能把当前孩子的另一份任务标为已读。
   if (config.dedicated && options?.student_id !== undefined &&
@@ -737,6 +768,7 @@ onLoad((options) => {
 })
 
 onShow(() => {
+  if (sessionInvalidated) return
   const resume = hidden && pendingLoad
   const changed = hidden && taskId.value && displayedKey !== taskSelectionKey()
   hidden = false
@@ -750,9 +782,7 @@ onShow(() => {
   }
   invalidateChildRequests()
   displayedKey = taskSelectionKey()
-  currentSid.value = getCurrentStudentId() || 0
-  detail.value = {}
-  clearForm()
+  clearTaskDetail(getCurrentStudentId() || 0)
   loadData(taskId.value)
 })
 </script>
