@@ -1111,43 +1111,33 @@ func (r *PickupRepo) ListOverdueStudents(
 	d := day.Format("2006-01-02")
 	nowHM := now.Format("15:04")
 
+	// 只聚合当前园学生的当日接送。送入存在性单独计数，
+	// 时间比较保留原查询对未填 recorded_at 的处理。
 	q := r.db.WithContext(ctx).Raw(`
 SELECT s.id AS student_id,
        s.name AS name,
        COALESCE(s.avatar,'') AS avatar,
        s.class_id AS class_id,
        COALESCE(c.name,'') AS class_name,
-       COALESCE(last_pr.arrive_time,'') AS arrive_time,
+       COALESCE(MAX(CASE WHEN pr.type = 1 THEN TIME_FORMAT(pr.recorded_at, '%H:%i') END),'') AS arrive_time,
        COALESCE(NULLIF(c.pickup_deadline,''), '16:00') AS pickup_deadline
 FROM students s
 JOIN classes c ON c.id = s.class_id AND c.deleted_at IS NULL
-JOIN (
-    SELECT pr.student_id AS student_id,
-           MAX(CASE WHEN pr.type = 1 THEN TIME_FORMAT(pr.recorded_at, '%H:%i') END) AS arrive_time
-    FROM pickup_records pr
-    WHERE pr.date = ? AND pr.deleted_at IS NULL
-    GROUP BY pr.student_id
-) last_pr ON last_pr.student_id = s.id
+JOIN pickup_records pr ON pr.student_id = s.id AND pr.date = ?
+  AND pr.deleted_at IS NULL AND pr.type IN (1, 2)
 WHERE s.kindergarten_id = ? AND s.status = 1 AND s.deleted_at IS NULL
   AND (? = 0 OR s.class_id = ?)
   AND COALESCE(NULLIF(c.pickup_deadline,''), '16:00') < ?
-  AND EXISTS (
-      SELECT 1 FROM pickup_records pr2
-      WHERE pr2.student_id = s.id AND pr2.deleted_at IS NULL
-        AND pr2.date = ? AND pr2.type = 1
-  )
-  AND NOT EXISTS (
-      SELECT 1 FROM pickup_records pr3
-      WHERE pr3.student_id = s.id AND pr3.deleted_at IS NULL
-        AND pr3.date = ? AND pr3.type = 2
-        AND pr3.recorded_at >= (
-            SELECT MAX(pr4.recorded_at) FROM pickup_records pr4
-            WHERE pr4.student_id = s.id AND pr4.deleted_at IS NULL
-              AND pr4.date = ? AND pr4.type = 1
-        )
-  )
+GROUP BY s.id, c.id
+HAVING COUNT(CASE WHEN pr.type = 1 THEN 1 END) > 0
+   AND (
+     MAX(CASE WHEN pr.type = 1 THEN pr.recorded_at END) IS NULL
+     OR MAX(CASE WHEN pr.type = 2 THEN pr.recorded_at END) IS NULL
+     OR MAX(CASE WHEN pr.type = 2 THEN pr.recorded_at END)
+        < MAX(CASE WHEN pr.type = 1 THEN pr.recorded_at END)
+   )
 ORDER BY c.name, s.id
-`, d, kindergartenID, classID, classID, nowHM, d, d, d)
+`, d, kindergartenID, classID, classID, nowHM)
 
 	var rows []OverdueStudentRow
 	if err := q.Scan(&rows).Error; err != nil {
