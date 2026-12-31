@@ -25,6 +25,74 @@ func TestDedicatedContractRejectsSchemaWithoutBusinessOpen(t *testing.T) {
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
+func TestDeployUpRequiresDedicatedIdentitySchema(t *testing.T) {
+	for _, compatible := range []bool{false, true} {
+		name := "rejects missing structure"
+		if compatible {
+			name = "accepts intact structure"
+		}
+		t.Run(name, func(t *testing.T) {
+			db, mock, err := sqlmock.New()
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = db.Close() })
+			mock.ExpectQuery(listHistory).WillReturnRows(deploymentHistory(32, -1))
+			expectDeploymentGrants(mock, "GRANT ALL PRIVILEGES ON `kg_test`.* TO 'synthetic'@'%'")
+			expectLedgerShape(mock, true)
+			mock.ExpectQuery(`(?i)SELECT .*information_schema\.tables.*dedicated_user_profiles`).
+				WillReturnRows(sqlmock.NewRows([]string{"compatible"}).AddRow(true))
+			mock.ExpectQuery(`(?i)SELECT .*JSON_TABLE.*information_schema\.columns.*information_schema\.statistics`).
+				WithArgs(requiredIdentitySchema{}, requiredIdentitySchema{}).
+				WillReturnRows(sqlmock.NewRows([]string{"compatible"}).AddRow(compatible))
+			if compatible {
+				mock.ExpectQuery(generatedKeyQuery).WillReturnRows(generatedKeyRows(queueKey, contactKey, loginKey)).RowsWillBeClosed()
+			}
+
+			err = checkForwardMetadata(context.Background(), db, "deploy-up", nil)
+			if compatible {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, "required database structure")
+			}
+			require.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
+}
+
+// Migration 12 defines AppID ownership; migration 13 defines both directions
+// of the identity mapping. Verify that the deployment asks MySQL about them.
+type requiredIdentitySchema struct{}
+
+func (requiredIdentitySchema) Match(value driver.Value) bool {
+	encoded, ok := value.(string)
+	if !ok {
+		return false
+	}
+	var tables []requiredTable
+	if json.Unmarshal([]byte(encoded), &tables) != nil {
+		return false
+	}
+	for _, want := range []requiredTable{
+		{
+			Name: "clients",
+			Columns: []string{"id", "created_at", "updated_at", "deleted_at", "app_id", "role", "scope_kind", "scope_id",
+				"status", "release_version", "credential_ref"},
+			Indexes: []requiredIndex{{"PRIMARY", "id"}, {"uk_clients_app_id", "app_id"}},
+		},
+		{
+			Name:    "user_identities",
+			Columns: []string{"id", "created_at", "updated_at", "user_id", "app_id", "open_id", "union_id"},
+			Indexes: []requiredIndex{{"PRIMARY", "id"}, {"uk_user_identities_app_open", "app_id,open_id"}, {"uk_user_identities_user_app", "user_id,app_id"}},
+		},
+	} {
+		if !slices.ContainsFunc(tables, func(got requiredTable) bool {
+			return got.Name == want.Name && slices.Equal(got.Columns, want.Columns) && slices.Equal(got.Indexes, want.Indexes)
+		}) {
+			return false
+		}
+	}
+	return true
+}
+
 // The database boundary test asserts that the new inspection asks about the
 // missing column and its garden key. The MySQL fixture exercises the SQL.
 type requiredBusinessOpen struct{}

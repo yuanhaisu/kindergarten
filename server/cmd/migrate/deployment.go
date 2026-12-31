@@ -139,18 +139,18 @@ func checkMigrationLedger(ctx context.Context, db *sql.DB) error {
 	return nil
 }
 
-// Keep the deploy gate focused on the physical tables from the staged
-// migrations and the file provenance and profile keys needed by the API.
+// Require the physical tables used by the staged migrations and the API,
+// including its identity, file provenance and profile data.
 // The migration SQL and the runbook still handle per-version validation.
 func checkDeployedSchema(ctx context.Context, db *sql.DB) error {
 	var compatible bool
 	err := db.QueryRowContext(ctx, `SELECT
 		(SELECT COUNT(*) FROM information_schema.tables
 		 WHERE BINARY table_schema=BINARY DATABASE() AND table_type='BASE TABLE' AND BINARY table_name IN (
-		   ?, 'kindergartens', 'users', 'clients', 'miniapp_pairs', 'miniapp_endpoints',
+		   ?, 'kindergartens', 'users', 'clients', 'user_identities', 'miniapp_pairs', 'miniapp_endpoints',
 		   'dedicated_contacts', 'dedicated_contact_history', 'dedicated_member_revisions',
 		   'miniapp_verifications', 'miniapp_releases', 'miniapp_bindings', 'miniapp_consents',
-		   'miniapp_notice_dispatches', 'files', 'dedicated_user_profiles')) = 16
+		   'miniapp_notice_dispatches', 'files', 'dedicated_user_profiles')) = 17
 		AND (SELECT COUNT(*) FROM information_schema.columns
 		 WHERE BINARY table_schema=BINARY DATABASE() AND BINARY table_name='files' AND is_nullable='YES'
 		   AND ((column_name IN ('kindergarten_id','source_contact_id','source_identity_id','source_member_version')
