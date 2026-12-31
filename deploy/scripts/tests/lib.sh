@@ -168,7 +168,7 @@ fi
 if [[ "$*" == "container stop $container_id" ]]; then
   printf 'docker %s\n' "$*" >> "$STUB_LOG"
   case ${FIRST_FAULT:-} in
-    stop-error) exit 1 ;;
+    stop-error) echo "could not stop $container_id" >&2; exit 1 ;;
     still-running) exit 0 ;;
   esac
   printf 'exited\n' > "$api_state.status"

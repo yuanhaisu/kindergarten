@@ -258,7 +258,7 @@ stop_first_api() {
   status=$(first_api_status) || return 1
   case "$status" in
     running|restarting)
-      docker container stop "$first_api_id" </dev/null >/dev/null || return 1
+      docker container stop "$first_api_id" </dev/null >/dev/null 2>&1 || return 1
       [[ $(first_api_status) == exited ]] || return 1 ;;
     created|exited) ;;
     *) return 1 ;;
