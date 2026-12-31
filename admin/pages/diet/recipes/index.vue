@@ -128,10 +128,12 @@
                   :loading="foodSearching"
                   placeholder="搜索食物"
                   class="flex-1"
+                  @focus="focusedFood = item"
+                  @blur="clearFoodFocus(item)"
                   @change="() => onFoodPicked(item)"
                 >
                   <el-option
-                    v-for="opt in foodOptionsForForm"
+                    v-for="opt in foodOptionsForRow(item)"
                     :key="opt.id"
                     :label="opt.name"
                     :value="opt.id"
@@ -337,8 +339,10 @@ const editorForm = reactive<{ name: string; items: RecipeItemDraft[] }>({
 
 const foodOptions = ref<FoodOption[]>([])
 const foodSearching = ref(false)
+const EAGER_RECIPE_ITEM_LIMIT = 16
+const focusedFood = shallowRef<RecipeItemDraft | null>(null)
 
-const foodOptionsForForm = computed(() => {
+const foodOptionsById = computed(() => {
   const map = new Map<number, FoodOption>()
   for (const opt of foodOptions.value) map.set(opt.id, opt)
   // 已选食物的名称始终并入选项，避免远程搜索结果变化后选中项退回显示 id
@@ -347,8 +351,22 @@ const foodOptionsForForm = computed(() => {
       map.set(item.food_id, { id: item.food_id, name: item.food_name })
     }
   }
-  return Array.from(map.values())
+  return map
 })
+const foodOptionsForForm = computed(() => Array.from(foodOptionsById.value.values()))
+
+function foodOptionsForRow(item: RecipeItemDraft) {
+  // 小配方可立即展开任一选项列表；大配方只在聚焦行挂载完整列表。
+  if (editorForm.items.length <= EAGER_RECIPE_ITEM_LIMIT || focusedFood.value === item) {
+    return foodOptionsForForm.value
+  }
+  const selected = typeof item.food_id === 'number' ? foodOptionsById.value.get(item.food_id) : undefined
+  return selected ? [selected] : []
+}
+
+function clearFoodFocus(item: RecipeItemDraft) {
+  if (focusedFood.value === item) focusedFood.value = null
+}
 
 function resetEditor() {
   editingId.value = null
@@ -356,6 +374,7 @@ function resetEditor() {
   editorReady.value = false
   editorLoading.value = false
   editorSaving.value = false
+  focusedFood.value = null
   editorForm.name = ''
   editorForm.items = []
   foodOptions.value = []
@@ -404,7 +423,7 @@ async function searchFoods(query: string) {
 }
 
 function onFoodPicked(item: RecipeItemDraft) {
-  const picked = foodOptionsForForm.value.find((opt) => opt.id === item.food_id)
+  const picked = typeof item.food_id === 'number' ? foodOptionsById.value.get(item.food_id) : undefined
   item.food_name = picked?.name ?? ''
 }
 
@@ -413,6 +432,7 @@ function addItem() {
 }
 
 function removeItem(index: number) {
+  clearFoodFocus(editorForm.items[index])
   editorForm.items.splice(index, 1)
 }
 
