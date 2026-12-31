@@ -5,7 +5,6 @@ import StatCard from '../../components/common/StatCard.vue'
 import Dashboard from '../../pages/index.vue'
 
 const data = vi.hoisted(() => ({ pending: 0, rate: vi.fn(), tasks: vi.fn(), leaves: vi.fn() }))
-vi.mock('~/api/tasks', () => ({ getTaskStats: data.tasks }))
 vi.mock('~/constants/menus', () => ({ matchMenuByPath: (path: string) => ({ permission: path }) }))
 vi.mock('~/api/dashboard', () => ({
   getDashboardOverview: async () => ({
@@ -26,12 +25,21 @@ it.each([[0, true, false], [3, true, false], [3, false, false], [1, true, true]]
     data.rate.mockReset().mockResolvedValue({ read_rate: pending ? '33.3%' : null })
     data.tasks.mockReset().mockResolvedValue({ pending_count: pending })
     data.leaves.mockReset().mockResolvedValue({ reasons: [], total: 0 })
+    // 延迟返回旧 API 的完整响应，验证卡片先显示加载态，再读取同名计数。
+    let finishTasks: (() => void) | undefined
+    if (pending === 3 && allowed) {
+      data.tasks.mockImplementationOnce(() => new Promise((resolve) => {
+        finishTasks = () => resolve({ pending_count: pending, by_activity: [], by_class: [] })
+      }))
+    }
     if (failed) {
+      data.tasks.mockRejectedValueOnce(new Error('offline'))
       data.rate.mockRejectedValueOnce(new Error('offline'))
       data.leaves.mockRejectedValueOnce(new Error('offline'))
     }
     for (const [name, value] of Object.entries({
       computed, onMounted, ref, useRouter: () => ({}), usePermissionStore: () => ({ can: () => allowed }),
+      useHttp: () => ({ get: data.tasks }),
     })) vi.stubGlobal(name, value)
     try {
       const wrapper = mount(Dashboard, {
@@ -45,11 +53,21 @@ it.each([[0, true, false], [3, true, false], [3, false, false], [1, true, true]]
         },
       })
       await flushPromises()
+      if (pending === 3 && allowed) {
+        expect(wrapper.findAllComponents(StatCard).map(card => card.text())).toContain('本月任务待回应加载中…')
+        expect(wrapper.text()).toContain('总学生数1')
+        expect(finishTasks).toBeDefined()
+        finishTasks!()
+        await flushPromises()
+      }
       expect(wrapper.findAllComponents(StatCard).map(card => card.text())).toEqual([
         '总学生数1', '今日出勤00.0%今日出勤率',
-        ...(allowed ? [failed ? '本月通知已读率加载失败' : pending ? '本月通知已读率33.3%' : '本月通知已读率暂无统计', '本月任务待回应' + pending] : []),
+        ...(allowed ? [failed ? '本月通知已读率加载失败' : pending ? '本月通知已读率33.3%' : '本月通知已读率暂无统计', '本月任务待回应' + (failed ? '加载失败' : pending)] : []),
       ])
       for (const call of [data.rate, data.tasks, data.leaves]) expect(call).toHaveBeenCalledTimes(allowed ? 1 : 0)
+      if (allowed) {
+        expect(data.tasks).toHaveBeenCalledWith('/admin/tasks/stats', { params: { view: 'pending_count' } })
+      }
       if (failed) {
         const retry = wrapper.findAll('button').find(b => b.text().includes('重试'))
         expect(retry).toBeDefined()

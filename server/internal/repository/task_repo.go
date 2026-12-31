@@ -266,21 +266,59 @@ type TaskOverlapRow struct {
 	Status              int8 `gorm:"column:status"`
 }
 
+func (r *TaskRepo) tasksOverlappingRange(ctx context.Context, kindergartenID uint64, start, end time.Time) *gorm.DB {
+	return r.db.WithContext(ctx).Table("parent_tasks AS pt").
+		Joins("INNER JOIN classes AS c ON c.id = pt.class_id AND c.deleted_at IS NULL").
+		Where("pt.kindergarten_id = ? AND pt.deleted_at IS NULL", kindergartenID).
+		Where("pt.start_date <= ? AND pt.end_date >= ?", end, start)
+}
+
 func (r *TaskRepo) ListTasksOverlappingRange(
 	ctx context.Context,
 	kindergartenID uint64,
 	rangeStart, rangeEnd time.Time,
 ) ([]TaskOverlapRow, error) {
 	var rows []TaskOverlapRow
-	err := r.db.WithContext(ctx).Table("parent_tasks AS pt").
+	err := r.tasksOverlappingRange(ctx, kindergartenID, rangeStart, rangeEnd).
 		Select(`pt.id, pt.class_id, c.name AS class_name, pt.title, pt.activity_id,
 			pt.target_student_id, pt.end_date, pt.allow_late_submission, pt.status`).
-		Joins("INNER JOIN classes AS c ON c.id = pt.class_id AND c.deleted_at IS NULL").
-		Where("pt.kindergarten_id = ? AND pt.deleted_at IS NULL", kindergartenID).
-		Where("pt.start_date <= ? AND pt.end_date >= ?", rangeEnd, rangeStart).
 		Order("pt.id ASC").
 		Scan(&rows).Error
 	return rows, err
+}
+
+// TaskStatsCheckinRow 是统计区间内当前有效提交的字段。
+type TaskStatsCheckinRow struct {
+	TaskID     uint64
+	StudentID  uint64
+	ResponseID uint64
+	CreatedAt  time.Time
+}
+
+func (r *TaskRepo) taskStatsCheckinsInRange(ctx context.Context, start, end time.Time) *gorm.DB {
+	return r.db.WithContext(ctx).Table("task_check_ins").
+		Where("deleted_at IS NULL AND withdrawn_at IS NULL").
+		Where("date >= ? AND date <= ?", start, end)
+}
+
+func (r *TaskRepo) ListTaskStatsCheckins(ctx context.Context, taskIDs []uint64, start, end time.Time) ([]*TaskStatsCheckinRow, error) {
+	var rows []*TaskStatsCheckinRow
+	err := r.taskStatsCheckinsInRange(ctx, start, end).
+		Select("task_id, student_id, response_id, created_at").
+		Where("task_id IN ?", taskIDs).
+		Scan(&rows).Error
+	return rows, err
+}
+
+func (r *TaskRepo) CountTaskStatsPending(ctx context.Context, kindergartenID uint64, start, end time.Time) (int64, error) {
+	taskIDs := r.tasksOverlappingRange(ctx, kindergartenID, start, end).Select("pt.id")
+	var count int64
+	// 完整统计读入 uint64，历史 NULL 与 0 都表示没有主回应。
+	err := r.taskStatsCheckinsInRange(ctx, start, end).
+		Where("task_id IN (?)", taskIDs).
+		Where("(response_id = 0 OR response_id IS NULL)").
+		Count(&count).Error
+	return count, err
 }
 
 // AppendTaskCheckInRevision 只追加历史；唯一键冲突时忽略，调用方可用 inserted
