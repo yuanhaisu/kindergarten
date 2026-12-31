@@ -100,6 +100,74 @@ func TestStatsNoDataReturnsNullRatios(t *testing.T) {
 	assert.Empty(t, out["by_activity"])
 }
 
+func TestTaskPendingCountMatchesFullStatsScope(t *testing.T) {
+	f := setupC2(t)
+	first, last := f.today.AddDate(0, 0, -1), f.today
+	now := time.Now()
+	create := func(classID uint64, title string, start, end time.Time) uint64 {
+		id := f.createTaskIn(t, classID, title)
+		require.NoError(t, f.db.Table("parent_tasks").Where("id = ?", id).
+			Updates(map[string]any{"start_date": start, "end_date": end}).Error)
+		return id
+	}
+
+	// 任务在首日结束，待回应提交仍计入。
+	ended := create(testC2Class, "统计首日已结束", first.AddDate(0, 0, -3), first)
+	f.addCheckinOn(t, ended, testC2Student, testC2Parent, first, now, 0)
+	// 任务从末日开始，按提交日期筛选，已有主回应引用不计。
+	active := create(testC2Class, "统计末日开始", last, last.AddDate(0, 0, 2))
+	f.addCheckinOn(t, active, testC2Student, testC2Parent, last, now, 0)
+	f.addCheckinOn(t, active, testC2Student, testC2Parent, last.AddDate(0, 0, 1), now, 0)
+	responded := f.addResponse(t, active, domain.TaskResponsePeriod, now, nil)
+	f.addCheckinOn(t, active, testC2StudentC, testC2Parent, last, now, responded)
+	require.NoError(t, f.db.Table("task_responses").Where("id = ?", responded).Update("deleted_at", now).Error)
+	deleted := f.addCheckinOn(t, active, testC2Student, testC2Parent, first, now, 0)
+	withdrawn := f.addCheckinOn(t, active, testC2StudentC, testC2Parent, first, now, 0)
+	require.NoError(t, f.db.Model(&domain.TaskCheckIn{}).Where("id = ?", deleted.ID).Update("deleted_at", now).Error)
+	require.NoError(t, f.db.Model(&domain.TaskCheckIn{}).Where("id = ?", withdrawn.ID).Update("withdrawn_at", now).Error)
+
+	outside := create(testC2Class, "统计区间之前", first.AddDate(0, 0, -4), first.AddDate(0, 0, -1))
+	f.addCheckinOn(t, outside, testC2Student, testC2Parent, first, now, 0)
+	deletedTask := create(testC2Class, "已删除任务", first, last)
+	f.addCheckinOn(t, deletedTask, testC2Student, testC2Parent, first, now, 0)
+	require.NoError(t, f.db.Table("parent_tasks").Where("id = ?", deletedTask).Update("deleted_at", now).Error)
+	deletedClassTask := create(testC2ClassB, "已删除班级", first, last)
+	f.addCheckinOn(t, deletedClassTask, testC2StudentB, testC2ParentB, last, now, 0)
+	require.NoError(t, f.db.Table("classes").Where("id = ?", testC2ClassB).Update("deleted_at", now).Error)
+
+	foreignTask := domain.ParentTask{
+		KindergartenID: testC2OtherKG, ClassID: testC2ForeignClass, CreatorID: testC2Admin,
+		Title: "外园任务", Frequency: domain.TaskFrequencyDaily, StartDate: first, EndDate: last,
+	}
+	require.NoError(t, f.db.Create(&foreignTask).Error)
+	f.addCheckinOn(t, foreignTask.ID, testC2Student, testC2Parent, last, now, 0)
+	start, end := first.Format("2006-01-02"), last.Format("2006-01-02")
+	for _, tc := range []struct {
+		garden uint64
+		start  string
+		end    string
+		want   int64
+	}{
+		{testC2KG, start, end, 2},
+		{testC2OtherKG, start, end, 1},
+		{testC2KG, f.date(-10), f.date(-8), 0},
+	} {
+		full, err := f.svc.GetTaskStats(f.ctx, tc.garden, tc.start, tc.end)
+		require.NoError(t, err)
+		pending, err := f.svc.GetTaskPendingCount(f.ctx, tc.garden, tc.start, tc.end)
+		require.NoError(t, err)
+		assert.Equal(t, tc.want, full["pending_count"])
+		assert.Equal(t, tc.want, pending)
+	}
+
+	for _, dates := range [][2]string{{start, ""}, {end, start}, {"invalid", end}} {
+		_, fullErr := f.svc.GetTaskStats(f.ctx, testC2KG, dates[0], dates[1])
+		_, pendingErr := f.svc.GetTaskPendingCount(f.ctx, testC2KG, dates[0], dates[1])
+		require.Error(t, fullErr)
+		require.EqualError(t, pendingErr, fullErr.Error())
+	}
+}
+
 // 7.6：参与率分母是「在读学生」，不排除未绑定家长的学生。
 // 排除会把「家长没绑小程序」这类触达问题藏进分母之外，指标反而失真。
 func TestStatsParticipationCountsUnboundStudents(t *testing.T) {

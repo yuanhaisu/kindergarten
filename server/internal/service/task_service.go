@@ -993,6 +993,18 @@ func (s *TaskService) GetTaskStats(ctx context.Context, kindergartenID uint64, s
 	return out, nil
 }
 
+// GetTaskPendingCount 返回与完整统计同口径的待回应计数。
+func (s *TaskService) GetTaskPendingCount(ctx context.Context, kindergartenID uint64, startDateStr, endDateStr string) (int64, error) {
+	if kindergartenID == 0 {
+		return 0, errors.New("NO_KINDERGARTEN")
+	}
+	start, end, err := taskStatsRange(startDateStr, endDateStr)
+	if err != nil {
+		return 0, err
+	}
+	return s.tasks.CountTaskStatsPending(ctx, kindergartenID, start, end)
+}
+
 // taskStatsRange 解析统计区间：缺省为当月；起止必须成对出现且 end >= start。
 func taskStatsRange(startDateStr, endDateStr string) (time.Time, time.Time, error) {
 	sTrim := strings.TrimSpace(startDateStr)

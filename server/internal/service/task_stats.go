@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"kindergarten-server/internal/domain"
+	"kindergarten-server/internal/repository"
 )
 
 // 管理端任务统计的新口径（design D12 / tasks 7.2、7.4）。
@@ -33,14 +34,6 @@ type taskStatsTask struct {
 	Status              int8
 }
 
-// taskStatsCheckin 区间内的一条提交。
-type taskStatsCheckin struct {
-	TaskID     uint64
-	StudentID  uint64
-	ResponseID uint64
-	CreatedAt  time.Time
-}
-
 // taskStatsResponse 被提交引用的主回应（或 period 汇总回应）。
 type taskStatsResponse struct {
 	ResponseType      string
@@ -58,7 +51,7 @@ type taskStatsReaction struct {
 // taskStatsInput 一次统计需要的全部原始数据，一次读完再按桶聚合。
 type taskStatsInput struct {
 	tasks         []*taskStatsTask
-	checkins      []*taskStatsCheckin
+	checkins      []*repository.TaskStatsCheckinRow
 	responses     map[uint64]taskStatsResponse
 	reactions     map[uint64][]taskStatsReaction
 	classStudents map[uint64][]uint64
@@ -67,7 +60,7 @@ type taskStatsInput struct {
 // taskStatsBucket 一个聚合桶（全园 / 某班 / 某活动 / 某独立任务）。
 type taskStatsBucket struct {
 	tasks          []*taskStatsTask
-	checkins       []*taskStatsCheckin
+	checkins       []*repository.TaskStatsCheckinRow
 	targetStudents map[uint64]struct{}
 }
 
@@ -129,25 +122,13 @@ func (s *TaskService) loadTaskStatsInput(
 	}
 
 	// 提交按 `date` 落区间：只统计区间内发生的提交，与 total_checkins 同口径。
-	var checkinRows []struct {
-		TaskID     uint64    `gorm:"column:task_id"`
-		StudentID  uint64    `gorm:"column:student_id"`
-		ResponseID uint64    `gorm:"column:response_id"`
-		CreatedAt  time.Time `gorm:"column:created_at"`
-	}
-	if err := s.db.WithContext(ctx).Table("task_check_ins").
-		Select("task_id, student_id, response_id, created_at").
-		Where("task_id IN ? AND deleted_at IS NULL AND withdrawn_at IS NULL", taskIDs).
-		Where("date >= ? AND date <= ?", rangeStart, rangeEnd).
-		Scan(&checkinRows).Error; err != nil {
+	checkinRows, err := s.tasks.ListTaskStatsCheckins(ctx, taskIDs, rangeStart, rangeEnd)
+	if err != nil {
 		return nil, err
 	}
-	in.checkins = make([]*taskStatsCheckin, 0, len(checkinRows))
+	in.checkins = checkinRows
 	responseSet := map[uint64]struct{}{}
-	for _, c := range checkinRows {
-		in.checkins = append(in.checkins, &taskStatsCheckin{
-			TaskID: c.TaskID, StudentID: c.StudentID, ResponseID: c.ResponseID, CreatedAt: c.CreatedAt,
-		})
+	for _, c := range in.checkins {
 		if c.ResponseID != 0 {
 			responseSet[c.ResponseID] = struct{}{}
 		}

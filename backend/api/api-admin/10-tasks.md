@@ -304,7 +304,9 @@
 
 ## GET `/admin/tasks/stats`
 
-> 任务统计（新口径，7.2）
+> 任务统计（新口径，7.2），两种视图均需要 `task:view`。
+
+可选 `view=pending_count` 时，`data` 只包含 `{ "pending_count": 800 }`。待回应数与相同日期范围的完整统计一致，无提交时为 0。省略 `view` 或传入其他值时返回下方完整统计。旧服务忽略 `view`，其中的 `pending_count` 也可直接供首页显示。
 
 ```json
 // Query: ?start_date=2026-03-01&end_date=2026-03-31
@@ -352,16 +354,16 @@
 ```
 
 **统计范围**：与 `[start_date, end_date]` 有交集的任务（`parent_tasks` 区间重叠），
-且**提交/回应只统计 `task_check_ins.date` 落在该区间内的行**。默认区间为当月。
+且**提交/回应只统计 `task_check_ins.date` 落在该区间内的有效提交**。默认区间为北京时间自然月，起止日期必须成对提供或同时省略。
 
 **字段口径**
 
 | 字段 | 定义 | 无法计算时 |
 | --- | --- | --- |
-| `total_checkins` | 区间内未删除提交数 | `0` |
+| `total_checkins` | 区间内未删除、未撤回的提交数 | `0` |
 | `response_rate` | 有主回应的提交数 / 总提交数（`response_id <> 0`） | `null` |
 | `participation_rate` | 区间内**至少有一条提交的目标孩子去重数** / 范围内任务覆盖的目标孩子去重数（个体任务计 1，班级任务计班级在读学生，**含未绑定家长的学生**） | `null` |
-| `pending_count` | 主回应待回应（`response_id = 0`）的提交数 | `0` |
+| `pending_count` | 有效提交中没有主回应的数量（`response_id = 0` 或旧数据的 `NULL`） | `0` |
 | `pending_over_48h` | 上述提交中 `created_at < now - 48h` 的数量 | `0` |
 | `median_response_hours` | 仅 `response_type=single` 主回应的「提交→回应」时长中位数；偶数取两中值平均，四舍五入 1 位小数 | `null` |
 | `median_response_negative_excluded` | 因时长为负被剔除、未参与中位数的样本数 | `0` |
