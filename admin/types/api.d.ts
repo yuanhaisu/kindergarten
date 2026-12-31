@@ -590,6 +590,18 @@ export interface TaskDetail extends TaskItem {
   creator: { id: number; nickname: string; avatar: string }
 }
 
+export type TaskFormFields = Pick<TaskDetail,
+  'title' | 'description' | 'requirements' | 'learning_link' | 'class_id' | 'frequency' |
+  'start_date' | 'end_date' | 'status' | 'allow_public' | 'allow_late_submission' |
+  'recognition_ritual' | 'star_scope' | 'star_goal'
+>
+
+export interface TaskActivityEdit {
+  task: TaskFormFields
+  members: Pick<TaskItem, 'id' | 'class_name' | 'status' | 'allow_public'>[]
+  has_submissions: boolean
+}
+
 /** 任务统计的一个聚合桶（全园 / 班级 / 活动 / 独立任务共用这套键名） */
 export interface TaskStatMetrics {
   total_checkins: number

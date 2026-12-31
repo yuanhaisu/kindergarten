@@ -261,6 +261,44 @@ func (s *TaskService) CreateActivity(
 	}, nil
 }
 
+type TaskActivityEditMember struct {
+	ID          uint64 `json:"id"`
+	ClassName   string `json:"class_name"`
+	Status      int8   `json:"status"`
+	AllowPublic bool   `json:"allow_public"`
+}
+
+type TaskActivityEdit struct {
+	Task           map[string]any           `json:"task"`
+	Members        []TaskActivityEditMember `json:"members"`
+	HasSubmissions bool                     `json:"has_submissions"`
+}
+
+func (s *TaskService) GetActivityEdit(ctx context.Context, kindergartenID uint64, activityID string, taskID uint64) (*TaskActivityEdit, error) {
+	activityID = strings.TrimSpace(activityID)
+	if kindergartenID == 0 || activityID == "" || taskID == 0 {
+		return nil, ErrTaskActivityNotFound
+	}
+	rows, err := s.tasks.ListActivityEditRows(ctx, kindergartenID, activityID)
+	if err != nil {
+		return nil, err
+	}
+	edit := &TaskActivityEdit{Members: make([]TaskActivityEditMember, 0, len(rows))}
+	for _, row := range rows {
+		edit.Members = append(edit.Members, TaskActivityEditMember{
+			ID: row.ID, ClassName: row.ClassName, Status: row.Status, AllowPublic: row.AllowPublic,
+		})
+		edit.HasSubmissions = edit.HasSubmissions || row.HasSubmissions
+		if row.ID == taskID {
+			edit.Task = taskFormFields(&row.ParentTask)
+		}
+	}
+	if edit.Task == nil {
+		return nil, ErrTaskActivityNotFound
+	}
+	return edit, nil
+}
+
 // UpdateActivityReq PUT /admin/task-activities/:activity_id
 //
 // 结构字段只为「显式传入即拒绝」而存在：静默忽略会让调用方以为批量改了频率/日期，

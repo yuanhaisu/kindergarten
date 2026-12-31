@@ -118,6 +118,25 @@ func (s *TaskService) ListTasks(
 	return out, total, pn.Page, pn.PageSize, nil
 }
 
+func taskFormFields(t *domain.ParentTask) map[string]any {
+	return map[string]any{
+		"title":                 t.Title,
+		"description":           t.Description,
+		"requirements":          taskRequirementsView(t.Requirements),
+		"class_id":              t.ClassID,
+		"learning_link":         t.LearningLink,
+		"frequency":             string(t.Frequency),
+		"start_date":            t.StartDate.In(shanghaiLoc()).Format("2006-01-02"),
+		"end_date":              t.EndDate.In(shanghaiLoc()).Format("2006-01-02"),
+		"status":                int(t.Status),
+		"allow_public":          t.AllowPublic,
+		"allow_late_submission": t.AllowLateSubmission,
+		"recognition_ritual":    t.RecognitionRitual,
+		"star_scope":            t.StarScope,
+		"star_goal":             t.StarGoal,
+	}
+}
+
 func (s *TaskService) GetTaskDetail(ctx context.Context, kindergartenID, taskID uint64) (map[string]interface{}, error) {
 	if kindergartenID == 0 {
 		return nil, errors.New("NO_KINDERGARTEN")
@@ -145,27 +164,14 @@ func (s *TaskService) GetTaskDetail(ctx context.Context, kindergartenID, taskID 
 		creatorAvatar = t.Creator.Avatar
 		creatorID = t.Creator.ID
 	}
-	out := map[string]interface{}{
-		"id":                    t.ID,
-		"title":                 t.Title,
-		"description":           t.Description,
-		"requirements":          taskRequirementsView(t.Requirements),
-		"class_id":              t.ClassID,
-		"class_name":            className,
-		"learning_link":         t.LearningLink,
-		"target_student_id":     t.TargetStudentID,
-		"frequency":             string(t.Frequency),
-		"frequency_label":       taskFrequencyLabel(t.Frequency),
-		"start_date":            t.StartDate.In(shanghaiLoc()).Format("2006-01-02"),
-		"end_date":              t.EndDate.In(shanghaiLoc()).Format("2006-01-02"),
-		"status":                int(t.Status),
-		"effective_status":      adminTaskStatus(t.Status, t.EndDate, t.AllowLateSubmission, time.Now()),
-		"allow_public":          t.AllowPublic,
-		"allow_late_submission": t.AllowLateSubmission,
-		"recognition_ritual":    t.RecognitionRitual,
-		"star_scope":            t.StarScope,
-		"star_goal":             t.StarGoal,
-		"activity_id":           t.ActivityID,
+	out := taskFormFields(t)
+	for key, value := range map[string]any{
+		"id":                t.ID,
+		"class_name":        className,
+		"target_student_id": t.TargetStudentID,
+		"frequency_label":   taskFrequencyLabel(t.Frequency),
+		"effective_status":  adminTaskStatus(t.Status, t.EndDate, t.AllowLateSubmission, time.Now()),
+		"activity_id":       t.ActivityID,
 		// 发布通知的义务集大小；nil = 未知（历史任务或收件人查询失败）。
 		"notify_target_count": t.NotifyTargetCount,
 		"creator": map[string]interface{}{
@@ -174,6 +180,8 @@ func (s *TaskService) GetTaskDetail(ctx context.Context, kindergartenID, taskID 
 			"avatar":   creatorAvatar,
 		},
 		"created_at": t.CreatedAt.UTC().Format(time.RFC3339),
+	} {
+		out[key] = value
 	}
 	for k, v := range metrics {
 		out[k] = v
