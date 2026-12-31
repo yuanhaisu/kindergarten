@@ -20,6 +20,4 @@ use([
   TitleComponent,
 ])
 
-export default defineNuxtPlugin((nuxtApp) => {
-  nuxtApp.vueApp.component('VChart', VChart)
-})
+export default VChart
