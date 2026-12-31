@@ -705,6 +705,29 @@
       "targets": {
         "teacher/08-notice-index": "专属老师端每次打开通知都重新核对本次请求和当前会话。切换通知、重试或重开同一条后，旧响应不能改变正文、附件、回执或编辑入口。"
       }
+    },
+    {
+      "version": "parent-dmp-edit-drafts-1231",
+      "snapshot": "parent-dmp-edit-drafts-1231",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "parent/09-leave-create": "专属包离开或身份失效时关闭日历并清理草稿。旧选图、上传、提交的回调不能干扰新表单。",
+        "parent/09-leave-create:error": "当前草稿保留选图失败和重试。旧草稿的失败不在新页面提示。",
+        "parent/20-pickup-authorized-create": "选择照片和上传头像都只属于当前草稿。返回后重新新建，旧图和错误提示不能进入新表单。",
+        "parent/22-tasks-detail": "取消修改或离页后，旧图片不得进入下一次编辑。身份失效时关闭原编辑区，保存只使用本次选择。"
+      }
+    },
+    {
+      "version": "parent-dmp-input-close-1231",
+      "snapshot": "parent-dmp-input-close-1231",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "parent/09-leave-create": "保留草稿失效时清理日期和图片的行为。失效时收起提交区，原生输入迟到也不能恢复旧事由和紧急联系人。",
+        "parent/09-leave-create:error": "仅当前表单允许继续输入和重试。失效表单不保留旧值和提交入口。",
+        "parent/20-pickup-authorized-create": "失效后不再接受原生输入。重新打开时无旧姓名、联系方式、证件号、关系、期限或头像。"
+      }
     }
   ]
 }
