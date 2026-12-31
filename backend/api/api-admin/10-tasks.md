@@ -453,6 +453,18 @@
 
 ---
 
+## GET `/admin/task-activities/:activity_id/edit`
+
+权限 `task:view`。必填查询参数 `task_id` 是当前行选中的任务 ID。活动和任务必须属于当前园所，且任务必须是该活动未删除的成员。无效查询参数返回 422，找不到符合条件的成员返回 404。
+
+| 响应字段 | 用途 |
+| --- | --- |
+| `task` | 选中任务的表单初值，含 `title`、`description`、`requirements`、`learning_link`、`class_id`、`frequency`、`start_date`、`end_date`、`status`、`allow_public`、`allow_late_submission`、`recognition_ritual`、`star_scope`、`star_goal` |
+| `members` | 未删除的活动任务，按创建时间和 ID 降序。每项包含 `id`、`class_name`、`status`、`allow_public`，用于班级清单及整组状态、公开初值 |
+| `has_submissions` | 组内是否存在未撤回、未删除的提交，用于标题和学习关联锁定 |
+
+日期按北京时间输出为 `YYYY-MM-DD`。状态是任务的手动开关值。该读取用于编辑弹窗，写入时依然重新校验整组。
+
 ## PUT `/admin/task-activities/:activity_id`
 
 > 批量编辑活动的**安全字段**（标题/说明/提交要求/学习关联/公开开关/补交开关）与整组结束状态（`status`）

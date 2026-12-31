@@ -3,6 +3,7 @@ import type {
   PageParams,
   PageResult,
   PublicCheckin,
+  TaskActivityEdit,
   TaskDetail,
   TaskFrequency,
   TaskItem,
@@ -17,6 +18,12 @@ export function getTasks(params?: PageParams & { class_id?: number; status?: num
 
 export function getTask(id: number) {
   return useHttp().get<TaskDetail>(`/admin/tasks/${id}`)
+}
+
+export function getTaskActivityEdit(activityId: string, taskId: number) {
+  return useHttp().get<TaskActivityEdit>(`/admin/task-activities/${encodeURIComponent(activityId)}/edit`, {
+    params: { task_id: taskId },
+  })
 }
 
 /** 独立任务创建：activity_id 必须缺省，多班活动走 createActivity */

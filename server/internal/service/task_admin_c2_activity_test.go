@@ -391,3 +391,69 @@ func TestActivityTaskSingleUpdateStillRejectsStatus(t *testing.T) {
 	require.ErrorIs(t, err, ErrTaskActivityEditForbidden)
 	assert.Equal(t, int8(1), f.loadTaskC2(t, task.ID).Status)
 }
+
+func TestActivityEditReadsWholeGroupAndSelectedTask(t *testing.T) {
+	f := setupC2(t)
+	req := f.activityReq(testC2Class, testC2ClassB)
+	req.Requirements = []string{"Read together"}
+	created, err := f.svc.CreateActivity(f.ctx, testC2KG, testC2Admin, req, "", "")
+	require.NoError(t, err)
+	activityID := created["activity_id"].(string)
+	tasks := f.tasksOfActivity(t, activityID)
+	require.Len(t, tasks, 2)
+	selected, other := tasks[0], tasks[1]
+	require.NoError(t, f.db.Model(&other).Updates(map[string]any{
+		"title": "Another class copy", "status": 0, "allow_public": true,
+	}).Error)
+
+	foreign := other
+	foreign.BaseModel = domain.BaseModel{}
+	foreign.KindergartenID = testC2OtherKG
+	foreign.ClassID = testC2ForeignClass
+	require.NoError(t, f.db.Create(&foreign).Error)
+
+	read := func() *TaskActivityEdit {
+		t.Helper()
+		result, err := f.svc.GetActivityEdit(f.ctx, testC2KG, activityID, selected.ID)
+		require.NoError(t, err)
+		return result
+	}
+	got := read()
+	assert.False(t, got.HasSubmissions)
+	require.Len(t, got.Members, 2)
+	assert.Equal(t, other.ID, got.Members[0].ID)
+	assert.Equal(t, int8(0), got.Members[0].Status)
+	assert.True(t, got.Members[0].AllowPublic)
+	assert.NotEmpty(t, got.Members[0].ClassName)
+	assert.Equal(t, selected.ID, got.Members[1].ID)
+	assert.Equal(t, int8(1), got.Members[1].Status)
+	assert.False(t, got.Members[1].AllowPublic)
+	assert.Equal(t, req.Title, got.Task["title"])
+	assert.Equal(t, req.Requirements, got.Task["requirements"])
+	detail, err := f.svc.GetTaskDetail(f.ctx, testC2KG, selected.ID)
+	require.NoError(t, err)
+	for field, value := range got.Task {
+		assert.Equal(t, detail[field], value, field)
+	}
+	assert.Len(t, got.Task, 14)
+
+	checkin := domain.TaskCheckIn{TaskID: other.ID, StudentID: testC2StudentB, UserID: testC2ParentB, Date: f.today}
+	require.NoError(t, f.db.Create(&checkin).Error)
+	assert.True(t, read().HasSubmissions, "submissions in a different class must lock the activity")
+	require.NoError(t, f.db.Model(&checkin).Update("withdrawn_at", f.today).Error)
+	assert.False(t, read().HasSubmissions)
+	require.NoError(t, f.db.Model(&checkin).Update("withdrawn_at", nil).Error)
+	require.NoError(t, f.db.Delete(&checkin).Error)
+	assert.False(t, read().HasSubmissions)
+
+	_, err = f.svc.GetActivityEdit(f.ctx, testC2KG, activityID, foreign.ID)
+	require.ErrorIs(t, err, ErrTaskActivityNotFound)
+	_, err = f.svc.GetActivityEdit(f.ctx, testC2OtherKG, activityID, selected.ID)
+	require.ErrorIs(t, err, ErrTaskActivityNotFound)
+	_, err = f.svc.GetActivityEdit(f.ctx, testC2KG, "missing-activity", selected.ID)
+	require.ErrorIs(t, err, ErrTaskActivityNotFound)
+	require.NoError(t, f.db.Delete(&other).Error)
+	assert.Len(t, read().Members, 1)
+	_, err = f.svc.GetActivityEdit(f.ctx, testC2KG, activityID, other.ID)
+	require.ErrorIs(t, err, ErrTaskActivityNotFound)
+}

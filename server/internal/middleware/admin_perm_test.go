@@ -59,6 +59,7 @@ func newPermEngine(resolver PermissionResolver) *gin.Engine {
 	g.Use(RequirePermission(resolver))
 	g.POST("/attendance/resolutions", func(c *gin.Context) { c.String(http.StatusOK, "ok") })
 	g.GET("/dashboard/overview", func(c *gin.Context) { c.String(http.StatusOK, "ok") })
+	g.GET("/task-activities/:activity_id/edit", func(c *gin.Context) { c.String(http.StatusOK, "ok") })
 	g.GET("/diet/group-objects", func(c *gin.Context) { c.String(http.StatusOK, "ok") })
 	g.POST("/diet/group-objects", func(c *gin.Context) { c.String(http.StatusOK, "ok") })
 	g.GET("/diet/group-objects/:id", func(c *gin.Context) { c.String(http.StatusOK, "ok") })
@@ -181,6 +182,14 @@ func TestAdminPermissionGaps(t *testing.T) {
 
 	// 真实登记表必须覆盖这两条真实路由（抽样保真）
 	assert.Empty(t, adminPermissionGaps(routes[:2], adminRoutePermission))
+}
+
+func TestAdminPermission_TaskActivityEditUsesTaskView(t *testing.T) {
+	path := "/api/v1/admin/task-activities/act_test/edit"
+	viewer := newPermEngine(stubResolver{codes: []string{"task:view"}})
+	manager := newPermEngine(stubResolver{codes: []string{"task:manage"}})
+	assert.Equal(t, http.StatusOK, doGet(viewer, path).Code)
+	assert.Equal(t, http.StatusForbidden, doGet(manager, path).Code)
 }
 
 // DGO-S3b：集体对象 4 条路由必须登记到 diet:view / diet:manage；旧配置路由已移除。

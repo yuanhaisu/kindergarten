@@ -359,6 +359,7 @@ import type {
   ClassStarJar,
   PublicCheckin,
   TaskDetail,
+  TaskFormFields,
   TaskFrequency,
   TaskItem,
   TaskRitual,
@@ -371,6 +372,7 @@ import {
   deleteTask,
   getClassStarJar,
   getTask,
+  getTaskActivityEdit,
   getTasks,
   listTaskPublicCheckins,
   revokeTaskPublicCheckin,
@@ -576,8 +578,6 @@ const originalActivityStatus = ref(1)
 const activityAllowPublicBaseline = ref(false)
 /** 组内各任务状态是否不一致（只可能来自历史数据；列表按「任一进行中」聚合） */
 const activityStatusMixed = ref(false)
-/** 打开弹窗时的任务详情：只用于展示与星罐口径判断，差异判定见 formBaseline */
-const originalDetail = ref<TaskDetail | null>(null)
 /** 打开弹窗时**归一后**的表单快照：编辑提交体按它做差异判定 */
 type FormBaseline = TaskFormSnapshot
 const formBaseline = ref<FormBaseline | null>(null)
@@ -726,7 +726,6 @@ function resetForm() {
   activityStatusMixed.value = false
   activityAllowPublicBaseline.value = false
   editingActivityClasses.value = []
-  originalDetail.value = null
   formBaseline.value = null
   taskStatus.value = 1
   previouslyPublic.value = false
@@ -742,8 +741,7 @@ function openCreate() {
   dialogVisible.value = true
 }
 
-function fillFromDetail(detailData: TaskDetail) {
-  originalDetail.value = detailData
+function fillFromDetail(detailData: TaskFormFields) {
   const snap = taskFormSnapshotFromDetail(detailData)
   formBaseline.value = snap
   form.title = snap.title
@@ -826,19 +824,6 @@ async function openEditTask(row: TaskListRow) {
   }
 }
 
-async function loadActivityDetails(row: TaskListRow): Promise<TaskDetail[]> {
-  const ids = new Set<number>((row.children ?? []).map((child) => child.taskId))
-  // 列表按任务分页，当前行的 children 只包含本页可见班级；锁定态必须检查整组。
-  for (let page = 1; ; page++) {
-    const res = await getTasks({ page, page_size: 100 })
-    for (const task of res.list) {
-      if (task.activity_id === row.activityId) ids.add(task.id)
-    }
-    if (ids.size >= 50 || page * 100 >= res.total || res.list.length === 0) break
-  }
-  return Promise.all([...ids].map((id) => getTask(id)))
-}
-
 async function openEditActivity(row: TaskListRow) {
   const children = row.children ?? []
   const first = children[0]
@@ -846,23 +831,26 @@ async function openEditActivity(row: TaskListRow) {
     ElMessage.error('活动下没有可编辑的任务')
     return
   }
+  const seq = ++editSeq
   try {
-    const seq = ++editSeq
-    const details = await loadActivityDetails(row)
+    const { task, members, has_submissions } = await getTaskActivityEdit(row.activityId, first.taskId)
     if (seq !== editSeq) return
-    const detailData = details[0]
-    const hasSubmissions = details.some((detail) => detail.submission_count > 0)
-    const activityState = activityFormStateFromDetails(details)
+    // 当前页成员先按列表顺序显示，整组剩余成员沿用服务端顺序。
+    const visibleOrder = new Map(children.map((child, index) => [child.taskId, index]))
+    const orderedMembers = [...members].sort((a, b) =>
+      (visibleOrder.get(a.id) ?? children.length) - (visibleOrder.get(b.id) ?? children.length),
+    )
+    const activityState = activityFormStateFromDetails(orderedMembers)
     mode.value = 'edit-activity'
     editingActivityId.value = row.activityId
     editingTaskId.value = 0
     resetForm()
     editingActivityClasses.value = activityState.classNames
-    fillFromDetail(detailData)
+    fillFromDetail(task)
     // 活动结构位始终不可编辑；组内任一任务有提交时，标题/学习关联也随结构冻结。
     const lock = lockedFieldsForTask({
       activityId: row.activityId,
-      submissionCount: hasSubmissions ? 1 : 0,
+      submissionCount: has_submissions ? 1 : 0,
     })
     structureLocked.value = lock.structureLocked
     contentLocked.value = lock.contentLocked

@@ -33,6 +33,28 @@ func (h *Handler) CreateTaskActivity(c *gin.Context) {
 	response.Created(c, data)
 }
 
+// GetTaskActivityEdit GET /admin/task-activities/:activity_id/edit
+func (h *Handler) GetTaskActivityEdit(c *gin.Context) {
+	kgID := middleware.GetKindergartenID(c)
+	if kgID == 0 {
+		response.ErrForbidden(c, "未绑定园所，请重新登录")
+		return
+	}
+	var query struct {
+		TaskID uint64 `form:"task_id" binding:"required"`
+	}
+	if err := c.ShouldBindQuery(&query); err != nil {
+		response.ErrValidation(c, "无效的任务 ID")
+		return
+	}
+	data, err := h.taskSvc.GetActivityEdit(c.Request.Context(), kgID, c.Param("activity_id"), query.TaskID)
+	if err != nil {
+		writeTaskError(c, err, "加载活动失败")
+		return
+	}
+	response.OK(c, data)
+}
+
 // UpdateTaskActivity PUT /admin/task-activities/:activity_id
 func (h *Handler) UpdateTaskActivity(c *gin.Context) {
 	kgID := middleware.GetKindergartenID(c)
