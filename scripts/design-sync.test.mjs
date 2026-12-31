@@ -770,3 +770,131 @@ test('dedicated notice creation review loads the pinned record and source path',
     assert.throws(() => loadReviewInputs(altered), /通知新建清单来源不符/);
   });
 });
+
+test('dedicated notice picker requires the pinned review and both comparison snapshots', async (t) => {
+  const history = path.join(repoRoot, 'docs/design/history');
+  const existsSync = fs.existsSync;
+  const readFileSync = fs.readFileSync;
+  for (const [description, file, expected] of [
+    ['picker review', 'teacher-dmp-notice-picker-review-0101.json', /通知选图复核记录已改变/],
+    ['previous comparison', 'teacher-dmp-notice-create-return-1231.json', /通知选图对比快照有变化/],
+    ['picker comparison', 'teacher-dmp-notice-picker-0101.json', /通知选图对比快照有变化/],
+  ]) {
+    const target = path.join(history, file);
+    await t.test(`missing ${description}`, t => {
+      t.mock.method(fs, 'existsSync', name => name !== target && existsSync(name));
+      assert.throws(() => verifyReview(loadReviewInputs(entries)), expected);
+    });
+    await t.test(`rewritten ${description}`, t => {
+      t.mock.method(fs, 'readFileSync', (name, options) => {
+        const contents = readFileSync(name, options);
+        return name === target ? contents.replace(/^[{]/, '{ "changed": true,') : contents;
+      });
+      assert.throws(() => verifyReview(loadReviewInputs(entries)), expected);
+    });
+  }
+});
+
+test('dedicated notice picker binds the current page to the preceding review and both snapshots', () => {
+  const data = loadReviewInputs(entries);
+  const key = 'teacher/03-notice-create';
+  const source = 'teacher/src/pages/notice/create.vue';
+  const newTest = 'teacher/tests/dedicated-notice-attachments.test.mjs';
+  const priorTest = 'teacher/tests/dedicated-notice-return.test.mjs';
+  verifyReview(data);
+  const { noticePickerReview: candidate, noticeCreateReview: prior } = data;
+  assert.equal(candidate.noticeCreateDigest, data.noticeCreateDigest);
+  assert.deepEqual(Object.keys(candidate.pages), [key]);
+  assert.deepEqual(Object.keys(candidate.inputs), [newTest]);
+  assert.deepEqual(Object.keys(prior.inputs), [priorTest]);
+  assert.equal(candidate.lifecycleTest.before, data.noticeReview.inputs[candidate.lifecycleTest.file]);
+  assert.equal(candidate.lifecycleTest.current, sha256File(path.join(repoRoot, candidate.lifecycleTest.file)));
+  assert.notEqual(candidate.lifecycleTest.current, candidate.lifecycleTest.before);
+  assert.equal(candidate.pages[key].source, source);
+  assert.deepEqual(candidate.pages[key].before, prior.pages[key].current);
+  assert.deepEqual(candidate.pages[key].current, data.current[key]);
+  for (const [version, { file }] of Object.entries(candidate.snapshots)) {
+    const snapshot = JSON.parse(fs.readFileSync(path.join(repoRoot, file), 'utf8'));
+    assert.equal(snapshot.pages[source], candidate.pages[key][version].sha256);
+  }
+});
+
+test('dedicated notice picker rejects returning to either earlier version', async (t) => {
+  const source = loadReviewInputs(entries);
+  const key = 'teacher/03-notice-create';
+  for (const [label, version] of [
+    ['the return fix', source.noticeCreateReview.pages[key].current],
+    ['the initial page review', source.review.pages[key].current],
+  ]) {
+    for (const field of ['sha256', 'depsSha']) {
+      await t.test(`${label} ${field}`, () => {
+        const data = structuredClone(source);
+        data.current[key][field] = version[field];
+        assert.throws(() => verifyReview(data), /超出本次复核范围/);
+      });
+    }
+  }
+});
+
+test('dedicated notice picker rejects missing coverage or changes outside the review', async (t) => {
+  const source = loadReviewInputs(entries);
+  const page = 'teacher/03-notice-create';
+  const other = 'parent/30-kindergartens';
+  const originalTest = 'teacher/tests/dedicated-notice-return.test.mjs';
+  const newTest = 'teacher/tests/dedicated-notice-attachments.test.mjs';
+  const newModule = 'teacher/src/utils/new-notice-attachments-helper.mjs';
+  const changed = '0'.repeat(64);
+  for (const [label, edit, expected] of [
+    ['missing review', d => { delete d.noticePickerReview; }, /缺少通知选图复核记录/],
+    ['snapshot redirected', d => {
+      d.noticePickerReview.snapshots.current.file = d.noticePickerReview.snapshots.before.file;
+    }, /通知选图对比快照有变化/],
+    ['disconnected from the return review', d => {
+      d.noticePickerReview.noticeCreateDigest = changed;
+    }, /通知选图前序通知新建复核摘要不符/],
+    ['wrong previous fingerprint', d => {
+      d.noticePickerReview.pages[page].before.depsSha = changed;
+    }, /通知选图上次候选指纹不符/],
+    ['another page marked reviewed', d => {
+      d.noticePickerReview.pages[other] = d.noticePickerReview.pages[page];
+    }, /通知选图复核页面范围有变化/],
+    ['candidate promoted', d => {
+      d.noticePickerReview.status = 'approved';
+    }, /通知选图复核仍是候选/],
+    ['wrong fix commit', d => {
+      d.noticePickerReview.sourceCommit = d.noticePickerReview.baselineCommit;
+    }, /通知选图修复提交不符/],
+    ['wrong baseline commit', d => {
+      d.noticePickerReview.baselineCommit = d.noticePickerReview.sourceCommit;
+    }, /通知选图基线提交不符/],
+    ['page edited again', d => { d.current[page].sha256 = changed; }, /超出本次复核范围/],
+    ['dependency edited again', d => { d.current[page].depsSha = changed; }, /超出本次复核范围/],
+    ['new unreviewed module', d => {
+      d.noticePickerReview.pages[page].modules.push(newModule);
+    }, /通知选图额外依赖清单有变化/],
+    ['test removed', d => { delete d.noticePickerInputs[newTest]; }, /通知选图测试输入有变化/],
+    ['test changed', d => { d.noticePickerInputs[newTest] = changed; }, /通知选图测试输入有变化/],
+    ['updated lifecycle test changed again', d => {
+      d.noticePickerLifecycleDigest = changed;
+    }, /通知选图关联的通知生命周期测试有变化/],
+    ['old lifecycle assertions detached', d => {
+      d.noticePickerReview.lifecycleTest.before = changed;
+    }, /通知选图关联的历史通知生命周期测试指纹不符/],
+    ['superseded test changed', d => {
+      d.noticeCreateInputs[originalTest] = changed;
+    }, /通知新建测试输入有变化/],
+    ['another page edited', d => { d.current[other].sha256 = changed; }, /未登记的变更/],
+  ]) {
+    await t.test(label, () => {
+      const data = structuredClone(source);
+      edit(data);
+      assert.throws(() => verifyReview(data), { name: 'AssertionError', message: expected });
+    });
+  }
+});
+
+test('dedicated notice picker rejects restoring the lifecycle test without the editor page stubs', () => {
+  const data = loadReviewInputs(entries);
+  data.noticePickerLifecycleDigest = data.noticeInputs['teacher/tests/notice-lifecycle.test.mjs'];
+  assert.throws(() => verifyReview(data), /通知选图关联的通知生命周期测试有变化/);
+});

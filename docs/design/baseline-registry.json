@@ -749,6 +749,15 @@
       "targets": {
         "teacher/03-notice-create": "专属老师成功提交通知后只从原编辑页返回。重新登录、离开或重开同一路由时，不显示旧提示或退掉新页面。"
       }
+    },
+    {
+      "version": "teacher-dmp-notice-picker-0101",
+      "snapshot": "teacher-dmp-notice-picker-0101",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "teacher/03-notice-create": "专属老师在通知编辑页选图后退出或重开，旧选图结果不再发起上传。原页仍在且会话有效时保留正常选图。"
+      }
     }
   ]
 }

@@ -1,5 +1,6 @@
 // PR-only evidence. Never import this module from design-sync.mjs or the release gates.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -39,6 +40,15 @@ const noticeCreateBaseline = 'cb72e9181a01338a7a38a5a2281adbcaf1fcf87a';
 const noticeCreatePage = 'teacher/03-notice-create';
 const noticeCreateSource = 'teacher/src/pages/notice/create.vue';
 const noticeCreateTest = 'teacher/tests/dedicated-notice-return.test.mjs';
+const noticePickerFile = path.join(root, 'docs/design/history/teacher-dmp-notice-picker-review-0101.json');
+const noticePickerDigest = 'ec2e6fee6ead95211647e071bfe98a230723f930bff81e9ec04cdb92c5f43c4f';
+const noticePickerCommit = 'ba503c1431f95ca635fbc0115832af72edb9f065';
+const noticePickerBaseline = '05b7f34a229bee3faae54a4ce34747b87d524911';
+const noticePickerTest = 'teacher/tests/dedicated-notice-attachments.test.mjs';
+const noticePickerSnapshotFiles = {
+  before: 'docs/design/history/teacher-dmp-notice-create-return-1231.json',
+  current: 'docs/design/history/teacher-dmp-notice-picker-0101.json',
+};
 const sharePages = ['teacher/10-tasks-detail', 'teacher/10a-tasks-create'];
 const shareFiles = ['teacher/src/utils/dedicatedShare.mjs', 'teacher/src/utils/task-share.mjs'];
 
@@ -222,6 +232,42 @@ function verifyNoticeCreateReview(data) {
   return change.current;
 }
 
+function verifyNoticePickerReview(data, previous) {
+  const { noticePickerReview: row } = data;
+  assert.equal(data.noticePickerDigest, noticePickerDigest, '通知选图复核记录已改变');
+  assert.ok(row, '缺少通知选图复核记录');
+  assert.equal(row.status, 'candidate', '通知选图复核仍是候选');
+  assert.equal(row.sourceCommit, noticePickerCommit, '通知选图修复提交不符');
+  assert.equal(row.baselineCommit, noticePickerBaseline, '通知选图基线提交不符');
+  assert.equal(row.noticeCreateDigest, data.noticeCreateDigest, '通知选图前序通知新建复核摘要不符');
+  assert.deepEqual(row.snapshots, data.noticePickerSnapshots, '通知选图对比快照有变化');
+  assert.deepEqual(keys(row.pages), [noticeCreatePage], '通知选图复核页面范围有变化');
+  const change = row.pages[noticeCreatePage];
+  assert.equal(change.source, noticeCreateSource, '通知选图页面来源不符');
+  assert.deepEqual(change.before, previous, '通知选图上次候选指纹不符');
+  assert.notEqual(change.current.sha256, previous.sha256, '通知选图缺少本次源码变化');
+  assert.notEqual(change.current.depsSha, previous.depsSha, '通知选图缺少本次依赖指纹变化');
+  assert.deepEqual(change.modules, data.noticeCreateModules, '通知选图额外依赖清单有变化');
+  assert.ok(change.reason?.trim(), noticeCreatePage);
+  assert.deepEqual(keys(row.inputs), [noticePickerTest], '通知选图测试输入范围有变化');
+  assert.deepEqual(data.noticePickerInputs, row.inputs, '通知选图测试输入有变化');
+  assert.equal(row.lifecycleTest.file, noticeTest, '通知选图关联的通知生命周期测试路径不符');
+  assert.equal(row.lifecycleTest.before, data.noticeInputs[noticeTest], '通知选图关联的历史通知生命周期测试指纹不符');
+  assert.notEqual(row.lifecycleTest.current, row.lifecycleTest.before, '通知选图关联的通知生命周期测试缺少页面桩');
+  assert.equal(data.noticePickerLifecycleDigest, row.lifecycleTest.current, '通知选图关联的通知生命周期测试有变化');
+  return change.current;
+}
+
+function noticeLifecycleInputs() {
+  const absolute = path.join(root, noticeTest);
+  assert.ok(fs.lstatSync(absolute).isFile(), noticeTest);
+  const contents = fs.readFileSync(absolute, 'utf8').replaceAll('\r\n', '\n');
+  const digest = text => createHash('sha256').update(text).digest('hex');
+  // Recover the preceding input by removing only the two newly reviewed page stubs.
+  const previous = contents.replace(/^( +)const editorPage = \{ route: "pages\/notice\/create" \}\n\1globalThis\.getCurrentPages = \(\) => \[editorPage\]\n/gm, '');
+  return { noticeInputs: { [noticeTest]: digest(previous) }, noticePickerLifecycleDigest: digest(contents) };
+}
+
 function checkTestFile(file) {
   assert.match(file, /^teacher\/tests\/[a-z0-9-]+\.test\.mjs$/);
   assert.ok(fs.lstatSync(path.join(root, file)).isFile(), file);
@@ -257,11 +303,17 @@ export function loadReviewInputs(entries) {
   const noticeRecordDigest = sha256File(noticeFile);
   assert.equal(noticeRecordDigest, noticeDigest, '通知详情复核记录已改变');
   const noticeReview = JSON.parse(fs.readFileSync(noticeFile, 'utf8'));
-  const noticeInputs = { [noticeTest]: fingerprint(noticeTest) };
+  const { noticeInputs, noticePickerLifecycleDigest } = noticeLifecycleInputs();
   const creationDigest = sha256File(noticeCreateFile);
   assert.equal(creationDigest, noticeCreateDigest, '通知新建复核记录已改变');
   const noticeCreateReview = JSON.parse(fs.readFileSync(noticeCreateFile, 'utf8'));
   const noticeCreateInputs = { [noticeCreateTest]: fingerprint(noticeCreateTest) };
+  const pickerDigest = sha256File(noticePickerFile);
+  assert.equal(pickerDigest, noticePickerDigest, '通知选图复核记录已改变');
+  const noticePickerReview = JSON.parse(fs.readFileSync(noticePickerFile, 'utf8'));
+  const noticePickerSnapshots = Object.fromEntries(Object.entries(noticePickerSnapshotFiles).map(([when, file]) =>
+    [when, { file, sha256: sha256File(path.join(root, file)) }]));
+  const noticePickerInputs = { [noticePickerTest]: fingerprint(noticePickerTest) };
   const support = Object.fromEntries(Object.keys(review.support).map(name => [name, fingerprint(name)]));
   const shareConsumers = Object.fromEntries(shareFiles.map(file => [file, []]));
   const current = {};
@@ -297,6 +349,8 @@ export function loadReviewInputs(entries) {
     consentReview, consentDigest: agreementDigest, consentInputs,
     noticeReview, noticeDigest: noticeRecordDigest, noticeInputs, noticeModules,
     noticeCreateReview, noticeCreateDigest: creationDigest, noticeCreateInputs, noticeCreateModules,
+    noticePickerReview, noticePickerDigest: pickerDigest, noticePickerInputs, noticePickerSnapshots,
+    noticePickerLifecycleDigest,
   };
 }
 
@@ -316,9 +370,10 @@ export function verifyReview(data) {
   verifyPreviewReview(data, expectedSupport);
   verifyConsentReview(data, expectedSupport);
   const expectedNotice = verifyNoticeReview(data);
+  const expectedNoticeCreate = verifyNoticeCreateReview(data);
   const pageFollowUps = {
     [noticePage]: expectedNotice,
-    [noticeCreatePage]: verifyNoticeCreateReview(data),
+    [noticeCreatePage]: verifyNoticePickerReview(data, expectedNoticeCreate),
   };
   assert.deepEqual(data.support, expectedSupport, '专属包公共代码有变化');
   assert.deepEqual(keys(current), keys(lock.pages), '常规页面清单有变化');

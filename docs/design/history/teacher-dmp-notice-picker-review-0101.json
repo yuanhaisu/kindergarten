@@ -1,0 +1,45 @@
+{
+  "status": "candidate",
+  "sourceCommit": "ba503c1431f95ca635fbc0115832af72edb9f065",
+  "baselineCommit": "05b7f34a229bee3faae54a4ce34747b87d524911",
+  "noticeCreateDigest": "02a063530cc7a2cd22e4da1a7fe85a7fe1c9a9d83886e5edc4a267a41abb6897",
+  "snapshots": {
+    "before": {
+      "file": "docs/design/history/teacher-dmp-notice-create-return-1231.json",
+      "sha256": "ba4271de1acd6581c21c361faf54196a4ab3cfd8dd47410eb1ac0f344ae68948"
+    },
+    "current": {
+      "file": "docs/design/history/teacher-dmp-notice-picker-0101.json",
+      "sha256": "28922e358f1c900ea626bfa0eb91d1f83b24fa811e9c24ff5b86db52fcece025"
+    }
+  },
+  "pages": {
+    "teacher/03-notice-create": {
+      "source": "teacher/src/pages/notice/create.vue",
+      "before": {
+        "sha256": "32ae3bbebfeb8d16a63aad55ae244d4976cc32d8373e7c6f7efc67a4f761d782",
+        "depsSha": "0d4a20cf6373430b9844df12bfd1b235f2bd8948d43f79e3315b56a05d4b504b"
+      },
+      "current": {
+        "sha256": "f3b3430d5b3a038a1169bd6dbfe81daf814e32d6f4a85d86bb6e02206cbf8285",
+        "depsSha": "b32fed0b53a8d2a5d55f6d98ea4f13cbae923c88985e5746528c4d164c897ab0"
+      },
+      "modules": [
+        "teacher/src/utils/dedicatedPreview.mjs",
+        "teacher/src/utils/dedicatedSession.mjs",
+        "teacher/src/utils/entitlement-cache.mjs",
+        "teacher/src/utils/inviteScene.mjs"
+      ],
+      "reason": "专属老师端选图回调只可在原编辑页的有效操作中发起上传。离开原页、打开另一编辑页或失去当前会话后，旧选图不得上传或更改编辑内容。"
+    }
+  },
+  "inputs": {
+    "teacher/tests/dedicated-notice-attachments.test.mjs": "819d3c0ad98f82ff47caa43db390bf1ff23c879e3df4d1bcb63d3a30e0814bff"
+  },
+  "lifecycleTest": {
+    "file": "teacher/tests/notice-lifecycle.test.mjs",
+    "before": "c11e3e02d19bd2cb1e8cd7ee7158bdfad0f337cd0c0e7a055fb6919d62b0f90e",
+    "current": "a1146725d794e6b29849b1be267b372de158396b680b2bc1cb9efb836c95ea5a"
+  },
+  "verification": "记录单页源码、依赖和回归测试输入。通知生命周期测试仅补两个当前编辑页桩，保留原断言。页面实测、正式设计门禁及真机结果分别登记。"
+}
