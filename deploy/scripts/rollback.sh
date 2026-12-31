@@ -66,12 +66,11 @@ recorded_digest() {
   printf '%s\n' "$digest"
 }
 
-# 每一步均核对镜像、API 的小程序环境和应用配置挂载。回滚不执行迁移。
-pinned_compose() {
+# 返回通过小程序环境和挂载校验的完整镜像引用。
+configured_api_image() {
   local -x IMAGE_DIGEST=$1
-  shift
   if ! docker compose --profile '*' config --format json </dev/null 2>/dev/null |
-      jq -es --arg digest "$IMAGE_DIGEST" --arg profile "$miniapp_profile" '
+      jq -ers --arg digest "$IMAGE_DIGEST" --arg profile "$miniapp_profile" '
         def app_mount($target):
           [.volumes[]? | select(.target == $target)] |
           if length == 1 then .[0] else null end;
@@ -85,7 +84,7 @@ pinned_compose() {
             .environment.CONFIG_PATH == $target and
             (app_mount($target) | .type == "bind" and .source == $source and .read_only == true));
 
-        length == 1 and (
+        if length == 1 and (
           .[0].services |
           .api.environment.KINDERGARTEN_MINIAPP_PROFILE == $profile and
           (.api.environment | has("MYSQL_DSN") | not) and
@@ -95,11 +94,18 @@ pinned_compose() {
             .[0].image as $image |
             ($image | endswith("/kindergarten-server@" + $digest)) and
             all(.[]; .image == $image and .build == null))
-        )
-      ' >/dev/null 2>&1; then
+        ) then .[0].services.api.image else false end
+      ' 2>/dev/null; then
     echo "!! Compose must use the verified image, API miniapp profile $miniapp_profile and verified app.ini settings" >&2
     return 1
   fi
+}
+
+# 每一步均核对镜像、API 的小程序环境和应用配置挂载。回滚不执行迁移。
+pinned_compose() {
+  local -x IMAGE_DIGEST=$1
+  shift
+  configured_api_image "$IMAGE_DIGEST" >/dev/null || return 1
   # Compose 已通过检查。启动命令即使报错，也可能已替换容器。
   if [[ $1 == up ]]; then api_attempted=true; fi
   docker compose "$@" </dev/null
@@ -107,6 +113,24 @@ pinned_compose() {
 
 check_miniapps() {
   pinned_compose "$1" run --rm --pull missing --no-deps --entrypoint /app/kindergarten-check-miniapps api "$env"
+}
+
+# 发行摘要是仓库清单摘要；容器 .Image 是本机镜像 ID，用固定引用解析后比较。
+running_api_matches() {
+  local -x IMAGE_DIGEST=$1
+  local image container_id image_id running_image
+  image=$(configured_api_image "$IMAGE_DIGEST") &&
+    container_id=$(docker compose ps --all --quiet api </dev/null 2>/dev/null) &&
+    [[ $container_id =~ ^[0-9a-f]{64}$ ]] &&
+    image_id=$(docker image inspect --format '{{.Id}}' "$image" </dev/null 2>/dev/null) &&
+    [[ $image_id =~ ^sha256:[0-9a-f]{64}$ ]] &&
+    running_image=$(docker container inspect --format '{{.State.Running}} {{.Image}}' "$container_id" </dev/null 2>/dev/null) &&
+    [[ $running_image == "true $image_id" ]]
+}
+
+valid_index() {
+  local index=$1/index.html
+  [[ -f $index && ! -L $index && -r $index && -s $index ]]
 }
 
 wait_ready() {
@@ -141,8 +165,7 @@ for part in "${parts[@]}"; do
     echo "!! invalid $part release directory: $release; refusing to roll back" >&2
     exit 1
   fi
-  index="$release/index.html"
-  if [[ ! -f $index || -L $index || ! -r $index || ! -s $index ]]; then
+  if ! valid_index "$release"; then
     echo "!! $part release must contain a readable, nonempty regular index.html: $release" >&2
     exit 1
   fi
@@ -153,9 +176,7 @@ for part in "${parts[@]}"; do
   fi
 done
 
-# 在首次切换前验证目标镜像认识当前专属配置。旧版或缺失预检入口时保持原状。
 target_digest=$(recorded_digest "$tag")
-check_miniapps "$target_digest"
 
 api_attempted=false
 switch_started=false
@@ -165,11 +186,7 @@ declare -A static_stage=()
 pending=$(mktemp -d "$root/.rollback.XXXXXXXX")
 
 original_marker() {
-  if [[ -f $pending/previous-tag ]]; then
-    [[ -f .current_tag && ! -L .current_tag ]] && cmp -s "$pending/previous-tag" .current_tag
-  else
-    [[ ! -e .current_tag && ! -L .current_tag ]]
-  fi
+  [[ -f .current_tag && ! -L .current_tag ]] && cmp -s "$pending/previous-tag" .current_tag
 }
 
 committed_marker() {
@@ -184,18 +201,20 @@ link_target() {
 
 original_link() {
   local link=$1 backup=$2 actual saved
-  if [[ -L $backup ]]; then
-    [[ -L $link && -d $link ]] && actual=$(link_target "$link") &&
-      saved=$(link_target "$backup") && [[ $actual == "$saved" ]]
-  else
-    [[ ! -e $link && ! -L $link ]]
-  fi
+  [[ -L $backup && -L $link && -d $link ]] && actual=$(link_target "$link") &&
+    saved=$(link_target "$backup") && [[ $actual == "$saved" ]]
 }
 
 target_link() {
   local link=$1 release=$2 actual
   [[ -L $link && $link -ef $release ]] && actual=$(link_target "$link") &&
     [[ $actual == "$release." ]]
+}
+
+valid_source_static() {
+  local part=$1 directory=$2 admin_release="$root/admin/releases/$prev_tag"
+  valid_index "$directory" &&
+    { [[ $part == website ]] || [[ -d $admin_release && ! -L $admin_release && $directory -ef $admin_release ]]; }
 }
 
 restore_rollback() {
@@ -237,32 +256,24 @@ restore_rollback() {
       echo "!! $link changed during rollback; refusing to overwrite it" >&2
       return 1
     fi
-    if [[ -L $stage/previous ]]; then
-      previous_target=$(link_target "$stage/previous") || return 1
-      previous_target=${previous_target%.}
-      if [[ $previous_target != /* ]]; then previous_target="$root/$part/$previous_target"; fi
-      if [[ ! -d $previous_target ]]; then
-        echo "!! pre-rollback static release no longer exists: $previous_target" >&2
-        return 1
-      fi
-      cp -P -- "$stage/previous" "$stage/restore" && mv -T -- "$stage/restore" "$link" || return 1
-    else
-      rm -f -- "$link" || return 1
+    previous_target=$(link_target "$stage/previous") || return 1
+    previous_target=${previous_target%.}
+    if [[ $previous_target != /* ]]; then previous_target="$root/$part/$previous_target"; fi
+    if ! valid_source_static "$part" "$previous_target"; then
+      echo "!! invalid pre-rollback static release: $previous_target" >&2
+      return 1
     fi
+    cp -P -- "$stage/previous" "$stage/restore" && mv -T -- "$stage/restore" "$link" || return 1
     original_link "$link" "$stage/previous" || return 1
   done
 
   if ! original_marker; then
     committed_marker || return 1
-    if [[ -f $pending/previous-tag ]]; then
-      cp -p -- "$pending/previous-tag" "$pending/restore-tag" &&
-        mv -T -- "$pending/restore-tag" .current_tag || return 1
-    else
-      rm -f -- .current_tag || return 1
-    fi
+    cp -p -- "$pending/previous-tag" "$pending/restore-tag" &&
+      mv -T -- "$pending/restore-tag" .current_tag || return 1
     original_marker || return 1
   fi
-  echo "==> restored pre-rollback release ${prev_tag:-<unrecorded>}"
+  echo "==> restored pre-rollback release $prev_tag"
 }
 
 cleanup_pending() {
@@ -292,30 +303,52 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-if [[ -f .current_tag ]]; then
-  cp -p -- .current_tag "$pending/previous-tag"
-  prev_tag=$(cat "$pending/previous-tag")
-  if valid_tag "$prev_tag"; then
-    prev_digest=$(recorded_digest "$prev_tag" 2>/dev/null) || prev_digest=
-  else
-    prev_tag=
-  fi
+if [[ ! -f .current_tag || -L .current_tag ]] ||
+    ! cp -pP -- .current_tag "$pending/previous-tag" ||
+    [[ -L $pending/previous-tag ]] ||
+    ! read -r prev_tag < "$pending/previous-tag" ||
+    ! valid_tag "$prev_tag" ||
+    ! printf '%s\n' "$prev_tag" | cmp -s - "$pending/previous-tag"; then
+  echo "!! missing or invalid current release marker" >&2
+  exit 1
 fi
-printf '%s\n' "$tag" > "$pending/new-tag"
-# 保留同一 inode 的副本，信号或移动报错后仍可分辨本次写入与外部写入。
-ln -T -- "$pending/new-tag" "$pending/commit-tag"
+prev_digest=$(recorded_digest "$prev_tag")
 
 for part in "${parts[@]}"; do
   link="$root/$part/current"
-  stage=$(mktemp -d "$root/$part/.rollback.XXXXXXXX")
-  static_stage[$part]=$stage
-  if [[ -L $link && -d $link ]]; then
-    cp -P -- "$link" "$stage/previous"
-  elif [[ -e $link || -L $link ]]; then
-    echo "!! invalid static link: $link" >&2
+  if [[ ! -L $link || ! -d $link ]] || ! valid_source_static "$part" "$link"; then
+    echo "!! invalid current $part release: $link; refusing to roll back" >&2
     exit 1
   fi
-  ln -sT -- "$root/$part/releases/$tag" "$stage/next"
+  stage=$(mktemp -d "$root/$part/.rollback.XXXXXXXX")
+  static_stage[$part]=$stage
+  cp -P -- "$link" "$stage/previous"
+done
+
+# 先验证两套镜像可用，源 API 也须仍在运行匹配的镜像。故障源无需先通过 /ready。
+check_miniapps "$target_digest"
+if ! check_miniapps "$prev_digest" || ! running_api_matches "$prev_digest"; then
+  echo "!! cannot verify pre-rollback API image or miniapp configuration; refusing to roll back" >&2
+  exit 1
+fi
+
+printf '%s\n' "$tag" > "$pending/new-tag"
+# 保留同一 inode 的副本，信号或移动报错后仍可分辨本次写入与外部写入。
+ln -T -- "$pending/new-tag" "$pending/commit-tag"
+for part in "${parts[@]}"; do
+  ln -sT -- "$root/$part/releases/$tag" "${static_stage[$part]}/next"
+done
+
+if ! original_marker || [[ $(recorded_digest "$prev_tag") != "$prev_digest" ]]; then
+  echo "!! current release marker or image record changed before rollback" >&2
+  exit 1
+fi
+for part in "${parts[@]}"; do
+  link="$root/$part/current"
+  if ! original_link "$link" "${static_stage[$part]}/previous" || ! valid_source_static "$part" "$link"; then
+    echo "!! $link changed before rollback; refusing to overwrite it" >&2
+    exit 1
+  fi
 done
 
 for part in "${parts[@]}"; do
