@@ -19,6 +19,9 @@ if [[ ${FAIL_ON_RECHECK:-} == 1 && "$*" == *kindergarten-check-miniapps* && "$IM
 fi
 printf '%s %s\n' "$IMAGE_DIGEST" "$*" >> "$STUB_LOG"
 printf 'files=%s\n' "${COMPOSE_FILE:-unknown}" >> "$STUB_LOG"
+if [[ "$*" == *'--verify-database'* && ${REJECT_DB:-} == 1 ]]; then
+  exit 1
+fi
 if [[ "$*" == *kindergarten-check-miniapps* && "$IMAGE_DIGEST" == "$INVALID_DIGEST" ]]; then
   exit 127
 fi
@@ -38,6 +41,7 @@ done
 echo old > "$KINDERGARTEN_ROOT/.current_tag"
 tar -czf "$TEST_TMP/dummy.tar" -C "$KINDERGARTEN_ROOT/admin/releases/old" .
 check="compose run --rm --pull missing --no-deps --entrypoint /app/kindergarten-check-miniapps api"
+db_probe="compose run --rm --pull never --no-deps --entrypoint /app/kindergarten-check-miniapps api staging --verify-database"
 for target in prod staging; do
   export FIXTURE_MINIAPP_PROFILE=shared-staging
   if [[ $target == prod ]]; then export FIXTURE_MINIAPP_PROFILE=production; fi
@@ -82,10 +86,38 @@ for target in prod staging; do
   FAIL_ON_RECHECK=1 run_capture bash "$scripts_dir/deploy.sh" "$target" candidate "$TEST_TMP/dummy.tar" "$DIGEST"
   [ "$RC" -ne 0 ] || fail "automatic rollback accepted an incompatible image"
   assert_before "$OLD_DIGEST $check $target (initial check)" "$DIGEST compose --profile migrate run --rm --pull never --entrypoint /app/kindergarten-migrate migrate deploy-up"
+  if [[ $target == staging ]]; then
+    assert_before "$DIGEST $db_probe" "$DIGEST compose --profile migrate"
+    assert_log_absent "$OLD_DIGEST $db_probe"
+  else
+    assert_log_absent "--verify-database"
+  fi
   assert_before "$DIGEST compose up -d --pull never --no-build api" "$OLD_DIGEST $check $target (recheck)"
   assert_log_absent "$OLD_DIGEST compose up"
   assert_log_absent "ln -sfn"
   assert_file_content "$KINDERGARTEN_ROOT/.current_tag" old
+done
+unset FIXTURE_MINIAPP_PROFILE
+
+# A legacy ALL grant, mismatched API connection or failed audit blocks every write.
+export INVALID_DIGEST=none
+for profile in shared-staging staging; do
+  export FIXTURE_MINIAPP_PROFILE=$profile
+  if [[ $profile == staging ]]; then
+    write_valid_deploy_env "$KINDERGARTEN_DEPLOY_ENV" 'COMPOSE_FILE=docker-compose.yml:docker-compose.staging-dedicated.yml'
+  else
+    write_valid_deploy_env "$KINDERGARTEN_DEPLOY_ENV"
+  fi
+  : > "$STUB_LOG"
+  REJECT_DB=1 run_capture bash "$scripts_dir/deploy.sh" staging candidate "$TEST_TMP/dummy.tar" "$DIGEST"
+  [[ $RC != 0 ]] || fail "accepted staging without application DB validation"
+  assert_log_contains "$DIGEST $db_probe"
+  assert_log_absent "migrate"
+  assert_log_absent "seedbase"
+  assert_log_absent "compose up"
+  assert_file_content "$KINDERGARTEN_ROOT/.current_tag" old
+  assert_same_dir "$KINDERGARTEN_ROOT/admin/current" "$KINDERGARTEN_ROOT/admin/releases/old"
+  [[ ! -e "$KINDERGARTEN_ROOT/.release-images/candidate" ]] || fail "unverified DB published a release record"
 done
 unset FIXTURE_MINIAPP_PROFILE
 

@@ -13,14 +13,15 @@ DEPLOY = Path(__file__).resolve().parents[2]
 DIGEST = "sha256:" + "a" * 64
 
 
-def compose(target, dedicated=False, digest=DIGEST):
+def compose(target, dedicated=False, digest=DIGEST, extra_env=()):
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
         fixture = root / ".env"
         fixture.write_text(
             "ACR_REGISTRY=registry.invalid\nACR_NAMESPACE=fixture\nIMAGE_TAG=offline\n"
             "MIGRATE_MYSQL_DSN=dummy-migrate\nSTAGING_MYSQL_ROOT_PASSWORD=dummy\n"
-            "STAGING_MYSQL_USER=fixture\nSTAGING_MYSQL_PASSWORD=dummy\nSTAGING_REDIS_PASSWORD=dummy\n",
+            "STAGING_MYSQL_USER=fixture\nSTAGING_MYSQL_PASSWORD=dummy\nSTAGING_REDIS_PASSWORD=dummy\n"
+            + "".join(line + "\n" for line in extra_env),
             encoding="utf8",
         )
         environ = {k: v for k, v in os.environ.items() if k.upper() in {"PATH", "SYSTEMROOT", "WINDIR", "PATHEXT"}}
@@ -70,6 +71,39 @@ class MiniappCompose(unittest.TestCase):
             self.assertEqual(job["environment"].get("MYSQL_DSN"), "dummy-migrate" if name == "migrate" else None)
         self.assertEqual(services["seedbase"]["entrypoint"], ["/app/kindergarten-seedbase"])
         self.assertEqual(services["migrate"]["entrypoint"], ["/app/kindergarten-migrate", "deploy-up"])
+
+    def test_first_install_does_not_give_the_app_schema_admin(self):
+        for dedicated in (False, True):
+            with self.subTest(dedicated=dedicated):
+                mysql = compose("staging", dedicated)["mysql"]
+                env = mysql["environment"]
+                self.assertEqual(env["MYSQL_DATABASE"], "kindergarten")
+                # Even a legacy .env must not request the image's automatic GRANT ALL.
+                self.assertNotIn("MYSQL_USER", env)
+                self.assertNotIn("MYSQL_PASSWORD", env)
+                self.assertEqual(env["MYSQL_ROOT_HOST"], "localhost")
+                self.assertFalse(mysql.get("ports"))
+                kind, probe = mysql["healthcheck"]["test"]
+                self.assertEqual(kind, "CMD-SHELL")
+                self.assertIn("--protocol=SOCKET", probe)
+                self.assertIn("@@global.skip_networking", probe)
+                self.assertNotIn("-p$", probe)
+
+    def test_only_new_isolated_staging_opts_into_the_trigger_policy(self):
+        prefix = "--log-bin-trust-function-creators="
+        policy = "STAGING_MYSQL_TRUST_FUNCTION_CREATORS="
+        entries = (DEPLOY / ".env.example").read_text(encoding="utf8").splitlines()
+        for dedicated in (False, True):
+            for fresh in (False, True):
+                with self.subTest(dedicated=dedicated, fresh=fresh):
+                    setting = [line for line in entries if line.startswith(policy)] if fresh else []
+                    if fresh:
+                        self.assertEqual(setting, [policy + "1"])
+                    mysql = compose("staging", dedicated, extra_env=setting)["mysql"]
+                    args = mysql["command"]
+                    self.assertEqual([a for a in args if a.startswith(prefix)], [prefix + str(int(fresh))])
+                    self.assertFalse(any(a.startswith(("--skip-log-bin", "--disable-log-bin")) for a in args))
+        self.assertNotIn("mysql", compose("prod", extra_env=[policy + "1"]))
 
     def test_production(self):
         self.check_profile("prod", "production")

@@ -72,17 +72,24 @@ services:
     environment:
       MYSQL_ROOT_PASSWORD: ${STAGING_MYSQL_ROOT_PASSWORD}
       MYSQL_DATABASE: kindergarten
-      MYSQL_USER: ${STAGING_MYSQL_USER}
-      MYSQL_PASSWORD: ${STAGING_MYSQL_PASSWORD}
+      # 镜像的 MYSQL_USER 会自动得到整库权限。按预发初始化手册单独建立 DML 账号。
+      MYSQL_ROOT_HOST: localhost
       TZ: Asia/Shanghai
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
       - --default-time-zone=+08:00
+      # 已有实例默认保持关闭。仅独占、无复制的新预发显式选择迁移 17 所需策略。
+      - --log-bin-trust-function-creators=${STAGING_MYSQL_TRUST_FUNCTION_CREATORS:-0}
     volumes:
       - staging_mysql_data:/var/lib/mysql
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$${MYSQL_ROOT_PASSWORD} --silent"]
+      test:
+        - CMD-SHELL
+        - >-
+          MYSQL_PWD="$${MYSQL_ROOT_PASSWORD}" mysql --no-defaults --protocol=SOCKET
+          --user=root --batch --skip-column-names kindergarten
+          -e 'SELECT @@global.skip_networking' | grep -qx 0
       interval: 10s
       timeout: 5s
       retries: 10

@@ -40,7 +40,7 @@
 4. **配置**：`/etc/kindergarten/staging/app.ini`（0600）。MySQL/Redis 指向 compose 服务名。共享与专属预发分别按[双端部署配置](../../deploy/config/miniapps.md)准备。
 5. **首次预发准备**。在全新隔离环境按[双端部署配置](../../deploy/config/miniapps.md)安装主文件和同目录 `.env`。在部署目录的独立 shell 导出本次候选的 `IMAGE_DIGEST` 和 `COMPOSE_FILE`。共享预发选 `docker-compose.yml`，专属预发选 `docker-compose.yml:docker-compose.staging-dedicated.yml`，后者同时写入该实例的 `deploy.env`。不得复用共享站的库、缓存或挂载。
 
-   确认本机已备妥 MySQL、Redis 镜像，执行 `docker compose up -d --pull never mysql redis`，等待两者健康。按[预发初始化](staging-initialization.md) §0 定义 `dc`，先做 §7.1–7.3，准备迁移账号并核对 DSN 和文件选择。核对 API、迁移与种子均指向已推送的同一核准镜像 `ghcr.io/<github-owner>/kindergarten-server@<摘要>`。执行下列预检，仅在本地缺失时按摘要拉取该服务镜像。通过后再执行 §7.4 的配置校验和 `migrate status`。任一步失败均停止。
+   启动前先按[预发初始化 §7.1](staging-initialization.md)核准全新独立实例的二进制日志策略及应用账号配置。保留日志，使用行模式，只允许本库迁移账号执行受控迁移。不能将新装示例覆盖已有环境。确认本机已备妥 MySQL、Redis 镜像，执行 `docker compose up -d --pull never mysql redis`，等待两者健康。按[预发初始化](staging-initialization.md) §0 定义 `dc`，先做 §7.1–7.3，先创建并核查应用账号的四项 DML，再准备独立迁移账号，核对两份 DSN 和文件选择。核对 API、迁移与种子均指向已推送的同一核准镜像 `ghcr.io/<github-owner>/kindergarten-server@<摘要>`。执行下列预检，仅在本地缺失时按摘要拉取该服务镜像。通过后再执行 §7.4 的配置校验和 `migrate status`。任一步失败均停止。
 
    ```bash
    docker compose run --rm --pull missing --no-deps --entrypoint /app/kindergarten-check-miniapps api staging || exit 1
@@ -284,6 +284,8 @@ docker compose run --rm --pull never seedbase || exit 1
 
 ### 1.3 旧站首次切换和工作流交接
 
+预发旧卷先按[初始化 §7.1](staging-initialization.md)的只读步骤核对应用账号，不运行创建或轮换命令。按 §7 用候选镜像核实实际 API 身份和四项 DML 后才允许迁移。任一核对失败时保持隔离，由数据库管理员核查旧卷权限和实际配置。
+
 **先决定能否原地升级。** 原版本的构建摘要、同环境成功记录、实际运行镜像、兼容的静态包及预检程序必须能核验。缺少记录按[旧站升级说明](../../deploy/config/miniapps.md#镜像摘要与旧站升级)处理。停机或手工创建的 API 也算已有实例。禁止删除 `.current_tag`、伪造旧摘要，或仅改目录把同一运行环境当新站。
 
 1. **构建与待命**。标签会触发预发作业。需要分段或切换时，在创建标签前确认 `staging` 和 `production` 环境具备本次人工等待条件。保护未生效时停止发版。构建完成后先停在对应环境的审批步骤，保存本次运行、提交、镜像仓库与摘要、管理端制品和配置摘要。在隔离目录核验制品与候选一致。不要预先批准后等待迁移错误。工作流误入部署并报分段升级时，先确认未发生写入，保留失败记录，核实恢复点和下述条件，重试仅使用原运行的失败作业。没有可验证的原制品时重新走构建审批。
@@ -313,6 +315,7 @@ docker compose run --rm --pull never seedbase || exit 1
    - 等待 `production` 环境人工批准；
    - 生产发布前调用 `snapshot-rds.sh`，确认本次备份任务达到 `Finished`。若实际数据库不支持此脚本，停止发布并先核实备份恢复方案；
    - `deploy.sh` 在迁移前将管理端及随附的官网包解到各站点的临时目录。每包根目录都须有部署账号可读且非空的普通文件 `index.html`，不接受符号链接。解包或验证失败时核对制品及构建路径，禁止补空页重试。另须验证站点服务账号有读取权限、静态资源可加载。
+   - 每次预发放行前核实实际应用账号。候选 API 容器的 `staging --verify-database` 只读检查必须先通过。发现错误身份、额外权限或连接失败，停止并按[初始化 §7.1](staging-initialization.md)核对，不得临时借用迁移账号。
    - 执行迁移和基础种子（`seedbase`）。等 API 的 `/ready` 通过后，再将已核验的静态内容移入版本目录、切换链接并登记版本。
    - 重试前逐环境核对版本记录和静态目录。已有成功记录、`admin/releases/<tag>` 或此次一并发布的 `website/releases/<tag>` 已存在时，即使镜像摘要相同也会在迁移前拒绝覆盖。保留失败现场，核对实际运行版本与恢复点。仅无记录且无上述残留的失败步骤可按原流程重试。已有版本的恢复走 §3，替换静态内容须使用新版本。不同版本可复用核准的镜像摘要。
 3. 生产验证：
@@ -350,7 +353,12 @@ docker compose run --rm --pull never seedbase || exit 1
 
 `rollback.sh` 先逐站检查管理端及存在的同标签官网。版本目录须为真实目录，根目录的 `index.html` 须通过与发布时相同的文件检查。任一目录或入口无效时停止，保留两站原链接。独立发布、没有同标签目录的官网维持原版本。
 
-脚本在切换静态链接前读取[该环境目标版本的摘要记录](../../deploy/config/miniapps.md#镜像摘要与旧站升级)，按摘要取得镜像并预检双端配置。通过后切管理端静态链接，若有同标签官网目录也会切换，随后只用已预检的镜像启动 API。切换前核实所有受影响的静态版本，若 API 启动失败，静态链接可能已变更。不得降级到仅支持共享应用的镜像。
+脚本在切换静态链接前读取[该环境目标版本的摘要记录](../../deploy/config/miniapps.md#镜像摘要与旧站升级)，按摘要取得镜像并预检双端配置。通过后切管理端静态链接，若有同标签官网目录也会切换，随后只用已预检的镜像启动 API。
+
+手工回滚在部署根目录保存本次标记备份，在各站点目录内分别准备新旧链接，随后逐一原子替换。API 就绪且目标入口复核通过才提交版本标记。切换前先核对**当前版本和目标版本**的镜像记录、配置、静态内容及数据库兼容性。不得降级到仅支持共享应用的镜像。
+
+- 回滚返回非零时保持流量隔离。若目标 API 可能已启动，脚本复核回滚前镜像记录和双端配置，恢复原 API 并等待就绪后，才依次恢复官网、管理端及版本标记。原来没有的入口按原样处理。发现外部改动、无法确认原镜像或恢复失败时停止，禁止补造记录。即使报告恢复完成，也要分别核对运行镜像摘要、`/ready`、静态入口及版本记录。
+- 看到 `manual recovery required` 或进程因断电、强杀中止时，不要直接重跑发布。保存部署根和各站点下的 `.rollback.*`。逐一核对 `previous-tag`、原始记录、现有链接及运行状态。备份 `previous` 是符号链接，相对目标按原站点根目录解释。由维护者核准一个与现有库兼容的完整版本组合，恢复并验证后再解除隔离。脚本不会对数据库执行回退。
 
 部署与手动回滚都会检查本次要切换的 `admin/current` 和 `website/current`。入口可以不存在，已存在时必须是指向有效目录的符号链接。发现实目录、普通文件或损坏链接时先核查现场，禁止直接覆盖。重新部署前还要核实已有管理端入口指向 `.current_tag` 对应的版本目录，避免上次恢复失败后再次自动切回错误的 API。官网可独立发布，版本号不要求与管理端相同。切换后须检查实际指向。
 
@@ -422,6 +430,10 @@ checked_migrate() (
   set +a
   [[ ${COMPOSE_FILE:-docker-compose.yml} == "$files" && -n ${MIGRATE_MYSQL_DSN:-} ]] || exit 2
   export COMPOSE_FILE="$files" COMPOSE_PATH_SEPARATOR=: IMAGE_DIGEST="$digest"
+  if [[ $target == staging ]]; then
+    docker compose run --rm --pull never --no-deps \
+      --entrypoint /app/kindergarten-check-miniapps api staging --verify-database </dev/null || exit 1
+  fi
   docker compose --profile migrate run --rm --pull never --no-deps \
     --entrypoint /app/kindergarten-migrate migrate -verify-target "$@" </dev/null
 )

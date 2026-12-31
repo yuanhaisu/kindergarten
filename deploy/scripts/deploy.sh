@@ -364,6 +364,13 @@ fi
 prepare_release admin "$admin_tar"
 if [[ -n $website_tar ]]; then prepare_release website "$website_tar"; fi
 
+# 预发旧卷可能仍保留镜像初始化时的整库授权。部署写入前用候选 API 的实际连接复核。
+if [[ $env == staging ]]; then
+  echo "==> staging application database preflight"
+  pinned_compose "$release_digest" run --rm --pull never --no-deps \
+    --entrypoint /app/kindergarten-check-miniapps api staging --verify-database
+fi
+
 echo "==> migrate ($env $tag)"
 pinned_compose "$release_digest" --profile migrate run --rm --pull never --entrypoint /app/kindergarten-migrate migrate deploy-up
 

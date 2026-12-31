@@ -274,9 +274,9 @@ unset TENANT_PASS NEW_PASS LOGIN CHANGE RELOGIN TENANT_TOKEN
 
 只适用于全新或已核实归属的预发主机。首次按[部署手册](deployment.md) §1.0 的顺序执行，已有实例安排维护窗口，暂停并发发布、回退、调度变更和手动迁移。操作前确认可恢复的备份，核对当前数据库和文件选择。每段失败立即停止，禁止使用生产 RDS 账号。
 
-### 7.1 核对文件选择，创建或重置 `kg_migrate`
+### 7.1 核对预发文件、分权账号和迁移连接
 
-在受控工作站将**同一候选提交**的 `deploy/scripts/staging-migration-env.sh` 和 `deploy/scripts/deploy.sh` 通过 SSH 传至预发主机上部署账号的私有目录 `$HOME/kindergarten-tools/`，与本地逐一核对 SHA-256。服务器无需仓库。确认 `/etc/kindergarten/staging` 仅受控部署账号与系统管理员可写，在 §0 的独立 Bash 中执行。
+在受控工作站将**同一候选提交**的 `deploy/scripts/staging-migration-env.sh`、`deploy/scripts/staging-app-db.sh` 和 `deploy/scripts/deploy.sh` 通过 SSH 传至预发主机上部署账号的私有目录 `$HOME/kindergarten-tools/`，与本地逐一核对 SHA-256。服务器无需仓库。确认 `/etc/kindergarten/staging` 仅受控部署账号与系统管理员可写，在 §0 的独立 Bash 中执行。
 
 `check` 只检查文件。仅首次安装可缺少 `deploy.env`。专属预发已有文件须显式选择专属叠加文件。缺项先核实环境，禁止靠重置操作转换实例。只接受空行、注释、普通变量赋值和可选的 `export`。重复关键字段、复杂 shell 语法、链接或权限异常必须先人工处理。保留旧文件和不相关字段，禁止输出文件内容。
 
@@ -288,7 +288,51 @@ cd /opt/kindergarten/staging || exit 1
 exec 9< . || exit 1
 flock -n 9 || exit 1
 bash "$tool" check "${COMPOSE_FILE:?}" </dev/null || exit 1
+```
 
+**应用账号先于迁移账号核验。** 本节只操作已选定的独立预发实例。新装主机先核对 `app.ini` 的 `[mysql] dsn` 指向本实例的 `mysql:3306/kindergarten`，账号固定 `kg_app`。使用口令管理器生成 24 至 32 个随机字节，编码为 48 至 64 位十六进制字符并按原样写入受限配置。不要复用 root 或迁移账号口令。已部署实例保留原口令。若原应用账号名、授权来源或连接目标不同，停止并由数据库管理员单独核对实际账号，不能用一个闲置的 `kg_app` 代替。
+
+只有从零建库的隔离预发实例，才在安装前按下列条件采用 [新装示例](../../deploy/.env.example) 中的 `STAGING_MYSQL_TRUST_FUNCTION_CREATORS=1`。
+
+- 实例独占、无复制及其他使用者。保留二进制日志与行模式，只有受控的本库迁移账号可建触发器。该选项影响整个 MySQL 实例的例程与触发器准入，须由管理员在建库前核准并持续维护。第 17 版的两个审计保护触发器需要这个条件。见 [MySQL 8.0 日志限制](https://dev.mysql.com/doc/refman/8.0/en/stored-programs-logging.html)。
+- 存量 `.env` 不追加这项，未指定时按关闭处理。变更既有模板前核对当前持久化参数和重建影响。生产、共用数据库或有复制的拓扑不适用。条件不符就停止，禁止临时改全局参数、停日志或给迁移账号授权 `SUPER`。
+- 新卷仅由镜像创建库和本地管理员。模板不再传 `MYSQL_USER`、`MYSQL_PASSWORD`，避免[镜像自动授予整库权限](https://dev.mysql.com/doc/refman/8.0/en/docker-mysql-more-topics.html)。旧变量不会修正旧卷权限。存量库只运行 `check`，多权、别名账号或权限不符时保持停发，由管理员在单独窗口备份并核准收敛方案。不得删除数据卷来重置权限。
+
+在刚才已持有目录锁的 shell 加载核过摘要的助手。通过标准输入传入口令，脚本只在当前预发 MySQL 容器内经本地套接字执行。
+
+```bash
+app_tool="$HOME/kindergarten-tools/staging-app-db.sh"
+[[ -s "$app_tool" && -f "$app_tool" && ! -L "$app_tool" ]] || exit 1
+app_script=$(cat "$app_tool") || exit 1
+[[ -n "$app_script" ]] || exit 1
+staging_app() {
+  dc exec -T mysql bash -c "$app_script" staging-app-db "$1"
+}
+```
+
+**仅首次空库**，复核无其他业务和已有账号，输入与本实例 `app.ini` 相同的应用口令。已存在的账号不会被重设。若中断，保留现场核查账号及权限，禁止直接重试创建。
+
+```bash
+(
+  set +x
+  set -o pipefail
+  IFS= read -rs -p '本实例新建 kg_app 的口令: ' app_pw </dev/tty || exit 1
+  printf '\n' >&2
+  printf '%s\n' "$app_pw" | staging_app create
+) || exit 1
+```
+
+**所有预发实例**，须另行确认应用确实使用该账号，核查输出为 `DML only`，随后再准备迁移账号。助手只认可单一未锁定的 `kg_app`、本库增删改查，拒绝多余授权。它不读取应用配置、不验证应用口令，§7.4 先用候选 API 配置只读验证实际连接和授权，再允许查询迁移状态，发布后复核就绪与业务读写。
+
+```bash
+staging_app check </dev/null || exit 1
+unset app_script
+unset -f staging_app
+```
+
+**仅核查旧卷的操作到此结束。** 退出这次维护用的独立 shell，释放目录锁。下段会创建或轮换迁移账号，只有首次安装或经批准的迁移账号维护才继续。在同一持锁 shell 中执行，结束后立即完成 §7.2–7.4。中途失败须按 §7.2 处理。
+
+```bash
 set -o pipefail
 MIGRATE_PW=$(openssl rand -base64 48 | tr -dc 'A-Za-z0-9') || exit 1
 MIGRATE_PW=${MIGRATE_PW:0:24}
@@ -307,7 +351,7 @@ printf '%s\n' "$MIGRATE_PW" | bash "$tool" write "${COMPOSE_FILE:?}" || exit 1
 unset MIGRATE_PW
 ```
 
-改密和换文件跨两个系统。若改密已执行而写入或后续检查失败，保持停发，核对备份中的非密配置和实例归属，修正原因后重做 §7.1–7.4。只恢复旧文件无法恢复数据库口令。
+改密和换文件跨两个系统。若改密已执行而写入或后续检查失败，保持停发，核对备份中的非密配置和实例归属，修正原因后重做 §7.1 的核查和迁移账号维护及 §7.2–7.4。已创建的应用账号只做检查，不重复创建。只恢复旧文件无法恢复数据库口令。
 
 ### 7.3 核对手动命令与发布脚本的输入
 
@@ -327,6 +371,8 @@ check_migration_env() (
     # §7.1 已用描述符 9 锁定部署根目录。只复用本次锁，禁止重新打开。
     [[ . -ef /proc/self/fd/9 ]] && flock -n 9 || exit 1
     DEPLOY_VALIDATE_ONLY=compose bash "$HOME/kindergarten-tools/deploy.sh" staging dry-run /nonexistent "$digest" || exit 1
+    docker compose run --rm --no-deps --pull never \
+      --entrypoint /app/kindergarten-check-miniapps api staging --verify-database </dev/null || exit 1
     docker compose --profile migrate run --rm --no-deps --pull never \
       --entrypoint /app/kindergarten-migrate migrate -verify-target status </dev/null
   fi
@@ -349,7 +395,7 @@ check_migration_env status || exit 1
 exec 9<&-
 ```
 
-配置检查不访问静态包、不动容器。状态命令使用刚才核准的镜像和数据库，不执行业务迁移。未确认账号、配置和实际连接均一致时保持停发。
+静态配置检查不访问静态包、不启动容器。状态命令先用候选 API 容器核对实际应用连接和权限，再用迁移账号连接同一目标，不执行业务迁移。未确认账号、配置和实际连接均一致时保持停发。
 
 ## 8. 清理
 
@@ -372,6 +418,7 @@ unset TOKEN PLATFORM_USER PLATFORM_PASS PLATFORM_ADMIN_PASSWORD SETADMIN_PASSWOR
 - [ ] 租户登录：记录 `must_change_password`（全新环境应为 `true`）。
 - [ ] 首次改密：`PUT /common/user/password` 返回 `code=0`，新口令重登
       `must_change_password=false`。
+- [ ] `kg_app` 只具备本库四项 DML 权限，实际 API 配置与连接已核实。新卷迁移 17 两个触发器已核验。
 - [ ] `deploy.env`：DSN 校验输出 `OK`，不含 `CHANGE_ME`，权限 `0600`；`migrate status` 成功。
 - [ ] 本机 shell 已 `unset` 口令与 token，临时文件已删除。
 
