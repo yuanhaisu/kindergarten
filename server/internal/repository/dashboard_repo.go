@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"slices"
 	"time"
 
 	"gorm.io/gorm"
@@ -140,15 +141,22 @@ func (r *DashboardRepo) ClassRankingToday(ctx context.Context, kindergartenID ui
 		}
 	}
 	out := make([]ClassRankingRow, 0, len(classes))
-	for _, c := range classes {
-		var total int64
-		if err := r.db.WithContext(ctx).Model(&domain.Student{}).
-			Where("class_id = ? AND kindergarten_id = ? AND status = ?", c.ID, kindergartenID, 1).
-			Count(&total).Error; err != nil {
+	classRepo := NewClassRepo(r.db)
+	const countBatchSize = 500
+	for batch := range slices.Chunk(classes, countBatchSize) {
+		classIDs := make([]uint64, len(batch))
+		for i, c := range batch {
+			classIDs[i] = c.ID
+		}
+		totals, err := classRepo.CountStudentsByClassIDs(ctx, kindergartenID, classIDs)
+		if err != nil {
 			return nil, err
 		}
-		present := counts[c.ID]
-		out = append(out, ClassRankingRow{ClassID: c.ID, ClassName: c.Name, Present: present, Total: total})
+		for _, c := range batch {
+			out = append(out, ClassRankingRow{
+				ClassID: c.ID, ClassName: c.Name, Present: counts[c.ID], Total: totals[c.ID],
+			})
+		}
 	}
 	return out, nil
 }
