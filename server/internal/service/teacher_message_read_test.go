@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -427,4 +428,78 @@ func TestTeacherMessageReadCleanupLeavesNoResidue(t *testing.T) {
 	assert.EqualValues(t, 0, count(&domain.LeaveRequest{}, "id BETWEEN ? AND ?", uint64(997050), uint64(997059)))
 	assert.EqualValues(t, 0, count(&domain.Message{}, "id BETWEEN ? AND ?", uint64(997060), uint64(997069)))
 	assert.EqualValues(t, 0, count(&domain.Kindergarten{}, "id = ?", testTMRKG))
+}
+
+func TestTeacherMessageNoticeStatsOnlyQueryCurrentPage(t *testing.T) {
+	f := newTMRFixture(t)
+	ctx := context.Background()
+	now := time.Now().Add(time.Hour)
+	require.NoError(t, f.db.Model(&domain.Notice{}).
+		Where("id = ?", testTMRNoticeA1).Update("published_at", now).Error)
+	require.NoError(t, f.db.Model(&domain.Notice{}).
+		Where("id = ?", testTMRNoticeA2).Update("published_at", now.Add(-time.Minute)).Error)
+	require.NoError(t, f.db.Model(&domain.Message{}).
+		Where("id = ?", testTMRMsgA1).Update("created_at", now.Add(1*time.Minute)).Error)
+	_, err := f.svc.MarkTeacherMessageRead(ctx, f.tcA, domain.TeacherMsgTypeNotice, testTMRNoticeA1)
+	require.NoError(t, err)
+
+	counter := &clpSQLLogger{Interface: gormlogger.Default.LogMode(gormlogger.Silent)}
+	svc := NewTeacherPortalService(f.db.Session(&gorm.Session{Logger: counter}), nil, nil, nil, nil, nil, config.FaceConfig{})
+
+	firstPage, err := svc.ListTeacherMessages(ctx, f.tcA, 1, 1)
+	require.NoError(t, err)
+	require.EqualValues(t, 6, firstPage["total"])
+	require.EqualValues(t, 5, firstPage["unread_count"])
+	require.Equal(t, false, tmrFind(t, firstPage, domain.TeacherMsgTypeSystem, testTMRMsgA1)["is_read"])
+	require.Zero(t, counter.countContaining("notice_read_logs"))
+
+	nextPage, err := svc.ListTeacherMessages(ctx, f.tcA, 2, 2)
+	require.NoError(t, err)
+	require.EqualValues(t, 5, nextPage["unread_count"])
+	require.Equal(t, 1, counter.countContaining("notice_read_logs"))
+	notice := tmrFind(t, nextPage, domain.TeacherMsgTypeNotice, testTMRNoticeA2)
+	require.Equal(t, false, notice["is_read"])
+	require.EqualValues(t, 0, notice["extra"].(map[string]any)["read_count"])
+	require.EqualValues(t, 1, notice["extra"].(map[string]any)["total_count"])
+
+	bothNotices, err := svc.ListTeacherMessages(ctx, f.tcA, 1, 3)
+	require.NoError(t, err)
+	require.Equal(t, 2, counter.countContaining("notice_read_logs"))
+	readNotice := tmrFind(t, bothNotices, domain.TeacherMsgTypeNotice, testTMRNoticeA1)
+	require.Equal(t, true, readNotice["is_read"])
+	require.EqualValues(t, 1, readNotice["extra"].(map[string]any)["read_count"])
+	require.Equal(t, "100%", readNotice["extra"].(map[string]any)["read_rate"])
+
+	empty, err := svc.ListTeacherMessages(ctx, f.tcA, 99, 1)
+	require.NoError(t, err)
+	require.Equal(t, []map[string]any{}, empty["list"])
+	require.EqualValues(t, 5, empty["unread_count"])
+	require.Equal(t, 2, counter.countContaining("notice_read_logs"))
+
+	marked, err := svc.MarkAllTeacherMessagesRead(ctx, f.tcA)
+	require.NoError(t, err)
+	require.EqualValues(t, 5, marked)
+	require.Equal(t, 2, counter.countContaining("notice_read_logs"))
+}
+
+func TestTeacherMessageNoticeStatsFallBackToZero(t *testing.T) {
+	db, mock := scopeDB(t)
+	mock.ExpectQuery("SELECT count.*FROM .*students").WithArgs(1, 2, 1).
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(30))
+	mock.ExpectQuery("SELECT notice_id, COUNT.*FROM .*notice_read_logs.*GROUP BY").
+		WithArgs(10, 20).WillReturnError(gorm.ErrInvalidData)
+
+	svc := NewTeacherPortalService(db, nil, nil, nil, nil, nil, config.FaceConfig{})
+	items := []domain.TeacherMessageItem{
+		{Type: domain.TeacherMsgTypeNotice, ReferenceID: 10, Extra: map[string]any{}},
+		{Type: domain.TeacherMsgTypeSystem, ReferenceID: 10, Extra: map[string]any{}},
+		{Type: domain.TeacherMsgTypeNotice, ReferenceID: 20, Extra: map[string]any{}},
+	}
+	svc.enrichTeacherMessageNoticeStats(context.Background(), &TeacherPortalContext{KindergartenID: 1, ClassID: 2}, items)
+	for _, index := range []int{0, 2} {
+		require.EqualValues(t, 0, items[index].Extra["read_count"])
+		require.EqualValues(t, 30, items[index].Extra["total_count"])
+		require.Equal(t, "0%", items[index].Extra["read_rate"])
+	}
+	require.Empty(t, items[1].Extra)
 }
