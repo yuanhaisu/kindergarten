@@ -402,9 +402,54 @@ for (const page of ["notice", "leave"]) {
     })
   }
 
-  test("专属通知旧确认事件和迟到回包不能修改新画面的回执", async () => {
-    let finish, attempts = 0
+  test("专属通知在途确认成功后恢复，等新详情展示回执且只发一次 PUT", async () => {
+    let finish, finishRead, attempts = 0
+    let committed = false
     const receipt = new Promise(resolve => { finish = resolve })
+    const recheck = new Promise(resolve => { finishRead = resolve })
+    const response = { data: { is_confirmed: true, confirmed_at: "put-time" } }
+    const h = setup(page, compiled, {
+      read: () => committed ? recheck : { data: original },
+      async confirm() {
+        if (++attempts === 1) await receipt
+        committed = true
+        return response
+      }
+    })
+    await h.load()
+    const [oldConfirm] = h.nativeEvents("confirm-btn")
+    const oldOperation = oldConfirm.invoke(oldConfirm.event)
+    h.hide()
+    h.show()
+    h.hide()
+    h.show()
+    h.show()
+    await flush()
+    const whilePending = h.snapshot()
+
+    finish()
+    await oldOperation
+    await flush()
+    const [prematureConfirm] = h.nativeEvents("confirm-btn")
+    if (prematureConfirm) await prematureConfirm.invoke(prematureConfirm.event)
+    assert.equal(attempts, 1, "恢复时过早读取的未确认状态不能再发一次 PUT")
+    assert.doesNotMatch(whilePending, privateText)
+    assert.doesNotMatch(h.snapshot(), privateText)
+    assert.equal(h.api.showConfirmBanner.value, false)
+    assert.equal(h.calls.reads, 2)
+
+    finishRead({ data: { ...original, is_read: true, is_confirmed: true, confirmed_at: "get-time" } })
+    await flush()
+    assert.equal(h.api.showConfirmBanner.value, true)
+    assert.equal(h.api.detail.value.confirmed_at, "get-time")
+    assert.deepEqual(h.nativeEvents("confirm-btn"), [])
+    await oldConfirm.invoke(oldConfirm.event)
+    assert.equal(attempts, 1)
+  })
+
+  test("专属通知旧确认事件和迟到失败不能修改新画面，最新详情未确认可手动重试", async () => {
+    let fail, attempts = 0
+    const receipt = new Promise((_, reject) => { fail = reject })
     const response = { data: { is_confirmed: true, confirmed_at: "synthetic-time" } }
     const h = setup(page, compiled, {
       read: () => ({ data: original }),
@@ -416,18 +461,70 @@ for (const page of ["notice", "leave"]) {
     h.hide()
     h.show()
     await flush()
-    const [newConfirm] = h.nativeEvents("confirm-btn")
-    await newConfirm.invoke(newConfirm.event)
     assert.equal(attempts, 1)
 
-    finish(response)
+    fail({ code: 50300 })
     await oldOperation
+    await flush()
+    assert.equal(h.calls.reads, 2)
     assert.equal(h.api.showConfirmBanner.value, false)
+    assert.equal(h.api.confirmError.value, "")
+    const [newConfirm] = h.nativeEvents("confirm-btn")
     await newConfirm.invoke(oldConfirm.event)
     assert.equal(attempts, 1)
     await newConfirm.invoke(newConfirm.event)
     assert.equal(attempts, 2)
     assert.equal(h.api.showConfirmBanner.value, true)
+  })
+
+  for (const leave of ["撤权", "卸载"]) {
+    test(`专属通知等待确认返回前${leave}，旧回包不能发起恢复查询`, async () => {
+      let finish
+      const receipt = new Promise(resolve => { finish = resolve })
+      const h = setup(page, compiled, { confirm: () => receipt })
+      await h.load()
+      const [confirm] = h.nativeEvents("confirm-btn")
+      const operation = confirm.invoke(confirm.event)
+      h.hide()
+      h.show()
+      await flush()
+      if (leave === "撤权") h.parentSession.forgetStudent()
+      else h.unload()
+      finish({ data: { is_confirmed: true, confirmed_at: "put-time" } })
+      await operation
+      await flush()
+      assert.equal(h.calls.reads, 1)
+      assert.equal(h.api.showConfirmBanner.value, false)
+      assert.doesNotMatch(h.snapshot(), privateText)
+    })
+  }
+
+  test("专属通知预览按钮仅在贴合控件的节点接收点击，底部空白和错误文字不触发", async () => {
+    const h = setup(page, compiled, { read: () => ({ data: original }) })
+    await h.load()
+    const [thumb] = h.nativeEvents("att-thumb")
+    thumb.invoke(thumb.event)
+    const [padding] = h.nativeEvents("viewer-actions")
+    if (padding) padding.invoke(padding.event)
+    await flush()
+    assert.equal(h.calls.downloads.length, 0, "点击保存按钮上方空白不启动下载")
+
+    const [save] = h.nativeEvents("viewer-save-action")
+    const saved = save.invoke(save.event)
+    await flush()
+    assert.equal(h.calls.downloads.length, 1)
+    h.calls.downloads[0].success({ statusCode: 200, tempFilePath: "current" })
+    await saved
+    assert.equal(h.calls.saves, 1)
+
+    const [error] = h.nativeEvents("viewer-image", "onError")
+    error.invoke(error.event)
+    assert.deepEqual(h.nativeEvents("viewer-error"), [])
+    assert.deepEqual(h.nativeEvents("viewer-error-title"), [])
+    const [refresh] = h.nativeEvents("viewer-refresh-action")
+    await refresh.invoke(refresh.event)
+    assert.equal(h.calls.reads, 3)
+    assert.equal(h.api.previewError.value, false)
   })
 
   for (const failed of [false, true]) {
