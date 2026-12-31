@@ -906,7 +906,7 @@ jobs:
         run: |
           set -o pipefail
           go test -json ./internal/service -count=1 -timeout 300s -p 1 \
-            -run '^(TestKindergartenStatusService_SuspendedReadsDB|TestKindergartenEntryFieldsDefaultToSharedChannel|TestKindergartenFindByPublicCodeReturnsActiveOnly|TestGeneratePublicCode\w*|TestBackfillPublicCodesFillsMissingOnly|TestSetPublicCodeIfEmpty\w*|TestEntryServiceFindByPublicCode|TestParentClassInfo_\w+|TestParentStudentProfile_\w+|TestParentClassProfile_\w+|TestPlatformService_\w+|TestPlatformOnboard_\w+|TestGrowthSyncToFeed_\w+|TestGrowthMediaSigning_FeedDetailAlbum|TestGrowthMediaOnlyManualSoloAcrossParentViews|TestParentClassAlbumGrowthHistoryScope|TestGrowthMediaUnboundDuringRequest|TestGrowthDetailOnlyNamesCurrentBoundRecipient|TestMessageService\w*|TestMessageWriter\w*|TestMessageContextMigrationBackfillAndDown|TestTeacherMessage\w*|TestTeacherClassStudents_IncludesInviteRosterFields)$' \
+            -run '^(TestKindergartenStatusService_SuspendedReadsDB|TestKindergartenEntryFieldsDefaultToSharedChannel|TestKindergartenFindByPublicCodeReturnsActiveOnly|TestGeneratePublicCode\w*|TestBackfillPublicCodesFillsMissingOnly|TestSetPublicCodeIfEmpty\w*|TestEntryServiceFindByPublicCode|TestParentClassInfo_\w+|TestParentStudentProfile_\w+|TestParentClassProfile_\w+|TestPlatformService_\w+|TestPlatformOnboard_\w+|TestGrowthSyncToFeed_\w+|TestTeacherGrowthMediaValidation|TestGrowthMediaSigning_FeedDetailAlbum|TestGrowthMediaOnlyManualSoloAcrossParentViews|TestParentClassAlbumGrowthHistoryScope|TestGrowthMediaUnboundDuringRequest|TestGrowthDetailOnlyNamesCurrentBoundRecipient|TestMessageService\w*|TestMessageWriter\w*|TestMessageContextMigrationBackfillAndDown|TestTeacherMessage\w*|TestTeacherClassStudents_IncludesInviteRosterFields)$' \
             | tee /tmp/service-batch.json
           if grep -q '"Action":"skip"' /tmp/service-batch.json; then
             echo "::error::service 首批出现 skip：CI 不允许静默跳过（检查 KDG_TEST_MYSQL_DSN 与 MySQL service）"
@@ -927,6 +927,7 @@ jobs:
             TestGrowthSyncToFeed_DetailExcludesRemovedTarget \
             TestGrowthSyncToFeed_TransferredStudentKeepsIndividualHistory \
             TestGrowthSyncToFeed_CreateDefaultsTrueWhenOmitted \
+            TestTeacherGrowthMediaValidation \
             TestGrowthMediaOnlyManualSoloAcrossParentViews \
             TestParentClassAlbumGrowthHistoryScope \
             TestGrowthMediaUnboundDuringRequest \

@@ -1,15 +1,18 @@
 package service
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"kindergarten-server/internal/domain"
+	"kindergarten-server/internal/testutil/testdb"
 )
 
 // 覆盖成长记录媒体入参的纯判定（TC-NEW-GMP-0010/0011 的规则前置、specs/growth-media-pipeline）。
-// DB 侧的存在性/占用校验由 API 级集成验证承担——纯函数单测断言规则形状。
+// 存在性与占用校验在真实 MySQL 上验证。
 
 func TestValidateGrowthMediaPart_EmptyIsValid(t *testing.T) {
 	ids, err := validateGrowthMediaPart(nil, nil)
@@ -59,6 +62,88 @@ func TestValidateGrowthMediaPart_FileIDsDeduped(t *testing.T) {
 	ids, err := validateGrowthMediaPart(items, nil)
 	assert.NoError(t, err)
 	assert.Len(t, ids, 2, "重复 file_id 去重后送校验")
+}
+
+func TestTeacherGrowthMediaValidation(t *testing.T) {
+	tx := testdb.Open(t).Begin()
+	require.NoError(t, tx.Error)
+	t.Cleanup(func() { assert.NoError(t, tx.Rollback().Error) })
+
+	user := domain.User{Nickname: "成长媒体校验夹具"}
+	require.NoError(t, tx.Create(&user).Error)
+	newFile := func(url string) domain.File {
+		t.Helper()
+		f := domain.File{UserID: user.ID, BizType: "growth", FileType: "image", FileURL: url}
+		require.NoError(t, tx.Create(&f).Error)
+		return f
+	}
+	newMedia := func(url string, logID *uint64) domain.GrowthMedia {
+		t.Helper()
+		m := domain.GrowthMedia{
+			KindergartenID: 1, ClassID: 1, UploaderID: user.ID,
+			FileType: "image", FileURL: url, LogID: logID,
+		}
+		require.NoError(t, tx.Create(&m).Error)
+		return m
+	}
+
+	const prefix = "test/growth-media-validation/"
+	logID, otherLogID := uint64(990201), uint64(990202)
+	available := newFile(prefix + "available")
+	duplicateURL := newFile(available.FileURL)
+	ownFile := newFile(prefix + "own")
+	ownMedia := newMedia(ownFile.FileURL, &logID)
+	unboundFile := newFile(prefix + "unbound")
+	newMedia(unboundFile.FileURL, nil)
+	deletedMediaFile := newFile(prefix + "removed-reference")
+	deletedMedia := newMedia(deletedMediaFile.FileURL, &otherLogID)
+	require.NoError(t, tx.Delete(&deletedMedia).Error)
+	missingFile := newFile(prefix + "missing-file")
+	require.NoError(t, tx.Unscoped().Delete(&missingFile).Error)
+	deletedFile := newFile(prefix + "deleted-file")
+	require.NoError(t, tx.Delete(&deletedFile).Error)
+	usedFile := newFile(prefix + "café")
+	foreignMedia := newMedia(prefix+"CAFE", &otherLogID)
+	require.NoError(t, tx.Model(&foreignMedia).Updates(map[string]any{"kindergarten_id": 2, "class_id": 2}).Error)
+	spaceFile := newFile(usedFile.FileURL + " ")
+	emptyURL := newFile("")
+	newMedia(emptyURL.FileURL, &otherLogID)
+	nullURL := newFile("")
+	require.NoError(t, tx.Model(&nullURL).UpdateColumn("file_url", nil).Error)
+
+	svc := &TeacherPortalService{}
+	for _, tc := range []struct {
+		name    string
+		items   []MediaInput
+		invalid bool
+	}{
+		{
+			name: "duplicate IDs and URLs, detached and deleted references",
+			items: []MediaInput{
+				{FileID: available.ID}, {FileID: available.ID}, {FileID: duplicateURL.ID},
+				{FileID: unboundFile.ID}, {FileID: deletedMediaFile.ID},
+			},
+		},
+		{name: "own media with the same file", items: []MediaInput{{ID: ownMedia.ID, FileID: ownFile.ID}}},
+		{name: "own media without new file", items: []MediaInput{{ID: ownMedia.ID}}},
+		{name: "foreign media ID", items: []MediaInput{{ID: foreignMedia.ID, FileID: available.ID}}, invalid: true},
+		{name: "missing file", items: []MediaInput{{FileID: available.ID}, {FileID: missingFile.ID}}, invalid: true},
+		{name: "deleted file", items: []MediaInput{{FileID: deletedFile.ID}}, invalid: true},
+		{name: "case and accent insensitive conflict", items: []MediaInput{{FileID: available.ID}, {FileID: usedFile.ID}}, invalid: true},
+		{name: "trailing space under NO PAD collation", items: []MediaInput{{FileID: spaceFile.ID}}},
+		{name: "empty URL conflicts", items: []MediaInput{{FileID: emptyURL.ID}}, invalid: true},
+		{name: "NULL URL never equals empty", items: []MediaInput{{FileID: nullURL.ID}}},
+		{name: "NULL URL does not hide conflict", items: []MediaInput{{FileID: nullURL.ID}, {FileID: emptyURL.ID}}, invalid: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := svc.validateGrowthMediaInput(context.Background(), tx, logID, []domain.GrowthMedia{ownMedia}, tc.items)
+			if tc.invalid {
+				require.ErrorIs(t, err, ErrTeacherInvalidParams)
+				return
+			}
+			require.NoError(t, err)
+		})
+	}
 }
 
 // 关联到 domain 的编译期锚点：MediaInput 的字段语义与 domain.GrowthMedia.RefDesc 对应
