@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from "vue"
-import { onLoad } from "@dcloudio/uni-app"
+import { onHide, onLoad, onShow, onUnload } from "@dcloudio/uni-app"
 import StateBlock from "@/components/StateBlock.vue"
 import { createTeacherNotice, fetchTeacherNotice, fetchTeacherNoticeTemplates, previewTeacherNotice, updateTeacherNotice, uploadNoticeAttachment } from "@/api/teacher-notices"
 import { requestWithAuth } from "@/api/http"
@@ -599,10 +599,53 @@ async function confirmPreviewPublish() {
   if (previewMatchesForm(preview)) await submit(preview.payload)
 }
 
+// 只有发起提交的专属编辑页可以完成返回。同一路由也可能是另一次打开的新页面。
+let disposed = false
+let hidden = false
+let returnTimer: ReturnType<typeof setTimeout> | undefined
+let deferredReturn: (() => void) | undefined
+
+function disposeEditor() {
+  disposed = true
+  clearTimeout(returnTimer)
+  deferredReturn = undefined
+}
+
+const stopListening = teacherSession?.onSessionInvalidated?.(disposeEditor)
+if (stopListening) {
+  onUnload(() => {
+    disposeEditor()
+    stopListening()
+  })
+  onHide(() => { hidden = true })
+  onShow(() => {
+    hidden = false
+    deferredReturn?.()
+  })
+}
+
+function editorCurrent() {
+  return !disposed && editorVersion === teacherSession?.version
+}
+
 // 发布只提交已预览的快照，图片换签不改变老师确认的请求。
 async function submit(payload: ReturnType<typeof noticePayload>) {
-  if (loadingNotice.value || submitting.value) {
-    return
+  if (loadingNotice.value || submitting.value || !editorCurrent() || hidden) return
+  const owner = teacherSession ? getCurrentPages().slice(-1)[0] : undefined
+  function ownsTop(pages: ReturnType<typeof getCurrentPages>) {
+    return !teacherSession || (!hidden && !!owner && pages[pages.length - 1] === owner)
+  }
+  function finishReturn() {
+    if (!editorCurrent()) return
+    const pages = getCurrentPages()
+    if (!ownsTop(pages)) {
+      // 已保存的编辑页被盖住时保持防重锁，回到该页再退出。
+      deferredReturn = finishReturn
+      return
+    }
+    deferredReturn = undefined
+    if (pages.length > 1) uni.navigateBack()
+    else uni.reLaunch({ url: "/pages/index/index" })
   }
   const status = payload.status
   const mode = status === 0 ? "draft" : "publish"
@@ -616,17 +659,17 @@ async function submit(payload: ReturnType<typeof noticePayload>) {
     const result = isEditing.value
       ? await updateTeacherNotice(editingId.value, payload)
       : await createTeacherNotice(payload)
+    if (!editorCurrent()) return
     const savedStatus = Number(result?.data?.status ?? result?.status ?? status)
     const doneText = savedStatus === 4 ? "已提交审核"
       : savedStatus === 0 ? "草稿已保存" : (savedStatus === 1 ? "已设置定时发送" : "已发布")
-    uni.showToast({ title: doneText, icon: "success" })
     succeeded = true
-    setTimeout(() => {
-        const pages = getCurrentPages()
-        pages.length > 1 ? uni.navigateBack() : uni.reLaunch({ url: "/pages/index/index" })
-      }, 600)
+    returnTimer = setTimeout(finishReturn, 600)
+    if (!teacherSession || ownsTop(getCurrentPages())) uni.showToast({ title: doneText, icon: "success" })
   } catch (e) {
+    if (!editorCurrent()) return
     publishFailed.value = mode === "publish"
+    if (teacherSession && !ownsTop(getCurrentPages())) return
     uni.showToast({ title: e?.message || (status === 0 ? "草稿保存失败" : "发布失败"), icon: "none" })
   } finally {
     // 成功后保持“发布中/保存中”直到 600ms 后的返回，避免这段时间内重复提交。
