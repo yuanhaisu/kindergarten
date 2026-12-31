@@ -17,6 +17,8 @@ jobs:
   build:
     name: 构建镜像与静态包
     runs-on: ubuntu-latest
+    outputs:
+      image_digest: ${{ steps.image.outputs.digest }}
     env:
       IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/kindergarten-server
       NPM_CONFIG_REGISTRY: https://registry.npmjs.org
@@ -41,9 +43,17 @@ jobs:
       - name: Login GHCR
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
       - name: Build and push image
+        id: image
         run: |
-          docker build -t "${IMAGE_NAME}:${GITHUB_REF_NAME}" server
-          docker push "${IMAGE_NAME}:${GITHUB_REF_NAME}"
+          metadata="$RUNNER_TEMP/server-metadata.json"
+          docker buildx build --push --metadata-file "$metadata" \
+            -t "${IMAGE_NAME}:${GITHUB_REF_NAME}" server
+          digest=$(jq -ers '
+            select(length == 1) | .[0]["containerimage.digest"] |
+            select(type == "string" and test("\\Asha256:[0-9a-f]{64}\\z"))
+          ' "$metadata")
+          printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
+          printf 'Server image `%s@%s`\n' "$IMAGE_NAME" "$digest" >> "$GITHUB_STEP_SUMMARY"
       # 管理端是静态 SPA，官网地址在构建时烤进产物：staging / production 各打一份。
       - name: Build admin static (staging)
         env:
@@ -76,7 +86,12 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     environment: staging
+    env:
+      IMAGE_DIGEST: ${{ needs.build.outputs.image_digest }}
     steps:
+      - name: Validate image digest
+        run: |
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
@@ -93,15 +108,20 @@ jobs:
       - name: Deploy staging
         run: |
           ssh -i ~/.ssh/id_ed25519 "${{ secrets.ECS_USER }}@${{ secrets.ECS_HOST }}" \
-            "bash -s -- staging ${GITHUB_REF_NAME} /tmp/admin-${GITHUB_REF_NAME}.tar.gz" \
+            "bash -s -- staging ${GITHUB_REF_NAME} /tmp/admin-${GITHUB_REF_NAME}.tar.gz ${IMAGE_DIGEST}" \
             < deploy/scripts/deploy.sh
 
   deploy-production:
     name: 部署生产（人工批准）
-    needs: deploy-staging
+    needs: [build, deploy-staging]
     runs-on: ubuntu-latest
     environment: production
+    env:
+      IMAGE_DIGEST: ${{ needs.build.outputs.image_digest }}
     steps:
+      - name: Validate image digest
+        run: |
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
@@ -122,5 +142,5 @@ jobs:
       - name: Deploy production
         run: |
           ssh -i ~/.ssh/id_ed25519 "${{ secrets.ECS_USER }}@${{ secrets.ECS_HOST }}" \
-            "bash -s -- prod ${GITHUB_REF_NAME} /tmp/admin-${GITHUB_REF_NAME}.tar.gz" \
+            "bash -s -- prod ${GITHUB_REF_NAME} /tmp/admin-${GITHUB_REF_NAME}.tar.gz ${IMAGE_DIGEST}" \
             < deploy/scripts/deploy.sh

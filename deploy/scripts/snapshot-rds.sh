@@ -10,33 +10,54 @@ env=${1:-prod}
 # 与 deploy.sh / rollback.sh 共用 deploy.env 测试接缝；本脚本不读写部署根目录，
 # 因此不接收 KINDERGARTEN_ROOT。
 deploy_env="${KINDERGARTEN_DEPLOY_ENV:-/etc/kindergarten/$env/deploy.env}"
-if [ -f "$deploy_env" ]; then
-  set -a
-  # shellcheck disable=SC1090
-  . "$deploy_env"
-  set +a
+[[ $env == prod || $env == staging ]] || { echo 'invalid backup environment' >&2; exit 2; }
+# Do not let a missing key silently inherit another instance from the login shell.
+if [[ ! -f $deploy_env || -L $deploy_env ]]; then
+  echo "!! a regular deploy.env is required for the backup target" >&2
+  exit 2
 fi
-
-: "${RDS_INSTANCE_ID:?RDS_INSTANCE_ID is required (set it in $deploy_env)}"
+unset RDS_INSTANCE_ID
+# shellcheck disable=SC1090
+. "$deploy_env"
+if [[ ! ${RDS_INSTANCE_ID:-} =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]]; then
+  echo "!! a valid RDS_INSTANCE_ID is required in deploy.env" >&2
+  exit 2
+fi
 command -v aliyun >/dev/null || { echo "aliyun CLI is required" >&2; exit 1; }
 command -v jq >/dev/null || { echo "jq is required" >&2; exit 1; }
 
-echo "==> create RDS snapshot: $RDS_INSTANCE_ID"
-create_response=$(aliyun rds CreateBackup --DBInstanceId "$RDS_INSTANCE_ID" --BackupMethod Physical)
-job_id=$(printf '%s' "$create_response" | jq -r '.BackupJobId // empty' 2>/dev/null || true)
-if [ -z "$job_id" ]; then
-  echo "!! CreateBackup returned no BackupJobId: $create_response" >&2
+echo "==> create RDS snapshot"
+# API 定义为字符串。兼容命令行返回的整数，只接受 jq 能精确表示的正整数。
+job_filter='def job_key:
+  if type == "string" then .
+  elif type == "number" and . > 0 and . <= 9007199254740991 and floor == . then tostring
+  else null end;'
+# 创建不能自动重试。只有命令和解析器都成功且恰好返回一个任务时才进入轮询。
+if ! job_id=$(aliyun rds CreateBackup --DBInstanceId "$RDS_INSTANCE_ID" --BackupMethod Physical 2>/dev/null |
+    jq -sre "$job_filter"'
+      select(length == 1) | .[0].BackupJobId | job_key
+      | select(type == "string" and test("^[a-zA-Z0-9][a-zA-Z0-9_-]*\\z"))
+    ' 2>/dev/null); then
+  echo "!! CreateBackup failed or returned no BackupJobId from a single valid response" >&2
   exit 1
 fi
 echo "==> backup job: $job_id"
 
 for _ in $(seq 1 60); do
-  record=$(aliyun rds DescribeBackupTasks \
-    --DBInstanceId "$RDS_INSTANCE_ID" \
-    --BackupJobId "$job_id" 2>/dev/null |
-    jq -r --arg job "$job_id" '
-      [.Items.BackupJob[]? | select((.BackupJobId | tostring) == $job)] | .[0]
-      | if . then "\(.BackupStatus)\t\(.BackupId // "")" else empty end' 2>/dev/null || true)
+  # pipefail 保证命令异常时丢弃已经写到 stdout 的内容，下一轮只重试查询。
+  if ! record=$(aliyun rds DescribeBackupTasks \
+      --DBInstanceId "$RDS_INSTANCE_ID" \
+      --BackupJobId "$job_id" 2>/dev/null |
+      jq -sre --arg job "$job_id" "$job_filter"'
+        select(length == 1) | .[0].Items.BackupJob | select(type == "array")
+        | map(select((.BackupJobId | job_key) == $job)) | select(length == 1) | .[0]
+        | select(.BackupStatus == "Finished" or .BackupStatus == "Failed")
+        | (.BackupId // "") as $id
+        | [.BackupStatus, (if ($id | type) == "string" and ($id | test("^[a-zA-Z0-9_-]*\\z")) then $id else "" end)]
+        | @tsv
+      ' 2>/dev/null); then
+    record=
+  fi
   status=${record%%$'\t'*}
   backup_id=${record#*$'\t'}
   case "$status" in

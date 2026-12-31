@@ -1,0 +1,23 @@
+{
+  "Version": "1",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "oss:GetObject",
+        "oss:PutObject"
+      ],
+      "Resource": [
+        "acs:oss:*:*:${OSS_BUCKET}/uploads/*",
+        "acs:oss:*:*:${OSS_BUCKET}/private/uploads/*"
+      ],
+      "Condition": {
+        "Bool": {
+          "acs:SecureTransport": [
+            "true"
+          ]
+        }
+      }
+    }
+  ]
+}
