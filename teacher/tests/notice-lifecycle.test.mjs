@@ -1404,6 +1404,8 @@ test("03 编辑草稿时旧图换签晚到，只更新仍在表单中的原图�
     Object.assign(api.form.value, { title: "新标题", content: "新正文", category: "activity", need_confirm: true })
     api.toggleClass(2)
     api.removeAttachment(0)
+    const editorPage = { route: "pages/notice/create" }
+    globalThis.getCurrentPages = () => [editorPage]
     uni.chooseImage = ({ success }) => success({ tempFilePaths: ["tmp/new.jpg"] })
     api.addAttachment()
     await flush()
@@ -1527,6 +1529,8 @@ test("03 旧图换签不能越过会话切换或编辑权限收回，也不能�
     api.form.value.title = "修改后的标题"
     const pending = api.onMediaError()
     if (reason === "offline") {
+      const editorPage = { route: "pages/notice/create" }
+      globalThis.getCurrentPages = () => [editorPage]
       uni.chooseImage = ({ success }) => success({ tempFilePaths: ["tmp/new.jpg"] })
       api.addAttachment()
     } else {

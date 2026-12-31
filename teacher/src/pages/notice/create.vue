@@ -324,16 +324,17 @@ function enqueueUpload(filePath: string, size: number) {
 }
 
 function startUpload(item: NoticeAttachment) {
-  if (!item.local_path) return
+  if (!item.local_path || !canAttach()) return
   item.status = "uploading"
   item.progress = 0
   uploadNoticeAttachment(item.local_path, (progress) => {
     // http.js 的进度回调透传的是 0–100 的数值，不是 UploadTask 的事件对象
-    if (typeof progress === "number") {
+    if (editorCurrent() && typeof progress === "number") {
       item.progress = Math.max(0, Math.min(100, progress))
     }
   })
     .then((res) => {
+      if (!editorCurrent()) return
       const data = res?.data || res || {}
       if (!data.file_url) throw new Error("上传返回缺少地址")
       item.file_url = data.file_url
@@ -345,12 +346,18 @@ function startUpload(item: NoticeAttachment) {
     })
     .catch(() => {
       // 失败保留占位图，用户可重试或删除；不让它静默消失。
-      item.status = "failed"
+      if (editorCurrent()) item.status = "failed"
     })
 }
 
+// 原生选图可能先隐藏编辑页。回调可以在页面重新显示前到达，但不能交给另一个页面。
+function canAttach() {
+  return !teacherSession || (editorCurrent() && !editBlocked.value && !submitting.value)
+}
+
 function addAttachment() {
-  const version = teacherSession?.version
+  if (!canAttach() || hidden) return
+  const owner = teacherSession ? getCurrentPages().slice(-1)[0] : undefined
   const remain = MAX_ATTACHMENTS - form.value.attachments.length
   if (remain <= 0) {
     uni.showToast({ title: `最多上传 ${MAX_ATTACHMENTS} 张图片`, icon: "none" })
@@ -359,7 +366,7 @@ function addAttachment() {
   uni.chooseImage({
     count: remain,
     success(res) {
-      if (teacherSession && version !== teacherSession.version) return
+      if (!canAttach() || (teacherSession && (!owner || getCurrentPages().slice(-1)[0] !== owner))) return
       const picked = (res.tempFiles || []).map((f) => ({ path: f.path, size: Number(f.size || 0) }))
       const files = picked.length
         ? picked
@@ -375,11 +382,13 @@ function addAttachment() {
   })
 }
 function retryUpload(i: number) {
+  if (!canAttach() || hidden) return
   const item = form.value.attachments[i]
   if (!item || item.status !== "failed") return
   startUpload(item)
 }
 function removeAttachment(i: number) {
+  if (!canAttach() || hidden) return
   form.value.attachments.splice(i, 1)
 }
 
