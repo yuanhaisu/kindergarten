@@ -1,0 +1,443 @@
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import test from "node:test"
+import { computed, ref } from "vue"
+import { toPhoneBindError } from "../src/utils/authErrors.mjs"
+import { createParentGate } from "../src/utils/dedicatedGate.mjs"
+import { createParentSession } from "../src/utils/dedicatedSession.mjs"
+import { clearEntitlementCache } from "../src/utils/entitlement-cache.mjs"
+import { isPublicCode, parseScenePublicCode } from "../src/utils/scene.mjs"
+
+const read = path => readFileSync(new URL("../src/" + path, import.meta.url), "utf8")
+const plain = source => source
+  .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+  .replace(/^export /gm, "")
+const loginSource = plain(read("utils/login.js"))
+const entrySource = plain(read("utils/entryScene.mjs"))
+const authSource = plain(read("utils/auth.js"))
+const loginPageSource = plain(read("pages/auth/login.vue").match(/<script setup>([\s\S]*?)<\/script>/)[1])
+
+function execute(source, bindings, exports) {
+  return new Function(...Object.keys(bindings), source + "\nreturn {" + exports + "}")(...Object.values(bindings))
+}
+
+const app = {
+  role: "parent", app_id: "fixture-parent", peer_app_id: "fixture-teacher",
+  kindergarten_id: 17, release_version: "2.0", environment: "staging"
+}
+const loginPage = "/pages/auth/login"
+const taskCode = id => ({ scene: 1047, path: "pages/index/index", query: { scene: "t%3D" + id } })
+const taskCard = {
+  scene: 1037, path: "pages/tasks/detail", query: { id: "24" }, referrerInfo: { appId: app.peer_app_id }
+}
+const schoolCode = { scene: 1047, path: "pages/index/index", query: { scene: "kg%5Fabc123" } }
+const genericConflict = {
+  title: "微信身份需要核实", detail: "请联系园所管理员核实微信身份", terminal: true
+}
+const privateConflict = "fixture private conflict detail"
+async function conflictResponse() {
+  throw { code: 40900, message: privateConflict }
+}
+function identity(id, policy = "fixture-policy") {
+  return { data: {
+    token: "fixture-access-" + id, refresh_token: "fixture-refresh-" + id,
+    current_policy_version: policy, user: { id, roles: [{ role: "parent", kindergarten_id: 17 }] }
+  } }
+}
+
+function harness({ shared = false, response = conflictResponse } = {}) {
+  const calls = { wx: [], login: [], binding: [], consent: [], students: [], schools: [], routes: [] }
+  const storage = new Map()
+  const timers = []
+  const setTimeout = callback => timers.push(callback)
+  let networkChange
+  let pendingPage
+  let unload
+  let binding = async () => assert.fail("已绑定身份不应重新绑定")
+  let responder = response
+  let policy = "fixture-policy"
+  let view
+  const uni = {
+    getStorageSync: key => storage.get(key),
+    setStorageSync: (key, value) => storage.set(key, value),
+    removeStorageSync: key => storage.delete(key),
+    onNetworkStatusChange(callback) { networkChange = callback },
+    login(options) {
+      const code = "fixture-wx-" + (calls.wx.length + 1)
+      calls.wx.push(code)
+      options.success({ code })
+    },
+    reLaunch({ url, success }) {
+      calls.routes.push(url)
+      success?.()
+      if (url === loginPage) mountLoginPage()
+    }
+  }
+  const parentSession = shared ? null : createParentSession(app, uni, () => ({ appId: app.app_id, envVersion: "trial" }))
+  const platform = { uni, parentSession, clearEntitlementCache }
+  const auth = execute(authSource, platform, "getToken, getUser, setToken, setRefreshToken, setUser, clearAuth")
+  const http = {
+    async wxCodeLogin({ code }) {
+      calls.login.push(code)
+      return responder()
+    },
+    async getConsentStatus() {
+      calls.consent.push(auth.getToken())
+      return { data: { consented: true, policy_version: policy } }
+    },
+    async fetchMyKindergartens() {
+      calls.schools.push(auth.getToken())
+      return { data: [{ kindergarten_id: 17, public_code: "abc123" }] }
+    },
+    async fetchStudents() {
+      calls.students.push(auth.getToken())
+      return { data: { list: [{ id: auth.getUser().id + 100 }] } }
+    }
+  }
+  const login = execute(loginSource, { ...platform, ...http, ...auth },
+    "silentLogin, ensureLogin, getIdentityConflict, toLoginError, ensureConsent")
+  const entry = execute(entrySource, {
+    ...platform, ...login, setTimeout, isPublicCode, parseScenePublicCode
+  }, "registerSchoolEntry, captureEntryScene")
+  if (!shared) entry.registerSchoolEntry(http.fetchStudents)
+
+  function mountLoginPage() {
+    unload?.()
+    let load
+    view = execute(loginPageSource, {
+      ...platform, ...auth, ...http, ...login, computed, ref, createParentGate, setTimeout,
+      school: { name: "测试园" },
+      onLoad(callback) { load = callback },
+      onUnload(callback) { unload = callback },
+      toPhoneBindError,
+      bindParentPhone(code, args) {
+        calls.binding.push([code, args])
+        return binding()
+      },
+      switchStudent: async () => assert.fail("单一孩子无需手动选择"),
+      fetchTaskDetail: async () => assert.fail("单一孩子由目标页加载任务")
+    }, "loginError, authorizePhone")
+    pendingPage = load()
+  }
+
+  function flushNavigation() {
+    while (timers.length) timers.shift()()
+    return pendingPage
+  }
+
+  return {
+    ...login, calls, parentSession,
+    respondWith(callback) { responder = callback },
+    viewError() { return view.loginError.value },
+    bind(respond) {
+      binding = respond
+      return view.authorizePhone({ detail: { code: "fixture-phone" } })
+    },
+    reopen() { parentSession.redirectToAuth(uni); return flushNavigation() },
+    recheckPolicy(next) { policy = next; return this.reopen() },
+    launch(options = taskCode(8)) {
+      entry.captureEntryScene(options, uni)
+      entry.captureEntryScene(options, uni)
+      return flushNavigation()
+    },
+    show(options = {}) {
+      entry.captureEntryScene(options, uni)
+      return flushNavigation()
+    },
+    network(isConnected) {
+      networkChange({ isConnected })
+      return flushNavigation()
+    }
+  }
+}
+
+test("专属微信登录冲突后重复登录、普通回前台及网络恢复不再换码", async () => {
+  const h = harness()
+  await h.launch()
+  await assert.rejects(h.silentLogin(), { code: 40900 })
+  await assert.rejects(h.ensureLogin(), { code: 40900 })
+  await h.show({ scene: 1001, path: "pages/auth/login", query: {} })
+  await h.network(false)
+  await h.network(true)
+  await h.show()
+  assert.deepEqual(h.calls.wx, ["fixture-wx-1"])
+  assert.deepEqual(h.calls.login, h.calls.wx)
+  assert.deepEqual(h.calls.routes, [loginPage])
+  assert.deepEqual(h.calls.students, [])
+  assert.doesNotMatch(JSON.stringify(h.getIdentityConflict()), /fixture private/)
+  assert.deepEqual(h.toLoginError(h.getIdentityConflict()), genericConflict)
+})
+
+for (const [name, options, destination] of [
+  ["本园老师任务卡", taskCard, "/pages/tasks/detail?id=24"],
+  ["新任务码", taskCode(25), "/pages/tasks/detail?id=25"],
+  ["本园园码", schoolCode, "/pages/index/index"]
+]) {
+  test("园方纠正后同一进程从" + name + "进入，使用新身份只换码一次", async () => {
+    const h = harness()
+    await h.launch()
+    h.respondWith(async () => identity(33))
+    await h.show(options)
+    assert.ok(!h.getIdentityConflict())
+    assert.deepEqual(h.calls.wx, ["fixture-wx-1", "fixture-wx-2"])
+    assert.deepEqual(h.calls.login, h.calls.wx)
+    assert.deepEqual(h.calls.consent, ["fixture-access-33"])
+    assert.deepEqual(h.calls.students, ["fixture-access-33"])
+    assert.deepEqual(h.calls.schools, name === "本园园码" ? ["fixture-access-33"] : [])
+    assert.equal(h.parentSession.user.id, 33)
+    assert.deepEqual(h.calls.routes, [loginPage, loginPage, destination])
+    assert.equal(await h.ensureLogin(), true)
+    assert.equal(h.calls.wx.length, 2)
+  })
+}
+
+test("再次明确进入仍冲突时停在新冲突，不随前台或网络变化重试", async () => {
+  const h = harness()
+  await h.launch()
+  await h.show(taskCard)
+  await h.show()
+  await h.network(false)
+  await h.network(true)
+  await assert.rejects(h.silentLogin(), { code: 40900 })
+  await assert.rejects(h.ensureLogin(), { code: 40900 })
+  assert.deepEqual(h.calls.wx, ["fixture-wx-1", "fixture-wx-2"])
+  assert.deepEqual(h.calls.login, h.calls.wx)
+  assert.deepEqual(h.toLoginError(h.getIdentityConflict()), genericConflict)
+  assert.deepEqual(h.calls.routes, [loginPage, loginPage])
+  assert.deepEqual(h.calls.consent, [])
+  assert.deepEqual(h.calls.students, [])
+})
+
+test("损坏的任务码、外园任务卡和显式外园参数都不能恢复微信登录", async () => {
+  const h = harness()
+  await h.launch()
+  for (const options of [
+    { ...taskCode(25), query: { scene: "t%3D25%26t%3D26" } },
+    { ...taskCard, referrerInfo: { appId: "fixture-other-teacher" } },
+    { ...schoolCode, query: { kindergarten_id: "18" } }
+  ]) {
+    await h.show(options)
+    assert.equal(h.calls.wx.length, 1)
+    assert.equal(h.calls.login.length, 1)
+  }
+  assert.deepEqual(h.calls.students, [])
+  assert.ok(h.calls.routes.every(url => url === loginPage))
+  h.respondWith(async () => identity(33))
+  await h.show(taskCard)
+  assert.equal(h.calls.routes.at(-1), "/pages/tasks/detail?id=24")
+  assert.equal(h.calls.login.length, 2)
+})
+
+test("旧入口迟到的 40900 不得拒绝已成功的新入口或污染其身份", async () => {
+  let requestStarted
+  let rejectOld
+  const started = new Promise(resolve => { requestStarted = resolve })
+  const oldResponse = new Promise((_, reject) => { rejectOld = reject })
+  const h = harness({ response: () => { requestStarted(); return oldResponse } })
+  const oldPage = h.launch()
+  await started
+  h.respondWith(async () => identity(33))
+  await h.show(taskCard)
+  rejectOld({ code: 40900, message: privateConflict })
+  await oldPage
+  assert.ok(!h.getIdentityConflict())
+  assert.equal(await h.ensureLogin(), true)
+  assert.equal(h.parentSession.user.id, 33)
+  assert.deepEqual(h.calls.routes, [loginPage, loginPage, "/pages/tasks/detail?id=24"])
+  assert.deepEqual(h.calls.students, ["fixture-access-33"])
+  assert.equal(h.calls.login.length, 2)
+})
+
+test("已有家长凭证时收到专属冲突，不能凭旧凭证通过业务登录或在恢复时重用", async () => {
+  const h = harness({ response: async () => identity(21) })
+  await h.launch()
+  assert.equal(h.parentSession.user.id, 21)
+  h.respondWith(conflictResponse)
+  await assert.rejects(h.silentLogin(), { code: 40900 })
+  assert.equal(h.parentSession.token, "")
+  assert.equal(h.parentSession.refreshToken, "")
+  await assert.rejects(h.ensureLogin(), { code: 40900 })
+  await h.show()
+  await h.network(false)
+  await h.network(true)
+  assert.deepEqual(h.calls.students, ["fixture-access-21"])
+  assert.deepEqual(h.calls.consent, ["fixture-access-21"])
+  assert.equal(h.calls.login.length, 2)
+})
+
+test("共享家长仍可由 ensureLogin 换码，冲突仍跳回登录页并保持停止换码", async () => {
+  const normal = harness({ shared: true, response: async () => identity(33) })
+  const results = await Promise.all([normal.ensureLogin(), normal.ensureLogin()])
+  assert.deepEqual(results.map(result => result.user.id), [33, 33])
+  assert.equal(await normal.ensureLogin(), true)
+  assert.equal(normal.calls.login.length, 1)
+
+  const conflicted = harness({ shared: true })
+  await assert.rejects(conflicted.ensureLogin(), { code: 40900 })
+  await assert.rejects(conflicted.silentLogin(), { code: 40900 })
+  await assert.rejects(conflicted.ensureLogin(), { code: 40900 })
+  assert.deepEqual(conflicted.calls.routes, [loginPage])
+  assert.equal(conflicted.calls.login.length, 1)
+  assert.deepEqual(conflicted.toLoginError(conflicted.getIdentityConflict()), genericConflict)
+})
+
+test("协议换版重取微信身份冲突后清除旧状态，新园码必须用新身份重验", async () => {
+  const h = harness({ response: async () => identity(21) })
+  await h.launch()
+  const session = h.parentSession
+  assert.equal(session.studentId, 121)
+  session.entry.remember("/pages/tasks/detail?id=19")
+  h.respondWith(conflictResponse)
+  await h.recheckPolicy("updated")
+  assert.deepEqual(h.viewError(), genericConflict)
+  assert.equal(session.token, "")
+  assert.equal(session.refreshToken, "")
+  assert.equal(session.studentId, null)
+  assert.equal(session.consented, false)
+  assert.equal(session.entry.taskId, null)
+  await h.network(false)
+  await h.network(true)
+  await h.show()
+  assert.equal(h.calls.login.length, 2)
+  assert.deepEqual(h.calls.students, ["fixture-access-21"])
+  h.respondWith(async () => identity(33, "updated"))
+  await h.show(schoolCode)
+  assert.equal(h.calls.login.length, 3)
+  assert.equal(session.user.id, 33)
+  assert.equal(session.studentId, 133)
+  assert.deepEqual(h.calls.schools, ["fixture-access-33"])
+  assert.deepEqual(h.calls.students, ["fixture-access-21", "fixture-access-33"])
+  assert.equal(h.calls.routes.at(-1), "/pages/index/index")
+})
+
+test("内部重新进登录页不会解除冲突，主动重开同一张卡才可恢复", async () => {
+  const h = harness()
+  await h.launch(taskCard)
+  assert.deepEqual(h.viewError(), genericConflict)
+  h.respondWith(async () => identity(33))
+  h.parentSession.beginEntry({})
+  await h.reopen()
+  assert.deepEqual(h.viewError(), genericConflict)
+  assert.equal(h.calls.login.length, 1)
+  await h.show(taskCard)
+  assert.equal(h.calls.login.length, 2)
+  assert.equal(h.calls.routes.at(-1), "/pages/tasks/detail?id=24")
+})
+
+test("新园码核验不匹配时不能加载名单或返回旧任务", async () => {
+  const h = harness()
+  await h.launch()
+  h.respondWith(async () => identity(33))
+  await h.show({ ...schoolCode, query: { public_code: "abc124" } })
+  assert.equal(h.calls.login.length, 2)
+  assert.deepEqual(h.calls.schools, ["fixture-access-33"])
+  assert.deepEqual(h.calls.students, [])
+  assert.equal(h.parentSession.consented, false)
+  assert.equal(h.calls.routes.at(-1), loginPage)
+})
+
+test("冲突页离线再恢复，核实提示常驻且不显示原始错误或重试按钮", async () => {
+  const h = harness()
+  await h.launch()
+  assert.deepEqual(h.viewError(), genericConflict)
+  await h.network(false)
+  assert.deepEqual(h.viewError(), genericConflict)
+  await h.network(true)
+  await h.show()
+  assert.deepEqual(h.viewError(), genericConflict)
+  assert.equal(h.calls.login.length, 1)
+})
+
+for (const [name, previous] of [
+  ["收件箱", { path: "pages/messages/index", query: {} }],
+  ["任务与来源", taskCard],
+  ["任务码", taskCode(8)],
+  ["园码", schoolCode]
+]) {
+  test("普通前台事件带回上次" + name + "仍不能为冲突用户重新换码", async () => {
+    const h = harness()
+    await h.launch()
+    h.respondWith(async () => identity(33))
+    await h.show({ ...previous, scene: 1001 })
+    assert.deepEqual(h.viewError(), genericConflict)
+    assert.equal(h.calls.login.length, 1)
+    assert.deepEqual(h.calls.students, [])
+  })
+}
+
+function pendingIdentity() {
+  const pending = identity(21)
+  pending.data.user.roles = []
+  return pending
+}
+
+test("手机号绑定冲突后失效旧会话，不在复网时自动登录或重放手机号授权", async () => {
+  const h = harness({ response: pendingIdentity })
+  await h.launch()
+  await h.bind(conflictResponse)
+  assert.equal(h.calls.binding.length, 1)
+  assert.equal(h.viewError().terminal, true)
+  assert.doesNotMatch(JSON.stringify(h.viewError()), /fixture private/)
+  await h.network(false)
+  await h.network(true)
+  await h.show()
+  assert.equal(h.calls.login.length, 1)
+  assert.equal(h.parentSession.token, "")
+  assert.equal(h.parentSession.entry.taskId, null)
+  assert.deepEqual(h.viewError(), genericConflict)
+  h.respondWith(async () => identity(33))
+  await h.show({ scene: 1007, path: "pages/tasks/detail", query: { id: "39" } })
+  assert.equal(h.calls.login.length, 2)
+  assert.deepEqual(h.calls.students, ["fixture-access-33"])
+  assert.equal(h.calls.binding.length, 1)
+  assert.equal(h.calls.routes.at(-1), "/pages/tasks/detail?id=39")
+})
+
+test("新登录已完成时，旧页迟到的手机号绑定冲突不能清空新会话", async () => {
+  const h = harness({ response: pendingIdentity })
+  await h.launch()
+  let reject
+  const old = h.bind(() => new Promise((_, fail) => { reject = fail }))
+  assert.equal(h.calls.binding.length, 1)
+  h.respondWith(async () => identity(33))
+  await h.show(taskCard)
+  reject({ code: 40900, message: privateConflict })
+  await old
+  assert.ok(!h.getIdentityConflict())
+  assert.equal(h.parentSession.user.id, 33)
+  assert.equal(h.parentSession.studentId, 133)
+  assert.equal(h.calls.routes.at(-1), "/pages/tasks/detail?id=24")
+})
+
+test("从老师端返回、缺少有效目标或未知场景，不能解释为主动重新登录", async () => {
+  const h = harness()
+  await h.launch()
+  for (const options of [
+    { ...taskCard, scene: 1038 },
+    { ...taskCard, scene: 9999 },
+    { ...taskCard, referrerInfo: {} },
+    { ...taskCard, path: "pages/index/index", query: {} },
+    { path: "pages/messages/index" }
+  ]) {
+    await h.show(options)
+    assert.equal(h.calls.login.length, 1)
+    assert.deepEqual(h.viewError(), genericConflict)
+  }
+})
+
+test("迟到的旧登录成功不能覆盖已确认的新冲突", async () => {
+  let start, finish
+  const started = new Promise(resolve => { start = resolve })
+  const h = harness({ response: () => new Promise(resolve => { start(); finish = resolve }) })
+  const old = h.launch()
+  await started
+  h.respondWith(conflictResponse)
+  await h.show(taskCard)
+  finish(identity(21))
+  await old
+  assert.deepEqual(h.viewError(), genericConflict)
+  await assert.rejects(h.ensureLogin(), { code: 40900 })
+  assert.equal(h.parentSession.token, "")
+  assert.deepEqual(h.calls.students, [])
+  assert.equal(h.calls.login.length, 2)
+})

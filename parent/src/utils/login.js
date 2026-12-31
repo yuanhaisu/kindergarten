@@ -5,10 +5,12 @@ import { clearEntitlementCache } from "./entitlement-cache.mjs"
 import { parentSession } from "./dedicatedSession.mjs"
 
 let loginPromise = null
-let identityConflict = null
+const IDENTITY_CONFLICT = Object.freeze({ code: 40900, message: "请联系园所管理员核实微信身份" })
+let sharedIdentityConflict = false
 
 export function getIdentityConflict() {
-  return identityConflict
+  const blocked = parentSession ? parentSession.identityConflict : sharedIdentityConflict
+  return blocked ? IDENTITY_CONFLICT : null
 }
 
 function uniLogin() {
@@ -22,7 +24,7 @@ function uniLogin() {
 }
 
 export async function silentLogin(extra = {}) {
-  if (identityConflict) throw identityConflict
+  if (getIdentityConflict()) throw IDENTITY_CONFLICT
   parentSession?.loginIdentity()
   const version = parentSession?.version
   function checkVersion() {
@@ -37,8 +39,9 @@ export async function silentLogin(extra = {}) {
   }).catch(err => {
     checkVersion()
     if (Number(err?.code) !== 40900) throw err
-    identityConflict = { code: 40900, message: "请联系园所管理员核实微信身份" }
-    throw identityConflict
+    if (parentSession) parentSession.rejectLoginConflict()
+    else sharedIdentityConflict = true
+    throw IDENTITY_CONFLICT
   })
 
   checkVersion()
@@ -61,7 +64,7 @@ export async function bindPhoneLogin(extra = {}) {
 
 export async function ensureLogin() {
   if (getToken()) return true
-  if (identityConflict) throw identityConflict
+  if (getIdentityConflict()) throw IDENTITY_CONFLICT
   // 专属版的首次换码和重登只由登录页发起，防止多个业务页在错误后反复拉起微信。
   if (parentSession) throw { code: "LOGIN_REQUIRED", message: "请先登录" }
 

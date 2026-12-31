@@ -62,7 +62,8 @@ function showGateStage(next, students = []) {
     children.value = []
     agreed.value = false
     consentError.value = ""
-    loginError.value = null
+    const conflict = getIdentityConflict()
+    loginError.value = conflict ? toLoginError(conflict) : null
   })
 }
 

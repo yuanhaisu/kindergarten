@@ -131,7 +131,9 @@ export function createParentGate(session, api) {
     } catch (err) {
       check(operation.version)
       // 仅网络超时允许再次提交同一请求。授权码仅留在当前登录页闭包。
-      if (/timeout|超时/i.test(err?.errMsg || "")) {
+      if (Number(err?.code) === 40900) {
+        session.rejectLoginConflict()
+      } else if (/timeout|超时/i.test(err?.errMsg || "")) {
         retry = operation
       } else if (!Number(err?.code) || Number(err.code) >= 50000 || Number(err.statusCode) >= 500) {
         // 查询已绑定身份比重放手机号授权更可靠。重新取得微信码由家长主动触发。

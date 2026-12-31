@@ -3,6 +3,9 @@ import { decodeScene, isPublicCode } from "./scene.mjs"
 const TASK = "/pages/tasks/detail"
 const NOTICE = "/pages/notice/detail"
 const INBOX = "/pages/messages/index"
+// 单聊、群聊、带 shareTicket 的卡片，二维码和小程序码的三种打开方式。
+// https://developers.weixin.qq.com/miniprogram/dev/reference/scene-list.html
+const EXPLICIT_SCENES = new Set([1007, 1008, 1044, 1011, 1012, 1013, 1047, 1048, 1049])
 
 function validId(value) {
   return typeof value === "string" && /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value))
@@ -57,7 +60,11 @@ export function createParentEntry(app) {
       destination = path + "?id=" + query.id
     }
     if (path === INBOX && !destination) destination = INBOX
-    if ([TASK, NOTICE].includes(path) && !destination.startsWith(path + "?id=")) reject()
+    if ([TASK, NOTICE].includes(path) && !destination.startsWith(path + "?id=")) return reject()
+    // 回前台可能带回上次的路径和参数。冲突后只接受主动打开的卡片、码或配对老师端直达。
+    // 场景只决定能否尝试重新登录，园码归属和业务权限仍须按新身份核对。
+    if (!destination && !publicCode) return false
+    return EXPLICIT_SCENES.has(options.scene) || (options.scene === 1037 && !!referrer)
   }
 
   function remember(path) {
