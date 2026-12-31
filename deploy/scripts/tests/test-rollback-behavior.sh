@@ -333,6 +333,31 @@ assert_target_statics
 assert_file_content "$CASE_ROOT/.current_tag" "$tag"
 assert_file_content "$STUB_API" "$DIGEST"
 
+echo '== rollback: a failed prepare leaves the verified original API stopped and restores both links'
+for old_state in stopped created; do
+  setup_failure_case
+  write_valid_deploy_env "$DEPLOY_ENV" "CONFIRMED_STOPPED_API_ID=$stopped_id"
+  run_capture env PROJECT_API="$old_state" STOPPED_FAULT=prepare-rejected bash "$rollback_script" staging "$tag"
+  assert_rc 1
+  assert_original_release
+  assert_log_absent 'container stop'
+  assert_log_absent 'compose up -d'
+  assert_log_absent "api digest=$OLD_DIGEST"
+done
+
+echo '== rollback: a failed prepare may already have replaced the stopped source'
+setup_failure_case
+write_valid_deploy_env "$DEPLOY_ENV" "CONFIRMED_STOPPED_API_ID=$stopped_id"
+run_capture env PROJECT_API=stopped STOPPED_FAULT=prepare-partial bash "$rollback_script" staging "$tag"
+assert_rc 1
+assert_output_contains 'isolate traffic, manual recovery required'
+assert_output_absent 'restored pre-rollback release'
+assert_target_statics
+assert_file_content "$CASE_ROOT/.current_tag" v-old
+assert_log_absent 'container stop'
+assert_log_absent 'compose up -d'
+assert_log_absent "api digest=$OLD_DIGEST"
+
 echo '== rollback: stop the failed target even when the old image preflight fails'
 printf -v stopped_candidate_id '%064d' 5
 setup_failure_case target-fail

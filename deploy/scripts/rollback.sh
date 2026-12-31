@@ -285,7 +285,17 @@ restore_rollback() {
     echo "!! .current_tag changed during rollback; refusing to overwrite it" >&2
     return 1
   fi
-  if [[ -n $stopped_source && $api_attempted == true ]] && ! stop_candidate_api; then return 1; fi
+  if [[ -n $stopped_source && $api_attempted == true ]]; then
+    if [[ -n $candidate_api_id ]]; then
+      stop_candidate_api || return 1
+    else
+      # Precreation may fail before changing anything. Restore only the
+      # links if the exact approved source is still present and stopped.
+      original_marker && [[ $(recorded_digest "$prev_tag") == "$prev_digest" ]] &&
+        api_matches "$prev_digest" source || return 1
+      api_attempted=false
+    fi
+  fi
   for part in "${parts[@]}"; do
     link="$root/$part/current"
     if ! original_link "$link" "${static_stage[$part]}/previous" &&
@@ -438,7 +448,7 @@ if [[ -n $stopped_source ]]; then
   if ! original_marker ||
      ! pinned_compose "$target_digest" up --no-start --no-deps --force-recreate --pull never --no-build api >/dev/null 2>&1 ||
      ! api_matches "$target_digest" created || ! api_matches "$target_digest" candidate-created; then
-    echo "!! could not verify stopped handoff API creation; isolate traffic, manual recovery required" >&2
+    echo "!! could not verify stopped handoff API creation; checking original state" >&2
     exit 1
   fi
   start_options=(--no-recreate)

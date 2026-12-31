@@ -181,10 +181,12 @@ if [[ "$*" == "container stop $container_id" ]]; then
 fi
 if [[ "$*" == 'compose up --no-start --no-deps --force-recreate --pull never --no-build api' ]]; then
   printf 'docker %s digest=%s\n' "$*" "$IMAGE_DIGEST" >> "$STUB_LOG"
+  if [[ ${STOPPED_FAULT:-} == prepare-rejected ]]; then exit 1; fi
   printf '%s\n' "$IMAGE_DIGEST" > "$api_state"
   if [[ ! -f $api_state.id ]]; then
     printf '%064d\n' 5 > "$api_state.id"
     printf '%s\n' "${CREATED_API_STATUS:-created}" > "$api_state.status"
+    if [[ ${STOPPED_FAULT:-} == prepare-partial ]]; then exit 1; fi
   else
     printf '%064d\n' 6 > "$api_state.id"
     printf '%s\n' "${RESTORED_API_STATUS:-created}" > "$api_state.status"
