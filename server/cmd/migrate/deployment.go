@@ -153,31 +153,18 @@ func checkDeployedSchema(ctx context.Context, db *sql.DB) error {
 		   'miniapp_notice_dispatches', 'files', 'dedicated_user_profiles')) = 17
 		AND (SELECT COUNT(*) FROM information_schema.columns
 		 WHERE BINARY table_schema=BINARY DATABASE() AND BINARY table_name='files' AND is_nullable='YES'
+		   AND extra='' AND column_default IS NULL AND generation_expression=''
 		   AND ((column_name IN ('kindergarten_id','source_contact_id','source_identity_id','source_member_version')
 		         AND column_type='bigint unsigned')
 		     OR (column_name='source_role' AND column_type='varchar(16)' AND collation_name='ascii_bin'))) = 5
 		AND (SELECT COUNT(*) FROM information_schema.columns
 		 WHERE BINARY table_schema=BINARY DATABASE() AND BINARY table_name='dedicated_user_profiles'
-		   AND column_name IN ('nickname','gender','avatar') AND is_nullable='NO') = 3
-		AND (SELECT COUNT(*) FROM information_schema.statistics
-		 WHERE BINARY table_schema=BINARY DATABASE() AND BINARY table_name='files'
-		   AND index_name='idx_files_media_source') = 1
-		AND EXISTS (SELECT 1 FROM information_schema.statistics
-		 WHERE BINARY table_schema=BINARY DATABASE() AND BINARY table_name='files'
-		   AND index_name='idx_files_media_source' AND column_name='file_url' AND non_unique=1
-		   AND sub_part IS NULL AND index_type='BTREE' AND is_visible='YES')
-		AND (SELECT COUNT(*) FROM information_schema.statistics
-		 WHERE BINARY table_schema=BINARY DATABASE() AND BINARY table_name='dedicated_user_profiles'
-		   AND (non_unique=0 OR expression IS NOT NULL)) = 6
-		AND COALESCE((SELECT GROUP_CONCAT(column_name ORDER BY seq_in_index) FROM information_schema.statistics
-		 WHERE BINARY table_schema=BINARY DATABASE() AND BINARY table_name='dedicated_user_profiles'
-		   AND index_name='PRIMARY' AND sub_part IS NULL AND index_type='BTREE' AND is_visible='YES'), '')
-		 = 'kindergarten_id,user_id,source_role,identity_id,contact_id,member_version'`, goose.TableName()).Scan(&compatible)
+		   AND column_name IN ('nickname','gender','avatar') AND is_nullable='NO') = 3`, goose.TableName()).Scan(&compatible)
 	if err != nil {
-		return errors.New("deploy-up: cannot inspect database structure; check migration account visibility before retrying")
+		return errUnreadableDeployedSchema
 	}
 	if !compatible {
-		return errors.New("deploy-up: required database structure is missing or inconsistent; follow deployment runbook §1.2 and preserve the ledger")
+		return errInconsistentDeployedSchema
 	}
 	return checkDedicatedContract(ctx, db)
 }

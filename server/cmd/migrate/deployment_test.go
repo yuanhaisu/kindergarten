@@ -145,7 +145,7 @@ func TestDeployUpRequiresDeployedSchemaAtVersion32(t *testing.T) {
 			mock.ExpectQuery(listHistory).WillReturnRows(deploymentHistory(32, -1))
 			expectDeploymentGrants(mock, "GRANT TRIGGER ON `kg_test`.`goose_db_version` TO 'synthetic'@'%'")
 			expectLedgerShape(mock, true)
-			query := mock.ExpectQuery(`(?i)SELECT .*information_schema\.tables.*information_schema\.columns.*information_schema\.statistics`).
+			query := mock.ExpectQuery(`(?i)SELECT .*information_schema\.tables.*information_schema\.columns.*dedicated_user_profiles`).
 				WithArgs("goose_db_version")
 			if tc.err != nil {
 				query.WillReturnError(tc.err)
@@ -153,8 +153,9 @@ func TestDeployUpRequiresDeployedSchemaAtVersion32(t *testing.T) {
 				query.WillReturnRows(sqlmock.NewRows([]string{"compatible"}).AddRow(tc.ok))
 			}
 			if tc.want == "" {
-				mock.ExpectQuery(`(?i)SELECT .*JSON_TABLE.*information_schema\.columns.*information_schema\.statistics`).
+				mock.ExpectQuery(dedicatedColumnsQuery).
 					WillReturnRows(sqlmock.NewRows([]string{"compatible"}).AddRow(true))
+				mock.ExpectQuery(dedicatedIndexesQuery).WillReturnRows(publishedIndexRows()).RowsWillBeClosed()
 				mock.ExpectQuery(generatedKeyQuery).WillReturnRows(generatedKeyRows(queueKey, contactKey, loginKey)).RowsWillBeClosed()
 			}
 
