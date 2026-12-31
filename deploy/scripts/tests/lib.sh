@@ -126,21 +126,34 @@ if [[ "$*" == 'compose ps --all --quiet api' ]]; then
   state=${PROJECT_API:-}
   if [[ -z $state && ( -f "${KINDERGARTEN_ROOT:-.}/.current_tag" || -f $api_state ) ]]; then state=running; fi
   case $state in
-    running|stopped) printf '%s\n' "$container_id" ;;
+    running|stopped|paused|dead|restarting|created) printf '%s\n' "$container_id" ;;
     multiple) printf '%s\n%064d\n' "$container_id" 4 ;;
     failure) exit 1 ;;
   esac
   exit 0
 fi
-if [[ "$*" == "container inspect --format {{.State.Running}} {{.Image}} $container_id" ]]; then
+if [[ "$*" == "container inspect --format {{.State.Status}} {{.Image}} $container_id" ]]; then
   printf '%s\n' "$*" >> "${QUERY_LOG:-/dev/null}"
-  running=true
-  if [[ ${PROJECT_API:-} == stopped ]]; then running=false; fi
+  status=${PROJECT_API:-running}
+  if [[ $status == stopped ]]; then status=exited; fi
+  if [[ -f $api_state.status ]]; then read -r status < "$api_state.status"; fi
   digest=${RUNNING_API_DIGEST:-$OLD_DIGEST}
   if [[ -z ${RUNNING_API_DIGEST:-} && -f $api_state ]]; then read -r digest < "$api_state"; fi
   # 本机镜像 ID 和仓库清单摘要使用不同值。
-  printf '%s sha256:f%s\n' "$running" "${digest:8}"
+  printf '%s sha256:f%s\n' "$status" "${digest:8}"
   exit 0
+fi
+if [[ ${RESUME_SOURCE_DURING_SEED:-} == yes && "$*" == 'compose run --rm --pull never seedbase' ]]; then
+  printf 'running\n' > "$api_state.status"
+fi
+if [[ "$*" == 'compose up --no-start --no-deps --force-recreate --pull never --no-build api' ]]; then
+  printf 'docker %s digest=%s\n' "$*" "$IMAGE_DIGEST" >> "$STUB_LOG"
+  printf '%s\n' "$IMAGE_DIGEST" > "$api_state"
+  printf '%s\n' "${RESTORED_API_STATUS:-created}" > "$api_state.status"
+  exit 0
+fi
+if [[ "$*" == 'compose up -d --pull never --no-build api' ]]; then
+  printf '%s\n' "${TARGET_API_STATUS:-running}" > "$api_state.status"
 fi
 if [[ "$*" == 'image inspect --format {{.Id}} registry.invalid/fixture/kindergarten-server@sha256:'* ]]; then
   printf '%s\n' "$*" >> "${QUERY_LOG:-/dev/null}"

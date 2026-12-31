@@ -104,6 +104,73 @@ for state in missing multiple stopped failure; do
   assert_file_content "$KINDERGARTEN_ROOT/admin/current/index.html" original
 done
 
+echo '== segmented upgrade: confirm the stopped source by full container ID'
+printf -v stopped_id '%064d' 3
+write_valid_deploy_env "$KINDERGARTEN_DEPLOY_ENV" "CONFIRMED_STOPPED_API_ID=$stopped_id"
+recorded_site stopped-source
+PROJECT_API=stopped deploy
+assert_rc 0
+assert_file_content "$KINDERGARTEN_ROOT/.current_tag" candidate
+assert_log_contains 'compose --profile migrate run'
+assert_log_contains "compose up -d --pull never --no-build api digest=$DIGEST"
+
+for state in running multiple missing paused restarting dead; do
+  echo "== segmented upgrade: refuse $state source"
+  recorded_site "not-stopped-$state"
+  PROJECT_API=$state deploy
+  assert_stopped_before_write
+done
+
+echo '== segmented upgrade: require a recorded site and an exact ID, digest and active target'
+fixture stopped-unrecorded
+deploy
+assert_stopped_before_write
+recorded_site stopped-wrong-image
+PROJECT_API=stopped RUNNING_API_DIGEST="$DIGEST" deploy
+assert_stopped_before_write
+recorded_site inactive-target
+PROJECT_API=stopped TARGET_API_STATUS=exited deploy
+assert_rc 1
+assert_log_contains "compose up --no-start --no-deps --force-recreate --pull never --no-build api digest=$OLD_DIGEST"
+assert_log_absent "compose up -d --pull never --no-build api digest=$OLD_DIGEST"
+assert_file_content "$KINDERGARTEN_ROOT/.fixture-api-digest" "$OLD_DIGEST"
+assert_file_content "$KINDERGARTEN_ROOT/.fixture-api-digest.status" created
+assert_file_content "$KINDERGARTEN_ROOT/.current_tag" live
+assert_file_content "$KINDERGARTEN_ROOT/admin/current/index.html" original
+assert_output_absent 'manual recovery required'
+
+echo '== segmented upgrade: source restarted while preparing the cutover'
+recorded_site stopped-resumed
+PROJECT_API=stopped RESUME_SOURCE_DURING_SEED=yes deploy
+assert_rc 1
+assert_log_contains 'seedbase'
+assert_log_absent 'compose up'
+assert_output_contains 'stopped API changed during migration'
+assert_file_content "$KINDERGARTEN_ROOT/.current_tag" live
+
+echo '== segmented upgrade: fail closed if stopped recovery left the service running'
+recorded_site stopped-recovery
+PROJECT_API=stopped TARGET_API_STATUS=exited RESTORED_API_STATUS=running deploy
+assert_rc 1
+assert_output_contains 'isolate traffic, manual recovery required'
+assert_file_content "$KINDERGARTEN_ROOT/.current_tag" live
+assert_log_absent "compose up -d --pull never --no-build api digest=$OLD_DIGEST"
+
+write_valid_deploy_env "$KINDERGARTEN_DEPLOY_ENV" "CONFIRMED_STOPPED_API_ID=bad"
+recorded_site stopped-malformed-id
+deploy
+assert_rc 2
+assert_stopped_before_write
+
+write_valid_deploy_env "$KINDERGARTEN_DEPLOY_ENV" "CONFIRMED_STOPPED_API_ID=${stopped_id%3}4"
+recorded_site stopped-wrong-id
+PROJECT_API=stopped deploy
+assert_stopped_before_write
+write_valid_deploy_env "$KINDERGARTEN_DEPLOY_ENV"
+recorded_site shell-only
+PROJECT_API=stopped CONFIRMED_STOPPED_API_ID=$stopped_id deploy
+assert_stopped_before_write
+
 echo '== recorded release: never normalize malformed version records'
 recorded_site malformed
 printf 'live\n\n' > "$KINDERGARTEN_ROOT/.current_tag"

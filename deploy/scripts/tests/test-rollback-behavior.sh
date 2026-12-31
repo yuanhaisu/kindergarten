@@ -122,6 +122,7 @@ source=${@: -2:1}
 destination=${@: -1}
 printf 'mv %s -> %s\n' "$source" "$destination" >> "$STUB_LOG"
 case "${FIXTURE_FAILURE:-}:$source:$destination" in
+  source-restarted:*/next:*/website/current) printf 'running\n' > "$STUB_API.status" ;;
   website:*/next:*/website/current) exit 1 ;;
   marker:*/commit-tag:.current_tag|restore-website:*/commit-tag:.current_tag) exit 1 ;;
   restore-website:*/restore:*/website/current) exit 1 ;;
@@ -320,6 +321,64 @@ for failure in malformed-marker trailing-marker missing-record duplicate-record 
   [[ -z $(find "$CASE_ROOT" -type d -name '.rollback.*' -print) ]] || fail "$failure left staging files"
 done
 unset PROJECT_API
+
+echo "== rollback: 恢复停服现场须核对原容器 ID 和摘要，目标仍须运行"
+printf -v stopped_id '%064d' 3
+setup_failure_case
+write_valid_deploy_env "$DEPLOY_ENV" "CONFIRMED_STOPPED_API_ID=$stopped_id"
+run_capture env PROJECT_API=stopped bash "$rollback_script" staging "$tag"
+assert_rc 0
+assert_target_statics
+assert_file_content "$CASE_ROOT/.current_tag" "$tag"
+assert_file_content "$STUB_API" "$DIGEST"
+
+for failure in wrong-id wrong-image running missing multiple shell-only; do
+  echo "== rollback: 停服记录不匹配 $failure"
+  setup_failure_case
+  actual=stopped
+  expected=$stopped_id
+  case $failure in
+    wrong-id) expected=${stopped_id%3}4 ;;
+    wrong-image) printf '%s\n' "$DIGEST" > "$STUB_API" ;;
+    running|missing|multiple) actual=$failure ;;
+  esac
+  if [[ $failure != shell-only ]]; then
+    write_valid_deploy_env "$DEPLOY_ENV" "CONFIRMED_STOPPED_API_ID=$expected"
+  fi
+  run_capture env CONFIRMED_STOPPED_API_ID="$stopped_id" PROJECT_API="$actual" bash "$rollback_script" staging "$tag"
+  assert_rc 1
+  assert_log_absent 'mv '
+  assert_log_absent 'compose up'
+  assert_file_content "$CASE_ROOT/.current_tag" v-old
+done
+
+echo "== rollback: 切换静态时源容器已启动，不碰 API 并恢复静态"
+setup_failure_case
+write_valid_deploy_env "$DEPLOY_ENV" "CONFIRMED_STOPPED_API_ID=$stopped_id"
+run_capture env PROJECT_API=stopped FIXTURE_FAILURE=source-restarted bash "$rollback_script" staging "$tag"
+assert_rc 1
+assert_log_absent 'compose up'
+assert_original_release
+assert_output_contains 'stopped API changed during rollback'
+
+echo "== rollback: 停服窗口目标启动失败须恢复旧镜像及静态，不能启动旧调度"
+setup_failure_case target-fail
+write_valid_deploy_env "$DEPLOY_ENV" "CONFIRMED_STOPPED_API_ID=$stopped_id"
+run_capture env PROJECT_API=stopped bash "$rollback_script" staging "$tag"
+assert_rc 1
+assert_original_release
+assert_file_content "$STUB_API.status" created
+assert_log_contains "compose up --no-start --no-deps --force-recreate --pull never --no-build api digest=$OLD_DIGEST"
+assert_log_absent "compose up -d --pull never --no-build api | current_tag=v-old | digest=$OLD_DIGEST"
+
+echo "== rollback: 停服恢复后仍在运行则保留现场"
+setup_failure_case target-fail
+write_valid_deploy_env "$DEPLOY_ENV" "CONFIRMED_STOPPED_API_ID=$stopped_id"
+run_capture env PROJECT_API=created RESTORED_API_STATUS=running bash "$rollback_script" staging "$tag"
+assert_rc 1
+assert_output_contains 'isolate traffic, manual recovery required'
+assert_output_contains 'retained recovery files:'
+assert_target_statics
 
 echo "== rollback: 源 API 不就绪时仍可切到就绪的目标 API"
 setup_failure_case target-only

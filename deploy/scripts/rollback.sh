@@ -22,13 +22,21 @@ port=$([ "$env" = "prod" ] && echo 8080 || echo 8081)
 deploy_env="${KINDERGARTEN_DEPLOY_ENV:-/etc/kindergarten/$env/deploy.env}"
 # 交互式 shell 遗留值不能补齐 deploy.env 漏掉的键，也不能悄悄改变预发类型。
 readonly requested_compose=${COMPOSE_FILE:-}
-unset COMPOSE_FILE
+unset COMPOSE_FILE CONFIRMED_STOPPED_API_ID
 if [ -f "$deploy_env" ]; then
   set -a
   # shellcheck disable=SC1090
   . "$deploy_env"
   set +a
 fi
+
+# 停服交接只认本次受控文件中的完整源容器 ID，不采信调用方的残留环境。
+readonly stopped_source=${CONFIRMED_STOPPED_API_ID-}
+if [[ -v CONFIRMED_STOPPED_API_ID && ! $stopped_source =~ ^[0-9a-f]{64}$ ]]; then
+  echo "!! invalid stopped API confirmation" >&2
+  exit 2
+fi
+unset CONFIRMED_STOPPED_API_ID
 
 # 发布和回滚经 SSH 单独传入，固定使用主文件和同目录 .env。仅专属预发可显式叠加。
 export COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.yml}" COMPOSE_PATH_SEPARATOR=:
@@ -115,17 +123,39 @@ check_miniapps() {
   pinned_compose "$1" run --rm --pull missing --no-deps --entrypoint /app/kindergarten-check-miniapps api "$env"
 }
 
-# 发行摘要是仓库清单摘要；容器 .Image 是本机镜像 ID，用固定引用解析后比较。
-running_api_matches() {
+# 记录绑定仓库摘要，实际容器绑定本机镜像 ID。两者经固定镜像引用核对。
+# 仅交接前允许由运维明确指认的已停源，目标必须运行，恢复则保持交接前状态。
+api_matches() {
   local -x IMAGE_DIGEST=$1
-  local image container_id image_id running_image
-  image=$(configured_api_image "$IMAGE_DIGEST") &&
-    container_id=$(docker compose ps --all --quiet api </dev/null 2>/dev/null) &&
-    [[ $container_id =~ ^[0-9a-f]{64}$ ]] &&
-    image_id=$(docker image inspect --format '{{.Id}}' "$image" </dev/null 2>/dev/null) &&
-    [[ $image_id =~ ^sha256:[0-9a-f]{64}$ ]] &&
-    running_image=$(docker container inspect --format '{{.State.Running}} {{.Image}}' "$container_id" </dev/null 2>/dev/null) &&
-    [[ $running_image == "true $image_id" ]]
+  local mode=${2:-running} image id expected actual
+  if ! image=$(configured_api_image "$IMAGE_DIGEST") ||
+     ! id=$(docker compose ps --all --quiet api </dev/null 2>/dev/null) ||
+     [[ ! $id =~ ^[a-f0-9]{64}$ ]] ||
+     ! expected=$(docker image inspect --format '{{.Id}}' "$image" </dev/null 2>/dev/null) ||
+     [[ ! $expected =~ ^sha256:[a-f0-9]{64}$ ]] ||
+     ! actual=$(docker container inspect --format '{{.State.Status}} {{.Image}}' "$id" </dev/null 2>/dev/null); then
+    return 1
+  fi
+  if [[ $mode == source && -n $stopped_source ]]; then
+    [[ $id == "$stopped_source" ]] || return 1
+    mode=stopped
+  fi
+  if [[ $mode == stopped ]]; then
+    [[ $actual == "exited $expected" || $actual == "created $expected" ]]
+  else
+    [[ $actual == "running $expected" ]]
+  fi
+}
+
+restore_api() {
+  if [[ -n $stopped_source ]]; then
+    # 启动旧 API 会一并启动调度。只按已复核的原镜像重建，并确认处于停服状态。
+    pinned_compose "$1" up --no-start --no-deps --force-recreate --pull never --no-build api &&
+      api_matches "$1" stopped
+  else
+    pinned_compose "$1" up -d --pull never --no-build api &&
+      wait_ready 15 && api_matches "$1"
+  fi
 }
 
 valid_index() {
@@ -240,8 +270,7 @@ restore_rollback() {
       return 1
     fi
     echo "==> restore API ($env $prev_tag)"
-    if ! pinned_compose "$prev_digest" up -d --pull never --no-build api ||
-        ! wait_ready 15 || ! running_api_matches "$prev_digest"; then
+    if ! restore_api "$prev_digest"; then
       echo "!! pre-rollback API $prev_tag failed to recover" >&2
       return 1
     fi
@@ -326,9 +355,9 @@ for part in "${parts[@]}"; do
   cp -P -- "$link" "$stage/previous"
 done
 
-# 先验证两套镜像可用，源 API 也须仍在运行匹配的镜像。故障源无需先通过 /ready。
+# 先验证两套镜像及源 API 实际状态，故障源无需先通过 /ready。
 check_miniapps "$target_digest"
-if ! check_miniapps "$prev_digest" || ! running_api_matches "$prev_digest"; then
+if ! check_miniapps "$prev_digest" || ! api_matches "$prev_digest" source; then
   echo "!! cannot verify pre-rollback API image or miniapp configuration; refusing to roll back" >&2
   exit 1
 fi
@@ -365,13 +394,17 @@ for part in "${parts[@]}"; do
   fi
 done
 
+if [[ -n $stopped_source ]] && ! api_matches "$prev_digest" source; then
+  echo "!! stopped API changed during rollback; refusing to start target" >&2
+  exit 1
+fi
 echo "==> rollback api ($env $tag)"
 if ! pinned_compose "$target_digest" up -d --pull never --no-build api; then
   echo "!! rollback target $tag failed to start" >&2
   exit 1
 fi
 
-if ! wait_ready 30 || ! running_api_matches "$target_digest"; then
+if ! wait_ready 30 || ! api_matches "$target_digest"; then
   echo "!! rollback target $tag is not ready" >&2
   exit 1
 fi

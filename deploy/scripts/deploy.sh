@@ -42,7 +42,7 @@ fi
 
 # 交互式 shell 遗留值不能补齐 deploy.env 漏掉的键，也不能悄悄改变预发类型。
 readonly requested_compose=${COMPOSE_FILE:-}
-unset COMPOSE_FILE MIGRATE_MYSQL_DSN
+unset COMPOSE_FILE MIGRATE_MYSQL_DSN CONFIRMED_STOPPED_API_ID
 set -a
 # shellcheck disable=SC1090
 . "$deploy_env"
@@ -62,6 +62,14 @@ esac
 case "$dsn" in
   *CHANGE_ME*) dsn_fail "MIGRATE_MYSQL_DSN still contains the CHANGE_ME placeholder" ;;
 esac
+
+# 停服交接只认本次受控文件中的完整源容器 ID，不采信调用方的残留环境。
+readonly stopped_source=${CONFIRMED_STOPPED_API_ID-}
+if [[ -v CONFIRMED_STOPPED_API_ID && ! $stopped_source =~ ^[0-9a-f]{64}$ ]]; then
+  echo "!! invalid stopped API confirmation" >&2
+  exit 2
+fi
+unset CONFIRMED_STOPPED_API_ID
 
 # 发布和回滚经 SSH 单独传入，固定使用主文件和同目录 .env。仅专属预发可显式叠加。
 export COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.yml}" COMPOSE_PATH_SEPARATOR=:
@@ -201,19 +209,38 @@ require_empty_api() {
   fi
 }
 
-# 记录对应的是仓库摘要。先用该引用解析本机镜像，再核对 Compose 的实际容器。
-# 只比较 .Image，不用本机镜像 ID 充当发行记录，也不要求故障源通过 /ready。
-require_recorded_api() {
+# 记录绑定仓库摘要，实际容器绑定本机镜像 ID。两者经固定镜像引用核对。
+# 仅交接前允许由运维明确指认的已停源，目标必须运行，恢复则保持交接前状态。
+api_matches() {
   local -x IMAGE_DIGEST=$1
-  local image id running expected
+  local mode=${2:-running} image id expected actual
   if ! image=$(verified_api_field "$IMAGE_DIGEST" image) ||
      ! id=$(docker compose ps --all --quiet api </dev/null 2>/dev/null) ||
      [[ ! $id =~ ^[a-f0-9]{64}$ ]] ||
-     ! running=$(docker container inspect --format '{{.State.Running}} {{.Image}}' "$id" </dev/null 2>/dev/null) ||
      ! expected=$(docker image inspect --format '{{.Id}}' "$image" </dev/null 2>/dev/null) ||
-     [[ ! $expected =~ ^sha256:[a-f0-9]{64}$ || $running != "true $expected" ]]; then
-    echo "!! current API does not match its recorded image; manual recovery required" >&2
+     [[ ! $expected =~ ^sha256:[a-f0-9]{64}$ ]] ||
+     ! actual=$(docker container inspect --format '{{.State.Status}} {{.Image}}' "$id" </dev/null 2>/dev/null); then
     return 1
+  fi
+  if [[ $mode == source && -n $stopped_source ]]; then
+    [[ $id == "$stopped_source" ]] || return 1
+    mode=stopped
+  fi
+  if [[ $mode == stopped ]]; then
+    [[ $actual == "exited $expected" || $actual == "created $expected" ]]
+  else
+    [[ $actual == "running $expected" ]]
+  fi
+}
+
+restore_api() {
+  if [[ -n $stopped_source ]]; then
+    # 启动旧 API 会一并启动调度。只按已复核的原镜像重建，并确认处于停服状态。
+    pinned_compose "$1" up --no-start --no-deps --force-recreate --pull never --no-build api &&
+      api_matches "$1" stopped
+  else
+    pinned_compose "$1" up -d --pull never --no-build api &&
+      wait_ready 15 && api_matches "$1"
   fi
 }
 
@@ -239,6 +266,10 @@ elif [[ -e admin/current || -L admin/current ]]; then
   echo "!! missing current version for existing site" >&2
   exit 1
 else
+  if [[ -n $stopped_source ]]; then
+    echo "!! stopped API confirmation requires a recorded site" >&2
+    exit 1
+  fi
   require_empty_api
 fi
 
@@ -299,8 +330,7 @@ rollback_api() {
     return 1
   fi
   echo "==> rollback api -> $prev_tag"
-  if ! pinned_compose "$prev_digest" up -d --pull never --no-build api ||
-      ! wait_ready 15 || ! require_recorded_api "$prev_digest"; then
+  if ! restore_api "$prev_digest"; then
     echo "!! previous API failed to recover" >&2
     return 1
   fi
@@ -459,7 +489,10 @@ fi
 
 # 旧站记录不能证明容器仍是该版本。写库前复核，避免失败后回退到另一镜像。
 if [[ -n $prev_digest ]]; then
-  require_recorded_api "$prev_digest"
+  if ! api_matches "$prev_digest" source; then
+    echo "!! current API does not match its recorded image; manual recovery required" >&2
+    exit 1
+  fi
 fi
 
 echo "==> migrate ($env $tag)"
@@ -476,13 +509,17 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+if [[ -n $stopped_source ]] && ! api_matches "$prev_digest" source; then
+  echo "!! stopped API changed during migration; manual recovery required" >&2
+  exit 1
+fi
 echo "==> deploy api ($env $tag)"
 if ! pinned_compose "$release_digest" up -d --pull never --no-build api; then
   echo "!! api failed to start for $env $tag; rolling back" >&2
   exit 1
 fi
 
-if ! wait_ready 30 || ! require_recorded_api "$release_digest"; then
+if ! wait_ready 30 || ! api_matches "$release_digest"; then
   echo "!! api readiness failed for $env $tag; rolling back" >&2
   exit 1
 fi
