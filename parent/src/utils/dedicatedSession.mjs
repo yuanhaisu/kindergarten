@@ -240,9 +240,9 @@ export function createParentSession(app, storage, readMiniProgram) {
       allowed.clear()
       automatic = true
       entry.capture(options)
-      // 新增在读孩子会让纯相册凭证失效。任务入口须先向微信和服务端重验，
-      // 保留本次入口和按账号记录的选择，仍由最新名单决定是否须重选。
-      if (entry.taskId && credentials?.albumReadOnly) credentials = null
+      // 新增同胞也会使混合家庭的旧凭证失效。有效任务入口先重新换码，
+      // 避免用旧凭证核验同意时的 401 清掉本次任务。选择仍按新身份与最新名单核对。
+      if (entry.taskId) credentials = null
     },
     takeAutomaticLogin() {
       const value = automatic

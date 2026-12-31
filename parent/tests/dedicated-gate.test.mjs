@@ -195,7 +195,7 @@ function priorAlbumSelection() {
 const mixedFamily = [{ id: 7, name: "甲", album_read_only: true }, { id: 8, name: "乙" }]
 const taskCard = { path: "pages/tasks/detail", query: { id: "34" } }
 
-test("相册只读的普通入口、坏任务入口和混合家庭的相册选择均沿用正常门禁", async () => {
+test("普通和坏入口不换码，混合家庭从相册热开任务须换码再选人", async () => {
   const child = mixedFamily[0]
   const onlyAlbum = fixture({ list: [child] })
   onlyAlbum.session.acceptLogin({ ...active, album_read_only: true })
@@ -212,7 +212,63 @@ test("相册只读的普通入口、坏任务入口和混合家庭的相册选�
   assert.equal(mixed.session.restoreStudents(mixedFamily), 7)
   mixed.session.beginEntry(taskCard)
   assert.equal((await mixed.gate.open()).stage, "choose")
-  assert.deepEqual(mixed.calls, ["consent", "students"])
+  assert.deepEqual(mixed.calls, ["login", "consent", "students"])
+})
+
+for (const [source, options, checks] of [
+  ["老师任务卡", taskCard, ["login", "consent", "students"]],
+  ["本园任务码", { query: { scene: "kg_abc123&t=34" } }, ["login", "consent", "garden", "students"]]
+]) {
+  test(`混合家庭新增同胞后从${source}热开，不能拿失效身份核对同意或丢掉目标`, async () => {
+    const { session, gate, calls, api } = fixture({
+      storage: priorAlbumSelection(), list: [...mixedFamily, { id: 9, name: "丙" }]
+    })
+    session.acceptLogin({ ...active, token: "before-change", refresh_token: "before-refresh" })
+    assert.equal(session.restoreStudents(mixedFamily), 7)
+    assert.equal(session.albumReadOnly, true)
+    session.setConsent(true)
+    const previous = api.getConsentStatus
+    api.getConsentStatus = async () => {
+      if (session.token === "before-change") {
+        session.clear()
+        throw { code: 40100 }
+      }
+      return previous()
+    }
+    api.fetchTaskDetail = async (id, { student_id }) => {
+      calls.push(["task", id, student_id])
+      return { data: { id } }
+    }
+
+    session.beginEntry(options)
+    const result = await gate.open()
+    assert.equal(result.stage, "choose")
+    assert.deepEqual(calls, checks)
+    assert.deepEqual(result.students.map(child => child.id), [8, 9])
+    assert.equal(session.studentId, null)
+    assert.equal(session.entry.taskId, 34)
+    await assert.rejects(gate.choose(7))
+    assert.deepEqual(calls, checks)
+    assert.deepEqual(await gate.choose(9), { stage: "ready", url: "/pages/tasks/detail?id=34" })
+    assert.deepEqual(calls, [...checks, ["switch", 9], ["task", 34, 9]])
+    assert.equal(session.entry.taskId, null)
+  })
+}
+
+test("在读家庭热开分享任务也先换码，普通入口和不合法入口不消耗换码", async () => {
+  const { session, gate, calls } = fixture({ list: [{ id: 8 }] })
+  session.acceptLogin({ ...active, token: "before-change" })
+  session.restoreStudents([{ id: 8 }])
+  session.beginEntry({ path: "pages/index/index" })
+  assert.deepEqual(await gate.open(), { stage: "ready", url: "/pages/index/index" })
+  session.beginEntry({ ...taskCard, referrerInfo: { appId: "other" } })
+  assert.equal((await gate.open()).stage, "entry")
+  assert.deepEqual(calls, ["consent", "students"])
+
+  session.beginEntry(taskCard)
+  assert.deepEqual(await gate.open(), { stage: "ready", url: "/pages/tasks/detail?id=34" })
+  assert.deepEqual(calls, ["consent", "students", "login", "consent", "students"])
+  assert.equal(session.studentId, 8)
 })
 
 test("热开任务换码失败不恢复旧身份，主动重试保留任务与同账号的重选义务", async () => {
