@@ -13,8 +13,14 @@ scripts_dir=$(cd "$here/.." && pwd)
 setup_test
 make_ok_compose_stub
 make_ok_stub curl
-make_ln_stub
 make_sleep_stub
+REAL_MV=$(command -v mv)
+export REAL_MV
+write_stub mv <<'STUB'
+#!/usr/bin/env bash
+printf 'mv -> %s\n' "${@: -1}" >> "$STUB_LOG"
+exec "$REAL_MV" "$@"
+STUB
 
 root="$TEST_TMP/root"
 tag="v2026.11.16-t73"
@@ -39,9 +45,8 @@ run_capture bash "$scripts_dir/rollback.sh" staging "$tag"
 assert_rc 0
 assert_output_contains "rollback ok: staging $tag"
 
-assert_before "ln -sfn $root/admin/releases/$tag $root/admin/current" \
-  "ln -sfn $root/website/releases/$tag $root/website/current"
-assert_before "ln -sfn $root/website/releases/$tag $root/website/current" "compose up -d --pull never --no-build api"
+assert_before "mv -> $root/admin/current" "mv -> $root/website/current"
+assert_before "mv -> $root/website/current" "compose up -d --pull never --no-build api"
 assert_log_absent "compose pull"
 assert_before "compose up -d --pull never --no-build api" "curl -fsS http://127.0.0.1:8081/ready"
 

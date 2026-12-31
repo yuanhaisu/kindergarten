@@ -22,6 +22,8 @@ rollback_script=${ROLLBACK_SCRIPT:-"$scripts_dir/rollback.sh"}
 
 orig_path=$PATH
 setup_test
+REAL_MV=$(command -v mv)
+export REAL_MV
 
 case_no=0
 
@@ -30,10 +32,12 @@ setup_case() {
   case_no=$((case_no + 1))
   STUB_DIR="$TEST_TMP/bin.$case_no"
   STUB_LOG="$TEST_TMP/calls.$case_no.log"
+  STUB_API="$TEST_TMP/api.$case_no"
+  printf '%s\n' "$OLD_DIGEST" > "$STUB_API"
   : > "$STUB_LOG"
   mkdir -p "$STUB_DIR"
   PATH="$STUB_DIR:$orig_path"
-  export PATH STUB_LOG
+  export PATH STUB_LOG STUB_API
 }
 
 # 旧 release、旧 symlink、旧 .current_tag：回滚前的现场。
@@ -45,6 +49,7 @@ case_root() {
   "$REAL_LN" -s "releases/v-old" "$CASE_ROOT/admin/current"
   "$REAL_LN" -s "releases/v-old" "$CASE_ROOT/website/current"
   printf 'v-old\n' > "$CASE_ROOT/.current_tag"
+  write_image_record "$CASE_ROOT" staging v-old "$OLD_DIGEST"
   export KINDERGARTEN_ROOT="$CASE_ROOT"
 }
 
@@ -68,21 +73,99 @@ write_deploy_env() {
 make_docker_stub() {
   make_compose_stub <<'STUB'
 tag=$(cat "$KINDERGARTEN_ROOT/.current_tag" 2>/dev/null || echo '<none>')
-printf 'docker %s | current_tag=%s\n' "$*" "$tag" >> "$STUB_LOG"
+printf 'docker %s | current_tag=%s | digest=%s\n' "$*" "$tag" "$IMAGE_DIGEST" >> "$STUB_LOG"
+if [[ "$*" == 'compose up -d --pull never --no-build api' ]]; then
+  if [[ ${FIXTURE_FAILURE:-} == restore-api && $IMAGE_DIGEST == "$OLD_DIGEST" ]]; then exit 1; fi
+  printf '%s\n' "$IMAGE_DIGEST" > "$STUB_API"
+  if [[ $IMAGE_DIGEST == "$DIGEST" ]]; then
+    case ${FIXTURE_FAILURE:-} in
+      target-up) exit 1 ;; # 容器已替换，Compose 仍可能报错。
+      term) kill -TERM "$PPID" ;;
+    esac
+  fi
+fi
 exit 0
 STUB
 }
 
-make_curl_stub() { # ok|fail
+make_curl_stub() { # ok|target-fail|both-fail
   local mode=$1
   cat > "$STUB_DIR/curl" <<STUB
 #!/usr/bin/env bash
 tag=\$(cat "\$KINDERGARTEN_ROOT/.current_tag" 2>/dev/null || echo '<none>')
-printf 'curl %s | current_tag=%s\n' "\$*" "\$tag" >> "\$STUB_LOG"
-[ "$mode" = ok ] && exit 0
-exit 1
+digest=\$(cat "\$STUB_API")
+admin=\$(readlink "\$KINDERGARTEN_ROOT/admin/current" || true)
+website=\$(readlink "\$KINDERGARTEN_ROOT/website/current" || true)
+printf 'curl %s | current_tag=%s | digest=%s | admin=%s | website=%s\n' "\$*" "\$tag" "\$digest" "\$admin" "\$website" >> "\$STUB_LOG"
+if [[ \${FIXTURE_FAILURE:-} == foreign-link && \$digest == "\$DIGEST" ]]; then
+  ln -sfnT releases/v-operator "\$KINDERGARTEN_ROOT/website/current"
+fi
+[[ "$mode" == ok || ( "$mode" == target-fail && \$digest == "\$OLD_DIGEST" ) ]]
 STUB
   chmod +x "$STUB_DIR/curl"
+}
+
+make_mv_stub() {
+  write_stub mv <<'STUB'
+#!/usr/bin/env bash
+source=${@: -2:1}
+destination=${@: -1}
+printf 'mv %s -> %s\n' "$source" "$destination" >> "$STUB_LOG"
+case "${FIXTURE_FAILURE:-}:$source:$destination" in
+  website:*/next:*/website/current) exit 1 ;;
+  marker:*/commit-tag:.current_tag|restore-website:*/commit-tag:.current_tag) exit 1 ;;
+  restore-website:*/restore:*/website/current) exit 1 ;;
+  marker-reported-failed:*/commit-tag:.current_tag)
+    "$REAL_MV" "$@" || exit 1
+    exit 1 ;;
+  foreign-marker:*/commit-tag:.current_tag)
+    printf 'v-operator\n' > .current_tag
+    exit 1 ;;
+esac
+exec "$REAL_MV" "$@"
+STUB
+}
+
+make_failing_config_stub() {
+  make_docker_stub
+  "$REAL_MV" "$STUB_DIR/docker" "$STUB_DIR/docker-ok"
+  write_stub docker <<'STUB'
+#!/usr/bin/env bash
+if [[ "$*" == 'compose --profile * config --format json' ]] &&
+    grep -q kindergarten-check-miniapps "$STUB_LOG"; then
+  "${0}-ok" "$@" || exit 1
+  exit 1 # stdout 是有效 Compose JSON，但命令退出码仍需检查。
+fi
+exec "${0}-ok" "$@"
+STUB
+}
+
+setup_failure_case() {
+  setup_case
+  case_root
+  add_release "$tag"
+  write_deploy_env
+  make_docker_stub
+  make_curl_stub "${1:-ok}"
+  make_mv_stub
+  make_sleep_stub
+}
+
+assert_original_release() {
+  assert_file_content "$STUB_API" "$OLD_DIGEST"
+  assert_file_content "$CASE_ROOT/.current_tag" 'v-old'
+  assert_same_dir "$CASE_ROOT/admin/current" "$CASE_ROOT/admin/releases/v-old"
+  assert_same_dir "$CASE_ROOT/website/current" "$CASE_ROOT/website/releases/v-old"
+  [[ $(readlink "$CASE_ROOT/admin/current") == 'releases/v-old' ]] || fail 'expected original admin link text'
+  [[ $(readlink "$CASE_ROOT/website/current") == 'releases/v-old' ]] || fail 'expected original website link text'
+  assert_output_contains 'restored pre-rollback release v-old'
+  assert_output_absent 'manual recovery required'
+  [[ -z $(find "$CASE_ROOT" -type d -name '.rollback.*' -print) ]] || fail 'unexpected recovery staging files'
+}
+
+assert_target_statics() {
+  assert_same_dir "$CASE_ROOT/admin/current" "$CASE_ROOT/admin/releases/$tag"
+  assert_same_dir "$CASE_ROOT/website/current" "$CASE_ROOT/website/releases/$tag"
 }
 
 count_log() { # 固定子串出现次数；无匹配输出 0 而不是让 set -e 中止
@@ -100,6 +183,7 @@ write_deploy_env
 make_docker_stub
 make_curl_stub ok
 make_ln_stub
+make_mv_stub
 make_sleep_stub
 
 run_capture bash "$rollback_script" staging "$tag"
@@ -108,10 +192,9 @@ assert_rc 0
 assert_output_contains "rollback ok: staging $tag"
 
 # 反序锁定：预检 → admin → website → api up → /ready。
-assert_before "kindergarten-check-miniapps api staging" "ln -sfn $CASE_ROOT/admin/releases/$tag"
-assert_before "ln -sfn $CASE_ROOT/admin/releases/$tag $CASE_ROOT/admin/current" \
-  "ln -sfn $CASE_ROOT/website/releases/$tag $CASE_ROOT/website/current"
-assert_before "ln -sfn $CASE_ROOT/website/releases/$tag $CASE_ROOT/website/current" \
+assert_before "kindergarten-check-miniapps api staging" " -> $CASE_ROOT/admin/current"
+assert_before " -> $CASE_ROOT/admin/current" " -> $CASE_ROOT/website/current"
+assert_before " -> $CASE_ROOT/website/current" \
   "compose up -d --pull never --no-build api"
 assert_log_absent "compose pull"
 assert_before "compose up -d --pull never --no-build api" "curl -fsS http://127.0.0.1:8081/ready"
@@ -149,31 +232,153 @@ assert_same_dir "$CASE_ROOT/admin/current" "$CASE_ROOT/admin/releases/v-old"
 assert_same_dir "$CASE_ROOT/website/current" "$CASE_ROOT/website/releases/v-old"
 assert_file_content "$CASE_ROOT/.current_tag" "v-old"
 
-echo "== rollback: 目标 api 不就绪时保留已切静态并退出非零"
+echo "== rollback: 目标 API 不就绪时恢复回滚前的 API 与静态入口"
 
-setup_case
-case_root
-add_release "$tag"
-write_deploy_env
-make_docker_stub
-make_curl_stub fail
-make_ln_stub
-make_sleep_stub
+setup_failure_case target-fail
 
 run_capture bash "$rollback_script" staging "$tag"
 
 assert_rc 1
 assert_output_contains "rollback target $tag is not ready"
-assert_output_contains "static links already switched"
 
-# 静态已切到目标并保留（与脚本提示一致）：不自动回退，留给值班人员决定。
+assert_original_release
+assert_log_contains "docker compose run --rm --pull missing --no-deps --entrypoint /app/kindergarten-check-miniapps api staging | current_tag=v-old | digest=$OLD_DIGEST"
+# 恢复 API 就绪之前保持目标静态，避免新页面请求尚未恢复的旧 API。
+assert_log_contains "curl -fsS http://127.0.0.1:8081/ready | current_tag=v-old | digest=$OLD_DIGEST | admin=$CASE_ROOT/admin/releases/$tag | website=$CASE_ROOT/website/releases/$tag"
+[ "$(count_log "curl -fsS http://127.0.0.1:8081/ready | current_tag=v-old | digest=$DIGEST")" -eq 30 ] \
+  || fail "expected 30 readiness probes for the target API"
+
+echo "== rollback: 第二个静态入口切换失败时恢复第一个入口，API 不变"
+setup_failure_case
+run_capture env FIXTURE_FAILURE=website bash "$rollback_script" staging "$tag"
+assert_rc 1
+assert_output_contains 'failed to switch website'
+assert_original_release
+assert_log_absent 'compose up'
+assert_log_absent 'curl -fsS'
+
+echo "== rollback: 无初始标记或 admin 链接时恢复原来的缺省状态"
+setup_failure_case
+rm -- "$CASE_ROOT/.current_tag" "$CASE_ROOT/admin/current"
+run_capture env FIXTURE_FAILURE=website bash "$rollback_script" staging "$tag"
+assert_rc 1
+assert_output_contains 'restored pre-rollback release <unrecorded>'
+[[ ! -e $CASE_ROOT/.current_tag && ! -L $CASE_ROOT/.current_tag ]] || fail 'unexpected marker'
+[[ ! -e $CASE_ROOT/admin/current && ! -L $CASE_ROOT/admin/current ]] || fail 'unexpected admin link'
+assert_same_dir "$CASE_ROOT/website/current" "$CASE_ROOT/website/releases/v-old"
+assert_file_content "$STUB_API" "$OLD_DIGEST"
+assert_log_absent 'compose up'
+
+echo "== rollback: 目标 Compose 配置输出有效但命令失败时保留原 API"
+setup_failure_case
+rm -- "$CASE_ROOT/.release-images/v-old"
+make_failing_config_stub
+run_capture bash -s -- staging "$tag" < "$rollback_script"
+assert_rc 1
+assert_output_contains 'Compose must use the verified image'
+assert_original_release
+assert_log_absent 'compose up'
+
+echo "== rollback: 目标 API 已替换但启动命令返回错误时恢复旧组合"
+setup_failure_case
+run_capture env FIXTURE_FAILURE=target-up bash "$rollback_script" staging "$tag"
+assert_rc 1
+assert_output_contains "rollback target $tag failed to start"
+assert_original_release
+assert_log_absent "curl -fsS http://127.0.0.1:8081/ready | current_tag=v-old | digest=$DIGEST"
+
+echo "== rollback: 版本标记提交失败时恢复旧组合"
+setup_failure_case
+run_capture env FIXTURE_FAILURE=marker bash "$rollback_script" staging "$tag"
+assert_rc 1
+assert_output_contains 'failed to commit rollback marker'
+assert_original_release
+
+echo "== rollback: 标记已移动但提交命令报错时仅恢复本次写入的标记"
+setup_failure_case
+run_capture env FIXTURE_FAILURE=marker-reported-failed bash "$rollback_script" staging "$tag"
+assert_rc 1
+assert_output_contains 'failed to commit rollback marker'
+assert_original_release
+
+echo "== rollback: TERM 中断目标 API 启动时恢复旧组合并返回信号码"
+setup_failure_case
+run_capture env FIXTURE_FAILURE=term bash "$rollback_script" staging "$tag"
+assert_rc 143
+assert_original_release
+
+echo "== rollback: 旧 API 恢复失败时保留目标静态并要求隔离流量"
+setup_failure_case target-fail
+run_capture env FIXTURE_FAILURE=restore-api bash "$rollback_script" staging "$tag"
+assert_rc 1
+assert_output_contains 'pre-rollback API v-old failed to recover'
+assert_output_contains 'isolate traffic, manual recovery required'
+assert_output_contains 'retained recovery files:'
+assert_target_statics
+assert_file_content "$STUB_API" "$DIGEST"
+assert_file_content "$CASE_ROOT/.current_tag" 'v-old'
+backups=("$CASE_ROOT"/.rollback.*/previous-tag)
+assert_file_content "${backups[0]}" 'v-old'
+for part in admin website; do
+  backups=("$CASE_ROOT/$part"/.rollback.*/previous)
+  [[ $(readlink "${backups[0]}") == 'releases/v-old' ]] || fail "missing $part recovery link"
+done
+
+echo "== rollback: 旧 API 重启但未就绪时保持兼容的目标静态"
+setup_failure_case both-fail
+run_capture bash "$rollback_script" staging "$tag"
+assert_rc 1
+assert_output_contains 'pre-rollback API v-old failed to recover'
+assert_output_contains 'isolate traffic, manual recovery required'
+assert_target_statics
+assert_file_content "$STUB_API" "$OLD_DIGEST"
+assert_file_content "$CASE_ROOT/.current_tag" 'v-old'
+[ "$(count_log "curl -fsS http://127.0.0.1:8081/ready | current_tag=v-old | digest=$OLD_DIGEST")" -eq 15 ] \
+  || fail 'expected 15 readiness probes for the pre-rollback API'
+
+echo "== rollback: website 恢复失败时 admin 仍保留失败现场"
+setup_failure_case
+run_capture env FIXTURE_FAILURE=restore-website bash "$rollback_script" staging "$tag"
+assert_rc 1
+assert_output_contains 'isolate traffic, manual recovery required'
+assert_target_statics
+assert_file_content "$STUB_API" "$OLD_DIGEST"
+assert_file_content "$CASE_ROOT/.current_tag" 'v-old'
+
+echo "== rollback: 无可验证的旧镜像时保留目标静态并要求人工恢复"
+setup_failure_case target-fail
+rm -- "$CASE_ROOT/.release-images/v-old"
+run_capture bash "$rollback_script" staging "$tag"
+assert_rc 1
+assert_output_contains 'cannot verify pre-rollback API image'
+assert_output_contains 'isolate traffic, manual recovery required'
+assert_target_statics
+assert_file_content "$STUB_API" "$DIGEST"
+assert_file_content "$CASE_ROOT/.current_tag" 'v-old'
+assert_log_absent "compose up -d --pull never --no-build api | current_tag=v-old | digest=$OLD_DIGEST"
+
+echo "== rollback: 标记内容已被改写时停止并保留现场"
+setup_failure_case
+run_capture env FIXTURE_FAILURE=foreign-marker bash "$rollback_script" staging "$tag"
+assert_rc 1
+assert_output_contains '.current_tag changed during rollback'
+assert_output_contains 'isolate traffic, manual recovery required'
+assert_target_statics
+assert_file_content "$STUB_API" "$DIGEST"
+assert_file_content "$CASE_ROOT/.current_tag" 'v-operator'
+
+echo "== rollback: 静态入口已被其他操作改变时停止并保留现场"
+setup_failure_case
+add_release v-operator
+run_capture env FIXTURE_FAILURE=foreign-link bash "$rollback_script" staging "$tag"
+assert_rc 1
+assert_output_contains 'website static link changed before rollback marker commit'
+assert_output_contains 'website/current changed during rollback'
+assert_output_contains 'isolate traffic, manual recovery required'
 assert_same_dir "$CASE_ROOT/admin/current" "$CASE_ROOT/admin/releases/$tag"
-assert_same_dir "$CASE_ROOT/website/current" "$CASE_ROOT/website/releases/$tag"
-# 版本标记未写：回滚没有完成。
-assert_file_content "$CASE_ROOT/.current_tag" "v-old"
-# 确实把 30 次轮询跑满，而不是一次就放弃。
-[ "$(count_log "curl -fsS")" -eq 30 ] \
-  || fail "expected 30 readiness probes, got $(count_log "curl -fsS")"
+assert_same_dir "$CASE_ROOT/website/current" "$CASE_ROOT/website/releases/v-operator"
+assert_file_content "$STUB_API" "$DIGEST"
+assert_file_content "$CASE_ROOT/.current_tag" 'v-old'
 
 echo "== rollback: deploy.env 缺 DSN 时仍可回滚（不跑迁移，不做 DSN 校验）"
 
@@ -195,5 +400,6 @@ assert_rc 0
 assert_output_contains "rollback ok: staging $tag"
 assert_file_content "$CASE_ROOT/.current_tag" "$tag"
 assert_same_dir "$CASE_ROOT/admin/current" "$CASE_ROOT/admin/releases/$tag"
+assert_log_absent 'kindergarten-migrate'
 
 echo "rollback behavior tests passed"
