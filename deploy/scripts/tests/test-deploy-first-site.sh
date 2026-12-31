@@ -59,15 +59,67 @@ assert_rc 1
 assert_log_absent 'compose --profile migrate run'
 assert_log_absent 'compose up'
 
-echo '== recorded release: do not depend on initial site queries'
-fixture existing
-mkdir -p "$KINDERGARTEN_ROOT/admin/releases/live"
-"$REAL_LN" -s releases/live "$KINDERGARTEN_ROOT/admin/current"
-write_image_record "$KINDERGARTEN_ROOT" staging live "$OLD_DIGEST"
-printf 'live\n' > "$KINDERGARTEN_ROOT/.current_tag"
-PROJECT_API=failure NAMED_API=failure deploy
+recorded_site() {
+  fixture "$1"
+  mkdir -p "$KINDERGARTEN_ROOT/admin/releases/live"
+  echo original > "$KINDERGARTEN_ROOT/admin/releases/live/index.html"
+  "$REAL_LN" -s releases/live "$KINDERGARTEN_ROOT/admin/current"
+  write_image_record "$KINDERGARTEN_ROOT" staging live "$OLD_DIGEST"
+  printf 'live\n' > "$KINDERGARTEN_ROOT/.current_tag"
+}
+
+assert_stopped_before_write() {
+  [[ $RC != 0 ]] || fail 'unverified recorded release allowed deployment'
+  assert_log_absent 'compose --profile migrate run'
+  assert_log_absent 'seedbase'
+  assert_log_absent 'compose up'
+  assert_log_absent 'ln -sfn'
+  [[ ! -e "$KINDERGARTEN_ROOT/.release-images/candidate" ]] || fail 'recorded an unverified release'
+  [[ ! -e "$KINDERGARTEN_ROOT/admin/releases/candidate" ]] || fail 'installed candidate files'
+}
+
+echo '== recorded release: the actual API must match the recorded digest'
+recorded_site different-image
+RUNNING_API_DIGEST="$DIGEST" deploy
+assert_stopped_before_write
+assert_file_content "$KINDERGARTEN_ROOT/.current_tag" live
+assert_file_content "$KINDERGARTEN_ROOT/admin/current/index.html" original
+
+for state in missing multiple stopped failure; do
+  echo "== recorded release: refuse uncertain API state $state"
+  recorded_site "recorded-$state"
+  PROJECT_API=$state deploy
+  assert_stopped_before_write
+  assert_file_content "$KINDERGARTEN_ROOT/.current_tag" live
+  assert_file_content "$KINDERGARTEN_ROOT/admin/current/index.html" original
+done
+
+echo '== recorded release: never normalize malformed version records'
+recorded_site malformed
+printf 'live\n\n' > "$KINDERGARTEN_ROOT/.current_tag"
+deploy
+assert_stopped_before_write
+printf 'live\n\n' | cmp -s - "$KINDERGARTEN_ROOT/.current_tag" || fail 'changed malformed marker'
+
+for state in missing empty linked; do
+  echo "== recorded release: refuse unusable admin source $state"
+  recorded_site "source-$state"
+  case "$state" in
+    missing) rm -- "$KINDERGARTEN_ROOT/admin/current" ;;
+    empty) : > "$KINDERGARTEN_ROOT/admin/current/index.html" ;;
+    linked) "$REAL_LN" -sfn "$TEST_TMP/admin/index.html" "$KINDERGARTEN_ROOT/admin/current/index.html" ;;
+  esac
+  deploy
+  assert_stopped_before_write
+done
+
+echo '== recorded release: no first-install name lookup when the source API is verified'
+recorded_site existing
+NAMED_API=failure deploy
 assert_rc 0
-[[ ! -s $QUERY_LOG ]] || fail 'inspected containers for an existing recorded site'
+grep -Fxq 'compose ps --all --quiet api' "$QUERY_LOG" || fail 'source API not queried'
+! grep -Fq 'ps --all --filter name=' "$QUERY_LOG" || fail 'unexpected first-install lookup'
+assert_file_content "$KINDERGARTEN_ROOT/.current_tag" candidate
 
 echo '== separate cutover: preserve an unverifiable legacy site and require an independent first release'
 fixture legacy

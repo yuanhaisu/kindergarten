@@ -76,11 +76,11 @@ case "$env:$COMPOSE_FILE" in
   *) echo "invalid Compose selection for deployment target" >&2; exit 2 ;;
 esac
 
-# 只输出核对后的 API 容器名，配置和凭据不会进入诊断。
-verified_api_name() {
+# 仅输出核对后的容器名或镜像引用，配置和凭据不会进入诊断。
+verified_api_field() {
   local -x IMAGE_DIGEST=$1
   if ! docker compose --profile '*' config --format json </dev/null 2>/dev/null |
-      jq -ers --arg digest "$IMAGE_DIGEST" --arg profile "$miniapp_profile" '
+      jq -ers --arg field "${2:-container_name}" --arg digest "$IMAGE_DIGEST" --arg profile "$miniapp_profile" '
         def app_mount($target):
           [.volumes[]? | select(.target == $target)] |
           if length == 1 then .[0] else null end;
@@ -105,7 +105,7 @@ verified_api_name() {
             .[0].image as $image |
             ($image | endswith("/kindergarten-server@" + $digest)) and
             all(.[]; .image == $image and .build == null))
-        ) then .[0].services.api.container_name // "" else false end
+        ) then .[0].services.api[$field] // "" else false end
       ' 2>/dev/null; then
     echo "!! Compose must use the verified image, API miniapp profile $miniapp_profile and verified app.ini and migration settings" >&2
     return 1
@@ -122,7 +122,7 @@ fi
 if [[ ${DEPLOY_VALIDATE_ONLY:-} == compose ]]; then
   [[ $# == 4 && $release_digest =~ ^sha256:[0-9a-f]{64}$ ]] || exit 2
   cd "$root"
-  verified_api_name "$release_digest" >/dev/null || exit 1
+  verified_api_field "$release_digest" >/dev/null || exit 1
   echo "==> Compose migration settings verified"
   exit 0
 fi
@@ -179,7 +179,7 @@ recorded_digest() {
 pinned_compose() {
   local -x IMAGE_DIGEST=$1
   shift
-  verified_api_name "$IMAGE_DIGEST" >/dev/null || return 1
+  verified_api_field "$IMAGE_DIGEST" >/dev/null || return 1
   docker compose "$@" </dev/null
 }
 
@@ -187,7 +187,7 @@ pinned_compose() {
 require_empty_api() {
   local -x IMAGE_DIGEST=$release_digest
   local api_name project_api name_matches
-  api_name=$(verified_api_name "$IMAGE_DIGEST") || return 1
+  api_name=$(verified_api_field "$IMAGE_DIGEST") || return 1
   if [[ ! $api_name =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] ||
      ! project_api=$(docker compose ps --all --quiet api </dev/null 2>/dev/null) ||
      ! name_matches=$(docker ps --all --filter "name=$api_name" --format '{{.Names}}' </dev/null 2>/dev/null); then
@@ -196,6 +196,22 @@ require_empty_api() {
   fi
   if [[ -n $project_api ]] || grep -Fxq -- "$api_name" <<< "$name_matches"; then
     echo "!! missing current version for existing API container" >&2
+    return 1
+  fi
+}
+
+# 记录对应的是仓库摘要。先用该引用解析本机镜像，再核对 Compose 的实际容器。
+# 只比较 .Image，不用本机镜像 ID 充当发行记录，也不要求故障源通过 /ready。
+require_recorded_api() {
+  local -x IMAGE_DIGEST=$1
+  local image id running expected
+  if ! image=$(verified_api_field "$IMAGE_DIGEST" image) ||
+     ! id=$(docker compose ps --all --quiet api </dev/null 2>/dev/null) ||
+     [[ ! $id =~ ^[a-f0-9]{64}$ ]] ||
+     ! running=$(docker container inspect --format '{{.State.Running}} {{.Image}}' "$id" </dev/null 2>/dev/null) ||
+     ! expected=$(docker image inspect --format '{{.Id}}' "$image" </dev/null 2>/dev/null) ||
+     [[ ! $expected =~ ^sha256:[a-f0-9]{64}$ || $running != "true $expected" ]]; then
+    echo "!! current API does not match its recorded image; manual recovery required" >&2
     return 1
   fi
 }
@@ -213,6 +229,10 @@ prev_digest=""
 if [[ -e .current_tag ]]; then
   [[ -f .current_tag ]] || exit 1
   prev_tag=$(cat .current_tag)
+  printf '%s\n' "$prev_tag" | cmp -s - .current_tag || {
+    echo "!! malformed current version record" >&2
+    exit 1
+  }
   prev_digest=$(recorded_digest "$prev_tag")
 elif [[ -e admin/current || -L admin/current ]]; then
   echo "!! missing current version for existing site" >&2
@@ -247,17 +267,21 @@ printf '%s\n' "$tag" > "$pending/tag"
 
 # ln -sfn 遇到实目录会在目录内创建子链接。切换前须能确定入口及其恢复目标。
 previous_release() {
-  local link=$1
+  local link=$1 index=$1/index.html
   if [[ ! -e $link && ! -L $link ]]; then return 0; fi
   if [[ ! -L $link || ! -d $link ]]; then
     echo "!! invalid static link: $link" >&2
+    return 1
+  fi
+  if [[ ! -f $index || -L $index || ! -r $index || ! -s $index ]]; then
+    echo "!! unusable current entry: $index" >&2
     return 1
   fi
   readlink -f "$link"
 }
 
 prev_admin=$(previous_release admin/current)
-if [[ -n $prev_admin ]] && ! [[ $prev_admin -ef admin/releases/$prev_tag ]]; then
+if [[ -n $prev_tag ]] && ! [[ -n $prev_admin && ! -L admin/releases/$prev_tag && $prev_admin -ef admin/releases/$prev_tag ]]; then
   echo "!! admin/current does not match .current_tag; manual recovery required" >&2
   exit 1
 fi
@@ -369,6 +393,11 @@ if [[ $env == staging ]]; then
   echo "==> staging application database preflight"
   pinned_compose "$release_digest" run --rm --pull never --no-deps \
     --entrypoint /app/kindergarten-check-miniapps api staging --verify-database
+fi
+
+# 旧站记录不能证明容器仍是该版本。写库前复核，避免失败后回退到另一镜像。
+if [[ -n $prev_digest ]]; then
+  require_recorded_api "$prev_digest"
 fi
 
 echo "==> migrate ($env $tag)"
