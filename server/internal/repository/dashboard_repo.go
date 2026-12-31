@@ -250,7 +250,8 @@ func (r *DashboardRepo) AttendanceCountsByDay(ctx context.Context, kg uint64, fr
 	if err != nil {
 		return nil, err
 	}
-	defer punches.Close()
+	// Iteration errors, including a close error at EOF, are checked below.
+	defer func() { _ = punches.Close() }()
 	var student uint64
 	var date time.Time
 	var status domain.AttendanceStatus
@@ -270,7 +271,7 @@ func (r *DashboardRepo) AttendanceCountsByDay(ctx context.Context, kg uint64, fr
 	if err != nil {
 		return nil, err
 	}
-	defer leaves.Close()
+	defer func() { _ = leaves.Close() }()
 	var start, end time.Time
 	for leaves.Next() {
 		if err := leaves.Scan(&student, &start, &end); err != nil {
