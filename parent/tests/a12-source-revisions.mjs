@@ -5,12 +5,13 @@ import { join } from "node:path"
 import { bindVisualReviews } from "../../scripts/visual-review.mjs"
 
 const profileName = "parent/src/pages/profile/index.vue"
+const lockName = "docs/design-previews/2026-10-25-full-redesign/design.lock.json"
 const files = {
   [profileName]: "profile-script-1217.txt",
   "scripts/design-evidence.mjs": "design-evidence.txt",
   "parent/tests/http-session.test.mjs": "http-session.txt",
   "parent/tests/a12-evidence-bundle.test.mjs": "validator.txt",
-  "docs/design-previews/2026-10-25-full-redesign/design.lock.json": "design.lock.json",
+  [lockName]: "design.lock.json",
 }
 const read = file => readFileSync(file, "utf8").replaceAll("\r\n", "\n")
 const digest = text => createHash("sha256").update(text).digest("hex")
@@ -120,16 +121,31 @@ export function verifyDelta(snapshot, original, current) {
   }
 }
 
+export function verifyDesignLockRevision(current, calendar, album, notice) {
+  const priorLock = JSON.parse(current)
+  priorLock.pages["teacher/21-doctor-calendar"] = calendar.previousEntry
+  assert.equal(digest(JSON.stringify(priorLock, null, 2) + "\n"), album.designLock,
+    "only the doctor calendar entry may differ from the previous lock")
+  priorLock.pages["teacher/16-album-index"] = album.previousEntry
+  assert.equal(digest(JSON.stringify(priorLock, null, 2) + "\n"), notice.designLock,
+    "only the teacher album entry may differ from the previous lock")
+  assert.equal(digest(current), calendar.designLock, "doctor calendar reviewed design lock")
+}
+
 // The capture manifest remains authoritative for every original byte.
 export function verifyRevision(root, name, expected) {
   if (!Object.hasOwn(files, name)) return false
   const dir = join(root, "docs/design/history/a12-1217")
-  const revision = JSON.parse(read(join(dir, "revisions-1228-profile.json")))
+  const calendar = JSON.parse(read(join(dir, "revisions-0101-doctor-calendar.json")))
+  const revisionText = read(join(dir, "revisions-1228-profile.json"))
+  assert.equal(digest(revisionText), calendar.previous)
+  const revision = JSON.parse(revisionText)
+  assert.equal(digest(read(join(dir, "helper-1228-profile.txt"))), revision.helper)
+  assert.equal(digest(read(join(root, "parent/tests/a12-source-revisions.mjs"))), calendar.helper)
   const policyText = read(join(dir, "revisions-1224-policy.json"))
   assert.equal(digest(policyText), revision.previous)
   const policy = JSON.parse(policyText)
   assert.equal(digest(read(join(dir, "helper-1224-policy.txt"))), policy.helper)
-  assert.equal(digest(read(join(root, "parent/tests/a12-source-revisions.mjs"))), revision.helper)
   const albumText = read(join(dir, "revisions-1224-album.json"))
   assert.equal(digest(albumText), policy.previous)
   const album = JSON.parse(albumText)
@@ -148,14 +164,6 @@ export function verifyRevision(root, name, expected) {
   const prior = read(join(dir, "revisions.json"))
   assert.equal(digest(prior), pins.previous)
   const reviewed = JSON.parse(prior).current
-  const lockName = "docs/design-previews/2026-10-25-full-redesign/design.lock.json"
-  reviewed[lockName] = album.designLock
-  if (name === lockName) {
-    const priorLock = JSON.parse(read(join(root, name)))
-    priorLock.pages["teacher/16-album-index"] = album.previousEntry
-    assert.equal(digest(JSON.stringify(priorLock, null, 2) + "\n"), notice.designLock,
-      "only the teacher album entry may differ from the previous lock")
-  }
   assert.equal(digest(read(join(root, "scripts/visual-review.mjs"))), pins.visualReview)
   const original = read(join(dir, files[name]))
   const current = read(join(root, name))
@@ -166,7 +174,11 @@ export function verifyRevision(root, name, expected) {
   }
   assert.equal(digest(original), expected, name + " historical source")
   if (name === "scripts/design-evidence.mjs") assert.equal(digest(beforePolicy(current)), pins.evidence)
-  assert.equal(digest(current), name === "scripts/design-evidence.mjs" ? policy.evidence : reviewed[name], name + " reviewed revision")
+  if (name === lockName) {
+    verifyDesignLockRevision(current, calendar, album, notice)
+  } else {
+    assert.equal(digest(current), name === "scripts/design-evidence.mjs" ? policy.evidence : reviewed[name], name + " reviewed revision")
+  }
   assert.equal(digest(read(join(dir, "helper-1220.txt"))), pins.helper)
   assert.equal(digest(read(join(dir, "helper-1222.txt"))), latest.helper)
   verifyDelta(files[name], original, current)

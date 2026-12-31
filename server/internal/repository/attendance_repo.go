@@ -104,7 +104,7 @@ func (r *AttendanceRepo) DailyRecords(ctx context.Context, kg uint64, classID, s
 	return result, nil
 }
 
-func (r *AttendanceRepo) effectiveRecords(ctx context.Context, kg uint64, classID, studentID *uint64, from, to time.Time) ([]AttendanceRecordJoinRow, error) {
+func (r *AttendanceRepo) attendanceSources(ctx context.Context, kg uint64, classID, studentID *uint64, from, to time.Time) (attendances, leaves *gorm.DB) {
 	query := func(table string) *gorm.DB {
 		q := r.db.WithContext(ctx).Table(table+" AS a").
 			Joins("JOIN students s ON s.id=a.student_id AND s.kindergarten_id=a.kindergarten_id AND s.status=1 AND s.deleted_at IS NULL").
@@ -118,18 +118,50 @@ func (r *AttendanceRepo) effectiveRecords(ctx context.Context, kg uint64, classI
 		}
 		return q
 	}
+	attendances = query("attendances").
+		Joins("LEFT JOIN attendance_resolutions ar ON ar.kindergarten_id=a.kindergarten_id AND ar.student_id=a.student_id AND ar.day=a.date AND ar.attendance_id=a.id").
+		Where("a.date >= ? AND a.date < ?", from, to)
+	leaves = query("leave_requests").
+		Where("a.status=? AND a.start_date < ? AND a.end_date >= ?", domain.LeaveStatusApproved, to, from)
+	return attendances, leaves
+}
+
+func (r *AttendanceRepo) effectiveRecords(ctx context.Context, kg uint64, classID, studentID *uint64, from, to time.Time) ([]AttendanceRecordJoinRow, error) {
+	attendance, approvedLeave := r.attendanceSources(ctx, kg, classID, studentID, from, to)
 	const identity = "a.student_id,a.class_id,s.name AS student_name,s.avatar AS student_avatar,c.name AS class_name,"
 	var rows, leaves []AttendanceRecordJoinRow
-	if err := query("attendances").
-		Joins("LEFT JOIN attendance_resolutions ar ON ar.kindergarten_id=a.kindergarten_id AND ar.student_id=a.student_id AND ar.day=a.date AND ar.attendance_id=a.id").
+	if err := attendance.
 		Joins("LEFT JOIN users reviewer ON reviewer.id=ar.reviewer_id").
-		Select(identity+"a.id,a.date,a.status,a.check_in_time,a.remark,ar.decision,ar.created_at AS resolved_at,ar.reviewer_id,"+RosterNicknameSQL("reviewer", "a.kindergarten_id", "")+" AS reviewer_name").Where("a.date >= ? AND a.date < ?", from, to).Scan(&rows).Error; err != nil {
+		Select(identity + "a.id,a.date,a.status,a.check_in_time,a.remark,ar.decision,ar.created_at AS resolved_at,ar.reviewer_id," + RosterNicknameSQL("reviewer", "a.kindergarten_id", "") + " AS reviewer_name").Scan(&rows).Error; err != nil {
 		return nil, err
 	}
-	if err := query("leave_requests").Select(identity+"a.start_date,a.end_date").Where("a.status=? AND a.start_date < ? AND a.end_date >= ?", domain.LeaveStatusApproved, to, from).Scan(&leaves).Error; err != nil {
+	if err := approvedLeave.Select(identity + "a.start_date,a.end_date").Scan(&leaves).Error; err != nil {
 		return nil, err
 	}
 	return overlayLeaves(rows, leaves, from, to), nil
+}
+
+func attendanceCalendarDay(date time.Time, loc *time.Location) time.Time {
+	y, m, d := date.In(loc).Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, loc)
+}
+
+func attendanceFirstLeaveDay(start, from time.Time) time.Time {
+	day := attendanceCalendarDay(start, from.Location())
+	if day.Before(from) {
+		return from
+	}
+	return day
+}
+
+func attendanceStatusDuringLeave(status domain.AttendanceStatus, keepPresent bool) domain.AttendanceStatus {
+	if !keepPresent {
+		return domain.AttendanceLeave
+	}
+	if status == domain.AttendanceLate {
+		return domain.AttendanceLate
+	}
+	return domain.AttendancePresent
 }
 
 func overlayLeaves(rows, leaves []AttendanceRecordJoinRow, from, to time.Time) []AttendanceRecordJoinRow {
@@ -143,23 +175,16 @@ func overlayLeaves(rows, leaves []AttendanceRecordJoinRow, from, to time.Time) [
 		index[key{row.StudentID, row.Date.In(from.Location()).Format(layout)}] = i
 	}
 	for _, leave := range leaves {
-		y, m, d := leave.StartDate.In(from.Location()).Date()
-		start := time.Date(y, m, d, 0, 0, 0, 0, from.Location())
-		if start.Before(from) {
-			start = from
-		}
+		start := attendanceFirstLeaveDay(leave.StartDate, from)
 		for day := start; day.Before(to) && !day.After(leave.EndDate); day = day.AddDate(0, 0, 1) {
 			k := key{leave.StudentID, day.Format(layout)}
 			if i, ok := index[k]; ok {
 				row := &rows[i]
-				if row.Decision == "present" {
-					if row.Status != domain.AttendanceLate {
-						row.Status = domain.AttendancePresent
-					}
-					continue
+				keepPresent := row.Decision == "present"
+				if !keepPresent {
+					row.Conflict = row.Decision == "" && (row.Conflict || hasArrival(row.Status, row.CheckInTime))
 				}
-				row.Conflict = row.Decision == "" && (row.Conflict || hasArrival(row.Status, row.CheckInTime))
-				row.Status = domain.AttendanceLeave
+				row.Status = attendanceStatusDuringLeave(row.Status, keepPresent)
 			} else {
 				leave.Date = day
 				leave.Status = domain.AttendanceLeave
