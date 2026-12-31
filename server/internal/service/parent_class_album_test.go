@@ -12,6 +12,7 @@ import (
 	"gorm.io/gorm"
 
 	"kindergarten-server/internal/domain"
+	"kindergarten-server/internal/repository"
 )
 
 // OS-ALB-4：家长端班级相册（openspec class-album-parent-sharing 5.1–5.6）。
@@ -990,6 +991,59 @@ func TestParentClassAlbumTransferKeepsHistoricalResourceAccess(t *testing.T) {
 	newClass, err := f.svc.GetClassAlbum(ctx, &transferred, testPCALAlbumClassB, ParentAlbumScopeMine)
 	require.NoError(t, err, "当前班级相册元信息可见")
 	assert.Empty(t, pcalDetailPhotoIDs(t, newClass), "当前班级中未点名 A 的照片仍按我的孩子过滤")
+}
+
+func TestParentClassAlbumGrowthHistoryScope(t *testing.T) {
+	f := newPCALFixture(t)
+	ctx := context.Background()
+	tx := f.db.Begin()
+	require.NoError(t, tx.Error)
+	t.Cleanup(func() { require.NoError(t, tx.Rollback().Error) })
+	repo := repository.NewAlbumRepo(tx)
+
+	// In the transferred class, Empty is linked by album alone, while OptOut
+	// is linked only by photographs and Main is reached by both branches.
+	require.NoError(t, tx.Where("album_id = ?", testPCALAlbumOptOut).Delete(&domain.AlbumStudent{}).Error)
+	var sameDate domain.Album
+	require.NoError(t, tx.Select("album_date").Take(&sameDate, testPCALAlbumEmpty).Error)
+	require.NoError(t, tx.Model(&domain.Album{}).Where("id = ?", testPCALAlbumOptOut).
+		Update("album_date", sameDate.AlbumDate.Format(time.DateOnly)).Error)
+
+	// A malformed link from the correct tenant to a foreign album cannot expose it.
+	pcalAddParticipants(t, tx, testPCALKg, testPCALAlbumOtherKg, testPCALStudentA)
+	pcalLinkStudents(t, tx, testPCALKg, testPCALPhotoOtherKg, testPCALStudentA)
+
+	// Links from the wrong tenant and links to missing or deleted photos are
+	// insufficient to make an album from another class visible.
+	require.NoError(t, tx.Create(&domain.Album{
+		SoftDeleteModel: domain.SoftDeleteModel{BaseModel: domain.BaseModel{ID: testPCALAlbumCrossTenantLink}},
+		KindergartenID:  testPCALKg, ClassID: testPCALClassO, CreatorID: testPCALParentR,
+		Title: "非授权相册", Category: domain.AlbumCategoryDaily,
+		AlbumDate: time.Date(2026, time.March, 1, 0, 0, 0, 0, time.Local), Status: domain.AlbumStatusPublished,
+	}).Error)
+	pcalAddParticipants(t, tx, testPCALKgOther, testPCALAlbumCrossTenantLink, testPCALStudentA)
+	const missingPhoto, deletedPhoto = uint64(997181), uint64(997182)
+	pcalLinkStudents(t, tx, testPCALKg, missingPhoto, testPCALStudentA)
+	pcalCreatePhoto(t, tx, deletedPhoto, testPCALAlbumCrossTenantLink, 0)
+	pcalLinkStudents(t, tx, testPCALKg, deletedPhoto, testPCALStudentA)
+	require.NoError(t, tx.Exec("UPDATE album_photos SET deleted_at = CURRENT_TIMESTAMP(3) WHERE id = ?", deletedPhoto).Error)
+
+	var reference []domain.Album
+	require.NoError(t, repo.StudentAlbumQuery(ctx, testPCALKg, testPCALClassB, testPCALStudentA).
+		Order("album_date DESC, id DESC").Find(&reference).Error)
+	rows, err := repo.ListAllForStudent(ctx, testPCALKg, testPCALClassB, testPCALStudentA)
+	require.NoError(t, err)
+	require.Equal(t, reference, rows)
+	var ids []uint64
+	for _, row := range rows {
+		ids = append(ids, row.ID)
+	}
+	assert.Equal(t, []uint64{testPCALAlbumMain, testPCALAlbumClassB, testPCALAlbumOptOut, testPCALAlbumEmpty}, ids)
+
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	_, err = repo.ListAllForStudent(canceled, testPCALKg, testPCALClassB, testPCALStudentA)
+	require.ErrorIs(t, err, context.Canceled)
 }
 
 func mustList(t *testing.T, f *pcalFixture, pc *ParentPortalContext) map[string]any {
