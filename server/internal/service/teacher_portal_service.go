@@ -2461,23 +2461,26 @@ func (s *TeacherPortalService) validateGrowthMediaInput(ctx context.Context, db 
 	if err != nil || len(fileIDSet) == 0 {
 		return err
 	}
-	for fid := range fileIDSet {
-		var exists int64
-		if err := db.WithContext(ctx).Model(&domain.File{}).Where("id = ?", fid).Count(&exists).Error; err != nil {
-			return err
-		}
-		if exists == 0 {
-			return ErrTeacherInvalidParams // 素材不存在
-		}
-		var used int64
-		if err := db.WithContext(ctx).Model(&domain.GrowthMedia{}).
-			Where("file_url = (?) AND log_id IS NOT NULL AND log_id <> ?", db.Model(&domain.File{}).Select("file_url").Where("id = ?", fid), logID).
-			Count(&used).Error; err != nil {
-			return err
-		}
-		if used > 0 {
-			return ErrTeacherInvalidParams // 素材已被其他记录引用
-		}
+	fileIDs := make([]uint64, 0, len(fileIDSet))
+	for id := range fileIDSet {
+		fileIDs = append(fileIDs, id)
+	}
+	var fileURLs []sql.NullString
+	if err := db.WithContext(ctx).Model(&domain.File{}).Where("id IN ?", fileIDs).Pluck("file_url", &fileURLs).Error; err != nil {
+		return err
+	}
+	if len(fileURLs) != len(fileIDs) {
+		return ErrTeacherInvalidParams // 素材不存在
+	}
+	// 由 MySQL 按列的排序规则比较，保留 NULL URL 与空字符串的区别。
+	var usedIDs []uint64
+	if err := db.WithContext(ctx).Model(&domain.GrowthMedia{}).
+		Where("file_url IN ? AND log_id IS NOT NULL AND log_id <> ?", fileURLs, logID).
+		Limit(1).Pluck("id", &usedIDs).Error; err != nil {
+		return err
+	}
+	if len(usedIDs) > 0 {
+		return ErrTeacherInvalidParams // 素材已被其他记录引用
 	}
 	return nil
 }
