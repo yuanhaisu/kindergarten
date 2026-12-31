@@ -4,11 +4,14 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BATCH, depsSha, loadLock, sha256File, unboundModules } from './design-sync.mjs';
+import { BATCH, depsSha, sha256File, unboundModules } from './design-sync.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const record = path.join(root, 'docs/design/history/teacher-dmp-review-1229.json');
-const lockDigest = '37e7f7df2dfea25b4532899e0a5800f35fb92719c6eaf00b529ab704c9df1ec7';
+const historicalLockDigest = '37e7f7df2dfea25b4532899e0a5800f35fb92719c6eaf00b529ab704c9df1ec7';
+const calendarPage = 'teacher/21-doctor-calendar';
+const calendarLockRevision = path.join(root, 'docs/design/history/a12-1217/revisions-0101-doctor-calendar.json');
+const calendarLockRevisionDigest = '9a116a7da545f05c814b97fa1e6aef9171fc41a4d0c09cf8cbd58cd63b6ea344';
 const reviewDigest = 'e975d704c7828a7210cdb6f1ceca9df6437b7016449fd236b9386aefe9bfc04e';
 const supplementFile = path.join(root, 'docs/design/history/teacher-dmp-review-supplement-1230.json');
 const supplementDigest = '54e455fed6703af045bc2599b88a4f2a6172a42a92024174a58c3441e33c8cec';
@@ -258,14 +261,15 @@ function verifyNoticePickerReview(data, previous) {
   return change.current;
 }
 
+const sha256Text = text => createHash('sha256').update(text).digest('hex');
+
 function noticeLifecycleInputs() {
   const absolute = path.join(root, noticeTest);
   assert.ok(fs.lstatSync(absolute).isFile(), noticeTest);
   const contents = fs.readFileSync(absolute, 'utf8').replaceAll('\r\n', '\n');
-  const digest = text => createHash('sha256').update(text).digest('hex');
   // Recover the preceding input by removing only the two newly reviewed page stubs.
   const previous = contents.replace(/^( +)const editorPage = \{ route: "pages\/notice\/create" \}\n\1globalThis\.getCurrentPages = \(\) => \[editorPage\]\n/gm, '');
-  return { noticeInputs: { [noticeTest]: digest(previous) }, noticePickerLifecycleDigest: digest(contents) };
+  return { noticeInputs: { [noticeTest]: sha256Text(previous) }, noticePickerLifecycleDigest: sha256Text(contents) };
 }
 
 function checkTestFile(file) {
@@ -279,7 +283,20 @@ function fingerprint(file) {
   return sha256File(absolute);
 }
 
+function loadReviewLock() {
+  const revisionText = fs.readFileSync(calendarLockRevision, 'utf8').replaceAll('\r\n', '\n');
+  assert.equal(sha256Text(revisionText), calendarLockRevisionDigest, '园级事件常规锁复核记录已改变');
+  const revision = JSON.parse(revisionText);
+  const lockText = fs.readFileSync(path.join(BATCH, 'design.lock.json'), 'utf8').replaceAll('\r\n', '\n');
+  assert.equal(sha256Text(lockText), revision.designLock, '当前常规锁与主线园级事件记录不一致');
+  const lock = JSON.parse(lockText);
+  // Replay the mainline calendar revision backwards in memory. Every other entry is identical to the candidate's original lock.
+  const historical = { ...lock, pages: { ...lock.pages, [calendarPage]: revision.previousEntry } };
+  return { lock, lockDigest: sha256Text(JSON.stringify(historical, null, 2) + '\n') };
+}
+
 export function loadReviewInputs(entries) {
+  const lockInputs = loadReviewLock();
   const digest = sha256File(record);
   assert.equal(digest, reviewDigest, '本次逐页复核记录已改变');
   const review = JSON.parse(fs.readFileSync(record, 'utf8'));
@@ -340,7 +357,7 @@ export function loadReviewInputs(entries) {
     for (const file of modules) shareConsumers[file]?.push(key);
   }
   return {
-    lock: loadLock(), lockDigest: sha256File(path.join(BATCH, 'design.lock.json')),
+    ...lockInputs,
     review, reviewDigest: digest, current, support,
     supplement, supplementDigest: extraDigest, compiler: compilerInputs(supplement.compiler),
     shareReview, shareReviewDigest: forwardingDigest, shareConsumers,
@@ -360,10 +377,11 @@ function keys(value) {
 
 export function verifyReview(data) {
   const { lock, review, current, shareReview } = data;
-  assert.equal(data.lockDigest, lockDigest, '常规锁与留存版本不一致');
+  assert.equal(data.lockDigest, historicalLockDigest, '常规锁与留存版本不一致');
   assert.equal(data.reviewDigest, reviewDigest, '复核记录与已核对版本不一致');
-  assert.equal(review.lock, lockDigest);
+  assert.equal(review.lock, historicalLockDigest);
   assert.equal(review.status, 'candidate');
+  assert.ok(!Object.hasOwn(review.pages, calendarPage), '园级事件不属于专属逐页复核');
   verifySupplement(data);
   const expectedSupport = verifyShareReview(data);
   verifyUpgradeReview(data, expectedSupport);

@@ -28,6 +28,8 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 const SCRIPT = path.join(repoRoot, 'scripts/design-sync.mjs');
 const MANIFEST = path.join(BATCH, '_shared/pages.json');
 const GALLERY = path.join(BATCH, 'index.html');
+const CALENDAR_REVISION = path.join(repoRoot, 'docs/design/history/a12-1217/revisions-0101-doctor-calendar.json');
+const calendarPage = 'teacher/21-doctor-calendar';
 
 const entries = buildManifest();
 const routeOf = (entry) => entry.path.replace(`${entry.surface}/src/`, '').replace(/\.vue$/, '');
@@ -419,11 +421,61 @@ test('dedicated review also covers compiler guards and complementary page tests'
 
 // 常规页面仍精确对照旧锁。只有逐页复核的本轮专属候选同时核对新、旧两组指纹。
 // 候选仅供 PR 自测使用，不能替代 design:check 或 design:release。
+test('dedicated review uses the reviewed mainline calendar and keeps the original 15-page candidate', () => {
+  const data = loadReviewInputs(entries);
+  assert.equal(Object.keys(data.review.pages).length, 15);
+  assert.ok(!Object.hasOwn(data.review.pages, calendarPage));
+  verifyReview(data);
+});
+
+test('dedicated review requires the exact mainline lock and its A12 revision', async (t) => {
+  const lockPath = path.join(BATCH, 'design.lock.json');
+  const readFileSync = fs.readFileSync;
+  const { previousEntry } = JSON.parse(readFileSync(CALENDAR_REVISION, 'utf8'));
+  for (const [description, edit] of [
+    ['only the calendar entry rolled back', lock => { lock.pages[calendarPage] = previousEntry; }],
+    ['missing calendar entry', lock => { delete lock.pages[calendarPage]; }],
+    ['another page changed', lock => { lock.pages['teacher/16-album-index'].status = 'pending'; }],
+    ['shared fingerprint changed', lock => { lock.supportHash = '0'.repeat(64); }],
+  ]) {
+    await t.test(description, t => {
+      t.mock.method(fs, 'readFileSync', (file, options) => {
+        const contents = readFileSync(file, options);
+        if (file !== lockPath) return contents;
+        const lock = JSON.parse(contents);
+        edit(lock);
+        return JSON.stringify(lock, null, 2) + '\n';
+      });
+      assert.throws(() => verifyReview(loadReviewInputs(entries)), /当前常规锁与主线园级事件记录不一致/);
+    });
+  }
+
+  await t.test('missing A12 revision', t => {
+    t.mock.method(fs, 'readFileSync', (file, options) => {
+      if (file === CALENDAR_REVISION) throw Object.assign(new Error(file), { code: 'ENOENT' });
+      return readFileSync(file, options);
+    });
+    assert.throws(() => verifyReview(loadReviewInputs(entries)), { code: 'ENOENT', message: CALENDAR_REVISION });
+  });
+
+  await t.test('changed A12 revision even though its lock fingerprints remain unchanged', t => {
+    t.mock.method(fs, 'readFileSync', (file, options) => {
+      const contents = readFileSync(file, options);
+      if (file !== CALENDAR_REVISION) return contents;
+      const revision = JSON.parse(contents);
+      revision.previous = '0'.repeat(64);
+      return JSON.stringify(revision, null, 2) + '\n';
+    });
+    assert.throws(() => verifyReview(loadReviewInputs(entries)), /园级事件常规锁复核记录已改变/);
+  });
+});
+
 test('dedicated review binds the old lock, the exact candidate and no other drift', async (t) => {
   const source = loadReviewInputs(entries);
   const first = 'teacher/01-workbench';
   const indirect = 'teacher/04-growth-index';
   const other = 'parent/30-kindergartens';
+  const { previousEntry } = JSON.parse(fs.readFileSync(CALENDAR_REVISION, 'utf8'));
   const changed = '0'.repeat(64);
   assert.equal(Object.keys(source.review.pages).length, 15);
   verifyReview(source);
@@ -436,12 +488,16 @@ test('dedicated review binds the old lock, the exact candidate and no other drif
     ['source silently rolled back', data => { data.current[first].sha256 = data.lock.pages[first].sha256; }],
     ['dependency-only page modified', data => { data.current[indirect].depsSha = changed; }],
     ['dependency-only page silently rolled back', data => { data.current[indirect].depsSha = data.lock.pages[indirect].depsSha; }],
+    ['mainline calendar source silently rolled back', data => { data.current[calendarPage].sha256 = previousEntry.sha256; }],
+    ['mainline calendar dependencies silently rolled back', data => { data.current[calendarPage].depsSha = previousEntry.depsSha; }],
+    ['mainline calendar missing from the manifest', data => { delete data.current[calendarPage]; }],
     ['unreviewed parent change', data => { data.current[other].sha256 = changed; }],
     ['unexpected new page', data => { data.current.extra = data.current[first]; }],
     ['missing candidate page', data => { delete data.current[first]; }],
     ['changed historical status', data => { data.lock.pages[first].status = 'pending'; }],
     ['wrong historical source', data => { data.lock.pages[first].source = data.lock.pages[indirect].source; }],
     ['unreviewed teacher page', data => { data.review.pages['teacher/extra'] = data.review.pages[first]; }],
+    ['mainline calendar added to the dedicated review', data => { data.review.pages[calendarPage] = data.review.pages[first]; }],
     ['missing review row', data => { delete data.review.pages[first]; }],
     ['review without evidence', data => { data.review.pages[first].evidence = ''; }],
     ['changed session utility', data => { data.support['teacher/src/utils/dedicatedSession.mjs'] = changed; }],
