@@ -220,6 +220,7 @@ const detailVisible = ref(false)
 const detailLoading = ref(false)
 const detailError = ref("")
 const detail = ref(null)
+let detailSeq = 0
 
 const detailStats = computed(() => {
   const source = detail.value || {}
@@ -632,17 +633,33 @@ async function openDetail(item) {
   if (!item?.id) return
   resetReceiptState()
   detailVisible.value = true
+  detail.value = item
+  return loadDetail(item.id, item)
+}
+
+function isCurrentDetailRequest(seq, version, id) {
+  return !teacherSession || (
+    seq === detailSeq && version === teacherSession.version && detailVisible.value &&
+    Number(detail.value?.id) === Number(id)
+  )
+}
+
+async function loadDetail(id, fallback) {
+  const seq = teacherSession ? ++detailSeq : 0
+  const version = teacherSession?.version
   detailLoading.value = true
   detailError.value = ""
-  detail.value = item
 
   try {
-    const res = await fetchTeacherNotice(item.id)
-    detail.value = res.data || res || item
+    const res = await fetchTeacherNotice(id)
+    if (!isCurrentDetailRequest(seq, version, id)) return
+    const data = res.data || res
+    if (teacherSession && Number(data?.id) !== Number(id)) throw new Error("通知详情加载失败")
+    detail.value = fallback ? data || fallback : data
   } catch (err) {
-    detailError.value = err?.message || "通知详情加载失败"
+    if (isCurrentDetailRequest(seq, version, id)) detailError.value = err?.message || "通知详情加载失败"
   } finally {
-    detailLoading.value = false
+    if (isCurrentDetailRequest(seq, version, id)) detailLoading.value = false
   }
 }
 
@@ -670,17 +687,7 @@ function editNotice() {
 
 async function reloadDetail() {
   if (!detail.value?.id) return
-  const id = detail.value.id
-  detailLoading.value = true
-  detailError.value = ""
-  try {
-    const res = await fetchTeacherNotice(id)
-    detail.value = res.data || res
-  } catch (err) {
-    detailError.value = err?.message || "通知详情加载失败"
-  } finally {
-    detailLoading.value = false
-  }
+  return loadDetail(detail.value.id)
 }
 
 // 回执名单的家长关系：guardian 是旧版遗留码（共享枚举没有它），映射为「监护人」；
@@ -723,7 +730,11 @@ async function openNoticeDeepLink(options) {
   const id = Number(options?.id)
   if (!Number.isSafeInteger(id) || id <= 0) return
   receiptFrom.value = options?.from === "02" ? "02" : ""
-  await openDetail({ id })
+  const pending = openDetail({ id })
+  const seq = detailSeq
+  const version = teacherSession?.version
+  await pending
+  if (!isCurrentDetailRequest(seq, version, id)) return
   if (detailError.value || Number(detail.value?.id) !== id || options?.view === "detail") return
   const tab = options?.tab === "unconfirmed" && detail.value.need_confirm ? "unconfirmed" : "unread"
   openReceipts(tab)

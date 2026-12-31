@@ -402,6 +402,142 @@ test("08a 详情请求失败时隐藏旧摘要，重试加载原通知", async (
   assert.equal(api.detailLoading.value, false)
 })
 
+test("08a 专属通知关闭后旧详情不能把作者权限和附件带到下一条", async (t) => {
+  const authored = { id: 204, title: "我的定时通知", status: 1 }
+  const peer = { id: 205, title: "同班老师的定时通知", status: 1 }
+  let resolveAuthored
+  const { api, calls, load } = await receiptHarness(t, {
+    teacherSession: { version: 1 },
+    fetchTeacherNotices: async () => ({ data: { list: [authored, peer] } }),
+    fetchTeacherNotice: async id => {
+      if (id === authored.id) return new Promise(resolve => { resolveAuthored = resolve })
+      return { data: { ...peer, content: "同班安排", can_edit: false, creator: { nickname: "同班老师" } } }
+    }
+  })
+  await load()
+  const pending = api.openDetail(api.notices.value[0])
+  api.closeDetail()
+  await flush()
+  await api.openDetail(api.notices.value[1])
+  resolveAuthored({ data: {
+    ...authored, content: "原通知正文", can_edit: true, creator: { nickname: "当前老师" },
+    attachments: [{ id: 42, file_name: "原通知附件.jpg" }]
+  } })
+  await pending
+
+  const visible = {
+    title: api.detail.value.title,
+    content: api.detail.value.content,
+    creator: api.detailCreatorName.value,
+    attachments: api.detailAttachments.value.map(file => file.file_name),
+    canEdit: api.canEditNotice.value
+  }
+  if (visible.canEdit) api.editNotice()
+  assert.deepEqual({ visible, nav: calls.nav }, {
+    visible: { title: peer.title, content: "同班安排", creator: "同班老师", attachments: [], canEdit: false },
+    nav: []
+  })
+})
+
+test("08a 专属通知同一条重新打开后旧重试失败不能结束本次加载", async (t) => {
+  const notice = { id: 204, title: "定时通知", status: 1 }
+  let reads = 0
+  let failRetry, finishReopened
+  const { api, calls, load } = await receiptHarness(t, {
+    teacherSession: { version: 1 },
+    fetchTeacherNotices: async () => ({ data: { list: [notice] } }),
+    fetchTeacherNotice: async () => {
+      if (++reads === 1) throw new Error("第一次加载失败")
+      if (reads === 2) return new Promise((_, reject) => { failRetry = reject })
+      return new Promise(resolve => { finishReopened = resolve })
+    }
+  })
+  await load()
+  await api.openDetail(api.notices.value[0])
+  assert.equal(api.detailError.value, "第一次加载失败")
+  assert.equal(api.canEditNotice.value, false)
+  const retry = api.reloadDetail()
+  api.closeDetail()
+  await flush()
+  const reopened = api.openDetail(api.notices.value[0])
+  failRetry(new Error("旧重试失败"))
+  await retry
+
+  assert.deepEqual({
+    loading: api.detailLoading.value, error: api.detailError.value, canEdit: api.canEditNotice.value
+  }, { loading: true, error: "", canEdit: false })
+
+  finishReopened({ data: { ...notice, title: "本次通知", can_edit: true } })
+  await reopened
+  assert.equal(api.detail.value.title, "本次通知")
+  assert.equal(api.detailLoading.value, false)
+  assert.equal(api.detailError.value, "")
+  assert.equal(api.canEditNotice.value, true)
+  api.editNotice()
+  assert.deepEqual(calls.nav, [{ url: "/pages/notice/create?id=204" }])
+})
+
+test("08a 专属通知收到其他详情或缺少编号时只能重试原通知", async (t) => {
+  const row = { id: 205, title: "定时通知", status: 1, can_edit: true }
+  let reads = 0
+  const { api, calls, load } = await receiptHarness(t, {
+    teacherSession: { version: 1 },
+    fetchTeacherNotices: async () => ({ data: { list: [row] } }),
+    fetchTeacherNotice: async id => {
+      if (id !== row.id) throw new Error("模拟接口找不到对应通知")
+      if (++reads <= 2) return { data: {
+        ...(reads === 1 ? { id: 204 } : {}), title: "其他通知", status: 1, can_edit: true,
+        attachments: [{ id: 42, file_name: "其他通知附件.jpg" }]
+      } }
+      return { data: { ...row, title: "本条通知", can_edit: true } }
+    }
+  })
+  await load()
+  await api.openDetail(api.notices.value[0])
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (api.canEditNotice.value) api.editNotice()
+    assert.deepEqual({
+      loading: api.detailLoading.value, hasError: Boolean(api.detailError.value),
+      canEdit: api.canEditNotice.value, attachments: api.detailAttachments.value, nav: calls.nav
+    }, { loading: false, hasError: true, canEdit: false, attachments: [], nav: [] })
+    await api.reloadDetail()
+  }
+
+  assert.equal(api.detailError.value, "")
+  assert.equal(api.detail.value.title, "本条通知")
+  assert.equal(api.canEditNotice.value, true)
+  api.editNotice()
+  assert.deepEqual(calls.nav, [{ url: "/pages/notice/create?id=205" }])
+})
+
+test("08a 专属通知加载期间会话变化后旧成功不能恢复正文和编辑", async (t) => {
+  const row = { id: 204, title: "定时通知摘要", status: 1 }
+  const session = { version: 1 }
+  let finish
+  const { api, calls, load } = await receiptHarness(t, {
+    teacherSession: session,
+    fetchTeacherNotices: async () => ({ data: { list: [row] } }),
+    fetchTeacherNotice: async () => new Promise(resolve => { finish = resolve })
+  })
+  await load()
+  const pending = api.openDetail(api.notices.value[0])
+  session.version++
+  finish({ data: {
+    ...row, title: "旧会话的标题", content: "旧会话的正文", can_edit: true,
+    attachments: [{ id: 42, file_name: "旧会话的附件.jpg" }]
+  } })
+  await pending
+
+  const visible = {
+    title: api.detail.value.title, content: api.detail.value.content,
+    attachments: api.detailAttachments.value, canEdit: api.canEditNotice.value
+  }
+  if (visible.canEdit) api.editNotice()
+  assert.deepEqual({ visible, nav: calls.nav }, {
+    visible: { title: row.title, content: undefined, attachments: [], canEdit: false }, nav: []
+  })
+})
+
 test("班级最新通知进入详情，不自动展开回执", async t => {
   const { api, calls, load } = await receiptHarness(t)
   load({ id: "202", view: "detail" })
@@ -412,17 +548,44 @@ test("班级最新通知进入详情，不自动展开回执", async t => {
   assert.equal(calls.receipts.length, 0)
 })
 
-test("08 工作台深链直接打开指定通知的未读回执", async (t) => {
-  const { api, calls, load } = await receiptHarness(t)
-  load({ id: "202", tab: "unread", from: "02" })
-  await flush()
-  await flush()
+for (const [label, teacherSession] of [["共享", null], ["专属", { version: 1 }]]) {
+  test(`08 ${label}工作台深链直接打开指定通知的未读回执`, async (t) => {
+    const { api, calls, load } = await receiptHarness(t, { teacherSession })
+    await load({ id: "202", tab: "unread", from: "02" })
+    await flush()
 
-  assert.equal(api.detail.value.id, 202)
-  assert.equal(api.receiptVisible.value, true)
-  assert.equal(api.receiptActiveTab.value, "unread")
-  assert.equal(calls.receipts.at(-1).id, 202)
-  assert.equal(calls.receipts.at(-1).params.status, "unread")
+    assert.equal(api.detail.value.id, 202)
+    assert.equal(api.receiptVisible.value, true)
+    assert.equal(api.receiptActiveTab.value, "unread")
+    assert.equal(calls.receipts.at(-1).id, 202)
+    assert.equal(calls.receipts.at(-1).params.status, "unread")
+  })
+}
+
+test("08a 专属通知关闭深链再打开同一条时旧深链不能展开回执", async (t) => {
+  const row = { id: 202, title: "已发布通知", status: 2 }
+  let finishDeepLink
+  const { api, calls, load } = await receiptHarness(t, {
+    teacherSession: { version: 1 },
+    fetchTeacherNotices: async () => ({ data: { list: [row] } }),
+    fetchTeacherNotice: async () => {
+      if (!finishDeepLink) return new Promise(resolve => { finishDeepLink = resolve })
+      return { data: { ...row, content: "本次正文", read_stats: { total_count: 2 } } }
+    }
+  })
+  const pending = load({ id: "202", tab: "unread", from: "02" })
+  await flush()
+  assert.equal(api.detailVisible.value, true)
+  assert.equal(api.detailLoading.value, true)
+  api.closeDetail()
+  await flush()
+  await api.openDetail(api.notices.value[0])
+  finishDeepLink({ data: { ...row, content: "旧正文", read_stats: { total_count: 2 } } })
+  await pending
+
+  assert.equal(api.detail.value.content, "本次正文")
+  assert.equal(api.receiptVisible.value, false)
+  assert.deepEqual(calls.receipts, [])
 })
 
 for (const [label, status] of [["草稿", 0], ["定时", 1]]) {
