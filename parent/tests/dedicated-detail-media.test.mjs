@@ -9,7 +9,7 @@ import * as vue from "vue"
 import * as time from "../src/utils/time.js"
 import * as leave from "../src/utils/leave.js"
 import * as navigation from "../src/dna/navigationLayout.js"
-import { parentPageSession } from "./dedicated-fixture.mjs"
+import { parentHttp, parentPageSession } from "./dedicated-fixture.mjs"
 
 const flush = () => new Promise(resolve => setImmediate(resolve))
 const original = {
@@ -23,6 +23,31 @@ const original = {
 }
 const refreshed = { ...original, attachments: [{ ...original.attachments[0], file_url: "fresh.jpg" }] }
 const privateText = /原孩子|原通知|原正文|原事由|原老师|原联系人|旧附件|另一张|\.jpg/
+
+test("通知详情请求仅按显式 silent 关闭全局网络提示，默认共享行为照旧", async () => {
+  const requests = []
+  const toasts = []
+  const source = readFileSync(new URL("../src/api/parent-notice.js", import.meta.url), "utf8")
+    .replace(/^import .*$/gm, "").replace(/^export /gm, "")
+  for (const dedicated of [false, true]) {
+    const { requestWithAuth } = parentHttp(dedicated, parentPageSession(), {
+      request(options) {
+        requests.push([options.url, options.method, options.data])
+        options.fail({ errMsg: "synthetic offline" })
+      },
+      showToast(options) { toasts.push(options.title) }
+    })
+    const fetchNoticeDetail = new Function("requestWithAuth", source + "\nreturn fetchNoticeDetail")(requestWithAuth)
+    if (dedicated) {
+      await assert.rejects(fetchNoticeDetail(31, { silent: true, method: "PUT", url: "/other" }))
+    } else await assert.rejects(fetchNoticeDetail(31))
+  }
+  assert.deepEqual(requests, [
+    ["/api/parent/notices/31", "GET", undefined],
+    ["/api/parent/notices/31", "GET", { student_id: 7 }]
+  ])
+  assert.deepEqual(toasts, ["网络异常"])
+})
 
 function compilePage(page) {
   const filename = join(dirname(fileURLToPath(import.meta.url)), "../src/pages", page, "detail.vue")
@@ -38,22 +63,29 @@ function compilePage(page) {
     e: Object.assign, f: vue.renderList, t: vue.toDisplayString, n: vue.normalizeClass, s: vue.normalizeStyle,
     o: () => "", p: () => "", unref: vue.unref
   })
-  return { body, render }
+  // 保留事件绑定，同时展开底栏槽以便在轻量模板环境中读取原生事件。
+  const renderEvents = page === "notice" && vue.compile(
+    descriptor.template.content.replace(/<template #bottom>([\s\S]*?)<\/template>/, "$1"),
+    { isCustomElement: () => true }
+  )
+  return { body, render, renderEvents }
 }
 
 function setup(page, compiled, overrides = {}) {
   const parentSession = parentPageSession()
-  const calls = { reads: 0, saves: 0, downloads: [], toasts: [], modals: [], loading: 0, cancels: 0, busyToasts: 0 }
-  let onLoad, onUnload
-  async function read() {
+  const calls = { reads: 0, readOptions: [], saves: 0, downloads: [], toasts: [], modals: [], loading: 0, cancels: 0, busyToasts: 0 }
+  let onLoad, onShow, onHide, onUnload
+  async function read(_id, options) {
     calls.reads++
+    calls.readOptions.push(options)
     if (overrides.read) return overrides.read(calls.reads)
     return { data: calls.reads === 1 ? original : refreshed }
   }
   const bindings = {
     ref: vue.ref, computed: vue.computed, ...time, ...leave, ...navigation, parentSession,
     DnaButton: {}, DnaStateBlock: {}, DnaPage: {}, DnaCard: {},
-    onLoad(fn) { onLoad = fn }, onUnload(fn) { onUnload = fn },
+    onLoad(fn) { onLoad = fn }, onShow(fn) { onShow = fn }, onHide(fn) { onHide = fn },
+    onUnload(fn) { onUnload = fn },
     fetchLeaveDetail: read, fetchNoticeDetail: read,
     markNoticeRead: overrides.mark || (async () => ({})),
     confirmNotice: overrides.confirm || (async () => ({})),
@@ -76,9 +108,24 @@ function setup(page, compiled, overrides = {}) {
     Object.assign(data, JSON.parse(JSON.stringify(next)))
     return JSON.stringify(data)
   }
+  function nativeEvents(className, eventName = "onClick") {
+    function find(node) {
+      if (!node) return []
+      const props = node.props || {}
+      if (props.class?.split(" ").includes(className) && props[eventName]) {
+        const dataset = Object.fromEntries(Object.entries(props).filter(([key]) => key.startsWith("data-"))
+          .map(([key, value]) => [key.slice(5).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase()), value]))
+        return [{ invoke: props[eventName], event: { currentTarget: { dataset } } }]
+      }
+      return Array.isArray(node.children) ? node.children.flatMap(find) : []
+    }
+    return find(compiled.renderEvents(vue.proxyRefs(api), []))
+  }
   return {
-    api, calls, parentSession, snapshot,
-    async load() { onLoad({ id: "31" }); await flush() },
+    api, calls, parentSession, snapshot, nativeEvents,
+    async load() { onLoad({ id: "31" }); onShow?.(); await flush() },
+    show() { onShow?.() },
+    hide() { onHide?.() },
     unload() { onUnload?.() },
     save: () => page === "notice" ? api.saveAttachment(api.currentAttachment.value) : api.saveCurrentAttachment()
   }
@@ -212,6 +259,197 @@ for (const page of ["notice", "leave"]) {
       assert.equal(h.calls.cancels, 0)
     })
     continue
+  }
+
+  test("专属通知预览退后台即清空，原身份回前台仍需重查撤回状态", async () => {
+    let finish
+    const recheck = new Promise(resolve => { finish = resolve })
+    const h = setup(page, compiled, { read: n => n === 1 ? { data: original } : recheck })
+    await h.load()
+    h.api.openPreview(0)
+    const version = h.parentSession.version
+    assert.equal(h.calls.reads, 1)
+    assert.equal(h.api.previewOpen.value, true)
+    assert.match(h.snapshot(), /original\.jpg/)
+
+    h.hide()
+    assert.equal(h.api.previewOpen.value, false)
+    assert.doesNotMatch(h.snapshot(), privateText)
+    h.show()
+    h.show()
+    h.api.openPreview(0)
+    assert.equal(h.calls.reads, 2)
+    assert.equal(h.api.previewOpen.value, false)
+    assert.doesNotMatch(h.snapshot(), privateText)
+    finish({ data: { ...original, status: 3 } })
+    await flush()
+    assert.equal(h.parentSession.version, version)
+    assert.equal(h.parentSession.studentId, 7)
+    assert.equal(h.api.showRevoked.value, true)
+    assert.doesNotMatch(h.snapshot(), privateText)
+  })
+
+  test("专属通知回前台发现图片地址相同时，只有新画面的原生事件可预览", async () => {
+    const h = setup(page, compiled, { read: () => ({ data: original }) })
+    await h.load()
+    const [oldThumb] = h.nativeEvents("att-thumb")
+    const [oldError] = h.nativeEvents("att-image", "onError")
+    oldThumb.invoke(oldThumb.event)
+    const [oldTouch] = h.nativeEvents("viewer-stage", "onTouchstart")
+    oldTouch.invoke({ ...oldTouch.event, touches: [{ clientX: 100 }] })
+
+    h.hide()
+    h.show()
+    await flush()
+    const [newThumb] = h.nativeEvents("att-thumb")
+    // 微信同一事件入口可在下一次渲染时更新处理函数，沿用旧节点投递的 dataset。
+    newThumb.invoke(oldThumb.event)
+    assert.equal(h.api.previewOpen.value, false)
+    newThumb.invoke(newThumb.event)
+    assert.equal(h.api.previewOpen.value, true)
+    const [newError] = h.nativeEvents("att-image", "onError")
+    newError.invoke(oldError.event)
+    assert.equal(h.api.previewError.value, false)
+    const [newTouchStart] = h.nativeEvents("viewer-stage", "onTouchstart")
+    const [newTouchEnd] = h.nativeEvents("viewer-stage", "onTouchend")
+    newTouchStart.invoke({ ...oldTouch.event, touches: [{ clientX: 100 }] })
+    newTouchEnd.invoke({ ...newTouchEnd.event, changedTouches: [{ clientX: 30 }] })
+    assert.equal(h.api.previewIndex.value, 0)
+    newTouchStart.invoke({ ...newTouchStart.event, touches: [{ clientX: 100 }] })
+    newTouchEnd.invoke({ ...newTouchEnd.event, changedTouches: [{ clientX: 30 }] })
+    assert.equal(h.api.previewIndex.value, 1)
+  })
+
+  test("专属通知连续退后台时丢弃迟到的签名和前一次详情", async () => {
+    let finishSignature, finishDetail
+    const signature = new Promise(resolve => { finishSignature = resolve })
+    const detail = new Promise(resolve => { finishDetail = resolve })
+    const h = setup(page, compiled, { read: n => n === 2 ? signature : n === 3 ? detail : { data: original } })
+    await h.load()
+    const [error] = h.nativeEvents("att-image", "onError")
+    error.invoke(error.event)
+    const [oldRefresh] = h.nativeEvents("att-action")
+    const refreshing = oldRefresh.invoke(oldRefresh.event)
+    h.hide()
+    h.show()
+    h.hide()
+    h.show()
+    await flush()
+    const [newThumb] = h.nativeEvents("att-thumb")
+    newThumb.invoke(newThumb.event)
+    assert.equal(h.api.previewOpen.value, true)
+    finishDetail({ data: { ...original, status: 3 } })
+    finishSignature({ data: refreshed })
+    await refreshing
+    await flush()
+    assert.equal(h.calls.reads, 4)
+    assert.equal(h.api.previewOpen.value, true)
+    assert.equal(h.api.previewError.value, false)
+    assert.match(h.snapshot(), /original\.jpg/)
+    assert.doesNotMatch(h.snapshot(), /fresh\.jpg/)
+  })
+
+  test("专属通知旧保存和下载回调无法使用重查后的同编号图片", async () => {
+    const h = setup(page, compiled, { read: () => ({ data: original }) })
+    await h.load()
+    const [oldSave] = h.nativeEvents("att-action")
+    const oldOperation = oldSave.invoke(oldSave.event)
+    await flush()
+    assert.equal(h.calls.downloads.length, 1)
+
+    h.hide()
+    assert.equal(h.calls.loading, 0)
+    h.show()
+    await flush()
+    const [newSave] = h.nativeEvents("att-action")
+    newSave.invoke(oldSave.event)
+    assert.equal(h.calls.reads, 3)
+    assert.equal(h.calls.loading, 0)
+
+    const newOperation = newSave.invoke(newSave.event)
+    await flush()
+    assert.equal(h.calls.downloads.length, 2)
+    h.calls.downloads[0].success({ statusCode: 200, tempFilePath: "old" })
+    await oldOperation
+    assert.equal(h.calls.saves, 0)
+    assert.equal(h.calls.loading, 1)
+    assert.deepEqual(h.calls.toasts, [])
+    h.calls.downloads[1].success({ statusCode: 200, tempFilePath: "fresh" })
+    await newOperation
+    assert.equal(h.calls.saves, 1)
+    assert.equal(h.calls.loading, 0)
+    assert.deepEqual(h.calls.toasts, ["已保存到相册"])
+  })
+
+  for (const code of [40300, 50300, "未发布"]) {
+    test(`专属通知回前台收到 ${code} 时只显示页内失败，无旧图，可重新读取`, async () => {
+      const h = setup(page, compiled, { read(n) {
+        if (n === 2 && code === "未发布") return { data: { ...original, status: 1 } }
+        if (n === 2) throw { code }
+        return { data: n === 1 ? original : refreshed }
+      } })
+      await h.load()
+      h.api.openPreview(0)
+      h.hide()
+      h.show()
+      await flush()
+      assert.equal(h.api.showError.value, true)
+      assert.equal(h.api.previewOpen.value, false)
+      assert.doesNotMatch(h.snapshot(), privateText)
+      assert.deepEqual(h.calls.readOptions, [{ silent: true }, { silent: true }])
+      await h.api.handleRetry()
+      assert.match(h.snapshot(), /fresh\.jpg/)
+    })
+  }
+
+  test("专属通知旧确认事件和迟到回包不能修改新画面的回执", async () => {
+    let finish, attempts = 0
+    const receipt = new Promise(resolve => { finish = resolve })
+    const response = { data: { is_confirmed: true, confirmed_at: "synthetic-time" } }
+    const h = setup(page, compiled, {
+      read: () => ({ data: original }),
+      confirm: () => ++attempts === 1 ? receipt : Promise.resolve(response)
+    })
+    await h.load()
+    const [oldConfirm] = h.nativeEvents("confirm-btn")
+    const oldOperation = oldConfirm.invoke(oldConfirm.event)
+    h.hide()
+    h.show()
+    await flush()
+    const [newConfirm] = h.nativeEvents("confirm-btn")
+    await newConfirm.invoke(newConfirm.event)
+    assert.equal(attempts, 1)
+
+    finish(response)
+    await oldOperation
+    assert.equal(h.api.showConfirmBanner.value, false)
+    await newConfirm.invoke(oldConfirm.event)
+    assert.equal(attempts, 1)
+    await newConfirm.invoke(newConfirm.event)
+    assert.equal(attempts, 2)
+    assert.equal(h.api.showConfirmBanner.value, true)
+  })
+
+  for (const failed of [false, true]) {
+    test(`专属通知重查未读时等待旧回执，旧写入${failed ? "失败才补写并显示失败提示" : "成功无需重复写入"}`, async () => {
+      let finishRead, failRead, marks = 0
+      const receipt = new Promise((resolve, reject) => { finishRead = resolve; failRead = reject })
+      const h = setup(page, compiled, {
+        read: () => ({ data: original }),
+        mark: () => ++marks === 1 ? receipt : Promise.reject({ code: 50300 })
+      })
+      await h.load()
+      h.hide()
+      h.show()
+      await flush()
+      assert.equal(marks, 1)
+      if (failed) failRead({ code: 50300 })
+      else finishRead({})
+      await flush()
+      assert.equal(marks, failed ? 2 : 1)
+      assert.equal(Boolean(h.api.detail.value.is_read), !failed)
+      assert.equal(h.api.readError.value, failed ? "已读状态未同步，可稍后重试" : "")
+    })
   }
 
   test("通知确认时撤回，迟到的下载不能再保存，已清空的旧页不再请求签名", async () => {
