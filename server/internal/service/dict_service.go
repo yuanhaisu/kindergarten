@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"gorm.io/gorm"
 
@@ -139,18 +140,34 @@ func (s *DictService) ListTypes(ctx context.Context, kgID uint64) (*ListDictType
 		return nil, err
 	}
 	list := make([]DictTypeDetail, 0, len(types))
-	for _, t := range types {
-		count, _ := s.dict.CountItemsByTypeID(ctx, t.ID)
-		list = append(list, DictTypeDetail{
-			ID:          t.ID,
-			TypeKey:     t.TypeKey,
-			TypeName:    t.TypeName,
-			Description: t.Description,
-			IsSystem:    t.IsSystem,
-			SortOrder:   t.SortOrder,
-			ItemCount:   count,
-			CreatedAt:   t.CreatedAt.Format("2006-01-02 15:04:05"),
-		})
+	const countBatchSize = 500
+	for batch := range slices.Chunk(types, countBatchSize) {
+		var counts map[uint64]int64
+		var countErr error
+		if len(batch) > 1 {
+			typeIDs := make([]uint64, len(batch))
+			for i, t := range batch {
+				typeIDs[i] = t.ID
+			}
+			counts, countErr = s.dict.CountItemsByTypeIDs(ctx, typeIDs)
+		}
+		for _, t := range batch {
+			count := counts[t.ID]
+			// Keep the single-type path and recover per-type counts after a batch failure.
+			if len(batch) == 1 || (countErr != nil && ctx.Err() == nil) {
+				count, _ = s.dict.CountItemsByTypeID(ctx, t.ID)
+			}
+			list = append(list, DictTypeDetail{
+				ID:          t.ID,
+				TypeKey:     t.TypeKey,
+				TypeName:    t.TypeName,
+				Description: t.Description,
+				IsSystem:    t.IsSystem,
+				SortOrder:   t.SortOrder,
+				ItemCount:   count,
+				CreatedAt:   t.CreatedAt.Format("2006-01-02 15:04:05"),
+			})
+		}
 	}
 	return &ListDictTypesResp{List: list}, nil
 }

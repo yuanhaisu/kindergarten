@@ -217,40 +217,17 @@ func (s *DashboardService) AttendanceTrend(ctx context.Context, kindergartenID u
 	out := AttendanceTrendResp{Period: period, Data: make([]AttendanceTrendPoint, 0)}
 
 	switch period {
-	case "7d":
-		for i := 6; i >= 0; i-- {
-			d := now.AddDate(0, 0, -i)
-			ds, de := dayRange(loc, d)
-			p, l, a, err := s.dash.AttendanceDayAgg(ctx, kindergartenID, ds, de)
-			if err != nil {
-				return nil, err
-			}
-			denom := p + l + a
-			out.Data = append(out.Data, AttendanceTrendPoint{
-				Date:    ds.Format("2006-01-02"),
-				Present: p,
-				Leave:   l,
-				Absent:  a,
-				Rate:    pct1(p, denom),
-			})
+	case "7d", "30d":
+		days := 30
+		if period == "7d" {
+			days = 7
 		}
-	case "30d":
-		for i := 29; i >= 0; i-- {
-			d := now.AddDate(0, 0, -i)
-			ds, de := dayRange(loc, d)
-			p, l, a, err := s.dash.AttendanceDayAgg(ctx, kindergartenID, ds, de)
-			if err != nil {
-				return nil, err
-			}
-			denom := p + l + a
-			out.Data = append(out.Data, AttendanceTrendPoint{
-				Date:    ds.Format("2006-01-02"),
-				Present: p,
-				Leave:   l,
-				Absent:  a,
-				Rate:    pct1(p, denom),
-			})
+		_, to := dayRange(loc, now)
+		points, err := s.attendanceTrendDays(ctx, kindergartenID, to.AddDate(0, 0, -days), to)
+		if err != nil {
+			return nil, err
 		}
+		out.Data = points
 	case "12m":
 		y, m, _ := now.Date()
 		for i := 11; i >= 0; i-- {
@@ -271,6 +248,33 @@ func (s *DashboardService) AttendanceTrend(ctx context.Context, kindergartenID u
 		}
 	}
 	return &out, nil
+}
+
+func (s *DashboardService) attendanceTrendDays(ctx context.Context, kindergartenID uint64, from, to time.Time) ([]AttendanceTrendPoint, error) {
+	// Keep the per-student state bounded even for a large kindergarten.
+	const batchDays = 7
+	points := make([]AttendanceTrendPoint, 0)
+	for start := from; start.Before(to); start = start.AddDate(0, 0, batchDays) {
+		end := start.AddDate(0, 0, batchDays)
+		if end.After(to) {
+			end = to
+		}
+		counts, err := s.dash.AttendanceCountsByDay(ctx, kindergartenID, start, end)
+		if err != nil {
+			return nil, err
+		}
+		for day := start; day.Before(end); day = day.AddDate(0, 0, 1) {
+			c := counts[day]
+			points = append(points, AttendanceTrendPoint{
+				Date:    day.Format(time.DateOnly),
+				Present: c.Present,
+				Leave:   c.Leave,
+				Absent:  c.Absent,
+				Rate:    pct1(c.Present, c.Present+c.Leave+c.Absent),
+			})
+		}
+	}
+	return points, nil
 }
 
 // --- GET /admin/dashboard/class-ranking ---

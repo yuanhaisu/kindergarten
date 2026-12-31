@@ -96,6 +96,27 @@ func (r *DictRepo) CountItemsByTypeID(ctx context.Context, typeID uint64) (int64
 	return count, err
 }
 
+func (r *DictRepo) CountItemsByTypeIDs(ctx context.Context, typeIDs []uint64) (map[uint64]int64, error) {
+	var rows []struct {
+		TypeID    uint64
+		ItemCount int64
+	}
+	err := r.db.WithContext(ctx).
+		Model(&domain.SysDictItem{}).
+		Select("type_id, COUNT(*) AS item_count").
+		Where("type_id IN ?", typeIDs).
+		Group("type_id").
+		Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	counts := make(map[uint64]int64, len(rows))
+	for _, row := range rows {
+		counts[row.TypeID] = row.ItemCount
+	}
+	return counts, nil
+}
+
 func (r *DictRepo) FindItemByID(ctx context.Context, itemID uint64) (*domain.SysDictItem, error) {
 	var row domain.SysDictItem
 	err := r.db.WithContext(ctx).Where("id = ?", itemID).First(&row).Error
