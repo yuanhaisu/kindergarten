@@ -170,6 +170,12 @@ export function getTaskStats(params?: { start_date?: string; end_date?: string }
   return useHttp().get<TaskStats>('/admin/tasks/stats', { params })
 }
 
+export function getTaskPendingCount() {
+  return useHttp().get<Pick<TaskStats, 'pending_count'>>('/admin/tasks/stats', {
+    params: { view: 'pending_count' },
+  })
+}
+
 export function getClassStarJar(classId: number) {
   return useHttp().get<ClassStarJar>(`/admin/classes/${classId}/star-jar`)
 }

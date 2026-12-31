@@ -18,7 +18,7 @@
 
 ## GET `/admin/dashboard/overview`
 
-> 首页使用概览中的学生数和今日出勤。另两张卡片分别使用本月通知已读率和 `GET /admin/tasks/stats` 默认自然月的 `pending_count`，后者需要 `task:view`。
+> 首页使用概览中的学生数和今日出勤。另两张卡片分别使用本月通知已读率和 `GET /admin/tasks/stats?view=pending_count` 默认北京时间自然月的 `pending_count`，后者需要 `task:view`。
 
 ```json
 // Response

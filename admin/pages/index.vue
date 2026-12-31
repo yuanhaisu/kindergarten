@@ -121,7 +121,7 @@
 
 <script setup lang="ts">
 import { Document, List, Tickets, UserFilled } from '@element-plus/icons-vue'
-import { getTaskStats } from '~/api/tasks'
+import { getTaskPendingCount } from '~/api/tasks'
 import { dashboardStats } from '~/utils/dashboardStats'
 import { matchMenuByPath } from '~/constants/menus'
 import type {
@@ -182,7 +182,7 @@ async function loadNoticeRate() {
 
 async function loadPendingTasks() {
   try {
-    const { pending_count } = await getTaskStats()
+    const { pending_count } = await getTaskPendingCount()
     pendingTasks.value = pending_count ?? '暂无统计'
   } catch {
     pendingTasks.value = '加载失败'

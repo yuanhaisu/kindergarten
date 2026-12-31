@@ -170,6 +170,7 @@ func (h *Handler) RevokeTaskPublicCheckin(c *gin.Context) {
 type taskStatsQuery struct {
 	StartDate string `form:"start_date"`
 	EndDate   string `form:"end_date"`
+	View      string `form:"view"`
 }
 
 func (h *Handler) GetTaskStats(c *gin.Context) {
@@ -180,7 +181,16 @@ func (h *Handler) GetTaskStats(c *gin.Context) {
 	}
 	var q taskStatsQuery
 	_ = c.ShouldBindQuery(&q)
-	data, err := h.taskSvc.GetTaskStats(c.Request.Context(), kgID, q.StartDate, q.EndDate)
+	ctx := c.Request.Context()
+	var data map[string]any
+	var err error
+	if q.View == "pending_count" {
+		var count int64
+		count, err = h.taskSvc.GetTaskPendingCount(ctx, kgID, q.StartDate, q.EndDate)
+		data = map[string]any{"pending_count": count}
+	} else {
+		data, err = h.taskSvc.GetTaskStats(ctx, kgID, q.StartDate, q.EndDate)
+	}
 	if err != nil {
 		switch err.Error() {
 		case "NO_KINDERGARTEN":
