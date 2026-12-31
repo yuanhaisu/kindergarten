@@ -122,20 +122,22 @@ function sortRows(rows) {
     return String(a.start_time || "").localeCompare(String(b.start_time || ""))
   })
 }
-function rowsOf(date) {
-  return sortRows(events.value.filter((event) => event.event_date === date))
-}
-
 const groups = computed(() => {
-  const dates = Array.from(
-    new Set(events.value.map((event) => event.event_date).filter(Boolean))
-  )
+  const rowsByDate = new Map()
+  for (const event of events.value) {
+    const date = event.event_date
+    if (!date) continue
+    const rows = rowsByDate.get(date)
+    if (rows) rows.push(event)
+    else rowsByDate.set(date, [event])
+  }
+  const dates = [...rowsByDate.keys()]
   const upcoming = dates.filter((date) => date >= today.value).sort()
   const past = dates
     .filter((date) => date < today.value)
     .sort((a, b) => b.localeCompare(a))
   const make = (list, isPast) =>
-    list.map((date) => ({ date, isPast, ...dateInfoOf(date), rows: rowsOf(date) }))
+    list.map((date) => ({ date, isPast, ...dateInfoOf(date), rows: sortRows(rowsByDate.get(date)) }))
   return { upcoming: make(upcoming, false), past: make(past, true) }
 })
 
