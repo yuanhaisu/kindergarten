@@ -38,6 +38,8 @@ for part in admin website; do
   echo old > "$KINDERGARTEN_ROOT/$part/releases/old/index.html"
   "$REAL_LN" -s releases/old "$KINDERGARTEN_ROOT/$part/current"
 done
+mkdir "$KINDERGARTEN_ROOT/admin/releases/previous"
+echo previous > "$KINDERGARTEN_ROOT/admin/releases/previous/index.html"
 echo old > "$KINDERGARTEN_ROOT/.current_tag"
 tar -czf "$TEST_TMP/dummy.tar" -C "$KINDERGARTEN_ROOT/admin/releases/old" .
 check="compose run --rm --pull missing --no-deps --entrypoint /app/kindergarten-check-miniapps api"
@@ -46,6 +48,7 @@ for target in prod staging; do
   export FIXTURE_MINIAPP_PROFILE=shared-staging
   if [[ $target == prod ]]; then export FIXTURE_MINIAPP_PROFILE=production; fi
   write_image_record "$KINDERGARTEN_ROOT" "$target" old "$OLD_DIGEST"
+  write_image_record "$KINDERGARTEN_ROOT" "$target" previous "$DIGEST"
   : > "$STUB_LOG"
   export INVALID_DIGEST="$DIGEST"
   run_capture bash "$scripts_dir/deploy.sh" "$target" candidate "$TEST_TMP/dummy.tar" "$DIGEST"
@@ -67,6 +70,16 @@ for target in prod staging; do
   assert_log_contains "files=docker-compose.yml"
   assert_log_absent "ln -sfn"
   assert_log_absent "compose up"
+
+  : > "$STUB_LOG"
+  run_capture bash "$scripts_dir/rollback.sh" "$target" previous
+  assert_rc 1
+  assert_output_contains "cannot verify pre-rollback API image or miniapp configuration"
+  assert_log_contains "$DIGEST $check $target"
+  assert_log_contains "$OLD_DIGEST $check $target"
+  assert_log_absent "compose up"
+  assert_file_content "$KINDERGARTEN_ROOT/.current_tag" old
+  assert_same_dir "$KINDERGARTEN_ROOT/admin/current" "$KINDERGARTEN_ROOT/admin/releases/old"
 
   : > "$STUB_LOG"
   run_capture bash "$scripts_dir/deploy.sh" "$target" candidate "$TEST_TMP/dummy.tar" "$DIGEST"

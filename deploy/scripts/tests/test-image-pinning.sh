@@ -90,6 +90,14 @@ rollback() {
 echo "== rollback: reject missing, corrupt, copied or mismatched records before switching"
 rollback
 [ "$RC" -ne 0 ] || fail "rollback accepted a missing image record"
+mkdir "$KINDERGARTEN_ROOT/admin/releases/earlier"
+echo prior > "$KINDERGARTEN_ROOT/admin/releases/earlier/index.html"
+write_image_record "$KINDERGARTEN_ROOT" staging earlier "$OLD_DIGEST"
+run_capture bash -s -- staging earlier < "$scripts_dir/rollback.sh"
+assert_rc 1
+assert_output_contains 'missing or invalid verified image record'
+assert_file_content "$KINDERGARTEN_ROOT/.current_tag" candidate
+assert_same_dir "$KINDERGARTEN_ROOT/admin/current" "$KINDERGARTEN_ROOT/admin/releases/candidate"
 for line in "prod candidate $DIGEST" "staging stale $DIGEST" "staging candidate latest" \
     "staging candidate $DIGEST"$'\n' "staging candidate $DIGEST"$'\n'"staging candidate $OLD_DIGEST"; do
   printf '%s\n' "$line" > "$KINDERGARTEN_ROOT/.release-images/candidate"
@@ -101,7 +109,10 @@ export DRIFT=legacy
 rollback
 [ "$RC" -ne 0 ] || fail "rollback accepted stale Compose"
 unset DRIFT
-[ ! -s "$STUB_LOG" ] || fail "bad rollback changed site"
+assert_log_absent 'compose up'
+assert_same_dir "$KINDERGARTEN_ROOT/admin/current" "$KINDERGARTEN_ROOT/admin/releases/candidate"
+assert_file_content "$KINDERGARTEN_ROOT/.current_tag" candidate
+: > "$STUB_LOG"
 
 echo "== rollback: use only the historical digest despite stale host values"
 rollback

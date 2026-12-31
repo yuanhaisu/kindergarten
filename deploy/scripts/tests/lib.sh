@@ -119,12 +119,33 @@ make_compose_stub() {
     cat <<'STUB'
 #!/usr/bin/env bash
 if [ ! -t 0 ]; then cat >/dev/null; fi
+printf -v container_id '%064d' 3
+api_state="${STUB_API:-${KINDERGARTEN_ROOT:-.}/.fixture-api-digest}"
 if [[ "$*" == 'compose ps --all --quiet api' ]]; then
   printf '%s\n' "$*" >> "${QUERY_LOG:-/dev/null}"
-  case ${PROJECT_API:-} in
-    running|stopped) echo project-api-id ;;
+  state=${PROJECT_API:-}
+  if [[ -z $state && -f "${KINDERGARTEN_ROOT:-.}/.current_tag" ]]; then state=running; fi
+  case $state in
+    running|stopped) printf '%s\n' "$container_id" ;;
+    multiple) printf '%s\n%064d\n' "$container_id" 4 ;;
     failure) exit 1 ;;
   esac
+  exit 0
+fi
+if [[ "$*" == "container inspect --format {{.State.Running}} {{.Image}} $container_id" ]]; then
+  printf '%s\n' "$*" >> "${QUERY_LOG:-/dev/null}"
+  running=true
+  if [[ ${PROJECT_API:-} == stopped ]]; then running=false; fi
+  digest=${RUNNING_API_DIGEST:-$OLD_DIGEST}
+  if [[ -z ${RUNNING_API_DIGEST:-} && -f $api_state ]]; then read -r digest < "$api_state"; fi
+  # 本机镜像 ID 和仓库清单摘要使用不同值。
+  printf '%s sha256:f%s\n' "$running" "${digest:8}"
+  exit 0
+fi
+if [[ "$*" == 'image inspect --format {{.Id}} registry.invalid/fixture/kindergarten-server@sha256:'* ]]; then
+  printf '%s\n' "$*" >> "${QUERY_LOG:-/dev/null}"
+  digest=${5##*@sha256:}
+  printf 'sha256:f%s\n' "${digest:1}"
   exit 0
 fi
 if [[ "$*" == 'ps --all --filter name=fixture-api --format {{.Names}}' ]]; then
@@ -187,6 +208,9 @@ STUB
 make_ok_compose_stub() {
   make_compose_stub <<'STUB'
 printf 'docker %s digest=%s\n' "$*" "$IMAGE_DIGEST" >> "$STUB_LOG"
+if [[ "$*" == 'compose up -d --pull never --no-build api' ]]; then
+  printf '%s\n' "$IMAGE_DIGEST" > "$api_state"
+fi
 STUB
 }
 

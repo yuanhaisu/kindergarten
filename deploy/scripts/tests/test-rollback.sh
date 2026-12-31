@@ -34,6 +34,7 @@ done
 "$REAL_LN" -s "releases/v-old" "$root/admin/current"
 "$REAL_LN" -s "releases/v-old" "$root/website/current"
 printf 'v-old\n' > "$root/.current_tag"
+write_image_record "$root" staging v-old "$OLD_DIGEST"
 write_image_record "$root" staging "$tag" "$DIGEST"
 
 # 手动回滚不跑迁移，deploy.env 缺失也必须能执行。

@@ -44,6 +44,7 @@ for expected in shared-staging staging production; do
   printf 'live\n' > "$KINDERGARTEN_ROOT/.current_tag"
   for part in admin website; do
     mkdir -p "$KINDERGARTEN_ROOT/$part/releases/live" "$KINDERGARTEN_ROOT/$part/releases/previous"
+    echo live > "$KINDERGARTEN_ROOT/$part/releases/live/index.html"
     echo previous > "$KINDERGARTEN_ROOT/$part/releases/previous/index.html"
     "$REAL_LN" -s releases/live "$KINDERGARTEN_ROOT/$part/current"
   done

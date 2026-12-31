@@ -74,6 +74,12 @@ make_docker_stub() {
   make_compose_stub <<'STUB'
 tag=$(cat "$KINDERGARTEN_ROOT/.current_tag" 2>/dev/null || echo '<none>')
 printf 'docker %s | current_tag=%s | digest=%s\n' "$*" "$tag" "$IMAGE_DIGEST" >> "$STUB_LOG"
+if [[ "$*" == *kindergarten-check-miniapps* && $IMAGE_DIGEST == "$OLD_DIGEST" ]]; then
+  case ${FIXTURE_FAILURE:-} in
+    source-preflight) exit 1 ;;
+    source-marker-changed) printf 'v-operator\n' > "$KINDERGARTEN_ROOT/.current_tag" ;;
+  esac
+fi
 if [[ "$*" == 'compose up -d --pull never --no-build api' ]]; then
   if [[ ${FIXTURE_FAILURE:-} == restore-api && $IMAGE_DIGEST == "$OLD_DIGEST" ]]; then exit 1; fi
   printf '%s\n' "$IMAGE_DIGEST" > "$STUB_API"
@@ -81,6 +87,8 @@ if [[ "$*" == 'compose up -d --pull never --no-build api' ]]; then
     case ${FIXTURE_FAILURE:-} in
       target-up) exit 1 ;; # 容器已替换，Compose 仍可能报错。
       term) kill -TERM "$PPID" ;;
+      source-record-changed)
+        printf 'staging v-old %s\n' "$DIGEST" > "$KINDERGARTEN_ROOT/.release-images/v-old" ;;
     esac
   fi
 fi
@@ -88,7 +96,7 @@ exit 0
 STUB
 }
 
-make_curl_stub() { # ok|target-fail|both-fail
+make_curl_stub() { # ok|target-fail|both-fail|target-only
   local mode=$1
   cat > "$STUB_DIR/curl" <<STUB
 #!/usr/bin/env bash
@@ -100,7 +108,8 @@ printf 'curl %s | current_tag=%s | digest=%s | admin=%s | website=%s\n' "\$*" "\
 if [[ \${FIXTURE_FAILURE:-} == foreign-link && \$digest == "\$DIGEST" ]]; then
   ln -sfnT releases/v-operator "\$KINDERGARTEN_ROOT/website/current"
 fi
-[[ "$mode" == ok || ( "$mode" == target-fail && \$digest == "\$OLD_DIGEST" ) ]]
+[[ "$mode" == ok || ( "$mode" == target-fail && \$digest == "\$OLD_DIGEST" ) ||
+    ( "$mode" == target-only && \$digest == "\$DIGEST" ) ]]
 STUB
   chmod +x "$STUB_DIR/curl"
 }
@@ -132,7 +141,7 @@ make_failing_config_stub() {
   write_stub docker <<'STUB'
 #!/usr/bin/env bash
 if [[ "$*" == 'compose --profile * config --format json' ]] &&
-    grep -q kindergarten-check-miniapps "$STUB_LOG"; then
+    grep -Fq " -> $KINDERGARTEN_ROOT/admin/current" "$STUB_LOG"; then
   "${0}-ok" "$@" || exit 1
   exit 1 # stdout 是有效 Compose JSON，但命令退出码仍需检查。
 fi
@@ -257,21 +266,94 @@ assert_original_release
 assert_log_absent 'compose up'
 assert_log_absent 'curl -fsS'
 
-echo "== rollback: 无初始标记或 admin 链接时恢复原来的缺省状态"
+echo "== rollback: 无初始标记或 admin 链接时拒绝切换"
 setup_failure_case
 rm -- "$CASE_ROOT/.current_tag" "$CASE_ROOT/admin/current"
 run_capture env FIXTURE_FAILURE=website bash "$rollback_script" staging "$tag"
 assert_rc 1
-assert_output_contains 'restored pre-rollback release <unrecorded>'
+assert_output_contains 'missing or invalid current release marker'
 [[ ! -e $CASE_ROOT/.current_tag && ! -L $CASE_ROOT/.current_tag ]] || fail 'unexpected marker'
 [[ ! -e $CASE_ROOT/admin/current && ! -L $CASE_ROOT/admin/current ]] || fail 'unexpected admin link'
 assert_same_dir "$CASE_ROOT/website/current" "$CASE_ROOT/website/releases/v-old"
 assert_file_content "$STUB_API" "$OLD_DIGEST"
+assert_log_absent 'mv '
 assert_log_absent 'compose up'
+
+echo "== rollback: 拒绝无法核实的源版本、镜像和入口"
+for failure in malformed-marker trailing-marker missing-record duplicate-record missing-admin \
+    wrong-admin missing-admin-index missing-website broken-website missing-website-index \
+    wrong-api missing-api multiple-api stopped-api source-preflight source-marker-changed; do
+  setup_failure_case
+  unset PROJECT_API
+  case $failure in
+    malformed-marker) printf '../v-old\n' > "$CASE_ROOT/.current_tag" ;;
+    trailing-marker) printf 'v-old\n\n' > "$CASE_ROOT/.current_tag" ;;
+    missing-record) rm -- "$CASE_ROOT/.release-images/v-old" ;;
+    duplicate-record) printf 'staging v-old %s\n' "$OLD_DIGEST" >> "$CASE_ROOT/.release-images/v-old" ;;
+    missing-admin) rm -- "$CASE_ROOT/admin/current" ;;
+    wrong-admin) "$REAL_LN" -sfnT "releases/$tag" "$CASE_ROOT/admin/current" ;;
+    missing-admin-index) rm -- "$CASE_ROOT/admin/current/index.html" ;;
+    missing-website) rm -- "$CASE_ROOT/website/current" ;;
+    broken-website) "$REAL_LN" -sfnT releases/missing "$CASE_ROOT/website/current" ;;
+    missing-website-index) : > "$CASE_ROOT/website/current/index.html" ;;
+    wrong-api) printf '%s\n' "$DIGEST" > "$STUB_API" ;;
+    missing-api) export PROJECT_API=missing ;;
+    multiple-api) export PROJECT_API=multiple ;;
+    stopped-api) export PROJECT_API=stopped ;;
+  esac
+  before_api=$(cat "$STUB_API")
+  before_marker=$(cat "$CASE_ROOT/.current_tag")
+  before_admin=$(readlink "$CASE_ROOT/admin/current" || true)
+  before_website=$(readlink "$CASE_ROOT/website/current" || true)
+  run_capture env FIXTURE_FAILURE="$failure" bash "$rollback_script" staging "$tag"
+  [[ $RC == 1 ]] || fail "$failure should reject the rollback before switching: $OUTPUT"
+  assert_log_absent 'mv '
+  assert_log_absent 'compose up'
+  assert_log_absent 'curl '
+  assert_file_content "$STUB_API" "$before_api"
+  if [[ $failure == source-marker-changed ]]; then before_marker=v-operator; fi
+  assert_file_content "$CASE_ROOT/.current_tag" "$before_marker"
+  [[ $(readlink "$CASE_ROOT/admin/current" || true) == "$before_admin" ]] || fail "$failure changed admin/current"
+  [[ $(readlink "$CASE_ROOT/website/current" || true) == "$before_website" ]] || fail "$failure changed website/current"
+  assert_output_absent 'manual recovery required'
+  [[ -z $(find "$CASE_ROOT" -type d -name '.rollback.*' -print) ]] || fail "$failure left staging files"
+done
+unset PROJECT_API
+
+echo "== rollback: 源 API 不就绪时仍可切到就绪的目标 API"
+setup_failure_case target-only
+run_capture bash "$rollback_script" staging "$tag"
+assert_rc 0
+assert_target_statics
+assert_file_content "$CASE_ROOT/.current_tag" "$tag"
+assert_log_absent "curl -fsS http://127.0.0.1:8081/ready | current_tag=v-old | digest=$OLD_DIGEST"
+
+echo "== rollback: 官网独立发版，目标失败时恢复原官网入口"
+setup_failure_case target-fail
+mv -- "$CASE_ROOT/website/releases/v-old" "$CASE_ROOT/website/releases/website-release"
+"$REAL_LN" -sfnT releases/website-release "$CASE_ROOT/website/current"
+run_capture bash "$rollback_script" staging "$tag"
+assert_rc 1
+assert_output_contains "rollback target $tag is not ready"
+assert_file_content "$STUB_API" "$OLD_DIGEST"
+assert_file_content "$CASE_ROOT/.current_tag" v-old
+assert_same_dir "$CASE_ROOT/admin/current" "$CASE_ROOT/admin/releases/v-old"
+assert_same_dir "$CASE_ROOT/website/current" "$CASE_ROOT/website/releases/website-release"
+[[ $(readlink "$CASE_ROOT/website/current") == releases/website-release ]] || fail 'expected original website link text'
+assert_output_contains 'restored pre-rollback release v-old'
+
+echo "== rollback: 目标只有管理端时允许从未发布过的官网"
+setup_failure_case
+rm -- "$CASE_ROOT/website/current" "$CASE_ROOT/website/releases/$tag/index.html"
+rmdir -- "$CASE_ROOT/website/releases/$tag"
+run_capture bash "$rollback_script" staging "$tag"
+assert_rc 0
+assert_file_content "$CASE_ROOT/.current_tag" "$tag"
+[[ ! -e $CASE_ROOT/website/current && ! -L $CASE_ROOT/website/current ]] || fail 'unexpected website link'
+assert_log_absent " -> $CASE_ROOT/website/current"
 
 echo "== rollback: 目标 Compose 配置输出有效但命令失败时保留原 API"
 setup_failure_case
-rm -- "$CASE_ROOT/.release-images/v-old"
 make_failing_config_stub
 run_capture bash -s -- staging "$tag" < "$rollback_script"
 assert_rc 1
@@ -345,10 +427,9 @@ assert_target_statics
 assert_file_content "$STUB_API" "$OLD_DIGEST"
 assert_file_content "$CASE_ROOT/.current_tag" 'v-old'
 
-echo "== rollback: 无可验证的旧镜像时保留目标静态并要求人工恢复"
+echo "== rollback: 切换后旧镜像记录被篡改时保留目标静态并要求人工恢复"
 setup_failure_case target-fail
-rm -- "$CASE_ROOT/.release-images/v-old"
-run_capture bash "$rollback_script" staging "$tag"
+run_capture env FIXTURE_FAILURE=source-record-changed bash "$rollback_script" staging "$tag"
 assert_rc 1
 assert_output_contains 'cannot verify pre-rollback API image'
 assert_output_contains 'isolate traffic, manual recovery required'

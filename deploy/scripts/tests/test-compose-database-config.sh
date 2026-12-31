@@ -13,6 +13,7 @@ export KINDERGARTEN_DEPLOY_ENV="$TEST_TMP/deploy.env" KINDERGARTEN_ROOT="$TEST_T
 write_valid_deploy_env "$KINDERGARTEN_DEPLOY_ENV"
 mkdir -p "$TEST_TMP/admin" "$KINDERGARTEN_ROOT/admin/releases/live" "$KINDERGARTEN_ROOT/admin/releases/previous"
 echo candidate > "$TEST_TMP/admin/index.html"
+echo live > "$KINDERGARTEN_ROOT/admin/releases/live/index.html"
 echo previous > "$KINDERGARTEN_ROOT/admin/releases/previous/index.html"
 tar -czf "$TEST_TMP/admin.tar.gz" -C "$TEST_TMP/admin" .
 write_image_record "$KINDERGARTEN_ROOT" staging live "$OLD_DIGEST"
