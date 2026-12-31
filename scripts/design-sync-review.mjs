@@ -32,6 +32,13 @@ const noticeDigest = '9eb6030035de53aea72136e8d2ab706d30c51793039e5ba29b27f96cae
 const noticePage = 'teacher/23-notice-index';
 const noticeSource = 'teacher/src/pages/notice/index.vue';
 const noticeTest = 'teacher/tests/notice-lifecycle.test.mjs';
+const noticeCreateFile = path.join(root, 'docs/design/history/teacher-dmp-notice-create-review-1231.json');
+const noticeCreateDigest = '02a063530cc7a2cd22e4da1a7fe85a7fe1c9a9d83886e5edc4a267a41abb6897';
+const noticeCreateCommit = '133068a2a0604c0d40155394032019903f5ece10';
+const noticeCreateBaseline = 'cb72e9181a01338a7a38a5a2281adbcaf1fcf87a';
+const noticeCreatePage = 'teacher/03-notice-create';
+const noticeCreateSource = 'teacher/src/pages/notice/create.vue';
+const noticeCreateTest = 'teacher/tests/dedicated-notice-return.test.mjs';
 const sharePages = ['teacher/10-tasks-detail', 'teacher/10a-tasks-create'];
 const shareFiles = ['teacher/src/utils/dedicatedShare.mjs', 'teacher/src/utils/task-share.mjs'];
 
@@ -187,6 +194,34 @@ function verifyNoticeReview(data) {
   return change.current;
 }
 
+function verifyNoticeCreateReview(data) {
+  const { noticeCreateReview: row, review } = data;
+  assert.equal(data.noticeCreateDigest, noticeCreateDigest, '通知新建复核记录已改变');
+  assert.ok(row, '缺少通知新建复核记录');
+  assert.equal(row.status, 'candidate', '通知新建复核仍是候选');
+  assert.equal(row.sourceCommit, noticeCreateCommit, '通知新建修复提交不符');
+  assert.equal(row.baselineCommit, noticeCreateBaseline, '通知新建基线提交不符');
+  assert.equal(row.reviewDigest, reviewDigest, '通知新建逐页复核摘要不符');
+  assert.equal(row.noticeDigest, noticeDigest, '通知新建前序通知详情复核摘要不符');
+  assert.deepEqual(keys(row.pages), [noticeCreatePage], '通知新建复核页面范围有变化');
+  assert.ok(Object.hasOwn(review.pages, noticeCreatePage), '缺少通知新建的上次逐页复核');
+  const change = row.pages[noticeCreatePage];
+  assert.equal(change.source, noticeCreateSource, '通知新建页面来源不符');
+  assert.equal(change.source, review.pages[noticeCreatePage].source, '通知新建与上次页面来源不符');
+  assert.deepEqual(change.before, review.pages[noticeCreatePage].current, '通知新建上次候选指纹不符');
+  assert.notEqual(change.current.sha256, change.before.sha256, '通知新建缺少本次源码变化');
+  assert.notEqual(change.current.depsSha, change.before.depsSha, '通知新建缺少本次依赖指纹变化');
+  assert.ok(Array.isArray(change.modules) && change.modules.length, '缺少通知新建额外依赖清单');
+  assert.deepEqual(data.noticeCreateModules, change.modules, '通知新建额外依赖清单有变化');
+  for (const file of change.modules) {
+    assert.ok(Object.hasOwn(review.support, file), `通知新建额外依赖尚未复核 ${file}`);
+  }
+  assert.ok(change.reason?.trim(), noticeCreatePage);
+  assert.deepEqual(keys(row.inputs), [noticeCreateTest], '通知新建测试输入范围有变化');
+  assert.deepEqual(data.noticeCreateInputs, row.inputs, '通知新建测试输入有变化');
+  return change.current;
+}
+
 function checkTestFile(file) {
   assert.match(file, /^teacher\/tests\/[a-z0-9-]+\.test\.mjs$/);
   assert.ok(fs.lstatSync(path.join(root, file)).isFile(), file);
@@ -223,10 +258,15 @@ export function loadReviewInputs(entries) {
   assert.equal(noticeRecordDigest, noticeDigest, '通知详情复核记录已改变');
   const noticeReview = JSON.parse(fs.readFileSync(noticeFile, 'utf8'));
   const noticeInputs = { [noticeTest]: fingerprint(noticeTest) };
+  const creationDigest = sha256File(noticeCreateFile);
+  assert.equal(creationDigest, noticeCreateDigest, '通知新建复核记录已改变');
+  const noticeCreateReview = JSON.parse(fs.readFileSync(noticeCreateFile, 'utf8'));
+  const noticeCreateInputs = { [noticeCreateTest]: fingerprint(noticeCreateTest) };
   const support = Object.fromEntries(Object.keys(review.support).map(name => [name, fingerprint(name)]));
   const shareConsumers = Object.fromEntries(shareFiles.map(file => [file, []]));
   const current = {};
   let noticeModules;
+  let noticeCreateModules;
   for (const entry of entries) {
     const key = `${entry.surface}/${entry.slug}`;
     assert.ok(!Object.hasOwn(current, key), key);
@@ -235,6 +275,10 @@ export function loadReviewInputs(entries) {
     if (key === noticePage) {
       assert.equal(entry.path, noticeSource, '通知详情清单来源不符');
       noticeModules = modules;
+    }
+    if (key === noticeCreatePage) {
+      assert.equal(entry.path, noticeCreateSource, '通知新建清单来源不符');
+      noticeCreateModules = modules;
     }
     if (Object.hasOwn(review.pages, key)) {
       for (const file of modules) {
@@ -252,6 +296,7 @@ export function loadReviewInputs(entries) {
     previewReview, previewDigest: imageDigest, previewInputs,
     consentReview, consentDigest: agreementDigest, consentInputs,
     noticeReview, noticeDigest: noticeRecordDigest, noticeInputs, noticeModules,
+    noticeCreateReview, noticeCreateDigest: creationDigest, noticeCreateInputs, noticeCreateModules,
   };
 }
 
@@ -271,6 +316,10 @@ export function verifyReview(data) {
   verifyPreviewReview(data, expectedSupport);
   verifyConsentReview(data, expectedSupport);
   const expectedNotice = verifyNoticeReview(data);
+  const pageFollowUps = {
+    [noticePage]: expectedNotice,
+    [noticeCreatePage]: verifyNoticeCreateReview(data),
+  };
   assert.deepEqual(data.support, expectedSupport, '专属包公共代码有变化');
   assert.deepEqual(keys(current), keys(lock.pages), '常规页面清单有变化');
   const changed = [];
@@ -287,7 +336,7 @@ export function verifyReview(data) {
     assert.equal(saved.status, 'accepted', key);
     assert.equal(row.source, saved.source, key);
     assert.deepEqual(row.before, before, `${key} 原始指纹不符`);
-    const expected = key === noticePage ? expectedNotice : (shareReview.pages[key]?.current ?? row.current);
+    const expected = pageFollowUps[key] ?? shareReview.pages[key]?.current ?? row.current;
     assert.deepEqual(next, expected, `${key} 超出本次复核范围`);
     assert.ok(row.reason?.trim(), key);
     checkTestFile(row.evidence);

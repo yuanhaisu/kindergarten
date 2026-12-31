@@ -740,6 +740,15 @@
         "parent/15-album-index": "普通入口保留合法的只读选择。任务入口不沿用相册选择，纯相册家庭不能进入任务。",
         "parent/22-tasks-detail": "当前身份选定在读孩子后再读取目标任务，按实际孩子标读。新入口和断网均撤销上个目标。"
       }
+    },
+    {
+      "version": "teacher-dmp-notice-create-return-1231",
+      "snapshot": "teacher-dmp-notice-create-return-1231",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "teacher/03-notice-create": "专属老师成功提交通知后只从原编辑页返回。重新登录、离开或重开同一路由时，不显示旧提示或退掉新页面。"
+      }
     }
   ]
 }

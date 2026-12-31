@@ -685,3 +685,88 @@ test('dedicated task forwarding review binds both pages and only their sharing d
     });
   }
 });
+
+test('dedicated notice creation review follows the existing detail review', () => {
+  const source = loadReviewInputs(entries);
+  const key = 'teacher/03-notice-create';
+  const file = 'teacher/src/pages/notice/create.vue';
+  const testFile = 'teacher/tests/dedicated-notice-return.test.mjs';
+  verifyReview(source);
+  assert.ok(source.noticeCreateReview, 'missing notice creation follow-up');
+  assert.deepEqual(Object.keys(source.noticeCreateReview.pages), [key]);
+  assert.deepEqual(Object.keys(source.noticeCreateReview.inputs), [testFile]);
+  assert.equal(source.noticeCreateReview.noticeDigest, source.noticeDigest);
+  assert.equal(source.noticeCreateReview.pages[key].source, file);
+  assert.deepEqual(source.noticeCreateReview.pages[key].before, source.review.pages[key].current);
+  assert.deepEqual(source.noticeReview.inputs, source.noticeInputs);
+  assert.ok(staleReasons(entries.find(entry => entry.path === file), source.lock.pages[key]).length > 0);
+});
+
+test('dedicated notice creation review rejects rollbacks and changes outside the follow-up', async (t) => {
+  const source = loadReviewInputs(entries);
+  const key = 'teacher/03-notice-create';
+  const detail = 'teacher/23-notice-index';
+  const other = 'parent/30-kindergartens';
+  const testFile = 'teacher/tests/dedicated-notice-return.test.mjs';
+  const originalTest = 'teacher/tests/notice-lifecycle.test.mjs';
+  const addedModule = 'teacher/src/utils/new-notice-creation-helper.mjs';
+  const changed = '0'.repeat(64);
+  for (const [description, edit, expected] of [
+    ['missing follow-up', d => { delete d.noticeCreateReview; }, /缺少通知新建复核记录/],
+    ['rewritten follow-up', d => { d.noticeCreateDigest = changed; }, /通知新建复核记录已改变/],
+    ['lost page review link', d => { d.noticeCreateReview.reviewDigest = changed; }, /通知新建逐页复核摘要不符/],
+    ['lost preceding detail review link', d => { d.noticeCreateReview.noticeDigest = changed; }, /通知新建前序通知详情复核摘要不符/],
+    ['follow-up promoted', d => { d.noticeCreateReview.status = 'accepted'; }, /通知新建复核仍是候选/],
+    ['wrong fix commit', d => { d.noticeCreateReview.sourceCommit = d.noticeCreateReview.baselineCommit; }, /通知新建修复提交不符/],
+    ['wrong baseline commit', d => { d.noticeCreateReview.baselineCommit = d.noticeCreateReview.sourceCommit; }, /通知新建基线提交不符/],
+    ['missing creation page', d => { delete d.noticeCreateReview.pages[key]; }, /通知新建复核页面范围/],
+    ['extra page in the follow-up', d => { d.noticeCreateReview.pages[detail] = d.noticeCreateReview.pages[key]; }, /通知新建复核页面范围/],
+    ['wrong page source', d => { d.noticeCreateReview.pages[key].source = d.noticeReview.pages[detail].source; }, /通知新建页面来源不符/],
+    ['wrong previous source', d => { d.noticeCreateReview.pages[key].before.sha256 = changed; }, /通知新建上次候选指纹不符/],
+    ['wrong previous dependency fingerprint', d => { d.noticeCreateReview.pages[key].before.depsSha = changed; }, /通知新建上次候选指纹不符/],
+    ['creation source rollback', d => { d.current[key].sha256 = d.review.pages[key].current.sha256; }, /超出本次复核范围/],
+    ['creation fingerprint rollback', d => { d.current[key].depsSha = d.review.pages[key].current.depsSha; }, /超出本次复核范围/],
+    ['creation source changed again', d => { d.current[key].sha256 = changed; }, /超出本次复核范围/],
+    ['creation fingerprint changed again', d => { d.current[key].depsSha = changed; }, /超出本次复核范围/],
+    ['added resolution', d => { d.noticeCreateModules.push(addedModule); }, /通知新建额外依赖清单/],
+    ['unreviewed module in both inputs', d => {
+      d.noticeCreateModules.push(addedModule);
+      d.noticeCreateReview.pages[key].modules.push(addedModule);
+    }, /通知新建额外依赖尚未复核/],
+    ['new page test rollback', d => { delete d.noticeCreateInputs[testFile]; }, /通知新建测试输入有变化/],
+    ['new page test changed', d => { d.noticeCreateInputs[testFile] = changed; }, /通知新建测试输入有变化/],
+    ['extra test in the follow-up', d => { d.noticeCreateReview.inputs[originalTest] = changed; }, /通知新建测试输入范围/],
+    ['historical notice test changed', d => { d.noticeInputs[originalTest] = changed; }, /通知详情测试输入有变化/],
+    ['detail rollback', d => { d.current[detail] = d.review.pages[detail].current; }, /超出本次复核范围/],
+    ['unrelated page changed', d => { d.current[other].sha256 = changed; }, /未登记的变更/],
+  ]) {
+    await t.test(description, () => {
+      const data = structuredClone(source);
+      edit(data);
+      assert.throws(() => verifyReview(data), { name: 'AssertionError', message: expected });
+    });
+  }
+});
+
+test('dedicated notice creation review loads the pinned record and source path', async (t) => {
+  const record = path.join(repoRoot, 'docs/design/history/teacher-dmp-notice-create-review-1231.json');
+  const existsSync = fs.existsSync;
+  const readFileSync = fs.readFileSync;
+  await t.test('the on-disk record is missing', t => {
+    t.mock.method(fs, 'existsSync', file => file !== record && existsSync(file));
+    assert.throws(() => loadReviewInputs(entries), /通知新建复核记录已改变/);
+  });
+  await t.test('the on-disk record is rewritten', t => {
+    t.mock.method(fs, 'readFileSync', (file, options) => {
+      const contents = readFileSync(file, options);
+      return file === record ? contents.replace('"candidate"', '"accepted"') : contents;
+    });
+    assert.throws(() => loadReviewInputs(entries), /通知新建复核记录已改变/);
+  });
+  await t.test('the gallery entry points at a different teacher page', () => {
+    const altered = entries.map(entry => entry.surface === 'teacher' && entry.slug === '03-notice-create'
+      ? { ...entry, path: 'teacher/src/pages/notice/index.vue' }
+      : entry);
+    assert.throws(() => loadReviewInputs(altered), /通知新建清单来源不符/);
+  });
+});
