@@ -248,14 +248,14 @@
     },
     "teacher/21-doctor-calendar": {
       "source": "teacher/src/pages/doctor/calendar.vue",
-      "sha256": "d1bb8b724450dc666638ac5aa8f7fa0541fb47a1277ff996e538317e41b47391",
-      "depsSha": "f0be25cf4d58a3300560e84960c0bb33eace232059b7b6e7af4bcfdbfabe137b",
+      "sha256": "88c99d8549e133aa86172a945f7c8f9ac6f0213ec508f32519e997e337a27df4",
+      "depsSha": "867ee0b2a23a750da20efc5e4498f205913f56aff7b0484758154eee48b4a551",
       "title": "园级事件",
       "tabbar": false,
       "status": "accepted",
-      "reviewedAt": "2026-12-17",
-      "codeCommit": "ca0306fc",
-      "reason": "ca0306fc 复核颜色 Token 替换、页面路由及 R5 源码一致性，双端构建和老师端 288 项通过。共享会话仍待真机"
+      "reviewedAt": "2027-01-01",
+      "codeCommit": "452e4bf3",
+      "reason": "452e4bf3 逐页复核，模板、样式及互动无视觉变化。Chromium 真实组件对照通过排序、失败重试、展开折叠和编辑，老师端 302 项测试及微信构建通过。仅登记常规同步，正式验收另行核对。"
     },
     "teacher/22-kindergartens": {
       "source": "teacher/src/pages/kindergartens/index.vue",
