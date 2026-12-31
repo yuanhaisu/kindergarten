@@ -7,6 +7,8 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" \
         -o /out/kindergarten-server ./cmd/api && \
     CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" \
+        -o /out/kindergarten-check-miniapps ./cmd/checkminiapps && \
+    CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" \
         -o /out/kindergarten-migrate ./cmd/migrate && \
     CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" \
         -o /out/kindergarten-seedbase ./cmd/seedbase && \
@@ -22,6 +24,7 @@ ENV TZ=Asia/Shanghai
 ENV CONFIG_PATH=/etc/kindergarten/app.ini
 WORKDIR /app
 COPY --from=build /out/kindergarten-server /app/kindergarten-server
+COPY --from=build /out/kindergarten-check-miniapps /app/kindergarten-check-miniapps
 COPY --from=build /out/kindergarten-migrate /app/kindergarten-migrate
 COPY --from=build /out/kindergarten-seedbase /app/kindergarten-seedbase
 COPY --from=build /out/kindergarten-platformadmin /app/kindergarten-platformadmin

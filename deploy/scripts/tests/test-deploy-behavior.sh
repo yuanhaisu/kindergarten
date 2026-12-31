@@ -44,6 +44,7 @@ make_root_with_previous() {
   "$REAL_LN" -s "releases/$OLD_TAG" "$root/admin/current"
   "$REAL_LN" -s "releases/$OLD_TAG" "$root/website/current"
   printf '%s\n' "$OLD_TAG" > "$root/.current_tag"
+  write_image_record "$root" staging "$OLD_TAG" "$OLD_DIGEST"
 }
 
 # 用真实 tar 生成假静态包，只替换它与外部命令之间的边界。
@@ -63,20 +64,21 @@ write_deploy_env() {
   export KINDERGARTEN_DEPLOY_ENV="$TEST_TMP/deploy.env"
 }
 
-# docker stub：记录 IMAGE_TAG 与参数；参数精确等于 DOCKER_FAIL_WHEN 时失败，
-# 设了 DOCKER_FAIL_TAG 则只在 IMAGE_TAG 匹配时失败（区分新版本启动与回滚启动）。
+# docker stub：记录 IMAGE_DIGEST 与参数；参数精确等于 DOCKER_FAIL_WHEN 时失败，
+# 设了 DOCKER_FAIL_DIGEST 则只在 IMAGE_DIGEST 匹配时失败（区分新版本启动与回滚启动）。
 write_docker_stub() {
-  cat > "$STUB_DIR/docker" <<'STUB'
-#!/usr/bin/env bash
-printf 'docker tag=%s %s\n' "${IMAGE_TAG:-}" "$*" >> "$STUB_LOG"
+  make_compose_stub <<'STUB'
+printf 'docker digest=%s %s\n' "${IMAGE_DIGEST:-}" "$*" >> "$STUB_LOG"
 if [ -n "${DOCKER_FAIL_WHEN:-}" ] && [ "$*" = "$DOCKER_FAIL_WHEN" ]; then
-  if [ -z "${DOCKER_FAIL_TAG:-}" ] || [ "${IMAGE_TAG:-}" = "$DOCKER_FAIL_TAG" ]; then
+  if [ -z "${DOCKER_FAIL_DIGEST:-}" ] || [ "${IMAGE_DIGEST:-}" = "$DOCKER_FAIL_DIGEST" ]; then
     exit 1
   fi
 fi
+if [[ "$*" == 'compose up -d --pull never --no-build api' ]]; then
+  printf '%s\n' "$IMAGE_DIGEST" > "$api_state"
+fi
 exit 0
 STUB
-  chmod +x "$STUB_DIR/docker"
 }
 
 # curl stub：ok 走成功；fail 模拟连不上 127.0.0.1:8081。
@@ -95,8 +97,8 @@ STUB
 
 # ---- 用例 ------------------------------------------------------------------
 
-# 成功路径：迁移 → seedbase → pull/up api → /ready → 切 admin → 切 website → 写版本标记。
-# 版本标记的写入顺序由失败用例反向锁定：静态切换完成前写 tag 会让「website 包损坏」
+# 成功路径：预检 → 迁移 → seedbase → 启动 api → /ready → 切 admin → 切 website → 写版本标记。
+# 版本标记的写入顺序由失败用例反向锁定：静态切换完成前写 tag 会让「website 链接切换失败」
 # 用例观察到新 tag，从而失败。
 case_success_order() {
   setup_test
@@ -110,18 +112,19 @@ case_success_order() {
   write_deploy_env
   export KINDERGARTEN_ROOT="$root"
 
-  run_capture bash "$scripts_dir/deploy.sh" staging "$TAG" "$admin_tar" "$website_tar"
+  run_capture bash "$scripts_dir/deploy.sh" staging "$TAG" "$admin_tar" "$DIGEST" "$website_tar"
 
   assert_rc 0
   assert_output_contains "deploy ok: staging $TAG"
 
-  assert_before "docker tag=$TAG compose --profile migrate run --rm migrate" \
-    "docker tag=$TAG compose run --rm --entrypoint /app/kindergarten-seedbase api"
-  assert_before "docker tag=$TAG compose run --rm --entrypoint /app/kindergarten-seedbase api" \
-    "docker tag=$TAG compose pull api"
-  assert_before "docker tag=$TAG compose pull api" \
-    "docker tag=$TAG compose up -d api"
-  assert_before "docker tag=$TAG compose up -d api" \
+  assert_before "docker digest=$DIGEST compose run --rm --pull missing --no-deps --entrypoint /app/kindergarten-check-miniapps api staging" \
+    "docker digest=$DIGEST compose --profile migrate run --rm --pull never --entrypoint /app/kindergarten-migrate migrate deploy-up"
+  assert_before "docker digest=$DIGEST compose --profile migrate run --rm --pull never --entrypoint /app/kindergarten-migrate migrate deploy-up" \
+    "docker digest=$DIGEST compose run --rm --pull never seedbase"
+  assert_log_absent "compose pull"
+  assert_before "docker digest=$DIGEST compose run --rm --pull never seedbase" \
+    "docker digest=$DIGEST compose up -d --pull never --no-build api"
+  assert_before "docker digest=$DIGEST compose up -d --pull never --no-build api" \
     "curl -fsS http://127.0.0.1:8081/ready"
   assert_before "curl -fsS http://127.0.0.1:8081/ready" \
     "ln -sfn $root/admin/releases/$TAG $root/admin/current"
@@ -146,19 +149,22 @@ case_api_start_failure() {
   write_deploy_env
   export KINDERGARTEN_ROOT="$root"
   # 只有新 tag 的 `up -d api` 失败；回滚用旧 tag 重启必须成功。
-  export DOCKER_FAIL_WHEN="compose up -d api"
-  export DOCKER_FAIL_TAG="$TAG"
+  export DOCKER_FAIL_WHEN="compose up -d --pull never --no-build api"
+  export DOCKER_FAIL_DIGEST="$DIGEST"
 
-  run_capture bash "$scripts_dir/deploy.sh" staging "$TAG" "$admin_tar" "$website_tar"
+  run_capture bash "$scripts_dir/deploy.sh" staging "$TAG" "$admin_tar" "$DIGEST" "$website_tar"
 
   assert_rc 1
   assert_output_contains "api failed to start"
   assert_output_contains "rollback api -> $OLD_TAG"
-  assert_log_contains "docker tag=$TAG compose up -d api"
-  assert_log_contains "docker tag=$OLD_TAG compose up -d api"
+  assert_log_contains "docker digest=$DIGEST compose up -d --pull never --no-build api"
+  assert_before "docker digest=$OLD_DIGEST compose run --rm --pull missing --no-deps --entrypoint /app/kindergarten-check-miniapps api staging" \
+    "docker digest=$OLD_DIGEST compose up -d --pull never --no-build api"
+  assert_log_contains "docker digest=$OLD_DIGEST compose up -d --pull never --no-build api"
   assert_log_absent "ln -sfn"
 
   assert_file_content "$root/.current_tag" "$OLD_TAG"
+  assert_file_absent "$root/.release-images/$TAG"
   assert_same_dir "$root/admin/current" "$root/admin/releases/$OLD_TAG"
   assert_same_dir "$root/website/current" "$root/website/releases/$OLD_TAG"
 }
@@ -176,23 +182,25 @@ case_ready_timeout() {
   write_deploy_env
   export KINDERGARTEN_ROOT="$root"
 
-  run_capture bash "$scripts_dir/deploy.sh" staging "$TAG" "$admin_tar" "$website_tar"
+  run_capture bash "$scripts_dir/deploy.sh" staging "$TAG" "$admin_tar" "$DIGEST" "$website_tar"
 
   assert_rc 1
   assert_output_contains "api readiness failed"
   assert_output_contains "rollback api -> $OLD_TAG"
-  assert_log_contains "docker tag=$OLD_TAG compose up -d api"
+  assert_log_contains "docker digest=$OLD_DIGEST compose up -d --pull never --no-build api"
   # 确认真的等满了探测窗口，而不是一次失败就回滚。
   assert_log_min_count "curl -fsS http://127.0.0.1:8081/ready" 30
   assert_log_absent "ln -sfn"
 
   assert_file_content "$root/.current_tag" "$OLD_TAG"
+  assert_file_absent "$root/.release-images/$TAG"
   assert_same_dir "$root/admin/current" "$root/admin/releases/$OLD_TAG"
   assert_same_dir "$root/website/current" "$root/website/releases/$OLD_TAG"
 }
 
-# admin 包损坏：API 已 ready，失败在切换静态阶段；恢复旧 symlink 并回滚 API。
-case_corrupt_admin_tar() {
+# 任一静态包损坏，迁移、切换链接和 API 都不应发生。
+case_corrupt_tar() {
+  local part=$1
   setup_test
   write_docker_stub
   write_curl_stub ok
@@ -201,42 +209,52 @@ case_corrupt_admin_tar() {
 
   make_root_with_previous
   make_release_tars
-  printf 'not a gzip stream\n' > "$admin_tar"
+  if [[ $part == admin ]]; then
+    printf 'not a gzip stream\n' > "$admin_tar"
+  else
+    printf 'not a gzip stream\n' > "$website_tar"
+  fi
   write_deploy_env
   export KINDERGARTEN_ROOT="$root"
 
-  run_capture bash "$scripts_dir/deploy.sh" staging "$TAG" "$admin_tar" "$website_tar"
+  run_capture bash "$scripts_dir/deploy.sh" staging "$TAG" "$admin_tar" "$DIGEST" "$website_tar"
 
   assert_rc 1
-  assert_output_contains "static switch failed"
-  assert_output_contains "restoring links and api"
-  # 两个 symlink 都恢复旧版本，API 回滚到上一个 tag。
-  assert_log_contains "ln -sfn $root/admin/releases/$OLD_TAG $root/admin/current"
-  assert_log_contains "ln -sfn $root/website/releases/$OLD_TAG $root/website/current"
-  assert_log_contains "docker tag=$OLD_TAG compose up -d api"
-  assert_log_absent "ln -sfn $root/admin/releases/$TAG $root/admin/current"
-  assert_log_absent "ln -sfn $root/website/releases/$TAG $root/website/current"
+  assert_output_contains "$part extraction failed"
+  assert_log_absent "compose --profile migrate run"
+  assert_log_absent "compose up"
+  assert_log_absent "ln -sfn"
 
   assert_file_content "$root/.current_tag" "$OLD_TAG"
+  assert_file_absent "$root/.release-images/$TAG"
+  assert_file_absent "$root/admin/releases/$TAG"
+  assert_file_absent "$root/website/releases/$TAG"
   assert_same_dir "$root/admin/current" "$root/admin/releases/$OLD_TAG"
   assert_same_dir "$root/website/current" "$root/website/releases/$OLD_TAG"
 }
 
-# website 包损坏：admin 已切到新版本后失败；两个 symlink 都恢复旧版本并回滚 API。
-case_corrupt_website_tar() {
+# website 链接切换失败时，先恢复两个静态入口，再回滚 API。
+case_website_switch_failure() {
   setup_test
   write_docker_stub
   write_curl_stub ok
-  make_ln_stub
   make_sleep_stub
+  export REAL_LN TAG
+  write_stub ln <<'STUB'
+#!/usr/bin/env bash
+printf 'ln %s\n' "$*" >> "$STUB_LOG"
+if [[ $2 == */website/releases/"$TAG" ]]; then
+  exit 1
+fi
+exec "$REAL_LN" "$@"
+STUB
 
   make_root_with_previous
   make_release_tars
-  printf 'not a gzip stream\n' > "$website_tar"
   write_deploy_env
   export KINDERGARTEN_ROOT="$root"
 
-  run_capture bash "$scripts_dir/deploy.sh" staging "$TAG" "$admin_tar" "$website_tar"
+  run_capture bash "$scripts_dir/deploy.sh" staging "$TAG" "$admin_tar" "$DIGEST" "$website_tar"
 
   assert_rc 1
   assert_output_contains "static switch failed"
@@ -245,12 +263,13 @@ case_corrupt_website_tar() {
   assert_log_contains "ln -sfn $root/admin/releases/$TAG $root/admin/current"
   assert_before "ln -sfn $root/admin/releases/$TAG $root/admin/current" \
     "ln -sfn $root/admin/releases/$OLD_TAG $root/admin/current"
-  # website 从未切到新版本，但仍被显式恢复（幂等）。
-  assert_log_absent "ln -sfn $root/website/releases/$TAG $root/website/current"
-  assert_log_contains "ln -sfn $root/website/releases/$OLD_TAG $root/website/current"
-  assert_log_contains "docker tag=$OLD_TAG compose up -d api"
+  assert_before "ln -sfn $root/website/releases/$TAG $root/website/current" \
+    "ln -sfn $root/website/releases/$OLD_TAG $root/website/current"
+  assert_before "ln -sfn $root/website/releases/$OLD_TAG $root/website/current" \
+    "docker digest=$OLD_DIGEST compose up -d --pull never --no-build api"
 
   assert_file_content "$root/.current_tag" "$OLD_TAG"
+  assert_file_absent "$root/.release-images/$TAG"
   assert_same_dir "$root/admin/current" "$root/admin/releases/$OLD_TAG"
   assert_same_dir "$root/website/current" "$root/website/releases/$OLD_TAG"
 }
@@ -267,20 +286,21 @@ case_migrate_failure() {
   make_release_tars
   write_deploy_env
   export KINDERGARTEN_ROOT="$root"
-  export DOCKER_FAIL_WHEN="compose --profile migrate run --rm migrate"
-  export DOCKER_FAIL_TAG="$TAG"
+  export DOCKER_FAIL_WHEN="compose --profile migrate run --rm --pull never --entrypoint /app/kindergarten-migrate migrate deploy-up"
+  export DOCKER_FAIL_DIGEST="$DIGEST"
 
-  run_capture bash "$scripts_dir/deploy.sh" staging "$TAG" "$admin_tar" "$website_tar"
+  run_capture bash "$scripts_dir/deploy.sh" staging "$TAG" "$admin_tar" "$DIGEST" "$website_tar"
 
   assert_rc 1
-  assert_log_contains "docker tag=$TAG compose --profile migrate run --rm migrate"
-  assert_log_absent "kindergarten-seedbase"
+  assert_log_contains "docker digest=$DIGEST compose --profile migrate run --rm --pull never --entrypoint /app/kindergarten-migrate migrate deploy-up"
+  assert_log_absent "seedbase"
   assert_log_absent "compose pull api"
-  assert_log_absent "compose up -d api"
+  assert_log_absent "compose up -d --pull never --no-build api"
   assert_log_absent "ln -sfn"
   assert_log_absent "curl "
 
   assert_file_content "$root/.current_tag" "$OLD_TAG"
+  assert_file_absent "$root/.release-images/$TAG"
   assert_same_dir "$root/admin/current" "$root/admin/releases/$OLD_TAG"
   assert_same_dir "$root/website/current" "$root/website/releases/$OLD_TAG"
 }
@@ -297,20 +317,21 @@ case_seedbase_failure() {
   make_release_tars
   write_deploy_env
   export KINDERGARTEN_ROOT="$root"
-  export DOCKER_FAIL_WHEN="compose run --rm --entrypoint /app/kindergarten-seedbase api"
-  export DOCKER_FAIL_TAG="$TAG"
+  export DOCKER_FAIL_WHEN="compose run --rm --pull never seedbase"
+  export DOCKER_FAIL_DIGEST="$DIGEST"
 
-  run_capture bash "$scripts_dir/deploy.sh" staging "$TAG" "$admin_tar" "$website_tar"
+  run_capture bash "$scripts_dir/deploy.sh" staging "$TAG" "$admin_tar" "$DIGEST" "$website_tar"
 
   assert_rc 1
-  assert_log_contains "docker tag=$TAG compose --profile migrate run --rm migrate"
-  assert_log_contains "docker tag=$TAG compose run --rm --entrypoint /app/kindergarten-seedbase api"
+  assert_log_contains "docker digest=$DIGEST compose --profile migrate run --rm --pull never --entrypoint /app/kindergarten-migrate migrate deploy-up"
+  assert_log_contains "docker digest=$DIGEST compose run --rm --pull never seedbase"
   assert_log_absent "compose pull api"
-  assert_log_absent "compose up -d api"
+  assert_log_absent "compose up -d --pull never --no-build api"
   assert_log_absent "ln -sfn"
   assert_log_absent "curl "
 
   assert_file_content "$root/.current_tag" "$OLD_TAG"
+  assert_file_absent "$root/.release-images/$TAG"
   assert_same_dir "$root/admin/current" "$root/admin/releases/$OLD_TAG"
   assert_same_dir "$root/website/current" "$root/website/releases/$OLD_TAG"
 }
@@ -330,17 +351,22 @@ case_first_deploy_ready_failure() {
   write_deploy_env
   export KINDERGARTEN_ROOT="$root"
 
-  run_capture bash "$scripts_dir/deploy.sh" staging "$TAG" "$admin_tar" "$website_tar"
+  run_capture bash "$scripts_dir/deploy.sh" staging "$TAG" "$admin_tar" "$DIGEST" "$website_tar"
 
   assert_rc 1
-  assert_output_contains "no previous tag recorded; leaving api as-is"
+  assert_output_contains "no previous tag recorded; first API stopped"
+  local first_id
+  printf -v first_id '%064d' 3
+  assert_log_contains "container stop $first_id"
+  assert_file_content "$root/.fixture-api-digest.status" exited
   # 不假装回滚成功：不得出现回滚提示，也不得再用任何旧 tag 启动 API。
   assert_output_absent "rollback api ->"
-  assert_log_contains "docker tag=$TAG compose up -d api"
-  assert_log_absent "docker tag=$OLD_TAG compose up -d api"
+  assert_log_contains "docker digest=$DIGEST compose up -d --no-recreate --pull never --no-build api"
+  assert_log_absent "docker digest=$OLD_DIGEST compose up -d --pull never --no-build api"
   assert_log_absent "ln -sfn"
 
   assert_file_absent "$root/.current_tag"
+  assert_file_absent "$root/.release-images/$TAG"
   assert_file_absent "$root/admin/current"
   assert_file_absent "$root/website/current"
 }
@@ -362,8 +388,9 @@ run_case() {
 run_case "success-order" case_success_order
 run_case "api-start-failure" case_api_start_failure
 run_case "ready-timeout" case_ready_timeout
-run_case "corrupt-admin-tar" case_corrupt_admin_tar
-run_case "corrupt-website-tar" case_corrupt_website_tar
+run_case "corrupt-admin-tar" case_corrupt_tar admin
+run_case "corrupt-website-tar" case_corrupt_tar website
+run_case "website-switch-failure" case_website_switch_failure
 run_case "migrate-failure" case_migrate_failure
 run_case "seedbase-failure" case_seedbase_failure
 run_case "first-deploy-ready-failure" case_first_deploy_ready_failure

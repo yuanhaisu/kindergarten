@@ -12,7 +12,7 @@ scripts_dir=$(cd "$here/.." && pwd)
 . "$here/lib.sh"
 
 setup_test
-make_ok_stub docker
+make_ok_compose_stub
 make_ok_stub curl
 make_ln_stub
 make_sleep_stub
@@ -29,6 +29,7 @@ echo old-website > "$root/website/releases/v-old/index.html"
 "$REAL_LN" -s "releases/v-old" "$root/admin/current"
 "$REAL_LN" -s "releases/v-old" "$root/website/current"
 printf 'v-old\n' > "$root/.current_tag"
+write_image_record "$root" staging v-old "$OLD_DIGEST"
 
 mkdir -p "$TEST_TMP/admin-src" "$TEST_TMP/website-src"
 echo new-admin > "$TEST_TMP/admin-src/index.html"
@@ -45,7 +46,7 @@ write_env() { printf '%s\n' "$@" > "$KINDERGARTEN_DEPLOY_ENV"; }
 assert_dsn_rejected() { # label
   local label=$1
   : > "$STUB_LOG"
-  run_capture bash "$scripts_dir/deploy.sh" staging "$tag" "$admin_tar" "$website_tar"
+  run_capture bash "$scripts_dir/deploy.sh" staging "$tag" "$admin_tar" "$DIGEST" "$website_tar"
   assert_rc 2
   assert_output_contains "单引号"
   assert_output_contains "&"
@@ -57,7 +58,7 @@ assert_dsn_rejected() { # label
 #    文件都不存在时，引号问题不是原因。
 export KINDERGARTEN_DEPLOY_ENV="$TEST_TMP/missing-deploy.env"
 : > "$STUB_LOG"
-run_capture bash "$scripts_dir/deploy.sh" staging "$tag" "$admin_tar" "$website_tar"
+run_capture bash "$scripts_dir/deploy.sh" staging "$tag" "$admin_tar" "$DIGEST" "$website_tar"
 assert_rc 2
 assert_output_contains "deploy env file not found: $TEST_TMP/missing-deploy.env"
 assert_output_absent "单引号"
@@ -92,7 +93,7 @@ export KINDERGARTEN_DEPLOY_ENV="$TEST_TMP/missing-deploy.env"
 run_capture bash "$scripts_dir/rollback.sh" staging v-old
 assert_rc 0
 assert_output_contains "rollback ok: staging v-old"
-assert_log_contains "compose up -d api"
+assert_log_contains "compose up -d --pull never --no-build api"
 assert_file_content "$root/.current_tag" "v-old"
 echo "ok: rollback with missing deploy env"
 
@@ -100,12 +101,12 @@ echo "ok: rollback with missing deploy env"
 export KINDERGARTEN_DEPLOY_ENV="$TEST_TMP/deploy.env"
 write_valid_deploy_env "$KINDERGARTEN_DEPLOY_ENV" "DEPLOY_TEST_MARKER=1"
 : > "$STUB_LOG"
-run_capture bash "$scripts_dir/deploy.sh" staging "$tag" "$admin_tar" "$website_tar"
+run_capture bash "$scripts_dir/deploy.sh" staging "$tag" "$admin_tar" "$DIGEST" "$website_tar"
 assert_rc 0
 assert_output_contains "deploy ok: staging $tag"
-assert_log_contains "compose --profile migrate run --rm migrate"
-assert_log_contains "compose run --rm --entrypoint /app/kindergarten-seedbase api"
-assert_log_contains "compose up -d api"
+assert_log_contains "compose --profile migrate run --rm --pull never --entrypoint /app/kindergarten-migrate migrate deploy-up"
+assert_log_contains "compose run --rm --pull never seedbase"
+assert_log_contains "compose up -d --pull never --no-build api"
 assert_file_content "$root/.current_tag" "$tag"
 assert_same_dir "$root/admin/current" "$root/admin/releases/$tag"
 assert_same_dir "$root/website/current" "$root/website/releases/$tag"

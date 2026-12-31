@@ -1,0 +1,18 @@
+# 仅专属预发叠加到 docker-compose.staging.yml。共享预发不得挂载这些目录。
+services:
+  api:
+    environment:
+      KINDERGARTEN_MINIAPP_PROFILE: staging
+    volumes:
+      - type: bind
+        source: /etc/kindergarten/staging/credentials
+        target: /run/kindergarten/credentials
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /etc/kindergarten/staging/releases
+        target: /run/kindergarten/releases
+        read_only: true
+        bind:
+          create_host_path: false

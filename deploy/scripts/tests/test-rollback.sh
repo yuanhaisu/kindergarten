@@ -11,10 +11,16 @@ scripts_dir=$(cd "$here/.." && pwd)
 . "$here/lib.sh"
 
 setup_test
-make_ok_stub docker
+make_ok_compose_stub
 make_ok_stub curl
-make_ln_stub
 make_sleep_stub
+REAL_MV=$(command -v mv)
+export REAL_MV
+write_stub mv <<'STUB'
+#!/usr/bin/env bash
+printf 'mv -> %s\n' "${@: -1}" >> "$STUB_LOG"
+exec "$REAL_MV" "$@"
+STUB
 
 root="$TEST_TMP/root"
 tag="v2026.11.16-t73"
@@ -28,6 +34,8 @@ done
 "$REAL_LN" -s "releases/v-old" "$root/admin/current"
 "$REAL_LN" -s "releases/v-old" "$root/website/current"
 printf 'v-old\n' > "$root/.current_tag"
+write_image_record "$root" staging v-old "$OLD_DIGEST"
+write_image_record "$root" staging "$tag" "$DIGEST"
 
 # 手动回滚不跑迁移，deploy.env 缺失也必须能执行。
 export KINDERGARTEN_ROOT="$root"
@@ -38,11 +46,10 @@ run_capture bash "$scripts_dir/rollback.sh" staging "$tag"
 assert_rc 0
 assert_output_contains "rollback ok: staging $tag"
 
-assert_before "ln -sfn $root/admin/releases/$tag $root/admin/current" \
-  "ln -sfn $root/website/releases/$tag $root/website/current"
-assert_before "ln -sfn $root/website/releases/$tag $root/website/current" "compose pull api"
-assert_before "compose pull api" "compose up -d api"
-assert_before "compose up -d api" "curl -fsS http://127.0.0.1:8081/ready"
+assert_before "mv -> $root/admin/current" "mv -> $root/website/current"
+assert_before "mv -> $root/website/current" "compose up -d --pull never --no-build api"
+assert_log_absent "compose pull"
+assert_before "compose up -d --pull never --no-build api" "curl -fsS http://127.0.0.1:8081/ready"
 
 assert_file_content "$root/.current_tag" "$tag"
 assert_same_dir "$root/admin/current" "$root/admin/releases/$tag"

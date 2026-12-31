@@ -25,7 +25,7 @@
 2. 证书 SAN 覆盖 `api` / `admin` / `test-api` / `test-admin` / `www` / `test-www`（以及 apex）；少一个主机名会让对应的 server block 握手失败。
 3. 两个小程序后台已配置 request / upload / download 合法域名（`api` 与 `test-api`）。
 4. GitHub Environments `staging`、`production` 已配置 Secrets；`production` 已配置 required reviewer。
-5. ECS 已安装 Docker + Compose 插件、Nginx、curl；安全组仅开 80/443，SSH 限管理员 IP。
+5. ECS 已安装 Docker + Compose 插件、Nginx、curl。按[镜像摘要与旧站升级](../../deploy/config/miniapps.md#镜像摘要与旧站升级)核对脚本依赖、主机模板及版本记录。安全组仅开 80/443，SSH 限管理员 IP。
 6. RDS 已创建 `kg_app`（DML）与 `kg_migrate`（DDL）账号；`kg_migrate` 凭据只放在 `deploy.env` 与 GitHub Secrets。
 
 ## 1.0 staging 首次部署（2026-11-15 实际）
@@ -37,9 +37,16 @@
 1. **DNS**：`test-api` / `test-admin` / `test-www` → `<staging-public-ip>`，TTL 600。解析线路必须是「默认」或额外加「境外」，否则 Let's Encrypt 会看到 NXDOMAIN。
 2. **安全组**：A（`sg-np-staging`）开放 80/443，22 限管理员 IP；B（`sg-np-idle`）只开 22。
 3. **安装**：Docker 24 + Compose、Nginx 1.30、acme.sh 3.1.5、jq/curl/git/rsync/httpd-tools。
-4. **配置**：`/etc/kindergarten/staging/app.ini`（0600）。MySQL/Redis 指向 compose 服务名；OSS 用 `<oss-internal-endpoint>` + `<bucket-staging>`；微信 teacher/parent AppID/Secret 填真实值。
-5. **容器**：`docker compose -f docker-compose.yml -f docker-compose.local.yml up -d mysql redis` → `run --rm migrate` → `run --rm --entrypoint /app/kindergarten-seedbase api` → `up -d api`。
-6. **静态包**：解压到 `admin/releases/<tag>`、`website/releases/<tag>`，`current` 指向该 release（当前 `staging-20261115-1`）。
+4. **配置**：`/etc/kindergarten/staging/app.ini`（0600）。MySQL/Redis 指向 compose 服务名。共享与专属预发分别按[双端部署配置](../../deploy/config/miniapps.md)准备。
+5. **首次预发准备**。在全新隔离环境按[双端部署配置](../../deploy/config/miniapps.md)安装主文件和同目录 `.env`。在部署目录的独立 shell 导出本次候选的 `IMAGE_DIGEST` 和 `COMPOSE_FILE`。共享预发选 `docker-compose.yml`，专属预发选 `docker-compose.yml:docker-compose.staging-dedicated.yml`，后者同时写入该实例的 `deploy.env`。不得复用共享站的库、缓存或挂载。
+
+   启动前先按[预发初始化 §7.1](staging-initialization.md)核准全新独立实例的二进制日志策略及应用账号配置。保留日志，使用行模式，只允许本库迁移账号执行受控迁移。不能将新装示例覆盖已有环境。确认本机已备妥 MySQL、Redis 镜像，执行 `docker compose up -d --pull never mysql redis`，等待两者健康。按[预发初始化](staging-initialization.md) §0 定义 `dc`，先做 §7.1–7.3，先创建并核查应用账号的四项 DML，再准备独立迁移账号，核对两份 DSN 和文件选择。核对 API、迁移与种子均指向已推送的同一核准镜像 `ghcr.io/<github-owner>/kindergarten-server@<摘要>`。执行下列预检，仅在本地缺失时按摘要拉取该服务镜像。通过后再执行 §7.4 的配置校验和 `migrate status`。任一步失败均停止。
+
+   ```bash
+   docker compose run --rm --pull missing --no-deps --entrypoint /app/kindergarten-check-miniapps api staging || exit 1
+   ```
+
+6. **部署与核验**。将本次版本、管理端预发包和同一摘要交给 `deploy.sh staging`，由脚本完成预检、迁移、种子、API 就绪检查和管理端切换。核对运行镜像、`.current_tag`、`.release-images/<tag>` 及 `admin/current` 实际指向的 `admin/releases/<tag>`，不要再解压覆盖。官网按[独立流程](website-launch.md)发布。完成下述证书、访问门禁和探针检查后，再按[预发初始化](staging-initialization.md) §1–6 核验服务并初始化测试账号与园所。
 
    > **构建即检查（管理端）**：`npm run generate` 的 `postgenerate` 会自动执行
    > `node scripts/check-admin-static.mjs .output/public`，校验 `index.html`、
@@ -216,52 +223,116 @@ sudo nginx -t && sudo systemctl reload nginx
 
 ```bash
 # 1) 目录
-sudo mkdir -p /opt/kindergarten/{prod,staging}/{admin,website}/releases
-sudo mkdir -p /etc/kindergarten/{prod,staging}
-sudo chown -R deploy:deploy /opt/kindergarten /etc/kindergarten
+# 仅用于新机。先确认工作流 ECS_USER 和所属组，以下以 deploy 为例。
+# 已有目录先审计权限，禁止跨环境递归变更属主。
+sudo install -d -m 0755 -o deploy -g deploy /opt/kindergarten/prod \
+  /opt/kindergarten/prod/{admin,website} /opt/kindergarten/prod/{admin,website}/releases
+sudo install -d -m 0700 -o deploy -g deploy /etc/kindergarten/prod
 
-# 2) 配置：从模板渲染，填入真实密钥
-sudo -u deploy cp deploy/config/app.ini.tmpl /tmp/app.ini
-sudo -u deploy envsubst < /tmp/app.ini > /etc/kindergarten/prod/app.ini
+# 2) 按 deploy/config/miniapps.md 配置 production、release 和专属挂载。
+# 由受控账号在私有目录用 envsubst 渲染 deploy/config/app.ini.tmpl，核对后安装。
 sudo chmod 600 /etc/kindergarten/prod/app.ini
 # deploy.env 至少包含（DSN 必须用单引号包住，否则 source 时 & 会被 shell 当成后台执行）：
 #   MIGRATE_MYSQL_DSN='kg_migrate:***@tcp(<rds-host>:3306)/kindergarten?charset=utf8mb4&parseTime=True&loc=Asia%2FShanghai'
 #   RDS_INSTANCE_ID=rm-***
+# deploy.env 由实际部署账号持有。使用工作流相同的远程身份验证其可读，版本目录可写。
 sudo chmod 600 /etc/kindergarten/prod/deploy.env
+test -r /etc/kindergarten/prod/deploy.env && test -w /opt/kindergarten/prod/admin/releases || exit 1
 
 # 3) Docker Compose
 cd /opt/kindergarten/prod
 # 将 deploy/docker-compose.prod.yml 部署为 docker-compose.yml。
-# .env 里 ACR_REGISTRY=ghcr.io，ACR_NAMESPACE=<github-owner>，IMAGE_TAG 为已批准版本。
-# 手动迁移前按 deploy.sh 的做法从受保护的 deploy.env 导出 MIGRATE_MYSQL_DSN。
+# .env 里 ACR_REGISTRY=ghcr.io，ACR_NAMESPACE=<github-owner>。
+# 在本次独立 shell 中先按 deploy/config/miniapps.md 核对并设置 IMAGE_DIGEST。
+export COMPOSE_FILE=docker-compose.yml
+[[ "${IMAGE_DIGEST:-}" =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1
+export IMAGE_DIGEST
+# 按 §7 定义 checked_migrate 函数，并核对本次变更所需的迁移账号授权。
 
 # 4) Nginx
 sudo envsubst '$DOMAIN' < deploy/nginx/kindergarten.conf.tmpl > /etc/nginx/conf.d/kindergarten.conf
 sudo nginx -t && sudo systemctl reload nginx
 
-# 5) 首次迁移 + 基础种子
+# 5) 首次迁移 + 基础种子。存量库先完成 §1.2 的分段检查与升级。
 cd /opt/kindergarten/prod
-docker compose --profile migrate run --rm migrate
+docker compose run --rm --pull missing --no-deps --entrypoint /app/kindergarten-check-miniapps api prod || exit 1
+checked_migrate prod deploy-up || exit 1
 # 基础数据（幂等；使用 app.ini 里的 DML 账号）
-docker compose run --rm --entrypoint /app/kindergarten-seedbase api
+docker compose run --rm --pull never seedbase || exit 1
 ```
 
-> 镜像内置三个二进制：`kindergarten-server`、`kindergarten-migrate`、`kindergarten-seedbase`。
+> 镜像应包含 API、双端配置预检、迁移和基础种子程序。见[双端部署配置与预检范围](../../deploy/config/miniapps.md)。
 > **不要**用应用启动代替迁移或种子。
+
+## 1.2 一园双端迁移与恢复（00026–00032）
+
+自动部署使用 `deploy-up`。它将迁移连接与同一份 `app.ini` 中的应用连接逐项核对。网络、主机、端口及库名必须明确且相同。`deploy-up` 和 `-verify-target` 要求两份连接都指定用户名，且用户名必须不同，连接参数可不同。该检查在连接前完成，不能证明实际授权。先在受控环境分别核查目标实例、当前库、实际登录身份及角色、分权账号的有效权限和备份。不同别名和端口省略也会被拒绝。禁止为了通过检查改用同一身份。
+
+- 全新空库可按核准镜像直接初始化。只有 Goose 初始记录时还要确认账本结构。核实表、视图、例程和事件的可见性，迁移账号须具备本库 `SELECT`、`CREATE ROUTINE`、`EVENT` 及所需的 `TRIGGER` 权限。首次创建 Goose 账本时，迁移会话的默认存储引擎须为 InnoDB。已有零版账本也须使用 InnoDB。第 17 版会创建两个触发器。遇到二进制日志策略限制会在执行前停止，交给数据库管理员核对引擎和既有权限。不要为通过检查临时放宽全局设置或给应用账号提权。
+- 存量库版本 1 至 31 自动停止。不得在运行旧服务的同时执行手工迁移。所有节点停止旧调度和写入，控制变更窗口内的并发 DDL 和发布。核实快照及独立恢复结果，按[迁移说明](../../server/migrations/README.md)逐段升级。版本 23 的库先按 §1 核实隐私规则和恢复方案，执行 §7 的 `checked_migrate staging legacy-step 24`。检查结构与数据后再单独执行 `checked_migrate staging legacy-step 25`。更早版本须先完成对应迁移的独立升级和核验。
+- 使用 §7 函数时每次只指定实际版本的下一版。`-verify-target` 只接受 `status`、`deploy-up` 和单个 `up-to` 步骤。分步入口核实与制品一致的完整账本、触发器可见权限及账本结构，只允许从 23 至 31 各进一版。缺版、跳步、重复或倒退均停止。`status` 可能初始化账本，须先获准写入元数据。预发从 25 到 26 例如执行 `checked_migrate staging up-to 26`。每一步核实结果并保存脱敏记录。有人工作业和核验待办时保持入口关闭。不得原样复制预发参数操作生产。
+- 已达 32 仍需验证迁移顺序、账本基表与自增键、专属表必需列和关键索引。Goose 账本及 18 张业务表须为 InnoDB 基表，迁移账号须能查看这些表的触发器。范围包括 26 至 32 的目标表，另含 `kindergartens`、`users`、`clients`、`user_identities`、`teacher_invitations` 和 `operation_logs`。可按本库授权或逐表覆盖，任一表权限不足、存在触发器或元数据读取失败均停止。保留迁移 17 为 `task_checkin_revisions` 安装的保护触发器，禁止为通过检查自动删除对象或转换引擎。
+- 按各表迁移定义核对完整唯一键集合，额外的唯一键也会改变冲突更新的目标。检查必要索引的列顺序、可见性、升序和完整列，复核通知历史及媒体来源的查找索引。普通辅助索引可以保留，遵守各迁移对函数索引的限制。对照迁移 13、27 和 30，检查 `users.phone_active`、`dedicated_contacts.active_phone`、`miniapp_notice_dispatches.active_notice_id` 的生成表达式。库名、列名和索引都匹配时，仍要确认在用手机号和排队中的通知进入对应索引。若不同 MySQL 版本返回的表达式格式有差异，先在同版本隔离库中重放迁移并核对实际定义，保持入口关闭。缺少权限、账本异常、结构不符或版本超出制品时停止。保留账本及失败现场，核对部分提交的 DDL 后安排隔离恢复或经审查的向前修复。严禁补写版本制造通过。这些检查不能确认业务数据及每一列的历史属性，下表的人工核验仍然必需。
+
+| 目标版本 | 操作与停止条件 |
+| --- | --- |
+| 26、27 | 升 26 前发现已启用的非共享应用即停止并核实归属。到 26 后暂停建档、导入及身份变更，核实全局登录号唯一索引，用 `dbcheck` 执行[成员冲突预检](../../server/migrations/preflight/dedicated_memberships.sql)。仅当返回一行且 `duplicate_memberships`、`mixed_role_users` 均为零才升 27。迁移 SQL 不会拦截跨角色冲突。 |
+| 28、29 | 暂停配对写入，从 27 的独立备份预演，核实登记名、应用归属和残留表。升 28 后检查应用核验与发行记录。确认版本为 28，暂停绑定、隐私同意及身份调整写入，检查回执与同意表及触发器再升 29。 |
+| 30 | 确认旧调度已停，保留[通知队列与审计](../../backend/api/dedicated-miniapps.md)，不得为旧任务补造投递凭据。 |
+| 31、32 | 评估文件表空间和锁等待，升 31 后核对来源字段、索引及历史空值。升 32 后核对分园资料联合主键，确认所有写入节点均支持新结构，禁止从共享账号回填。 |
+
+中断时保留已提交的结构、数据和审计，核对实际版本及差异，先在隔离副本验证前向修复。不得删表、降级或手改版本。兼容 API 启动时调度会随之启动。重启后复核队列、园所开放状态、文件签发和跨园资料隔离，再恢复业务写入与流量。
+
+### 1.3 旧站首次切换和工作流交接
+
+预发旧卷先按[初始化 §7.1](staging-initialization.md)的只读步骤核对应用账号，不运行创建或轮换命令。按 §7 用候选镜像核实实际 API 身份和四项 DML 后才允许迁移。任一核对失败时保持隔离，由数据库管理员核查旧卷权限和实际配置。
+
+**先决定能否原地升级。** 原版本的构建摘要、同环境成功记录、实际容器镜像、兼容的静态包及预检程序必须能核验。缺少记录按[旧站升级说明](../../deploy/config/miniapps.md#镜像摘要与旧站升级)处理。停机或手工创建的 API 也算已有实例。禁止删除 `.current_tag`、伪造旧摘要，或仅改目录把同一运行环境当新站。
+
+1. **构建与待命**。标签会触发预发作业。需要分段或切换时，在创建标签前确认 `staging` 和 `production` 环境具备本次人工等待条件。保护未生效时停止发版。构建完成后先停在对应环境的审批步骤，保存本次运行、提交、镜像仓库与摘要、管理端制品和配置摘要。在隔离目录核验制品与候选一致。不要预先批准后等待迁移错误。工作流误入部署并报分段升级时，先确认未发生写入，保留失败记录，核实恢复点和下述条件，重试仅使用原运行的失败作业。没有可验证的原制品时重新走构建审批。
+2. **有兼容回退版本**。在维护窗口停止旧服务和调度，保留旧版本及回退记录。按 §1.2 分段前先核实回退版本能在目标结构和当前配置下安全运行。用独立副本试恢复并保存结果，要求新旧摘要均通过预检。生产手工迁移前要另行确认本次 RDS 快照和可恢复性。工作流批准后执行的自动快照不能替代迁移前备份。分段升级核验完成后，按下文“已停 API 的交接”操作，保持原 API 停服。
+3. **旧镜像无法预检或无法回退**。保持原站记录和资源原样，在另一套经批准、独立的主机或虚拟机上按 §1.0 建立无历史部署的目标环境。不得共用原站的库、缓存、队列、对象写入位置、运行凭据目录或活动调度。核实源站停写、调度暂停和已验证的恢复点，在隔离目标恢复本次副本。核对迁移及应用 DSN 均指向新副本，按 §1.2 分段。用隔离的出口和凭据防止演练触达真实用户。正式切换前核实最终一致性、审计、媒体引用、待投递任务、订阅授权和会话失效。未具备独立资源或未批准业务切换时，停在演练阶段。
+4. **确认部署目标**。核对发布环境的 SSH 目标、主机指纹、路径、镜像和配置，再批准相应作业。按 §9 验证版本记录、静态入口、双端和回退路径。预发通过后，生产仍须独立审批、备份和核验。新站没有可自动恢复的旧摘要，初次启动就可能运行调度，必须先确保旧端已停且只有一方能写入。业务流量须另行获准。
+5. **失败处理**。新旧实例保持隔离，先停新调度和写入，保留失败现场。确认没有新写入或外部投递且原站仍满足当前安全规则时，才可按获批的恢复方案在原环境恢复原服务。出现新写入、投递或状态不明时，先核对差异，逐项对账或向前修复，禁止把旧服务接入新库，也禁止自动切回旧库丢弃记录。
+
+#### 已停 API 的交接
+
+正常部署和手工回滚默认要求唯一的源 API 正在运行，镜像与本环境成功记录匹配。源 API 不必通过就绪探测。若按 §1.2 停服，或故障源已停止，只有能核验原站、故障原因和兼容回退路径的维护窗口才可按以下步骤交接。
+
+1. 保持流量、旧调度及其他写入隔离。独占部署目录，核对当前版本、静态入口、两个摘要及备份。用同版本 Docker 与 Compose 在隔离副本演练 `up --no-start --no-deps --force-recreate --pull never --no-build api`，确认可重建旧服务且不会启动。无法确认时停止。
+2. 在该环境的部署目录使用已核准的 Compose 文件组合和原版本 `IMAGE_DIGEST`，运行 `docker compose ps --all --quiet api`。只能有一个完整的容器 ID。用 `docker container inspect --format '{{.State.Status}} {{.Image}}' <容器ID>` 核实状态为 `exited`，或上次受控恢复后尚未启动的 `created`。镜像 ID 须与按原记录摘要查询的本机镜像一致。禁止仅凭名称、短 ID 或标签判断。
+3. 在该环境受限的 `deploy.env` 临时填入 `CONFIRMED_STOPPED_API_ID=<已核实的64位小写十六进制ID>`，只用于本次获批的部署或回滚。不要写入 Compose 的 `.env` 或命令行。脚本仍检查原记录、实际容器与镜像，启动目标前再次核对。新目标必须运行，且镜像和就绪探测均通过。
+4. 无论结果如何，作业结束立即移除临时条目并保留审计。部署和回滚会先创建未启动的候选，记录其完整容器 ID 和镜像 ID，复核后用 `--no-recreate` 启动。版本提交前失败，且仍可确认原版本标记时，脚本先通过 Docker Engine 核实并停止本次候选，再检查 Compose 项目、静态入口及旧镜像，只重建停服的旧 API。若这些检查失败，不覆盖来源不明的服务。需人工处置时，保留在受限临时目录的 `candidate-api` 仅供核对，不能单独作为停止或删除容器的依据。核对容器的新 ID、镜像、停服状态、静态入口及版本记录。未恢复、出现未知变更或发生中断时按 §3 保持隔离并人工处置。重试前重新审批和核实现场，不得沿用旧 ID。
+
+#### 首次启动失败后如何重试
+
+空站首次发布在启动前复核无现存 API，预创建但不启动候选。核实项目中只有一个 `created` 的 API，记录完整容器 ID 和对应的镜像身份，再以 `--no-recreate` 启动。迁移成功后仍可能有启动、就绪、静态切换或版本登记失败。提交前出现失败或捕获中断时，脚本在恢复静态入口前核对未提交状态、唯一容器 ID 和镜像，只停止本次可确认的候选并复查停服，不移除容器。启动后若 Compose 查询失败，仍会经 Docker Engine 直接比对已记录的完整容器 ID 和镜像 ID，能确认时停止该候选。失败现场的 `.release-images/.pending.*/first-api` 仅在部署机受限目录留存，不外发。它是核对线索，不能单独作为删除依据。无法确认、停止失败或进程被强杀时，立即隔离入口，按 §1.3 第 5 步核查并停止写入和调度。
+
+没有旧版可回退。即使容器已停止，重试仍会遇到 `missing current version for existing API container`。先关住业务入口，保留本次失败记录和数据库，不要反复运行部署作业。
+
+1. 在受控记录中留存环境、主机、运行编号、候选版本及镜像摘要、Compose 项目与服务名、容器完整 ID、创建时间、就绪检查失败原因和迁移进度。只留脱敏日志。核对本次启动前的空站检查、当前指向和成功记录，逐一比对项目内 API 和主机同名容器。
+2. 只有能证明该容器由本次失败作业首次创建、没有历史成功站点且未产生未核对的业务写入或投递时，才可按获批的维护操作移除这个确切 ID 的已停候选容器。需要人工停止时，先复核 ID 和镜像摘要。移除前再次核对身份、镜像和停服状态。不删除卷、数据库、缓存、静态目录或版本记录。身份不明、存在其他 API、已有成功记录或缺少空站依据时停止重试，按 §1.3 第 3、5 步隔离、对账。
+3. 修复就绪失败原因，复核配套静态包、应用与迁移目标、备份恢复点以及账本和实际表结构。出现部分迁移时按 §1.2 处理。确认项目和同名 API 均已清空，静态目标未被占用，方可按原审批范围重试失败作业。有同名残留制品时保留现场，走新版本审批。重试后复核就绪、静态入口、成功记录和调度实例唯一性，记录结果后再决定是否开放入口。
 
 ## 2. 日常发布
 
 > 官网（纯静态）可绕过本节的 tag / 全量 release，单独走 [官网发布 Runbook](website-launch.md)；
 > 生产同样经过 `production` 环境人工批准。
 
-1. 核对已合并的目标提交、CI、验收及兼容回退目标。确认 GitHub `production` 环境已配置必需审批人。取得发布授权后才可推送符合 `vYYYY.MM.DD-N` 的标签。
+1. 核对已合并的目标提交、CI、验收及兼容回退目标。标签会自动触发预发，须事先确认 §1.0 和 §1.3 的准备条件。遇分段升级，先按 §1.3 在对应环境等待，完成 §1.2 再批准。生产批准前对生产库单独核对。确认 GitHub `production` 环境已配置必需审批人。取得发布授权后才可推送符合 `vYYYY.MM.DD-N` 的标签。
 2. GitHub Actions `release`：
-   - 构建后端镜像并推送到 `ghcr.io/<github-owner>/kindergarten-server:<tag>`，核对目标环境的镜像来源及拉取权限；
+   - 构建后端镜像并推送到 `ghcr.io/<github-owner>/kindergarten-server:<tag>`。核对构建输出的仓库与摘要、拉取权限。预发与生产使用同一构建摘要。
    - 构建 admin 静态包（官网不随 tag release 发布，见官网发布 Runbook）；
-   - 自动部署 staging；
+   - 进入预发作业。等待分段升级时，先核对同一制品和数据库状态，再按 §1.3 放行。
    - 等待 `production` 环境人工批准；
-   - 生产发布前调用 `snapshot-rds.sh`，确认本次备份任务达到 `Finished`。若实际数据库不支持此脚本，停止发布并先核实备份恢复方案；
-   - 执行迁移与基础种子（`seedbase`）、启动 API 并等 `/ready`、再切 admin symlink（顺序不能反）。
+   - 生产批准前在 RDS 控制台核对 `RDS_INSTANCE_ID` 所属实例的内网端点、端口和库，与应用和迁移连接逐一比对。更换实例或从备份恢复后必须重新核对。`snapshot-rds.sh` 从目标环境的常规文件 `deploy.env` 读取实例标识。缺失、不合法或文件为符号链接时，脚本在调用云服务前停止。登录会话中的同名变量不能补缺。脚本只确认所配实例的本次任务达到 `Finished`，不能证明连接归属。受控记录须关联实例、端点、库、发布版本、备份任务和核对时间，审批至迁移结束冻结配置。实例不一致、缺少依据、配置有变或不支持该脚本时停止发布，先复核恢复方案。
+   - `deploy.sh` 在迁移前将管理端及随附的官网包解到各站点的临时目录。每包根目录都须有部署账号可读且非空的普通文件 `index.html`，不接受符号链接。解包或验证失败时核对制品及构建路径，禁止补空页重试。另须验证站点服务账号有读取权限、静态资源可加载。
+   - 每次预发放行前核实实际应用账号。候选 API 容器的 `staging --verify-database` 只读检查必须先通过。发现错误身份、额外权限或连接失败，停止并按[初始化 §7.1](staging-initialization.md)核对，不得临时借用迁移账号。
+   - 已有站点先核实 `.current_tag`、旧镜像记录与管理端现有入口。旧版预检通过后，写库前还会核对 Compose 项目唯一 API 容器的状态，以及实际镜像 ID 与该摘要对应的本地镜像 ID。默认要求源容器正在运行，已停源须按 §1.3 明确指认。旧站无法提供一致记录或可恢复入口时，维持隔离并按 §1.3 处理。此处不要求故障源先通过就绪探测。
+   - 在 32 版库上重复部署也要核对 00012 的 `clients.app_id` 全局唯一键、00013 的 `user_identities(app_id, open_id)` 和 `user_identities(user_id, app_id)` 两个唯一键及对应主键和字段。名称、完整列序或唯一性不符时，保留账本并先核对现有记录与迁移定义，停止自动发布。
+   - 执行迁移和基础种子（`seedbase`）。等 API 的 `/ready` 和运行镜像 ID 复查均通过后，再将已核验的静态内容移入版本目录、切换链接并登记版本。
+   - 重试前逐环境核对版本记录和静态目录。已有成功记录、`admin/releases/<tag>` 或此次一并发布的 `website/releases/<tag>` 已存在时，即使镜像摘要相同也会在迁移前拒绝覆盖。保留失败现场，核对实际运行版本与恢复点。仅无记录且无上述残留的失败步骤可按原流程重试。已有版本的恢复走 §3，替换静态内容须使用新版本。不同版本可复用核准的镜像摘要。
+   - 自动发布从尝试切换 API 起处理 HUP、INT 和 TERM。写入版本标记前中断时，只移除本次生成的未提交镜像记录，先恢复已开始切换的静态入口，再尝试恢复旧 API。标记与镜像记录均确认为本次提交后中断，保留新版本并人工复核。首次部署没有可回退 API，按 §1.3 优先停止已核实的本次候选，再恢复静态入口。脚本无法保证断电、强杀或并发人工改动下的恢复。遇到这些情况或恢复失败时，保持入口隔离，保留各站点版本、`.pending.*` 和日志，核对 API、静态链接、版本标记、镜像记录和数据库后再处置。
 3. 生产验证：
    ```bash
    curl -fsS https://api.<domain>/ready
@@ -284,6 +355,8 @@ docker compose run --rm --entrypoint /app/kindergarten-seedbase api
 
 ## 3. 回滚
 
+涉及 §1.2 时，回退前关闭专属入口并停调度，保留新表、未结队列与审计。镜像预检只核对配置及挂载。发布前须确认自动及手动回退目标能处理当前专属记录、投递凭据、文件来源和分园资料。不得恢复旧调度、旧签发或全局资料写入路径。已有站点缺少兼容目标时停止自动发布，保持隔离，另行安排有恢复点的前向切换。
+
 **迁移 00024 后禁止回退到旧共享逻辑，00025 后禁止运行未核对照片确认来源的旧 API。** 数据库拒绝 Down 不会阻止旧镜像启动。发布前验证 `.current_tag` 对应镜像及静态包支持当前库结构、v2、逐张确认、逐孩授权和首发人脸限制。`deploy.sh` 会在部分失败路径尝试切回该镜像，未验证目标兼容性，也不保证回退成功。若旧目标不兼容，先隔离业务流量并准备兼容版本，不得依赖自动回退。若首次部署无可用旧版，保持入口关闭并前向修复。
 
 | 层 | 操作 |
@@ -293,7 +366,18 @@ docker compose run --rm --entrypoint /app/kindergarten-seedbase api
 | 数据库 | 迁移只向前。灾备时恢复至新实例，核对快照后发生的撤回和审计记录，验证迁移与权限后再切 DSN |
 | 小程序 | 仅可回退到与当前接口、协议和隐私规则兼容的已验版本，受微信平台能力限制 |
 
-`rollback.sh` 先切管理端静态链接，若有同标签官网目录也会切换，随后拉取并启动 API。切换前核实所有受影响的静态版本，若 API 启动失败，静态链接可能已变更。
+`rollback.sh` 先逐站检查管理端及存在的同标签官网。版本目录须为真实目录，根目录的 `index.html` 须通过与发布时相同的文件检查。任一目录或入口无效时停止，保留两站原链接。独立发布、没有同标签目录的官网维持原版本。
+
+脚本在切换静态链接前读取[该环境当前版本和目标版本的摘要记录](../../deploy/config/miniapps.md#镜像摘要与旧站升级)，按摘要取得镜像并分别预检双端配置。当前管理端入口必须匹配当前版本。涉及官网时也要核对其现有可恢复入口，允许官网采用独立的发布版本。脚本同时核对唯一 API 容器的状态和当前记录对应的镜像 ID。已停故障源必须按 §1.3 明确指认，保留全部兼容性要求。通过后切管理端静态链接，若有同标签官网目录也会切换，随后只用已预检的镜像启动 API。
+
+手工回滚在部署根目录保存本次标记备份，在各站点目录内分别准备新旧链接，随后逐一原子替换。API 就绪、运行镜像 ID 及目标入口复核通过才提交版本标记。切换前先核对**当前版本和目标版本**的镜像记录、配置、静态内容及数据库兼容性。不得降级到仅支持共享应用的镜像。
+
+- 回滚返回非零时保持流量隔离。若目标 API 可能已启动，脚本复核回滚前镜像记录和双端配置，原先运行的 API 恢复后须等待就绪。已明确指认的停服源须恢复原镜像并核对仍停服。之后才依次恢复官网、管理端及版本标记。不参与本次回滚的官网保持原状。发现外部改动、无法确认原镜像或恢复失败时停止，禁止补造记录。即使报告恢复完成，也要分别核对镜像摘要、容器状态、静态入口及版本记录。对已运行的 API 另验 `/ready`。
+- 看到 `manual recovery required` 或进程因断电、强杀中止时，不要直接重跑发布。保存部署根和各站点下的 `.rollback.*`。逐一核对 `previous-tag`、原始记录、现有链接及运行状态。备份 `previous` 是符号链接，相对目标按原站点根目录解释。由维护者核准一个与现有库兼容的完整版本组合，恢复并验证后再解除隔离。脚本不会对数据库执行回退。
+
+部署与手动回滚都会检查本次要切换的 `admin/current` 和 `website/current`。首次部署可缺少管理端入口，首次部署官网包时可缺少官网入口。旧站必须有管理端入口。手动回滚涉及官网时也必须有可恢复的官网入口。现有入口必须是指向有效目录的符号链接。发现实目录、普通文件或损坏链接时先核查现场，禁止直接覆盖。重新部署前还要核实已有管理端入口指向 `.current_tag` 对应的版本目录，避免上次恢复失败后再次自动切回错误的 API。官网可独立发布，版本号不要求与管理端相同。切换后须检查实际指向。
+
+`deploy.sh` 在静态切换或版本登记失败时先恢复本次涉及的静态入口。只有确认入口已恢复到此前的目录或原先的缺省状态，才会尝试切回旧 API。遇到 `manual recovery required` 时立即隔离流量，核实管理端、官网的实际链接与页面内容以及正在运行的 API 摘要，保留日志和原版本目录。此时 `.current_tag` 可能与实际运行状态不一致。按核实过的兼容组合恢复后再验收。
 
 回滚后独立验证 `/health`、`/ready`、5xx 告警、三份正文及未授权照片不可见，再决定是否恢复流量。
 
@@ -332,21 +416,62 @@ docker compose run --rm --entrypoint /app/kindergarten-seedbase api
 
 ## 7. 常用命令
 
+使用 Compose 前，按[双端部署配置](../../deploy/config/miniapps.md)在独立 shell 导出目标环境的 `COMPOSE_FILE` 和经核准的 `IMAGE_DIGEST`。切换环境时重新核对。迁移须先完成审批、备份和同摘要预检。
+
+手工查询状态和执行迁移均使用下方函数。先将同一提交的 `deploy/scripts/deploy.sh` 安装到受控部署账号的 `$HOME/kindergarten-tools/deploy.sh`，核对文件摘要和权限。每台主机使用独立账号目录。进入已核准的单个环境目录后再调用。函数用同版发布脚本检查该环境受保护的 `deploy.env`，在子 shell 中单独载入 DSN，避免项目 `.env` 的旧值或空值使迁移退回应用账号。跨环境、缺失 DSN、文件选择不符时须停止。首次查询状态可能创建 goose 版本表并插入初始记录，须先获准写入元数据。
+
 ```bash
-# staging（当前）
-cd /opt/kindergarten/staging
-docker compose -f docker-compose.yml -f docker-compose.local.yml ps
-docker compose -f docker-compose.yml -f docker-compose.local.yml logs -f --tail=100 api
-curl -s https://test-api.nurtureplanet.cn/ready
+checked_migrate() (
+  set +x
+  set -euo pipefail
+  readonly target=${1:?} digest=${IMAGE_DIGEST:?} files=${COMPOSE_FILE:?}
+  shift
+  [[ $target == prod || $target == staging ]] || exit 2
+  [[ $(pwd -P) == "/opt/kindergarten/$target" && $digest =~ ^sha256:[0-9a-f]{64}$ ]] || exit 2
+  case "$#:$*" in
+    1:status|1:deploy-up|2:up-to\ 2[6-9]|2:up-to\ 3[0-2]) ;;
+    2:legacy-step\ 2[45]) set -- up-to "$2" ;;
+    *) exit 2 ;;
+  esac
+  exec 9< .
+  flock -n 9 || exit 1
+  unset KINDERGARTEN_DEPLOY_ENV KINDERGARTEN_ROOT MIGRATE_MYSQL_DSN
+  readonly config="/etc/kindergarten/$target/deploy.env"
+  [[ -f $config && ! -L $config && $(stat -c '%u:%a' "$config") == "$EUID:600" ]] || exit 2
+  COMPOSE_FILE="$files" DEPLOY_VALIDATE_ONLY=compose bash "$HOME/kindergarten-tools/deploy.sh" "$target" dry-run /nonexistent "$digest" || exit 1
+  unset COMPOSE_FILE
+  set -a
+  . "$config"
+  set +a
+  [[ ${COMPOSE_FILE:-docker-compose.yml} == "$files" && -n ${MIGRATE_MYSQL_DSN:-} ]] || exit 2
+  export COMPOSE_FILE="$files" COMPOSE_PATH_SEPARATOR=: IMAGE_DIGEST="$digest"
+  if [[ $target == staging ]]; then
+    docker compose run --rm --pull never --no-deps \
+      --entrypoint /app/kindergarten-check-miniapps api staging --verify-database </dev/null || exit 1
+  fi
+  docker compose --profile migrate run --rm --pull never --no-deps \
+    --entrypoint /app/kindergarten-migrate migrate -verify-target "$@" </dev/null
+)
+```
 
-# prod（未来）
-cd /opt/kindergarten/prod && docker compose ps
+例如，在审批、备份和镜像预检通过后，在预发目录运行 `checked_migrate staging status`。生产目录只运行经单独审批的 `checked_migrate prod status`。不要直接粘贴两套环境的命令。切换目标须新开 shell。下方各段仅用于对应的单项操作。
+
+```bash
+# 预发
+cd /opt/kindergarten/staging || exit 1
+docker compose ps
+docker compose logs -f --tail=100 api
+curl --noproxy '*' -fsS http://127.0.0.1:8081/ready
+```
+
+```bash
+# 生产
+cd /opt/kindergarten/prod || exit 1
+docker compose ps
 docker compose logs -f --tail=200 api
+```
 
-# 迁移状态 / 执行
-docker compose --profile migrate run --rm --entrypoint /app/kindergarten-migrate migrate status
-docker compose --profile migrate run --rm migrate   # 默认 entrypoint 是 up
-
+```bash
 # 只读核对表结构
 cd /path/to/repo/server
 MYSQL_DSN='<app-dsn>' go run ./cmd/dbcheck task_check_ins
@@ -375,7 +500,7 @@ sudo nginx -t && sudo systemctl reload nginx
 | GitHub Actions 推 GHCR 超时 | 核对构建日志、镜像地址与包写入权限后再重试 |
 | acme.sh 报 NXDOMAIN 但国内能解析 | 检查 A 记录的解析线路是否为「默认/境外」；用 `1.1.1.1` 验证 |
 | acme.sh 连接 CA 超时 | 服务器 IPv6 出口不通；加 `--request-v4`，确认 `ACME_USE_IPV4_REQUESTS=1` |
-| `docker pull` 超时 | Docker Hub 从广州不可达；本地构建后 `docker save` / `ssh docker load`，或配镜像加速 |
+| `docker pull` 超时 | 核对批准的仓库、拉取权限和网络。保留原构建摘要，无法取得同一镜像时停止发布 |
 | `np-staging` 实例到期 | 2026-12-14；提前续费并开自动续费 |
 
 ## 9. 安全清单（每次上线前）

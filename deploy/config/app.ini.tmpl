@@ -1,10 +1,9 @@
-; 部署时由 deploy 脚本用 envsubst 渲染为 /etc/kindergarten/{env}/app.ini（0600）。
+; 由运维离线渲染为 /etc/kindergarten/{env}/app.ini（0600），发布脚本不会重写。
 ; 不要把渲染后的文件提交到仓库；真实值只存在于 GitHub Environment Secrets 与服务器。
 ;
 ; 必填变量：
 ;   CORS_ORIGINS  MYSQL_DSN  REDIS_ADDR  REDIS_PASSWORD  REDIS_DB
-;   JWT_SECRET  JWT_PLATFORM_SECRET  WECHAT_TEACHER_APP_ID  WECHAT_TEACHER_SECRET
-;   WECHAT_PARENT_APP_ID  WECHAT_PARENT_SECRET
+;   JWT_SECRET  JWT_PLATFORM_SECRET
 ;   OSS_ENDPOINT  OSS_ACCESS_KEY_ID  OSS_ACCESS_KEY_SECRET  OSS_BUCKET
 ; 可选：FACE_SECRET_ID  FACE_SECRET_KEY（生产 enabled=false 时不使用）
 
@@ -40,11 +39,19 @@ access_ttl_min  = 15
 refresh_ttl_day = 7
 
 [wechat]
+; 仅共享预发填写以下四项。专属环境不得填写共享 AppID 或密钥。
 teacher_app_id   = ${WECHAT_TEACHER_APP_ID}
 teacher_secret   = ${WECHAT_TEACHER_SECRET}
 parent_app_id    = ${WECHAT_PARENT_APP_ID}
 parent_secret    = ${WECHAT_PARENT_SECRET}
-code_env_version = release
+code_env_version = ${WECHAT_CODE_ENV_VERSION}
+
+[clients]
+; 生产 production + release，专属预发 staging + trial/develop。
+; 两个目录为 API 容器内的只读挂载点。原共享预发保留本节空值。
+environment         = ${CLIENTS_ENVIRONMENT}
+dedicated_directory = `${CLIENTS_DEDICATED_DIRECTORY}`
+release_directory   = `${CLIENTS_RELEASE_DIRECTORY}`
 
 [casbin]
 enable      = true

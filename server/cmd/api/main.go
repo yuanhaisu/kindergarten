@@ -33,7 +33,7 @@ func main() {
 		cfgPath = "configs/app.ini"
 	}
 
-	cfg, err := config.Load(cfgPath)
+	cfg, err := config.LoadForAPI(cfgPath, os.Getenv(config.MiniappProfileEnv))
 	if err != nil {
 		log.Fatalf("failed to load config: %v", err)
 	}
