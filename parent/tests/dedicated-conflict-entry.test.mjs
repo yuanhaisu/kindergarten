@@ -40,7 +40,7 @@ async function conflictResponse() {
 }
 function identity(id, policy = "fixture-policy") {
   return { data: {
-    token: "fixture-access-" + id, refresh_token: "fixture-refresh-" + id,
+    token: "demo-" + id, refresh_token: "next-" + id,
     current_policy_version: policy, user: { id, roles: [{ role: "parent", kindergarten_id: 17 }] }
   } }
 }
@@ -193,9 +193,9 @@ for (const [name, options, destination] of [
     assert.ok(!h.getIdentityConflict())
     assert.deepEqual(h.calls.wx, ["fixture-wx-1", "fixture-wx-2"])
     assert.deepEqual(h.calls.login, h.calls.wx)
-    assert.deepEqual(h.calls.consent, ["fixture-access-33"])
-    assert.deepEqual(h.calls.students, ["fixture-access-33"])
-    assert.deepEqual(h.calls.schools, name === "本园园码" ? ["fixture-access-33"] : [])
+    assert.deepEqual(h.calls.consent, ["demo-33"])
+    assert.deepEqual(h.calls.students, ["demo-33"])
+    assert.deepEqual(h.calls.schools, name === "本园园码" ? ["demo-33"] : [])
     assert.equal(h.parentSession.user.id, 33)
     assert.deepEqual(h.calls.routes, [loginPage, loginPage, destination])
     assert.equal(await h.ensureLogin(), true)
@@ -256,7 +256,7 @@ test("旧入口迟到的 40900 不得拒绝已成功的新入口或污染其身�
   assert.equal(await h.ensureLogin(), true)
   assert.equal(h.parentSession.user.id, 33)
   assert.deepEqual(h.calls.routes, [loginPage, loginPage, "/pages/tasks/detail?id=24"])
-  assert.deepEqual(h.calls.students, ["fixture-access-33"])
+  assert.deepEqual(h.calls.students, ["demo-33"])
   assert.equal(h.calls.login.length, 2)
 })
 
@@ -272,8 +272,8 @@ test("已有家长凭证时收到专属冲突，不能凭旧凭证通过业务�
   await h.show()
   await h.network(false)
   await h.network(true)
-  assert.deepEqual(h.calls.students, ["fixture-access-21"])
-  assert.deepEqual(h.calls.consent, ["fixture-access-21"])
+  assert.deepEqual(h.calls.students, ["demo-21"])
+  assert.deepEqual(h.calls.consent, ["demo-21"])
   assert.equal(h.calls.login.length, 2)
 })
 
@@ -311,14 +311,14 @@ test("协议换版重取微信身份冲突后清除旧状态，新园码必须�
   await h.network(true)
   await h.show()
   assert.equal(h.calls.login.length, 2)
-  assert.deepEqual(h.calls.students, ["fixture-access-21"])
+  assert.deepEqual(h.calls.students, ["demo-21"])
   h.respondWith(async () => identity(33, "updated"))
   await h.show(schoolCode)
   assert.equal(h.calls.login.length, 3)
   assert.equal(session.user.id, 33)
   assert.equal(session.studentId, 133)
-  assert.deepEqual(h.calls.schools, ["fixture-access-33"])
-  assert.deepEqual(h.calls.students, ["fixture-access-21", "fixture-access-33"])
+  assert.deepEqual(h.calls.schools, ["demo-33"])
+  assert.deepEqual(h.calls.students, ["demo-21", "demo-33"])
   assert.equal(h.calls.routes.at(-1), "/pages/index/index")
 })
 
@@ -342,7 +342,7 @@ test("新园码核验不匹配时不能加载名单或返回旧任务", async ()
   h.respondWith(async () => identity(33))
   await h.show({ ...schoolCode, query: { public_code: "abc124" } })
   assert.equal(h.calls.login.length, 2)
-  assert.deepEqual(h.calls.schools, ["fixture-access-33"])
+  assert.deepEqual(h.calls.schools, ["demo-33"])
   assert.deepEqual(h.calls.students, [])
   assert.equal(h.parentSession.consented, false)
   assert.equal(h.calls.routes.at(-1), loginPage)
@@ -400,7 +400,7 @@ test("手机号绑定冲突后失效旧会话，不在复网时自动登录或�
   h.respondWith(async () => identity(33))
   await h.show({ scene: 1007, path: "pages/tasks/detail", query: { id: "39" } })
   assert.equal(h.calls.login.length, 2)
-  assert.deepEqual(h.calls.students, ["fixture-access-33"])
+  assert.deepEqual(h.calls.students, ["demo-33"])
   assert.equal(h.calls.binding.length, 1)
   assert.equal(h.calls.routes.at(-1), "/pages/tasks/detail?id=39")
 })
