@@ -9,7 +9,7 @@
  * 编辑模式复用本页（?mode=edit&id=）：预填来自 19 页写入的列表快照，
  * 拿不到时回退到拉当前孩子列表按 id 查找，不新增详情接口。
  */
-import { computed, ref } from "vue"
+import { computed, readonly, ref } from "vue"
 import { onLoad, onUnload } from "@dcloudio/uni-app"
 import { ensureLogin } from "@/utils/login"
 import { fetchParentHomeOverview } from "@/api/parent-home"
@@ -115,7 +115,8 @@ const draftActive = bindParentDraft(parentSession, onUnload, clearDraft)
 
 function clearDraft() {
   draftExpired.value = true
-  form.value = emptyForm()
+  // 旧原生输入可能在页面撤下后才更新 v-model，空表单不再接收更新。
+  form.value = readonly(emptyForm())
   editing.value = null
   studentId.value = null
   studentName.value = ""
@@ -203,6 +204,7 @@ function onNameBlur() {
 }
 
 function onPhoneInput(e) {
+  if (draftExpired.value) return ""
   const digits = String(e.detail?.value || "").replace(/\D/g, "").slice(0, 11)
   form.value.phone = digits
   return digits
@@ -214,6 +216,7 @@ function onPhoneBlur() {
 }
 
 function onIdInput(e) {
+  if (draftExpired.value) return ""
   const value = String(e.detail?.value || "")
     .replace(/[^0-9xX]/g, "")
     .slice(0, 18)
@@ -242,6 +245,7 @@ function closeRelation() {
 }
 
 function selectRelation(code) {
+  if (draftExpired.value) return
   form.value.relation = code
   sheetOpen.value = false
 }
@@ -256,6 +260,7 @@ function setAuthType(type) {
 }
 
 function onExpireChange(e) {
+  if (draftExpired.value) return
   form.value.expireDate = e.detail?.value || ""
   touched.value.expire = true
 }
@@ -263,15 +268,15 @@ function onExpireChange(e) {
 function pickAvatar() {
   const sid = studentId.value
   if (formLocked.value || uploadingAvatar.value || !draftActive(sid) || (parentSession && avatarPicker)) return
-  const picker = {}
-  avatarPicker = picker
+  const selectionToken = {}
+  avatarPicker = selectionToken
   const options = {
     count: 1,
     sizeType: ["compressed"],
     sourceType: ["album", "camera"],
     success: res => {
       if (!draftActive(sid)) return
-      if (parentSession && (avatarPicker !== picker || formLocked.value || uploadingAvatar.value)) return
+      if (parentSession && (avatarPicker !== selectionToken || formLocked.value || uploadingAvatar.value)) return
       avatarPicker = null
       const path = res.tempFilePaths?.[0] || res.tempFiles?.[0]?.path || ""
       if (!path) return
@@ -280,7 +285,7 @@ function pickAvatar() {
       uploadAvatar(path, sid)
     },
     fail: err => {
-      if (avatarPicker !== picker) return
+      if (avatarPicker !== selectionToken) return
       avatarPicker = null
       if (!parentSession || !draftActive(sid)) return
       const message = String(err?.errMsg || err?.message || "")
