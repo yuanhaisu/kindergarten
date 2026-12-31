@@ -435,24 +435,62 @@ func (s *TimetableService) StartDailySync() {
 // RunDailySyncOnce 对全部开启课表的园所执行一次滚动补齐。
 // 失败显式告警（不静默）：单个园所失败不影响其他园所。
 func (s *TimetableService) RunDailySyncOnce(ctx context.Context) {
-	var kgs []domain.Kindergarten
-	if err := s.db.WithContext(ctx).Find(&kgs).Error; err != nil {
-		log.L(ctx).Error("timetable daily sync: list kindergartens failed", "err", err)
-		return
+	ids, err := s.listDailySyncCandidates(ctx)
+	if err != nil {
+		log.L(ctx).Error("timetable daily sync: list candidates failed", "err", err)
+		// Preserve per-kindergarten processing if the bulk scan fails.
+		if err := s.db.WithContext(ctx).Model(&domain.Kindergarten{}).Pluck("id", &ids).Error; err != nil {
+			log.L(ctx).Error("timetable daily sync: list kindergartens failed", "err", err)
+			return
+		}
 	}
-	for _, kg := range kgs {
-		enabled, err := loadTimetableEnabled(ctx, s.db, kg.ID)
+	for _, id := range ids {
+		// The kindergarten or its switch may have changed since the candidate scan.
+		enabled, err := loadTimetableEnabled(ctx, s.db.Scopes(joinLiveTimetableKindergartens), id)
 		if err != nil {
-			log.L(ctx).Error("timetable daily sync: load switch failed", "kindergarten", kg.ID, "err", err)
+			log.L(ctx).Error("timetable daily sync: load switch failed", "kindergarten", id, "err", err)
 			continue
 		}
 		if !enabled {
 			continue
 		}
-		if _, err := s.SyncKindergarten(ctx, kg.ID); err != nil {
-			log.L(ctx).Error("timetable daily sync failed", "kindergarten", kg.ID, "err", err)
+		if _, err := s.SyncKindergarten(ctx, id); err != nil {
+			log.L(ctx).Error("timetable daily sync failed", "kindergarten", id, "err", err)
 		}
 	}
+}
+
+func (s *TimetableService) listDailySyncCandidates(ctx context.Context) ([]uint64, error) {
+	rows, err := s.db.WithContext(ctx).Model(&domain.KindergartenAppSetting{}).
+		Select("kindergarten_app_settings.kindergarten_id, kindergarten_app_settings.extra_config").
+		Scopes(joinLiveTimetableKindergartens).
+		Order("kindergarten_app_settings.kindergarten_id").
+		Rows()
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	// Parse one setting at a time using the same opt-in semantics as the single-school read.
+	var ids []uint64
+	for rows.Next() {
+		var id uint64
+		var extraConfig string
+		if err := rows.Scan(&id, &extraConfig); err != nil {
+			return nil, err
+		}
+		if parseTimetableEnabled(extraConfig) {
+			ids = append(ids, id)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return ids, nil
+}
+
+func joinLiveTimetableKindergartens(db *gorm.DB) *gorm.DB {
+	return db.Joins("JOIN kindergartens ON kindergartens.id = kindergarten_app_settings.kindergarten_id AND kindergartens.deleted_at IS NULL")
 }
 
 // ── 辅助 ──────────────────────────────────────────────────────────────
