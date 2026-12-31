@@ -100,6 +100,8 @@ pinned_compose() {
     echo "!! Compose must use the verified image, API miniapp profile $miniapp_profile and verified app.ini settings" >&2
     return 1
   fi
+  # Compose 已通过检查。启动命令即使报错，也可能已替换容器。
+  if [[ $1 == up ]]; then api_attempted=true; fi
   docker compose "$@" </dev/null
 }
 
@@ -107,7 +109,16 @@ check_miniapps() {
   pinned_compose "$1" run --rm --pull missing --no-deps --entrypoint /app/kindergarten-check-miniapps api "$env"
 }
 
-if ! valid_tag "$tag" || [[ -L .current_tag ]]; then
+wait_ready() {
+  local tries=$1 attempt
+  for ((attempt = 0; attempt < tries; attempt++)); do
+    curl -fsS "http://127.0.0.1:$port/ready" >/dev/null 2>&1 && return 0
+    sleep 2 || return 1
+  done
+  return 1
+}
+
+if ! valid_tag "$tag" || [[ -L .current_tag || ( -e .current_tag && ! -f .current_tag ) ]]; then
   echo "!! invalid release tag or image history path" >&2
   exit 2
 fi
@@ -145,36 +156,200 @@ done
 # 在首次切换前验证目标镜像认识当前专属配置。旧版或缺失预检入口时保持原状。
 target_digest=$(recorded_digest "$tag")
 check_miniapps "$target_digest"
-pending=$(mktemp .current_tag.XXXXXXXX)
-trap 'rm -f "$pending"' EXIT
-printf '%s\n' "$tag" > "$pending"
+
+api_attempted=false
+switch_started=false
+prev_tag=
+prev_digest=
+declare -A static_stage=()
+pending=$(mktemp -d "$root/.rollback.XXXXXXXX")
+
+original_marker() {
+  if [[ -f $pending/previous-tag ]]; then
+    [[ -f .current_tag && ! -L .current_tag ]] && cmp -s "$pending/previous-tag" .current_tag
+  else
+    [[ ! -e .current_tag && ! -L .current_tag ]]
+  fi
+}
+
+committed_marker() {
+  [[ -f .current_tag && ! -L .current_tag && .current_tag -ef $pending/new-tag ]] &&
+    printf '%s\n' "$tag" | cmp -s - .current_tag
+}
+
+link_target() {
+  # 保留链接目标中可能存在的尾部换行。
+  readlink -n -- "$1" && printf '.'
+}
+
+original_link() {
+  local link=$1 backup=$2 actual saved
+  if [[ -L $backup ]]; then
+    [[ -L $link && -d $link ]] && actual=$(link_target "$link") &&
+      saved=$(link_target "$backup") && [[ $actual == "$saved" ]]
+  else
+    [[ ! -e $link && ! -L $link ]]
+  fi
+}
+
+target_link() {
+  local link=$1 release=$2 actual
+  [[ -L $link && $link -ef $release ]] && actual=$(link_target "$link") &&
+    [[ $actual == "$release." ]]
+}
+
+restore_rollback() {
+  local i part link stage previous_target
+  if ! original_marker && ! committed_marker; then
+    echo "!! .current_tag changed during rollback; refusing to overwrite it" >&2
+    return 1
+  fi
+  for part in "${parts[@]}"; do
+    link="$root/$part/current"
+    if ! original_link "$link" "${static_stage[$part]}/previous" &&
+        ! target_link "$link" "$root/$part/releases/$tag"; then
+      echo "!! $link changed during rollback; refusing to overwrite it" >&2
+      return 1
+    fi
+  done
+
+  # 此时旧静态可兼容两套 API。先恢复回滚前的 API，再恢复依赖它的静态。
+  if [[ $api_attempted == true ]]; then
+    if [[ -z $prev_digest || $(recorded_digest "$prev_tag") != "$prev_digest" ]] ||
+        ! check_miniapps "$prev_digest"; then
+      echo "!! cannot verify pre-rollback API image; refusing to restore it" >&2
+      return 1
+    fi
+    echo "==> restore API ($env $prev_tag)"
+    if ! pinned_compose "$prev_digest" up -d --pull never --no-build api || ! wait_ready 15; then
+      echo "!! pre-rollback API $prev_tag failed to recover" >&2
+      return 1
+    fi
+  fi
+
+  # admin/current 最后恢复，保留发布脚本对半切换状态的检测。
+  for ((i = ${#parts[@]} - 1; i >= 0; i--)); do
+    part=${parts[$i]}
+    link="$root/$part/current"
+    stage=${static_stage[$part]}
+    if original_link "$link" "$stage/previous"; then continue; fi
+    if ! target_link "$link" "$root/$part/releases/$tag"; then
+      echo "!! $link changed during rollback; refusing to overwrite it" >&2
+      return 1
+    fi
+    if [[ -L $stage/previous ]]; then
+      previous_target=$(link_target "$stage/previous") || return 1
+      previous_target=${previous_target%.}
+      if [[ $previous_target != /* ]]; then previous_target="$root/$part/$previous_target"; fi
+      if [[ ! -d $previous_target ]]; then
+        echo "!! pre-rollback static release no longer exists: $previous_target" >&2
+        return 1
+      fi
+      cp -P -- "$stage/previous" "$stage/restore" && mv -T -- "$stage/restore" "$link" || return 1
+    else
+      rm -f -- "$link" || return 1
+    fi
+    original_link "$link" "$stage/previous" || return 1
+  done
+
+  if ! original_marker; then
+    committed_marker || return 1
+    if [[ -f $pending/previous-tag ]]; then
+      cp -p -- "$pending/previous-tag" "$pending/restore-tag" &&
+        mv -T -- "$pending/restore-tag" .current_tag || return 1
+    else
+      rm -f -- .current_tag || return 1
+    fi
+    original_marker || return 1
+  fi
+  echo "==> restored pre-rollback release ${prev_tag:-<unrecorded>}"
+}
+
+cleanup_pending() {
+  local stage
+  for stage in "${static_stage[@]}"; do
+    rm -f -- "$stage/previous" "$stage/next" "$stage/restore" && rmdir -- "$stage" || return 1
+  done
+  rm -f -- "$pending/previous-tag" "$pending/new-tag" "$pending/commit-tag" "$pending/restore-tag" &&
+    rmdir -- "$pending"
+}
+
+finish_rollback() {
+  local result=$?
+  trap - EXIT
+  trap '' HUP INT TERM
+  if [[ $result != 0 && $switch_started == true ]] && ! restore_rollback; then
+    echo "!! rollback recovery failed; isolate traffic, manual recovery required" >&2
+    printf '!! retained recovery files: %s\n' "$pending" "${static_stage[@]}" >&2
+  elif ! cleanup_pending; then
+    echo "!! could not remove rollback staging files: $pending" >&2
+  fi
+  exit "$result"
+}
+
+trap finish_rollback EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+if [[ -f .current_tag ]]; then
+  cp -p -- .current_tag "$pending/previous-tag"
+  prev_tag=$(cat "$pending/previous-tag")
+  if valid_tag "$prev_tag"; then
+    prev_digest=$(recorded_digest "$prev_tag" 2>/dev/null) || prev_digest=
+  else
+    prev_tag=
+  fi
+fi
+printf '%s\n' "$tag" > "$pending/new-tag"
+# 保留同一 inode 的副本，信号或移动报错后仍可分辨本次写入与外部写入。
+ln -T -- "$pending/new-tag" "$pending/commit-tag"
+
+for part in "${parts[@]}"; do
+  link="$root/$part/current"
+  stage=$(mktemp -d "$root/$part/.rollback.XXXXXXXX")
+  static_stage[$part]=$stage
+  if [[ -L $link && -d $link ]]; then
+    cp -P -- "$link" "$stage/previous"
+  elif [[ -e $link || -L $link ]]; then
+    echo "!! invalid static link: $link" >&2
+    exit 1
+  fi
+  ln -sT -- "$root/$part/releases/$tag" "$stage/next"
+done
 
 for part in "${parts[@]}"; do
   echo "==> switch $part ($env $tag)"
   link="$root/$part/current"
   release="$root/$part/releases/$tag"
-  if ! ln -sfn "$release" "$link" || ! [[ -L $link && $link -ef $release ]]; then
-    echo "!! failed to switch $part; refusing API rollback; manual recovery required" >&2
+  stage=${static_stage[$part]}
+  switch_started=true
+  if ! original_link "$link" "$stage/previous" || ! mv -T -- "$stage/next" "$link" ||
+      ! target_link "$link" "$release"; then
+    echo "!! failed to switch $part; refusing API rollback" >&2
     exit 1
   fi
 done
 
 echo "==> rollback api ($env $tag)"
-pinned_compose "$target_digest" up -d --pull never --no-build api
-
-ready=false
-for _ in $(seq 1 30); do
-  if curl -fsS "http://127.0.0.1:$port/ready" >/dev/null 2>&1; then
-    ready=true
-    break
-  fi
-  sleep 2
-done
-
-if [ "$ready" != "true" ]; then
-  echo "!! rollback target $tag is not ready; static links already switched" >&2
+if ! pinned_compose "$target_digest" up -d --pull never --no-build api; then
+  echo "!! rollback target $tag failed to start" >&2
   exit 1
 fi
 
-mv -T "$pending" .current_tag
+if ! wait_ready 30; then
+  echo "!! rollback target $tag is not ready" >&2
+  exit 1
+fi
+
+for part in "${parts[@]}"; do
+  if ! target_link "$root/$part/current" "$root/$part/releases/$tag"; then
+    echo "!! $part static link changed before rollback marker commit" >&2
+    exit 1
+  fi
+done
+if ! original_marker || ! mv -T -- "$pending/commit-tag" .current_tag || ! committed_marker; then
+  echo "!! failed to commit rollback marker" >&2
+  exit 1
+fi
 echo "==> rollback ok: $env $tag"
