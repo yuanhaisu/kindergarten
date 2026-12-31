@@ -758,6 +758,16 @@
       "targets": {
         "teacher/03-notice-create": "专属老师在通知编辑页选图后退出或重开，旧选图结果不再发起上传。原页仍在且会话有效时保留正常选图。"
       }
+    },
+    {
+      "version": "parent-dmp-policy-renewal-0101",
+      "snapshot": "parent-dmp-policy-renewal-0101",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "parent/02-login": "旧会话确认协议换版后至多换码一次，按新身份重读协议和名单。换人不携带原账号的通知、任务和孩子。",
+        "parent/04-consent": "同意后由登录页按凭证版本重新核对。未勾齐不提交，版本仍不一致时不能进入业务页。"
+      }
     }
   ]
 }
