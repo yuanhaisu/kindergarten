@@ -470,6 +470,13 @@ function startEdit() {
 function cancelEdit() {
   editing.value = false
   resetForm()
+  if (!config.dedicated) return
+  requestGuard.invalidateKinds(["media-picker", "upload"])
+  resumeMedia = null
+  if (uploading.value) {
+    uploading.value = false
+    uni.hideLoading()
+  }
 }
 
 async function uploadMedia(path) {

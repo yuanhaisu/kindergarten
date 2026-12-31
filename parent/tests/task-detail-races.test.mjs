@@ -4,6 +4,9 @@ import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { compileScript, parse } from "@vue/compiler-sfc"
+import { compile } from "@vue/compiler-dom"
+import { renderToString } from "@vue/server-renderer"
+import * as vue from "vue"
 import { computed, nextTick, ref } from "vue"
 
 import * as taskRecord from "../src/utils/taskRecord.mjs"
@@ -11,9 +14,15 @@ import * as taskRecord from "../src/utils/taskRecord.mjs"
 const HERE = dirname(fileURLToPath(import.meta.url))
 const DETAIL_FILE = join(HERE, "../src/pages/tasks/detail.vue")
 const { descriptor } = parse(readFileSync(DETAIL_FILE, "utf8"), { filename: DETAIL_FILE })
-const compiledDetail = compileScript(descriptor, { id: "task-detail-race-test" }).content
+const detailScript = compileScript(descriptor, { id: "task-detail-race-test" })
+const compiledDetail = detailScript.content
   .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
   .replace("export default", "return")
+const renderDetail = new Function("Vue", compile(descriptor.template.content, {
+  mode: "function",
+  prefixIdentifiers: true,
+  bindingMetadata: detailScript.bindings
+}).code)(vue)
 
 const recordTask = {
   recognition_ritual: "sticker",
@@ -59,6 +68,11 @@ const taskB = {
   }
 }
 
+const textOnlyTask = {
+  ...taskB,
+  current_checkin: { ...taskB.current_checkin, media_file_id: 0, media_url: "" }
+}
+
 function deferred() {
   let resolve
   let reject
@@ -71,6 +85,38 @@ function deferred() {
 
 const flush = () => new Promise((resolve) => setImmediate(resolve))
 
+async function renderedControls(api) {
+  const controls = new Map()
+  await renderToString(vue.createSSRApp({
+    setup: () => api,
+    render(...args) {
+      function visit(node) {
+        const props = node.props || {}
+        const children = Array.isArray(node.children) ? node.children : [
+          ...(node.children?.default?.() || []),
+          ...(node.children?.bottom?.() || [])
+        ]
+        if (props.onClick || props["onUpdate:modelValue"]) {
+          const label = props["aria-label"] || props.class || children[0]?.children
+          if (typeof label === "string") controls.set(label, props)
+        }
+        children.forEach(visit)
+      }
+      visit(renderDetail(...args))
+      return null
+    }
+  }))
+  return controls
+}
+
+async function clickControl(h, label) {
+  const control = (await renderedControls(h.api)).get(label)
+  assert.ok(control?.onClick, `当前页面没有按钮 ${label}`)
+  assert.ok(!control.disabled, `按钮不可点击 ${label}`)
+  await control.onClick()
+  await flush()
+}
+
 function createDetailHarness(t, {
   initialSid = 1,
   dedicated = false,
@@ -81,6 +127,7 @@ function createDetailHarness(t, {
   markTaskRead = async () => ({}),
   uploadFile = async () => ({ data: {} }),
   checkinTask = async () => ({}),
+  updateCheckin = async () => ({}),
   chooseImage,
   withStudentScope
 } = {}) {
@@ -152,7 +199,7 @@ function createDetailHarness(t, {
     fetchTaskDetail,
     markTaskRead,
     resubmitCheckin,
-    updateCheckin: async () => ({}),
+    updateCheckin,
     withdrawCheckin: async () => ({}),
     withStudentScope: withStudentScope || (async (fetcher) => {
       const scopedSid = getCurrentStudentId()
@@ -173,6 +220,109 @@ function createDetailHarness(t, {
     load: options => loadHandler(options), show: () => showHandler?.(), hide: () => hideHandler?.(), unload: () => unloadHandler?.(),
     changeSession: () => { version++ }, changeSelection: () => { revision++ } }
 }
+
+test("专属任务详情取消修改后，迟到的照片不能进入下一次保存", async t => {
+  const upload = deferred()
+  const uploads = []
+  const writes = []
+  const h = createDetailHarness(t, {
+    dedicated: true,
+    fetchTaskDetail: async () => ({ data: textOnlyTask }),
+    chooseImage: options => options.success({ tempFilePaths: ["canceled.jpg"] }),
+    uploadFile: ({ filePath }) => { uploads.push(filePath); return upload.promise },
+    updateCheckin: async (...args) => { writes.push(args) }
+  })
+  await h.load({ id: textOnlyTask.id })
+  await h.show()
+  await flush()
+
+  await clickControl(h, "修改")
+  await clickControl(h, "添加照片")
+  assert.deepEqual(uploads, ["canceled.jpg"])
+  const duringUpload = await renderedControls(h.api)
+  assert.equal(duringUpload.get("dock-submit").disabled, true)
+  await clickControl(h, "dock-cancel")
+  await clickControl(h, "修改")
+
+  upload.resolve({ data: { id: 99 } })
+  await flush()
+  const afterUpload = await renderedControls(h.api)
+  const input = afterUpload.get("这次任务的记录")
+  assert.equal(input.disabled, false)
+  input["onUpdate:modelValue"]("这次只改文字")
+  await clickControl(h, "dock-submit")
+
+  assert.deepEqual(writes, [[20, { content: "这次只改文字", version: 1 }, 1]])
+  assert.equal(afterUpload.has("media-image"), false)
+})
+
+test("专属任务详情取消修改后，新照片可在旧上传结束前选取并保存", async t => {
+  const canceledUpload = deferred()
+  const newUpload = deferred()
+  const selections = ["canceled.jpg", "new.jpg"]
+  const uploads = []
+  const writes = []
+  const h = createDetailHarness(t, {
+    dedicated: true,
+    fetchTaskDetail: async () => ({ data: textOnlyTask }),
+    chooseImage: options => options.success({ tempFilePaths: [selections.shift()] }),
+    uploadFile: ({ filePath }) => {
+      uploads.push(filePath)
+      return filePath === "canceled.jpg" ? canceledUpload.promise : newUpload.promise
+    },
+    updateCheckin: async (...args) => { writes.push(args) }
+  })
+  await h.load({ id: textOnlyTask.id })
+  await h.show()
+  await flush()
+
+  await clickControl(h, "修改")
+  await clickControl(h, "添加照片")
+  await clickControl(h, "dock-cancel")
+  await clickControl(h, "修改")
+  await clickControl(h, "添加照片")
+  assert.deepEqual(uploads, ["canceled.jpg", "new.jpg"])
+
+  canceledUpload.reject(new Error("上次上传失败"))
+  await flush()
+  assert.deepEqual(h.toasts, [])
+  const duringUpload = await renderedControls(h.api)
+  assert.equal(duringUpload.get("media-image").src, "new.jpg")
+  assert.equal(duringUpload.get("dock-submit").disabled, true)
+  assert.deepEqual(writes, [])
+
+  newUpload.resolve({ data: { id: 100 } })
+  await flush()
+  await clickControl(h, "dock-submit")
+  assert.deepEqual(writes, [[20, { content: "孩子 B 的文字", version: 1, media_file_id: 100 }, 1]])
+})
+
+test("共享任务详情取消修改后仍沿用在途上传行为", async t => {
+  const upload = deferred()
+  const writes = []
+  const h = createDetailHarness(t, {
+    fetchTaskDetail: async () => ({ data: textOnlyTask }),
+    chooseImage: options => options.success({ tempFilePaths: ["shared.jpg"] }),
+    uploadFile: () => upload.promise,
+    updateCheckin: async (...args) => { writes.push(args) }
+  })
+  await h.load({ id: textOnlyTask.id })
+  await h.show()
+  await flush()
+
+  await clickControl(h, "修改")
+  await clickControl(h, "添加照片")
+  await clickControl(h, "dock-cancel")
+  await clickControl(h, "修改")
+  const whileUploading = await renderedControls(h.api)
+  assert.equal(whileUploading.get("添加照片").disabled, true)
+  assert.equal(whileUploading.get("dock-submit").disabled, true)
+
+  upload.resolve({ data: { id: 99 } })
+  await flush()
+  await clickControl(h, "dock-submit")
+  assert.deepEqual(writes, [[20, { content: "孩子 B 的文字", version: 1, media_file_id: 99 }, 1]])
+})
 
 for (const change of ["changeSession", "changeSelection", "hide", "unload"]) {
   test("专属任务详情失效后的旧点击不能重开原生图片预览 " + change, async t => {

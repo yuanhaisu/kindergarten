@@ -10,6 +10,7 @@ import { renderToString } from "@vue/server-renderer"
 import { RELATION_OPTIONS, relationCode, relationLabel } from "../src/utils/relation.js"
 import * as pickup from "../src/utils/pickup.mjs"
 import { todayKey } from "../src/utils/time.js"
+import { bindParentDraft } from "../src/utils/dedicatedDraft.mjs"
 import { parentPageSession } from "./dedicated-fixture.mjs"
 
 const vueBindings = Object.fromEntries(
@@ -77,12 +78,13 @@ const DnaStateBlock = {
 
 function createHarness(t, overrides = {}) {
   let loadHandler
+  let unloadHandler
   let sid = 7
   const calls = []
   const toasts = []
   const navigations = []
   const timers = []
-  let chooseOptions = null
+  const pickers = []
   const previousUni = globalThis.uni
   globalThis.uni = {
     showToast(options) { toasts.push(options) },
@@ -90,7 +92,7 @@ function createHarness(t, overrides = {}) {
     navigateBack(options) { navigations.push(["back", options]) },
     redirectTo(options) { navigations.push(["redirect", options]) },
     hideKeyboard() {},
-    chooseImage(options) { chooseOptions = options }
+    chooseImage(options) { pickers.push(options) }
   }
   t.mock.method(globalThis, "setTimeout", (handler, delay) => {
     timers.push({ handler, delay })
@@ -147,6 +149,9 @@ function createHarness(t, overrides = {}) {
   const bindings = {
     ...vueBindings,
     onLoad(handler) { loadHandler = handler },
+    onUnload(handler) { unloadHandler = handler },
+    bindParentDraft,
+    parentSession: overrides.parentSession ?? null,
     getCurrentPages: () => [{}, {}],
     RELATION_OPTIONS,
     relationCode,
@@ -184,11 +189,14 @@ function createHarness(t, overrides = {}) {
       await loadHandler?.(options)
       await flush()
     },
-    choose: async (path = "wxfile://tmp/pickup.jpg") => {
+    unload: () => unloadHandler?.(),
+    choose: async (path = "wxfile://tmp/pickup.jpg", picker = -1) => {
+      const chooseOptions = pickers.at(picker)
       assert.ok(chooseOptions, "chooseImage must be opened first")
       chooseOptions.success({ tempFilePaths: [path], tempFiles: [{ path }] })
       await flush()
-    }
+    },
+    cancelChoice: () => pickers.at(-1)?.fail?.({ errMsg: "chooseImage:fail cancel" })
   }
 }
 
@@ -412,6 +420,7 @@ function dedicatedEdit(t) {
     return { readAuthorizedPersonSnapshot, clearAuthorizedPersonSnapshot, fetchAllAuthorizedPersons, updateAuthorizedPerson }
   `)(session, requestWithAuth)
   const harness = createHarness(t, {
+    parentSession: session,
     fetchers: {
       ...endpoints,
       getCurrentStudentId: () => session.studentId,
@@ -420,7 +429,7 @@ function dedicatedEdit(t) {
     }
   })
   globalThis.uni.getStorageSync = () => ({ ...person, avatar: "https://media.invalid/stale.jpg" })
-  return { harness, avatar, requests }
+  return { harness, avatar, requests, session, students }
 }
 
 test("专属家长编辑时从当前孩子名单找到授权人，关闭接走权限仍回传原图", async (t) => {
@@ -454,6 +463,205 @@ test("专属家长撤销本次换图后恢复原图，保存时不提交新照�
   const writes = requests.filter(r => r.method === "PUT")
   assert.equal(writes.length, 1)
   assert.equal(writes[0].data.avatar, avatar)
+})
+
+test("专属家长换孩后撤下原头像并忽略迟到的选图结果", async (t) => {
+  const { harness, avatar, requests, session, students } = dedicatedEdit(t)
+  await harness.load({ mode: "edit", id: "12" })
+  assert.ok((await harness.render()).includes(`src="${avatar}"`))
+  harness.api.pickAvatar()
+
+  session.choose(7, students[0])
+  await harness.choose()
+  await harness.api.handleSubmit()
+
+  assert.equal(harness.calls.some(([kind]) => kind === "upload"), false)
+  assert.equal(requests.some(r => r.method === "PUT"), false)
+  assert.doesNotMatch(await harness.render(), /media\.invalid|cdn\.example\.com|合成接送人/)
+  assert.equal(harness.toasts.length, 0)
+})
+
+test("专属家长失去同意状态后丢弃在途头像并阻止旧页面重试", async (t) => {
+  const pending = deferred()
+  const session = parentPageSession()
+  const uploads = []
+  const harness = createHarness(t, {
+    parentSession: session,
+    fetchers: {
+      uploadFile: options => { uploads.push(options); return pending.promise }
+    }
+  })
+  await harness.load()
+  harness.api.pickAvatar()
+  await harness.choose()
+  assert.match(await harness.render(), /wxfile:\/\/tmp\/pickup\.jpg/)
+
+  session.setConsent(false)
+  harness.api.retryAvatar()
+  pending.resolve({ data: { file_url: "https://media.invalid/revoked.jpg" } })
+  await flush()
+
+  assert.equal(uploads.length, 1)
+  assert.doesNotMatch(await harness.render(), /wxfile:|media\.invalid|上传中…/)
+  assert.equal(harness.toasts.length, 0)
+})
+
+test("专属家长提交等待登录时更换身份，旧表单不得发起写入", async (t) => {
+  const login = deferred()
+  const session = parentPageSession()
+  let loginCalls = 0
+  const harness = createHarness(t, {
+    parentSession: session,
+    fetchers: { ensureLogin: () => ++loginCalls === 1 ? Promise.resolve() : login.promise }
+  })
+  await harness.load()
+  fillValidForm(harness.api)
+
+  const saving = harness.api.handleSubmit()
+  session.clear()
+  login.resolve()
+  await saving
+
+  assert.equal(harness.calls.some(([kind]) => kind === "create"), false)
+  assert.equal(harness.toasts.length, 0)
+  assert.equal(harness.timers.length, 0)
+})
+
+test("专属家长提交在途时卸载页面，迟到成功不得提示或安排返回", async (t) => {
+  const pending = deferred()
+  let writes = 0
+  const harness = createHarness(t, {
+    parentSession: parentPageSession(),
+    fetchers: { createAuthorizedPerson: () => { writes += 1; return pending.promise } }
+  })
+  await harness.load()
+  fillValidForm(harness.api)
+
+  const saving = harness.api.handleSubmit()
+  await flush()
+  assert.equal(writes, 1)
+  harness.unload()
+  pending.resolve({ data: { review_status: 0 } })
+  await saving
+
+  assert.equal(harness.toasts.length, 0)
+  assert.equal(harness.timers.length, 0)
+  assert.doesNotMatch(await harness.render(), /陈秀兰|已提交/)
+})
+
+test("专属家长提交成功后换孩，旧页面定时器不得关闭新页面", async (t) => {
+  const { harness, session, students } = dedicatedEdit(t)
+  await harness.load({ mode: "edit", id: "12" })
+  await harness.api.handleSubmit()
+  assert.equal(harness.toasts.at(-1)?.title, "已保存（已通过）")
+  assert.equal(harness.timers.length, 1)
+
+  session.choose(7, students[0])
+  harness.timers[0].handler()
+
+  assert.equal(harness.navigations.length, 0)
+})
+
+test("专属家长等待解析孩子期间换孩，旧页面不再请求概览", async (t) => {
+  const selection = deferred()
+  const students = [{ id: 7 }, { id: 8 }]
+  const session = parentPageSession(students)
+  session.choose(7, students[0])
+  let overviews = 0
+  const harness = createHarness(t, {
+    parentSession: session,
+    fetchers: {
+      resolvePickupStudentId: () => selection.promise,
+      fetchParentHomeOverview: async () => {
+        overviews += 1
+        return { data: { current_student: { id: 8, name: "另一名合成幼儿" } } }
+      }
+    }
+  })
+  await harness.load()
+
+  session.choose(8, students[1])
+  selection.resolve(8)
+  await flush()
+
+  assert.equal(overviews, 0)
+  assert.doesNotMatch(await harness.render(), /另一名合成幼儿/)
+})
+
+test("专属家长切走后，迟到的名单不得回填旧授权人", async (t) => {
+  const pending = deferred()
+  const session = parentPageSession()
+  const harness = createHarness(t, {
+    parentSession: session,
+    fetchers: { fetchAllAuthorizedPersons: () => pending.promise }
+  })
+  await harness.load({ mode: "edit", id: "2" })
+  session.clear()
+  pending.resolve({ list: [{ id: 2, name: "旧合成授权人", avatar: "https://media.invalid/stale.jpg" }] })
+  await flush()
+
+  assert.equal(harness.api.form.value.name, "")
+  assert.equal(harness.api.avatarPreview.value, "")
+  assert.doesNotMatch(await harness.render(), /旧合成授权人|media\.invalid/)
+})
+
+test("专属接送人选图未返回时不能先提交，取消后可以提交", async t => {
+  const h = createHarness(t, { parentSession: parentPageSession() })
+  await h.load()
+  fillValidForm(h.api)
+  h.api.pickAvatar()
+  await h.api.handleSubmit()
+  assert.equal(h.calls.filter(([kind]) => kind === "create").length, 0)
+  h.cancelChoice()
+  await h.api.handleSubmit()
+  assert.equal(h.calls.filter(([kind]) => kind === "create").length, 1)
+})
+
+test("专属家长取消选图后仍可选择头像，已结束的选择回调不得上传", async (t) => {
+  const harness = createHarness(t, { parentSession: parentPageSession() })
+  await harness.load()
+  harness.api.pickAvatar()
+  harness.cancelChoice()
+  harness.api.pickAvatar()
+
+  await harness.choose("wxfile://tmp/cancelled.jpg", 0)
+  await harness.choose("wxfile://tmp/current.jpg")
+
+  assert.deepEqual(harness.calls.filter(([kind]) => kind === "upload").map(([, options]) => options.filePath), [
+    "wxfile://tmp/current.jpg"
+  ])
+  assert.match(await harness.render(), /cdn\.example\.com\/pickup\/person\.jpg/)
+})
+
+test("专属家长取消改选后可重试原头像，连续点击只发出一次重试", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  const retry = deferred()
+  const paths = []
+  const harness = createHarness(t, {
+    parentSession: parentPageSession(),
+    fetchers: {
+      uploadFile: ({ filePath }) => {
+        paths.push(filePath)
+        if (paths.length === 1) return Promise.reject(new Error("合成网络异常"))
+        return retry.promise
+      }
+    }
+  })
+  await harness.load()
+  harness.api.pickAvatar()
+  await harness.choose()
+  assert.match(await harness.render(), /合成网络异常/)
+
+  harness.api.pickAvatar()
+  harness.cancelChoice()
+  harness.api.retryAvatar()
+  harness.api.retryAvatar()
+  retry.resolve({ data: { file_url: "https://media.invalid/retry.jpg" } })
+  await flush()
+
+  assert.deepEqual(paths, ["wxfile://tmp/pickup.jpg", "wxfile://tmp/pickup.jpg"])
+  assert.match(await harness.render(), /media\.invalid\/retry\.jpg/)
+  assert.equal(harness.toasts.filter(options => options.title === "照片已上传").length, 1)
 })
 
 test("上下文加载失败显示 DNA 错误态并可重试", async (t) => {

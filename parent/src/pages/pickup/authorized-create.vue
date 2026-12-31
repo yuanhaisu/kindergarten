@@ -10,11 +10,13 @@
  * 拿不到时回退到拉当前孩子列表按 id 查找，不新增详情接口。
  */
 import { computed, ref } from "vue"
-import { onLoad } from "@dcloudio/uni-app"
+import { onLoad, onUnload } from "@dcloudio/uni-app"
 import { ensureLogin } from "@/utils/login"
 import { fetchParentHomeOverview } from "@/api/parent-home"
 import { getCurrentStudentId } from "@/utils/currentStudent"
 import { resolvePickupStudentId } from "@/utils/pickupStudent"
+import { parentSession } from "@/utils/dedicatedSession.mjs"
+import { bindParentDraft } from "@/utils/dedicatedDraft.mjs"
 import {
   createAuthorizedPerson,
   updateAuthorizedPerson,
@@ -90,6 +92,7 @@ const avatarDirty = ref(false)
 const pendingAvatarPath = ref("")
 const uploadingAvatar = ref(false)
 const avatarError = ref("")
+let avatarPicker = null
 const minExpireDate = todayKey()
 
 const contextLoading = ref(true)
@@ -107,6 +110,32 @@ const submitAttempted = ref(false)
 const touched = ref({ name: false, phone: false, expire: false })
 const focusedField = ref("")
 const sheetOpen = ref(false)
+const draftExpired = ref(false)
+const draftActive = bindParentDraft(parentSession, onUnload, clearDraft)
+
+function clearDraft() {
+  draftExpired.value = true
+  form.value = emptyForm()
+  editing.value = null
+  studentId.value = null
+  studentName.value = ""
+  originalAvatar.value = ""
+  avatarDirty.value = false
+  avatarPicker = null
+  pendingAvatarPath.value = ""
+  uploadingAvatar.value = false
+  avatarError.value = ""
+  submitting.value = false
+  submitted.value = false
+  submitResultNote.value = ""
+  submitError.value = ""
+  submitAttempted.value = false
+  touched.value = { name: false, phone: false, expire: false }
+  focusedField.value = ""
+  sheetOpen.value = false
+  contextLoading.value = false
+  loadError.value = "当前接送授权页面已失效，请返回后重新打开"
+}
 
 const hadExpiry = computed(() => Boolean(editing.value?.expire_at))
 // 后端 Update 接口用空字符串跳过字段，无法把 expire_at 清空；
@@ -134,7 +163,7 @@ const missingLabels = computed(() => {
 const submitBlocked = computed(
   () => missingLabels.value.length > 0 || !relationCode(form.value.relation) || avatarBlocked.value
 )
-const formLocked = computed(() => contextLoading.value || submitting.value || submitted.value)
+const formLocked = computed(() => draftExpired.value || contextLoading.value || submitting.value || submitted.value)
 const nameError = computed(() => (touched.value.name || submitAttempted.value) && nameMissing.value)
 const phoneError = computed(() => (touched.value.phone || submitAttempted.value) && phoneMissing.value)
 const expireError = computed(() => (touched.value.expire || submitAttempted.value) && expireMissing.value)
@@ -232,22 +261,40 @@ function onExpireChange(e) {
 }
 
 function pickAvatar() {
-  if (formLocked.value || uploadingAvatar.value) return
-  uni.chooseImage({
+  const sid = studentId.value
+  if (formLocked.value || uploadingAvatar.value || !draftActive(sid) || (parentSession && avatarPicker)) return
+  const picker = {}
+  avatarPicker = picker
+  const options = {
     count: 1,
     sizeType: ["compressed"],
     sourceType: ["album", "camera"],
     success: res => {
+      if (!draftActive(sid)) return
+      if (parentSession && (avatarPicker !== picker || formLocked.value || uploadingAvatar.value)) return
+      avatarPicker = null
       const path = res.tempFilePaths?.[0] || res.tempFiles?.[0]?.path || ""
       if (!path) return
       pendingAvatarPath.value = path
       avatarError.value = ""
-      uploadAvatar(path)
+      uploadAvatar(path, sid)
+    },
+    fail: () => {
+      if (avatarPicker === picker) avatarPicker = null
     }
-  })
+  }
+  try {
+    uni.chooseImage(options)
+  } catch (err) {
+    if (!parentSession) throw err
+    options.fail()
+    uni.showToast({ title: "选择照片失败", icon: "none" })
+  }
 }
 
-async function uploadAvatar(path) {
+async function uploadAvatar(path, sid) {
+  if (!draftActive(sid)) return
+  avatarPicker = null
   uploadingAvatar.value = true
   avatarError.value = ""
   try {
@@ -258,6 +305,7 @@ async function uploadAvatar(path) {
       formData: { biz_type: "pickup" },
       silent: true
     })
+    if (!draftActive(sid)) return
     const fileUrl = res?.data?.file_url
     if (!fileUrl) throw new Error("未返回图片地址")
     form.value.avatar = fileUrl
@@ -265,21 +313,25 @@ async function uploadAvatar(path) {
     pendingAvatarPath.value = ""
     uni.showToast({ title: "照片已上传", icon: "success" })
   } catch (err) {
+    if (!draftActive(sid)) return
     console.warn("[pickup-authorized-create] avatar upload failed:", err?.message || err)
     avatarError.value = err?.message || "照片上传失败"
     uni.showToast({ title: "照片上传失败，可重试", icon: "none" })
   } finally {
-    uploadingAvatar.value = false
+    if (draftActive(sid)) uploadingAvatar.value = false
   }
 }
 
 function retryAvatar() {
-  if (pendingAvatarPath.value) uploadAvatar(pendingAvatarPath.value)
+  if (parentSession && (formLocked.value || uploadingAvatar.value || avatarPicker)) return
+  if (pendingAvatarPath.value) uploadAvatar(pendingAvatarPath.value, studentId.value)
 }
 
 function removeAvatar() {
-  if (uploadingAvatar.value) return
+  if (uploadingAvatar.value || !draftActive(studentId.value)) return
+  if (parentSession && formLocked.value) return
   // 已保存到服务端的旧头像无法通过空字符串清除：移除只撤回本次新上传
+  avatarPicker = null
   pendingAvatarPath.value = ""
   avatarError.value = ""
   form.value.avatar = originalAvatar.value
@@ -297,6 +349,7 @@ async function prefillEdit() {
   let person = readAuthorizedPersonSnapshot(sid, editId.value)
   if (!person) {
     const all = await fetchAllAuthorizedPersons(sid, {}, { silent: true })
+    if (!draftActive(sid)) return
     person = all.list.find(p => String(p.id) === String(editId.value)) || null
   }
   if (!person) throw new Error("未找到该接送人，请返回刷新后重试")
@@ -327,24 +380,32 @@ async function loadContext() {
   loadError.value = ""
   try {
     await ensureLogin()
+    if (!draftActive()) {
+      if (!draftExpired.value) clearDraft()
+      return
+    }
     const sid = await resolvePickupStudentId({ validateCurrent: true })
+    if (!draftActive()) return
     if (!sid) throw new Error("请先在首页选择孩子")
+    if (!draftActive(sid)) throw new Error("当前孩子已失效，请重新选择")
     const res = await fetchParentHomeOverview(sid, { silent: true })
+    if (!draftActive(sid)) return
     const overview = res?.data || {}
     const stu = overview.current_student
     if (stu && Number(stu.id) === Number(sid) && stu.name) studentName.value = stu.name
     studentId.value = sid
     if (isEdit.value) await prefillEdit()
   } catch (err) {
+    if (draftExpired.value) return
     console.warn("[pickup-authorized-create] context failed:", err?.message || err)
     loadError.value = err?.message || "页面加载失败，请重试"
   } finally {
-    contextLoading.value = false
+    if (!draftExpired.value) contextLoading.value = false
   }
 }
 
 async function handleRetryLoad() {
-  if (contextLoading.value) return
+  if (contextLoading.value || draftExpired.value) return
   await loadContext()
 }
 
@@ -358,7 +419,7 @@ function goBack() {
 }
 
 async function handleSubmit() {
-  if (formLocked.value) return
+  if (formLocked.value || !draftActive(studentId.value) || (parentSession && avatarPicker)) return
   // 设计稿口径：必填未完成时点击不提交、不弹 toast，只把缺项标在原地
   if (submitBlocked.value) {
     submitAttempted.value = true
@@ -393,19 +454,23 @@ async function handleSubmit() {
   }
 
   // 失败态下再次提交先收起失败条，避免「提交失败」与成功 toast 同屏
+  avatarPicker = null
   submitError.value = ""
   submitting.value = true
   try {
     await ensureLogin()
+    if (!draftActive()) return
     const sid = studentId.value || (await resolvePickupStudentId())
     // 没选孩子时没有可提交的归属，直接说明原因，不要落成一个无法解释的失败条
     if (!sid) {
       uni.showToast({ title: "请先在首页选择孩子", icon: "none" })
       return
     }
+    if (!draftActive(sid)) return
     const res = isEdit.value
       ? await updateAuthorizedPerson(editId.value, payload, sid)
       : await createAuthorizedPerson(payload, sid)
+    if (!draftActive(sid)) return
     const data = res?.data || {}
     const reviewStatus = Number(data.review_status)
     const reviewLabel = String(
@@ -430,13 +495,16 @@ async function handleSubmit() {
     submitted.value = true
     if (isEdit.value) clearAuthorizedPersonSnapshot(sid, editId.value)
     // 直接以本页为唯一栈时 navigateBack 会失败，goBack 内部有重定向兜底
-    setTimeout(goBack, 900)
+    setTimeout(() => {
+      if (draftActive(sid)) goBack()
+    }, 900)
   } catch (err) {
+    if (!draftActive()) return
     // http.js 的拦截器会 toast 具体原因；这里保留填写内容并提供可重试失败条
     console.warn("[pickup-authorized-create] submit failed:", err?.message || err)
     submitError.value = err?.message || "提交失败，请重试"
   } finally {
-    submitting.value = false
+    if (draftActive()) submitting.value = false
   }
 }
 
@@ -488,7 +556,7 @@ onLoad(options => {
       state="error"
       title="页面加载失败"
       :description="loadError"
-      :action-text="editIdMissing ? '' : '重试'"
+      :action-text="editIdMissing || draftExpired ? '' : '重试'"
       @action="handleRetryLoad"
     />
     <view v-if="loadError" class="load-error-back" @click="goBack">返回授权人列表</view>
