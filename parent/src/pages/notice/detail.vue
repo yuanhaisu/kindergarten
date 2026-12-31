@@ -55,6 +55,7 @@ const pageVersion = parentSession?.version
 let disposed = false
 let hidden = false
 let pendingRead = null
+let pendingConfirm = null
 
 function current(seq = loadSeq) {
   return !disposed && !hidden && seq === loadSeq && pageVersion === parentSession?.version
@@ -106,10 +107,15 @@ if (parentSession) {
     clearDetail()
     loading.value = true
   })
-  onShow(() => {
+  onShow(async () => {
     if (!hidden) return // 首次显示由 onLoad 已经发起详情请求。
     hidden = false
-    if (noticeId.value) loadData(noticeId.value)
+    const id = noticeId.value
+    if (!id || !current()) return
+    const seq = loadSeq
+    // 先等在途写入结束，再读取回执。旧写入的结果不直接交给新画面。
+    if (pendingConfirm) await pendingConfirm.catch(() => {})
+    if (current(seq)) loadData(id)
   })
   onUnload(() => {
     stopMedia()
@@ -325,7 +331,9 @@ async function handleConfirm() {
   confirming.value = true
   confirmError.value = ""
   try {
-    const res = await confirmNotice(detail.value.id, { silent: true })
+    const request = confirmNotice(detail.value.id, { silent: true })
+    if (parentSession) pendingConfirm = request
+    const res = await request
     if (!current(seq)) return
     const data = res?.data
     if (!data || data.is_confirmed !== true || !data.confirmed_at) {
@@ -350,6 +358,7 @@ async function handleConfirm() {
     }
     confirmError.value = "确认失败，请重试"
   } finally {
+    pendingConfirm = null
     confirming.value = false
   }
 }
@@ -841,6 +850,7 @@ onLoad((options) => {
           <text class="viewer-error-title">图片暂时无法加载</text>
           <view
             v-if="parentSession"
+            class="viewer-refresh-action"
             :data-notice-version="previewEventVersion"
             @click="currentEvent($event, previewEventVersion) && refreshAttachmentSignature(photo)"
           >
@@ -884,17 +894,24 @@ onLoad((options) => {
         </view>
       </view>
 
-      <view
-        class="viewer-actions"
-        :data-notice-version="previewEventVersion"
-        @click="parentSession && !previewError && currentEvent($event, previewEventVersion) && saveAttachment(photo)"
-      >
+      <view class="viewer-actions">
+        <view
+          v-if="parentSession"
+          class="viewer-save-action"
+          :data-notice-version="previewEventVersion"
+          @click="!previewError && currentEvent($event, previewEventVersion) && saveAttachment(photo)"
+        >
+          <DnaButton type="secondary" size="lg" :disabled="savingAttachment || previewError" pill>
+            {{ savingAttachment ? "保存中…" : "保存原图" }}
+          </DnaButton>
+        </view>
         <DnaButton
+          v-else
           type="secondary"
           size="lg"
           :disabled="savingAttachment || previewError"
           pill
-          @click="!parentSession && saveAttachment(photo)"
+          @click="saveAttachment(photo)"
         >
           {{ savingAttachment ? "保存中…" : "保存原图" }}
         </DnaButton>
