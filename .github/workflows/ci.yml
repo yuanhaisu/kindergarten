@@ -1073,14 +1073,14 @@ jobs:
             fi
           done
 
-      - name: Run pickup authorization DB tests (fail closed, no skips)
+      - name: Run pickup authorization and overdue DB tests (fail closed, no skips)
         working-directory: server
         env:
           KDG_TEST_MYSQL_DSN: "root:root@tcp(127.0.0.1:3306)/kindergarten_test?charset=utf8mb4&parseTime=True&loc=Local"
         run: |
           set -o pipefail
           go test -json ./internal/service -count=1 -timeout 300s -p 1 \
-            -run '^(TestCreateAuthorizedPerson_RejectsInvalidPhone|TestUpdateAuthorizedPerson_RejectsInvalidPhone|TestParentPickupListAuthorizedPersons_ValidOnly|TestParentPickupUpdateAuthorizedPerson_DisablePickupClearsDesignation|TestCreatePickupRecord_ScanRejectedWhenPickupDisallowed|TestPickupStudents_AuthorizedPersonList|TestStudentAuthorizedPersons_ReturnsValid|TestStudentAuthorizedPersons_FiltersPickupDisallowed)$' \
+            -run '^(TestCreateAuthorizedPerson_RejectsInvalidPhone|TestUpdateAuthorizedPerson_RejectsInvalidPhone|TestParentPickupListAuthorizedPersons_ValidOnly|TestParentPickupUpdateAuthorizedPerson_DisablePickupClearsDesignation|TestCreatePickupRecord_ScanRejectedWhenPickupDisallowed|TestPickupStudents_AuthorizedPersonList|TestStudentAuthorizedPersons_ReturnsValid|TestStudentAuthorizedPersons_FiltersPickupDisallowed|TestAdminOverdue_ArrivalFollowsStudentAcrossRecordScope)$' \
             | tee /tmp/pickup-authorization-tests.json
           if grep -q '"Action":"skip"' /tmp/pickup-authorization-tests.json; then
             echo "::error::接送授权 DB 测试出现 skip：CI 不允许静默跳过"
@@ -1095,7 +1095,8 @@ jobs:
             TestCreatePickupRecord_ScanRejectedWhenPickupDisallowed \
             TestPickupStudents_AuthorizedPersonList \
             TestStudentAuthorizedPersons_ReturnsValid \
-            TestStudentAuthorizedPersons_FiltersPickupDisallowed; do
+            TestStudentAuthorizedPersons_FiltersPickupDisallowed \
+            TestAdminOverdue_ArrivalFollowsStudentAcrossRecordScope; do
             if ! grep -q "\"Action\":\"pass\".*\"Test\":\"$name\"" /tmp/pickup-authorization-tests.json; then
               echo "::error::接送授权 DB 用例未执行或未通过：$name"
               exit 1

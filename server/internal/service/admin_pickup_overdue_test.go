@@ -100,6 +100,62 @@ func TestAdminOverdue_ListByClass(t *testing.T) {
 	assert.Equal(t, 0, resp["overdue_total"], "别的班不得越权看到")
 }
 
+func TestAdminOverdue_ArrivalFollowsStudentAcrossRecordScope(t *testing.T) {
+	f := newPickupFixture(t, "16:00", testPickupClass)
+	db := f.svc.db
+	repo := repository.NewPickupRepo(db)
+	day := time.Date(2026, 1, 20, 0, 0, 0, 0, time.Local)
+	now := day.Add(17 * time.Hour)
+	addRecord := func(kindergartenID, classID uint64, kind domain.PickupType, at time.Time) domain.PickupRecord {
+		t.Helper()
+		record := domain.PickupRecord{
+			KindergartenID: kindergartenID, ClassID: classID, StudentID: f.studentID,
+			Date: day, Type: kind, Method: domain.PickupMethodManual,
+			OperatorID: testPickupOperatorID, RecordedAt: at,
+		}
+		require.NoError(t, db.Create(&record).Error)
+		return record
+	}
+
+	initial := addRecord(testPickupKG, f.classID, domain.PickupTypeDropOff, day.Add(8*time.Hour+30*time.Minute))
+	addRecord(testPickupKG, f.classID, domain.PickupTypePickUp, day.Add(9*time.Hour))
+	otherKindergarten := testPickupKG + 1
+	latest := addRecord(otherKindergarten, testPickupClass2, domain.PickupTypeDropOff, day.Add(9*time.Hour+15*time.Minute))
+	removed := addRecord(otherKindergarten, testPickupClass2, domain.PickupTypeDropOff, day.Add(10*time.Hour))
+	require.NoError(t, db.Model(&removed).Update("deleted_at", now).Error)
+
+	rows, err := repo.ListOverdueStudents(ctx(), testPickupKG, f.classID, day, now)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.Equal(t, f.studentID, rows[0].StudentID)
+	assert.Equal(t, f.classID, rows[0].ClassID)
+	assert.Equal(t, "09:15", rows[0].ArriveTime)
+
+	rows, err = repo.ListOverdueStudents(ctx(), otherKindergarten, 0, day, now)
+	require.NoError(t, err)
+	assert.Empty(t, rows)
+
+	addRecord(otherKindergarten, testPickupClass2, domain.PickupTypePickUp, now)
+	rows, err = repo.ListOverdueStudents(ctx(), testPickupKG, 0, day, now)
+	require.NoError(t, err)
+	assert.Empty(t, rows)
+
+	// 与最后一次到园同秒的接出也已生效。
+	require.NoError(t, db.Model(&latest).Update("recorded_at", now).Error)
+	rows, err = repo.ListOverdueStudents(ctx(), testPickupKG, 0, day, now)
+	require.NoError(t, err)
+	assert.Empty(t, rows)
+
+	// 有送入记录但时间为空时，接出时间无法与之比较。
+	require.NoError(t, db.Model(&initial).Update("deleted_at", now).Error)
+	require.NoError(t, db.Model(&latest).Update("recorded_at", nil).Error)
+	rows, err = repo.ListOverdueStudents(ctx(), testPickupKG, 0, day, now)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.Equal(t, f.studentID, rows[0].StudentID)
+	assert.Empty(t, rows[0].ArriveTime)
+}
+
 // TC-NEW-PKU-101 通知留痕可查（重复触发不覆盖历史）
 func TestAdminOverdue_NotifyLeavesTrace(t *testing.T) {
 	f := newPickupFixture(t, "00:00", testPickupClass)
