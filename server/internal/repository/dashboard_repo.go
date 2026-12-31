@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"database/sql"
 	"time"
 
 	"gorm.io/gorm"
@@ -210,23 +211,105 @@ func (r *DashboardRepo) CountGrowthCommentsForLogsInRange(ctx context.Context, k
 	return n, err
 }
 
+// AttendanceCounts is the number of effective records for each dashboard status.
+type AttendanceCounts struct {
+	Present, Leave, Absent int64
+}
+
+func (c *AttendanceCounts) add(status domain.AttendanceStatus) {
+	switch status {
+	case domain.AttendancePresent, domain.AttendanceLate:
+		c.Present++
+	case domain.AttendanceLeave:
+		c.Leave++
+	case domain.AttendanceAbsent:
+		c.Absent++
+	}
+}
+
+// AttendanceCountsByDay reads effective statuses without retaining attendance details.
+// Callers supply a bounded window of whole days in the business time zone.
+func (r *DashboardRepo) AttendanceCountsByDay(ctx context.Context, kg uint64, from, to time.Time) (map[time.Time]AttendanceCounts, error) {
+	attendance, approvedLeave := NewAttendanceRepo(r.db).attendanceSources(ctx, kg, nil, nil, from, to)
+	loc := from.Location()
+	type statusDecision struct {
+		status      domain.AttendanceStatus
+		keepPresent bool
+	}
+	type studentStatuses map[uint64]statusDecision
+	statuses := make(map[time.Time]studentStatuses)
+	statusesForDay := func(day time.Time) studentStatuses {
+		students := statuses[day]
+		if students == nil {
+			students = make(studentStatuses)
+			statuses[day] = students
+		}
+		return students
+	}
+	punches, err := attendance.Select("a.student_id,a.date,a.status,ar.decision").Rows()
+	if err != nil {
+		return nil, err
+	}
+	defer punches.Close()
+	var student uint64
+	var date time.Time
+	var status domain.AttendanceStatus
+	var decision sql.NullString
+	for punches.Next() {
+		if err := punches.Scan(&student, &date, &status, &decision); err != nil {
+			return nil, err
+		}
+		students := statusesForDay(attendanceCalendarDay(date, loc))
+		students[student] = statusDecision{status: status, keepPresent: decision.String == "present"}
+	}
+	if err := punches.Err(); err != nil {
+		return nil, err
+	}
+
+	leaves, err := approvedLeave.Select("a.student_id,a.start_date,a.end_date").Rows()
+	if err != nil {
+		return nil, err
+	}
+	defer leaves.Close()
+	var start, end time.Time
+	for leaves.Next() {
+		if err := leaves.Scan(&student, &start, &end); err != nil {
+			return nil, err
+		}
+
+		for day := attendanceFirstLeaveDay(start, from); day.Before(to) && !day.After(end); day = day.AddDate(0, 0, 1) {
+			students := statusesForDay(day)
+			decision := students[student]
+			decision.status = attendanceStatusDuringLeave(decision.status, decision.keepPresent)
+			students[student] = decision
+		}
+	}
+	if err := leaves.Err(); err != nil {
+		return nil, err
+	}
+
+	counts := make(map[time.Time]AttendanceCounts, len(statuses))
+	for day, students := range statuses {
+		var dayCounts AttendanceCounts
+		for _, decision := range students {
+			dayCounts.add(decision.status)
+		}
+		counts[day] = dayCounts
+	}
+	return counts, nil
+}
+
 func (r *DashboardRepo) MonthAttendanceRollup(
 	ctx context.Context,
 	kindergartenID uint64,
 	from, to time.Time,
 ) (present, absent, leave int64, err error) {
 	rows, err := NewAttendanceRepo(r.db).EffectiveRecords(ctx, kindergartenID, nil, from, to)
+	var counts AttendanceCounts
 	for _, row := range rows {
-		switch row.Status {
-		case domain.AttendancePresent, domain.AttendanceLate:
-			present++
-		case domain.AttendanceAbsent:
-			absent++
-		case domain.AttendanceLeave:
-			leave++
-		}
+		counts.add(row.Status)
 	}
-	return present, absent, leave, err
+	return counts.Present, counts.Absent, counts.Leave, err
 }
 
 func (r *DashboardRepo) FirstTeacherNickname(ctx context.Context, classID uint64) (string, error) {
