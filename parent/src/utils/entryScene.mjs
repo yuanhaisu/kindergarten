@@ -35,7 +35,7 @@ export function registerSchoolEntry(fetchStudents) {
       }, 0)
     }
     function openSchool(cold = false) {
-      parentSession.beginEntry(options)
+      if (parentSession.beginEntry(options) === false) return
       if (cold && options.path === "pages/auth/login") return
       // 等待首屏挂载后再替换整个页面栈。beginEntry 已同步阻断旧页请求。
       redirect()
@@ -50,7 +50,7 @@ export function registerSchoolEntry(fetchStudents) {
           const pending = parentSession.authRedirectPending
           // 立即使在途登录、请求和下载失效。离线登录页不自行换码。
           parentSession.clear({ interrupted: true })
-          if (signedIn || pending) resume = { version: parentSession.version, signedIn }
+          if (signedIn || pending || parentSession.identityConflict) resume = { version: parentSession.version, signedIn }
           if (signedIn) {
             try { platform.closePreviewImage?.({ fail() {} }) } catch { /* 旧基础库可能不支持 */ }
             redirect()

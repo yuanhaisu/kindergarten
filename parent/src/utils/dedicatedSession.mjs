@@ -241,10 +241,8 @@ export function createParentSession(app, storage, readMiniProgram) {
       clear()
     },
     beginEntry(options) {
-      invalidate()
-      consented = false
-      studentId = null
-      allowed.clear()
+      // 新入口还在排队，普通唤醒携带的上一次参数不能覆盖它。
+      if (automatic && options?.scene === 1001) return false
       const explicit = entry.capture(options)
       if (identityConflict && !explicit) {
         // 普通恢复可能带回上次的参数。保留核实提示，不暂存旧目标或发起登录。
@@ -252,6 +250,11 @@ export function createParentSession(app, storage, readMiniProgram) {
         automatic = false
         return
       }
+      // 冲突时凭据和旧视图已经清空。只有新入口才取消正在进行的核实页导航。
+      invalidate()
+      consented = false
+      studentId = null
+      allowed.clear()
       identityConflict = false
       automatic = true
       // 新增同胞也会使混合家庭的旧凭证失效。有效任务入口先重新换码，

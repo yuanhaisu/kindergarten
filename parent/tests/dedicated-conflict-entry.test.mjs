@@ -50,6 +50,8 @@ function harness({ shared = false, response = conflictResponse } = {}) {
   const storage = new Map()
   const timers = []
   let stack = []
+  let delayNavigation = false
+  const inFlight = []
   const setTimeout = callback => timers.push(callback)
   let networkChange
   let pendingPage
@@ -70,9 +72,13 @@ function harness({ shared = false, response = conflictResponse } = {}) {
     },
     reLaunch({ url, success }) {
       calls.routes.push(url)
-      stack = [{ route: url.slice(1).split("?")[0] }]
-      success?.()
-      if (url === loginPage) mountLoginPage()
+      const finish = () => {
+        stack = [{ route: url.slice(1).split("?")[0] }]
+        success?.()
+        if (url === loginPage) mountLoginPage()
+      }
+      if (delayNavigation) inFlight.push(finish)
+      else finish()
     }
   }
   const parentSession = shared ? null : createParentSession(app, uni, () => ({ appId: app.app_id, envVersion: "trial" }))
@@ -144,6 +150,8 @@ function harness({ shared = false, response = conflictResponse } = {}) {
     },
     setStack(...routes) { stack = routes.map(route => ({ route })) },
     queueShow(options) { entry.captureEntryScene(options, uni) },
+    holdNavigation() { delayNavigation = true },
+    finishNavigation() { inFlight.shift()(); return pendingPage },
     show(options = {}) {
       entry.captureEntryScene(options, uni)
       return flushNavigation()
@@ -494,6 +502,44 @@ test("冲突页恢复导航尚未执行时收到新的本园任务码，只处�
   h.queueShow({ scene: 1001, path: "pages/messages/index" })
   h.respondWith(async () => identity(33))
   await h.show(taskCode(42))
+  assert.deepEqual(h.calls.routes, [loginPage, loginPage, "/pages/tasks/detail?id=42"])
+  assert.equal(h.calls.wx.length, 2)
+  assert.equal(h.calls.login.length, 2)
+})
+
+test("恢复核实页的原生跳转未完成时多次唤醒，沿用同一次跳转", async () => {
+  const h = harness()
+  await h.launch()
+  h.setStack("pages/index/index")
+  h.holdNavigation()
+  await h.show()
+  await h.show({ ...taskCard, scene: 1001 })
+  assert.deepEqual(h.calls.routes, [loginPage, loginPage])
+  await h.finishNavigation()
+  assert.deepEqual(h.viewError(), genericConflict)
+  assert.equal(h.calls.wx.length, 1)
+  assert.equal(h.parentSession.entry.take(), "")
+})
+
+test("排队恢复核实页后断网，复网即恢复提示，不换码", async () => {
+  const h = harness()
+  await h.launch()
+  h.setStack("pages/index/index")
+  h.queueShow({ scene: 1001 })
+  await h.network(false)
+  assert.deepEqual(h.calls.routes, [loginPage])
+  await h.network(true)
+  assert.deepEqual(h.calls.routes, [loginPage, loginPage])
+  assert.deepEqual(h.viewError(), genericConflict)
+  assert.equal(h.calls.wx.length, 1)
+})
+
+test("冲突后的本园新任务码已排队，普通前台事件的旧参数不能覆盖新目标", async () => {
+  const h = harness()
+  await h.launch()
+  h.respondWith(async () => identity(33))
+  h.queueShow(taskCode(42))
+  await h.show({ ...taskCard, scene: 1001 })
   assert.deepEqual(h.calls.routes, [loginPage, loginPage, "/pages/tasks/detail?id=42"])
   assert.equal(h.calls.wx.length, 2)
   assert.equal(h.calls.login.length, 2)
