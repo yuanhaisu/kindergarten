@@ -197,7 +197,7 @@ type pickupOverdueQuery struct {
 	Date    string `form:"date"`
 }
 
-// AdminPickupOverdue 滞留名单 + 各班超时未接计数。
+// AdminPickupOverdue 返回实时滞留名单或人数摘要。
 func (h *Handler) AdminPickupOverdue(c *gin.Context) {
 	kgID := middleware.GetKindergartenID(c)
 	if kgID == 0 {
@@ -206,7 +206,8 @@ func (h *Handler) AdminPickupOverdue(c *gin.Context) {
 	}
 	var q pickupOverdueQuery
 	_ = c.ShouldBindQuery(&q)
-	data, err := h.pickupSvc.ListOverdueStudents(c.Request.Context(), kgID, q.ClassID, q.Date)
+	summaryOnly := c.Query("summary_only") == "true"
+	data, err := h.pickupSvc.GetOverdue(c.Request.Context(), kgID, q.ClassID, q.Date, summaryOnly)
 	if err != nil {
 		response.ErrInternal(c, "获取滞留名单失败")
 		return
