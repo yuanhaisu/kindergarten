@@ -49,6 +49,7 @@ function harness({ shared = false, response = conflictResponse } = {}) {
   const calls = { wx: [], login: [], binding: [], consent: [], students: [], schools: [], routes: [] }
   const storage = new Map()
   const timers = []
+  let stack = []
   const setTimeout = callback => timers.push(callback)
   let networkChange
   let pendingPage
@@ -69,6 +70,7 @@ function harness({ shared = false, response = conflictResponse } = {}) {
     },
     reLaunch({ url, success }) {
       calls.routes.push(url)
+      stack = [{ route: url.slice(1).split("?")[0] }]
       success?.()
       if (url === loginPage) mountLoginPage()
     }
@@ -97,7 +99,7 @@ function harness({ shared = false, response = conflictResponse } = {}) {
   const login = execute(loginSource, { ...platform, ...http, ...auth },
     "silentLogin, ensureLogin, getIdentityConflict, toLoginError, ensureConsent")
   const entry = execute(entrySource, {
-    ...platform, ...login, setTimeout, isPublicCode, parseScenePublicCode
+    ...platform, ...login, setTimeout, isPublicCode, parseScenePublicCode, getCurrentPages: () => stack
   }, "registerSchoolEntry, captureEntryScene")
   if (!shared) entry.registerSchoolEntry(http.fetchStudents)
 
@@ -140,6 +142,8 @@ function harness({ shared = false, response = conflictResponse } = {}) {
       entry.captureEntryScene(options, uni)
       return flushNavigation()
     },
+    setStack(...routes) { stack = routes.map(route => ({ route })) },
+    queueShow(options) { entry.captureEntryScene(options, uni) },
     show(options = {}) {
       entry.captureEntryScene(options, uni)
       return flushNavigation()
@@ -439,5 +443,58 @@ test("迟到的旧登录成功不能覆盖已确认的新冲突", async () => {
   await assert.rejects(h.ensureLogin(), { code: 40900 })
   assert.equal(h.parentSession.token, "")
   assert.deepEqual(h.calls.students, [])
+  assert.equal(h.calls.login.length, 2)
+})
+
+for (const [name, previous] of [
+  ["原任务参数", taskCard],
+  ["原消息页", { path: "pages/messages/index", query: {} }]
+]) {
+  test("已有核实提示，普通恢复携带" + name + "时不重建登录页或暂存旧入口", async () => {
+    const h = harness()
+    await h.launch()
+    await h.show({ ...previous, scene: 1001 })
+    assert.deepEqual(h.viewError(), genericConflict)
+    assert.equal(h.calls.login.length, 1)
+    assert.deepEqual(h.calls.routes, [loginPage])
+    assert.equal(h.parentSession.takeAutomaticLogin(), false)
+    assert.equal(h.parentSession.entry.take(), "")
+    h.respondWith(async () => identity(33))
+    await h.show(schoolCode)
+    assert.deepEqual(h.calls.routes, [loginPage, loginPage, "/pages/index/index"])
+  })
+}
+
+for (const [name, stack, options] of [
+  ["其他园所入口落到任务页", ["pages/tasks/detail"], { ...taskCard, referrerInfo: { appId: "other-app" } }],
+  ["普通唤醒未携带参数", ["pages/index/index"], { scene: 1001 }],
+  ["核实页下仍有旧页面", ["pages/tasks/detail", "pages/auth/login"], { scene: 1001, path: "pages/messages/index" }]
+]) {
+  test("登录冲突后" + name + "时清理页面栈并恢复核实提示，不申请新凭据", async () => {
+    const h = harness()
+    await h.launch()
+    h.setStack(...stack)
+    await h.show(options)
+    assert.deepEqual(h.calls.routes, [loginPage, loginPage])
+    assert.deepEqual(h.viewError(), genericConflict)
+    assert.equal(h.calls.wx.length, 1)
+    assert.equal(h.calls.login.length, 1)
+    assert.equal(h.parentSession.takeAutomaticLogin(), false)
+    assert.equal(h.parentSession.entry.take(), "")
+    await h.show({ scene: 1001 })
+    assert.deepEqual(h.calls.routes, [loginPage, loginPage])
+    assert.deepEqual(h.calls.students, [])
+  })
+}
+
+test("冲突页恢复导航尚未执行时收到新的本园任务码，只处理最新入口", async () => {
+  const h = harness()
+  await h.launch()
+  h.setStack("pages/index/index")
+  h.queueShow({ scene: 1001, path: "pages/messages/index" })
+  h.respondWith(async () => identity(33))
+  await h.show(taskCode(42))
+  assert.deepEqual(h.calls.routes, [loginPage, loginPage, "/pages/tasks/detail?id=42"])
+  assert.equal(h.calls.wx.length, 2)
   assert.equal(h.calls.login.length, 2)
 })

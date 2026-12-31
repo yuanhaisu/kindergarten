@@ -23,7 +23,15 @@ export function registerSchoolEntry(fetchStudents) {
     function redirect() {
       const version = parentSession.version
       setTimeout(() => {
-        if (version === parentSession.version) parentSession.redirectToAuth(platform)
+        if (version !== parentSession.version) return
+        if (parentSession.identityConflict) {
+          // 仅保留已经独占整栈的核实页。微信也可能先打开任务页，再触发前台事件。
+          try {
+            const pages = getCurrentPages()
+            if (pages.length === 1 && pages[0]?.route === "pages/auth/login") return
+          } catch { /* 无法核实页面栈时仍回到登录页 */ }
+        }
+        parentSession.redirectToAuth(platform)
       }, 0)
     }
     function openSchool(cold = false) {
@@ -64,7 +72,8 @@ export function registerSchoolEntry(fetchStudents) {
       return
     }
     if (offline) return
-    if (Object.keys(options.query || {}).length || options.referrerInfo?.appId || options.path === "pages/messages/index") {
+    if (parentSession.identityConflict || Object.keys(options.query || {}).length ||
+        options.referrerInfo?.appId || options.path === "pages/messages/index") {
       openSchool()
       return
     }

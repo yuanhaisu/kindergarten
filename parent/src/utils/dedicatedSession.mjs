@@ -245,8 +245,15 @@ export function createParentSession(app, storage, readMiniProgram) {
       consented = false
       studentId = null
       allowed.clear()
+      const explicit = entry.capture(options)
+      if (identityConflict && !explicit) {
+        // 普通恢复可能带回上次的参数。保留核实提示，不暂存旧目标或发起登录。
+        entry.clear()
+        automatic = false
+        return
+      }
+      identityConflict = false
       automatic = true
-      if (entry.capture(options)) identityConflict = false
       // 新增同胞也会使混合家庭的旧凭证失效。有效任务入口先重新换码，
       // 避免用旧凭证核验同意时的 401 清掉本次任务。选择仍按新身份与最新名单核对。
       if (entry.taskId) credentials = null
