@@ -1,4 +1,4 @@
-import type { ActivityTask, TaskDetail, TaskFrequency, TaskItem, TaskRitual, TaskStarScope } from '~/types/api'
+import type { ActivityTask, TaskDetail, TaskFormFields, TaskFrequency, TaskItem, TaskRitual, TaskStarScope } from '~/types/api'
 import type { ActivityUpdateBody, TaskUpdateBody } from '~/api/tasks'
 
 /**
@@ -285,7 +285,7 @@ export interface TaskFormSnapshot {
  * 这里补默认值——**归一后的快照才是基线**，否则「没动过」会被判成改动并回传结构键，
  * 有提交的任务立刻 422（taskSafeEditableFields 只放行四个字段）。
  */
-export function taskFormSnapshotFromDetail(detail: TaskDetail): TaskFormSnapshot {
+export function taskFormSnapshotFromDetail(detail: TaskFormFields): TaskFormSnapshot {
   return {
     title: detail.title,
     description: detail.description ?? '',

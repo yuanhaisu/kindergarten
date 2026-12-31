@@ -112,6 +112,28 @@ func (r *TaskRepo) ListTasks(
 	return rows, total, err
 }
 
+type TaskActivityEditRow struct {
+	domain.ParentTask `gorm:"embedded"`
+	ClassName         string
+	HasSubmissions    bool
+}
+
+// ListActivityEditRows 同时读取活动成员、表单初值和提交锁定依据。
+func (r *TaskRepo) ListActivityEditRows(ctx context.Context, kindergartenID uint64, activityID string) ([]TaskActivityEditRow, error) {
+	var rows []TaskActivityEditRow
+	err := r.db.WithContext(ctx).Table("parent_tasks AS pt").
+		Select(`pt.id, pt.class_id, pt.title, pt.description, pt.requirements, pt.learning_link,
+			pt.frequency, pt.start_date, pt.end_date, pt.status, pt.allow_public,
+			pt.allow_late_submission, pt.recognition_ritual, pt.star_scope, pt.star_goal,
+			COALESCE(c.name, '') AS class_name,
+			EXISTS (SELECT 1 FROM task_check_ins AS ci
+				WHERE ci.task_id = pt.id AND ci.withdrawn_at IS NULL AND ci.deleted_at IS NULL) AS has_submissions`).
+		Joins("LEFT JOIN classes AS c ON c.id = pt.class_id AND c.kindergarten_id = pt.kindergarten_id AND c.deleted_at IS NULL").
+		Where("pt.kindergarten_id = ? AND pt.activity_id = ? AND pt.deleted_at IS NULL", kindergartenID, activityID).
+		Order("pt.created_at DESC, pt.id DESC").Scan(&rows).Error
+	return rows, err
+}
+
 func (r *TaskRepo) FindTaskByID(ctx context.Context, kindergartenID, taskID uint64) (*domain.ParentTask, error) {
 	var t domain.ParentTask
 	err := r.db.WithContext(ctx).
