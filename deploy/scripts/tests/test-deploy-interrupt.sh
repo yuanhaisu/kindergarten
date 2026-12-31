@@ -19,6 +19,7 @@ prepare_case() {
   export KINDERGARTEN_ROOT="$TEST_TMP/root"
   export KINDERGARTEN_DEPLOY_ENV="$TEST_TMP/deploy.env"
   export FIXTURE_API_DIGEST_FILE="$TEST_TMP/api-digest"
+  export STUB_API="$FIXTURE_API_DIGEST_FILE"
   export INTERRUPT_SENT="$TEST_TMP/sent"
   export INTERRUPT_HELPER="$STUB_DIR/interrupt"
 

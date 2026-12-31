@@ -74,6 +74,9 @@ if [ -n "${DOCKER_FAIL_WHEN:-}" ] && [ "$*" = "$DOCKER_FAIL_WHEN" ]; then
     exit 1
   fi
 fi
+if [[ "$*" == 'compose up -d --pull never --no-build api' ]]; then
+  printf '%s\n' "$IMAGE_DIGEST" > "$api_state"
+fi
 exit 0
 STUB
 }

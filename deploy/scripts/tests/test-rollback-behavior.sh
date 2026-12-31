@@ -85,6 +85,7 @@ if [[ "$*" == 'compose up -d --pull never --no-build api' ]]; then
   printf '%s\n' "$IMAGE_DIGEST" > "$STUB_API"
   if [[ $IMAGE_DIGEST == "$DIGEST" ]]; then
     case ${FIXTURE_FAILURE:-} in
+      target-unchanged) printf '%s\n' "$OLD_DIGEST" > "$STUB_API" ;;
       target-up) exit 1 ;; # 容器已替换，Compose 仍可能报错。
       term) kill -TERM "$PPID" ;;
       source-record-changed)
@@ -327,6 +328,13 @@ assert_rc 0
 assert_target_statics
 assert_file_content "$CASE_ROOT/.current_tag" "$tag"
 assert_log_absent "curl -fsS http://127.0.0.1:8081/ready | current_tag=v-old | digest=$OLD_DIGEST"
+
+echo "== rollback: 就绪探测通过但运行镜像未切换时恢复旧组合"
+setup_failure_case
+run_capture env FIXTURE_FAILURE=target-unchanged bash "$rollback_script" staging "$tag"
+assert_rc 1
+assert_original_release
+assert_output_contains 'restored pre-rollback release v-old'
 
 echo "== rollback: 官网独立发版，目标失败时恢复原官网入口"
 setup_failure_case target-fail

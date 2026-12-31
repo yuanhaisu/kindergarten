@@ -124,7 +124,7 @@ api_state="${STUB_API:-${KINDERGARTEN_ROOT:-.}/.fixture-api-digest}"
 if [[ "$*" == 'compose ps --all --quiet api' ]]; then
   printf '%s\n' "$*" >> "${QUERY_LOG:-/dev/null}"
   state=${PROJECT_API:-}
-  if [[ -z $state && -f "${KINDERGARTEN_ROOT:-.}/.current_tag" ]]; then state=running; fi
+  if [[ -z $state && ( -f "${KINDERGARTEN_ROOT:-.}/.current_tag" || -f $api_state ) ]]; then state=running; fi
   case $state in
     running|stopped) printf '%s\n' "$container_id" ;;
     multiple) printf '%s\n%064d\n' "$container_id" 4 ;;

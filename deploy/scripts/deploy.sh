@@ -180,6 +180,7 @@ pinned_compose() {
   local -x IMAGE_DIGEST=$1
   shift
   verified_api_field "$IMAGE_DIGEST" >/dev/null || return 1
+  if [[ $1 == up ]]; then api_attempted=true; fi
   docker compose "$@" </dev/null
 }
 
@@ -258,7 +259,7 @@ cleanup_pending() {
   for stage in "${static_stage[@]}"; do
     rm -rf -- "$stage"
   done
-  rm -f "$pending/image" "$pending/tag"
+  rm -f "$pending/image" "$pending/tag" "$pending/commit-tag"
   rmdir "$pending"
 }
 trap cleanup_pending EXIT
@@ -298,7 +299,8 @@ rollback_api() {
     return 1
   fi
   echo "==> rollback api -> $prev_tag"
-  if ! pinned_compose "$prev_digest" up -d --pull never --no-build api || ! wait_ready 15; then
+  if ! pinned_compose "$prev_digest" up -d --pull never --no-build api ||
+      ! wait_ready 15 || ! require_recorded_api "$prev_digest"; then
     echo "!! previous API failed to recover" >&2
     return 1
   fi
@@ -358,14 +360,74 @@ switch_static() {
   fi
 }
 
+# 保留两个文件的硬链接，区分提交前中断、已完成提交和非本次写入。
+release_committed() {
+  [[ -f .current_tag && ! -L .current_tag && .current_tag -ef $pending/tag &&
+     -f $record && ! -L $record && $record -ef $pending/image ]] &&
+    printf '%s\n' "$tag" | cmp -s - .current_tag &&
+    [[ $(recorded_digest "$tag") == "$release_digest" ]]
+}
+
+previous_marker() {
+  if [[ -z $prev_tag ]]; then
+    [[ ! -e .current_tag && ! -L .current_tag ]]
+  else
+    [[ -f .current_tag && ! -L .current_tag ]] &&
+      printf '%s\n' "$prev_tag" | cmp -s - .current_tag &&
+      [[ $(recorded_digest "$prev_tag") == "$prev_digest" ]]
+  fi
+}
+
 record_release() {
-  ln -T "$pending/image" "$record" || return 1
-  if ! mv -T "$pending/tag" .current_tag; then
-    if [[ $record -ef $pending/image ]]; then
-      rm -f "$record"
-    fi
+  previous_marker &&
+    ln -T "$pending/tag" "$pending/commit-tag" &&
+    ln -T "$pending/image" "$record" &&
+    mv -T "$pending/commit-tag" .current_tag &&
+    release_committed
+}
+
+# 恢复只接受原入口或本次切换的入口，不能覆盖维护期间的其他改动。
+recover_link() {
+  local part=$1 previous=$2 link="$root/$1/current" current
+  current=$(previous_release "$link") || return 1
+  if [[ $current != "$previous" && $current != "$root/$part/releases/$tag" ]]; then return 1; fi
+  if [[ -n $previous ]] && ! [[ -d $previous && ! -L $previous && -f $previous/index.html &&
+      ! -L $previous/index.html && -r $previous/index.html && -s $previous/index.html ]]; then
     return 1
   fi
+  restore_link "$link" "$previous"
+}
+
+recover_deployment() {
+  local restored=true
+  previous_marker || return 1
+  if [[ -e $record || -L $record ]]; then
+    [[ ! -L $record && $record -ef $pending/image ]] && rm -f -- "$record" || return 1
+  fi
+  if [[ $static_started == true ]]; then
+    recover_link admin "$prev_admin" || restored=false
+    if [[ -n $website_tar ]]; then
+      recover_link website "$prev_website" || restored=false
+    fi
+    if [[ $restored != true ]]; then
+      echo "!! static recovery failed; refusing API rollback; isolate traffic, manual recovery required" >&2
+      return 1
+    fi
+  fi
+  rollback_api
+}
+
+finish_deploy() {
+  local result=$?
+  trap - EXIT
+  trap '' HUP INT TERM
+  if [[ $result != 0 && $api_attempted == true ]] && ! release_committed && ! recover_deployment; then
+    echo "!! deployment recovery failed; isolate traffic, manual recovery required" >&2
+    printf '!! retained recovery files: %s\n' "$pending" "${static_stage[@]}" >&2
+  elif ! cleanup_pending; then
+    echo "!! could not remove deployment staging files: $pending" >&2
+  fi
+  exit "$result"
 }
 
 echo "==> miniapp preflight ($env $tag)"
@@ -407,31 +469,27 @@ pinned_compose "$release_digest" --profile migrate run --rm --pull never --entry
 echo "==> seedbase ($env $tag)"
 pinned_compose "$release_digest" run --rm --pull never seedbase
 
+api_attempted=false
+static_started=false
+trap finish_deploy EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 echo "==> deploy api ($env $tag)"
 if ! pinned_compose "$release_digest" up -d --pull never --no-build api; then
   echo "!! api failed to start for $env $tag; rolling back" >&2
-  rollback_api
   exit 1
 fi
 
-if ! wait_ready 30; then
+if ! wait_ready 30 || ! require_recorded_api "$release_digest"; then
   echo "!! api readiness failed for $env $tag; rolling back" >&2
-  rollback_api
   exit 1
 fi
 
+static_started=true
 if ! switch_static || ! record_release; then
   echo "!! static switch failed for $env $tag; restoring links and api" >&2
-  restored=true
-  restore_link "$root/admin/current" "$prev_admin" || restored=false
-  if [[ -n $website_tar ]]; then
-    restore_link "$root/website/current" "$prev_website" || restored=false
-  fi
-  if [[ $restored != true ]]; then
-    echo "!! static recovery failed; refusing API rollback; isolate traffic, manual recovery required" >&2
-    exit 1
-  fi
-  rollback_api
   exit 1
 fi
 

@@ -240,7 +240,8 @@ restore_rollback() {
       return 1
     fi
     echo "==> restore API ($env $prev_tag)"
-    if ! pinned_compose "$prev_digest" up -d --pull never --no-build api || ! wait_ready 15; then
+    if ! pinned_compose "$prev_digest" up -d --pull never --no-build api ||
+        ! wait_ready 15 || ! running_api_matches "$prev_digest"; then
       echo "!! pre-rollback API $prev_tag failed to recover" >&2
       return 1
     fi
@@ -370,7 +371,7 @@ if ! pinned_compose "$target_digest" up -d --pull never --no-build api; then
   exit 1
 fi
 
-if ! wait_ready 30; then
+if ! wait_ready 30 || ! running_api_matches "$target_digest"; then
   echo "!! rollback target $tag is not ready" >&2
   exit 1
 fi

@@ -85,6 +85,16 @@ assert_stopped_before_write
 assert_file_content "$KINDERGARTEN_ROOT/.current_tag" live
 assert_file_content "$KINDERGARTEN_ROOT/admin/current/index.html" original
 
+echo '== deploy: a passing readiness probe cannot replace target image verification'
+recorded_site unchanged-image
+RUNNING_API_DIGEST="$OLD_DIGEST" deploy
+assert_rc 1
+assert_log_contains "compose up -d --pull never --no-build api digest=$DIGEST"
+assert_log_contains "compose up -d --pull never --no-build api digest=$OLD_DIGEST"
+assert_file_content "$KINDERGARTEN_ROOT/.current_tag" live
+assert_file_content "$KINDERGARTEN_ROOT/admin/current/index.html" original
+[[ ! -e "$KINDERGARTEN_ROOT/.release-images/candidate" ]] || fail 'recorded an inactive image'
+
 for state in missing multiple stopped failure; do
   echo "== recorded release: refuse uncertain API state $state"
   recorded_site "recorded-$state"

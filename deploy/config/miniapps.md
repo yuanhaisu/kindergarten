@@ -31,7 +31,7 @@ export CLIENTS_RELEASE_DIRECTORY=/run/kindergarten/releases
 
 1. 核对主机上 `ACR_REGISTRY` 和 `ACR_NAMESPACE` 指向已批准的镜像仓库。更新主文件及适用的专属叠加文件，移除旧 `IMAGE_TAG`。不要在 `.env` 或 `deploy.env` 留默认 `IMAGE_DIGEST`。预发的 MySQL、Redis 须预先就绪。全新预发使用独立空卷，先按[预发初始化 §7.1](../../docs/runbook/staging-initialization.md)核准触发器日志策略、建立四项 DML 应用账号并核对授权。旧卷只核验，不能靠替换模板修改账号。主机需支持 Compose JSON 配置查询、`run` 与 `up` 的 `--pull`、`jq`、`flock`、`cmp` 与 GNU `mv -T`。按环境独占部署窗口，不要在运行中更新主机配置。
 2. 手动部署沿用同一审批、快照和验收流程。核准摘要后执行 `bash deploy/scripts/deploy.sh <prod|staging> <tag> <admin-tar> <sha256:digest> [website-tar]`。原可选官网包参数移至第五位，官网发布仍按独立手册审批。手工使用 Compose 时须在独立 shell 导出此次操作核准的 `IMAGE_DIGEST` 和对应的 `COMPOSE_FILE`，用完退出。不要直接打印展开配置。预检按[固定摘要](https://docs.docker.com/reference/cli/docker/image/pull/#pull-an-image-by-digest-immutable-identifier)取本地或仓库镜像，之后迁移、种子、启动均禁止重新拉取。旧模板、服务镜像不一致、缺程序或缺镜像时停止。
-3. 每个环境在其部署根目录维护 `.current_tag` 和独立的 `.release-images/<tag>`。后者仅一行 `<prod|staging> <tag> sha256:<64位小写十六进制>`，以 LF 结束。部署成功后脚本写入，禁止覆盖同名版本的不同摘要。手动回滚只读指定版本的记录，自动回滚只读部署前版本的记录，均须重新通过目标镜像预检。记录不证明数据库、协议和小程序业务兼容，须另行核对。
+3. 每个环境在其部署根目录维护 `.current_tag` 和独立的 `.release-images/<tag>`。后者仅一行 `<prod|staging> <tag> sha256:<64位小写十六进制>`，以 LF 结束。部署成功后脚本写入，禁止覆盖同名版本的不同摘要。手动回滚须同时核对原版本与目标版本的记录和镜像预检。已有站点自动部署和手动回滚都会比对原 API 容器实际使用的镜像与当前记录，自动恢复旧版时再次核对原记录和预检。记录不证明数据库、协议和小程序业务兼容，须另行核对。
 4. **已有站点缺记录时先停止升级。** 在维护窗口备份现状，逐一核实当前及所需回滚版本的原始构建推送证据、实际运行或归档镜像、环境与静态包。用相同摘要和新模板在隔离环境复验预检、专属能力、数据库兼容性和恢复流程。核验通过且获准后，运维人员才可在该环境单独补录对应记录，目录权限 0700，文件 0600，独占新建并留审计。不能查证、旧镜像缺预检、缺可用兼容回退目标时，保持隔离，另行安排有恢复点的前向切换。禁止删除 `.current_tag` 或改用旧脚本冒充首发。
 
 ## 目录和权限
