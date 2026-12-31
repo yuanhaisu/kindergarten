@@ -87,3 +87,9 @@ PR 自测先核对原常规锁、逐页记录、编译补充与转发记录，�
 [专属预览记录](history/teacher-dmp-preview-review-1231.json)对应 `e0bb25c4`。两个构建脚本只在专属副本中引入[预览组件](../../scripts/dedicated-miniapps/DmpImagePreview.vue)。只看老师端源码快照会漏掉这一步。常规自测同时核对先前的发行工具记录、两个脚本的新旧指纹、组件和两份测试。遇到新的图片入口或依赖变化，先按[构建检查](../../scripts/dedicated-miniapps/page-guard.test.mjs)和[页面生命周期](../../scripts/dedicated-miniapps/page-session.test.mjs)逐项核实。
 
 老师端通知列表在常规同步中用 `23-notice-index`，在设计基线中用 `08-notice-index`，都对应 `teacher/src/pages/notice/index.vue`。任务详情使用 `10-tasks-detail`。家长端另登记登录、任务详情和仍隐藏的班级墙。按[变更说明](../design-changes/2026-12-28-dmp-runtime.md)区分可见入口、保护代码和真机待验项。本次只追加候选，旧基线、A12 和双端正式锁继续保留。
+
+## 2026-12-31 专属老师端协议页复核
+
+[单页记录](history/teacher-dmp-consent-review-1231.json)绑定 `c20eb69d` 的协议页和三份测试输入。复核时先核对原锁、历史依赖和[前序记录](history/teacher-dmp-preview-review-1231.json)，再逐项确认当前文件指纹。缺少前序记录、替换源码、额外改动测试输入或候选内容不符仍须失败。不得凭专属分支的结果解除共享页的 [#324](https://github.com/yuanhaisu/kindergarten/issues/324) 维护项。
+
+具体复现、编译差异和模拟边界见[双端交互记录](../design-changes/2026-12-28-dmp-runtime.md)。保留常规锁、A12、历史证据和正式门禁。
