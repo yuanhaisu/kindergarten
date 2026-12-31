@@ -26,6 +26,12 @@ func tableWithKeys(name, columns string, indexes ...requiredIndex) requiredTable
 // Cover the fields and uniqueness used by the dedicated application. Keep
 // type, default, and foreign-key validation in the published migrations.
 var requiredDedicatedTables = []requiredTable{
+	// 12 and 13: global AppID ownership and one identity per app and account.
+	tableWithKeys("clients", "id created_at updated_at deleted_at app_id role scope_kind scope_id status release_version credential_ref",
+		requiredIndex{"PRIMARY", "id"}, requiredIndex{"uk_clients_app_id", "app_id"}),
+	tableWithKeys("user_identities", "id created_at updated_at user_id app_id open_id union_id",
+		requiredIndex{"PRIMARY", "id"}, requiredIndex{"uk_user_identities_app_open", "app_id,open_id"},
+		requiredIndex{"uk_user_identities_user_app", "user_id,app_id"}),
 	// 26: one registry per garden and one endpoint per role.
 	tableWithKeys("miniapp_pairs", "kindergarten_id revision business_open created_at updated_at",
 		requiredIndex{"PRIMARY", "kindergarten_id"}),
@@ -65,6 +71,8 @@ func checkDedicatedContract(ctx context.Context, db *sql.DB) error {
 	}
 	// Read metadata only. Invisible required columns and keys fail the same
 	// way as missing ones, so a restricted account cannot assume they exist.
+	// Match full index columns in order. Reject embedded separators and
+	// GROUP_CONCAT truncation so an incorrect index cannot match the list.
 	var compatible bool
 	err = db.QueryRowContext(ctx, `SELECT NOT EXISTS (
 		SELECT 1 FROM JSON_TABLE(?, '$[*]' COLUMNS (
@@ -84,15 +92,17 @@ func checkDedicatedContract(ctx context.Context, db *sql.DB) error {
 			)
 		)) AS wanted
 		LEFT JOIN (
-			SELECT BINARY table_name AS table_name, index_name,
+			SELECT BINARY table_name AS table_name, BINARY index_name AS index_name,
 			       GROUP_CONCAT(column_name ORDER BY seq_in_index) AS indexed_columns
 			FROM information_schema.statistics
 			WHERE BINARY table_schema=BINARY DATABASE() AND non_unique=0
-			GROUP BY BINARY table_name, index_name
+			GROUP BY BINARY table_name, BINARY index_name
 			HAVING COUNT(*)=COUNT(column_name) AND COUNT(sub_part)=0 AND COUNT(expression)=0
+			   AND MAX(INSTR(column_name, ','))=0
+			   AND OCTET_LENGTH(indexed_columns)=SUM(OCTET_LENGTH(column_name))+COUNT(*)-1
 		) AS actual
 		  ON actual.table_name=BINARY wanted.wanted_table
-		 AND BINARY actual.index_name=BINARY wanted.wanted_index
+		 AND actual.index_name=BINARY wanted.wanted_index
 		 AND BINARY actual.indexed_columns=BINARY wanted.wanted_columns
 		WHERE actual.index_name IS NULL
 	)`, string(required), string(required)).Scan(&compatible)
