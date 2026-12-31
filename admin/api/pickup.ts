@@ -50,7 +50,7 @@ export function auditPickupAuthorizedPerson(
 }
 
 // 滞留名单（实时口径：已入园且此刻仍未接走；学生挂在 by_class[].students 下）
-// 形状以 backend/api/api-admin/08-pickup.md 与 Go ListOverdueStudents 为准
+// 形状以 backend/api/api-admin/08-pickup.md 与 Go GetOverdue 为准
 export function getPickupOverdue(params?: { date?: string }) {
   return useHttp().get<{
     date: string
@@ -69,6 +69,13 @@ export function getPickupOverdue(params?: { date?: string }) {
       }>
     }>
   }>('/admin/pickup/overdue', { params })
+}
+
+// 壳层实时滞留摘要（与名单共享 overdue_total；兼容旧服务返回完整名单）
+export function getPickupOverdueSummary() {
+  return useHttp().get<{ date: string; overdue_total: number }>('/admin/pickup/overdue', {
+    params: { summary_only: true },
+  })
 }
 
 // 超时未接计数（累计口径：当日越过放学时刻即计一次，随后被接走也不清零）

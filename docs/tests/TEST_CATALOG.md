@@ -229,6 +229,7 @@
 | TC-NEW-PKU-101 | 通知留痕可查 | P0 | Unit | ✅ |
 | TC-NEW-PKU-110 | 超时未接被计数 | P0 | Unit | ✅ |
 | TC-NEW-PKU-111 | 随后被接走不重复计数 | P0 | Unit | ✅ |
+| TC-NEW-PKU-0112 | 园方实时滞留摘要沿用名单权限；403 时关闭壳层滞留信号 | P0 | Unit | ✅ `admin/tests/unit/pickupAlert.test.ts` |
 | TC-NEW-PKU-120 | 开启通知时推送家长 | P0 | Unit | ✅ |
 | TC-NEW-PKU-121 | 关闭通知时不推送 | P0 | Unit | ✅ |
 | TC-NEW-PKU-122 | 授权例外的接走也按配置通知 | P0 | Unit | ✅ |

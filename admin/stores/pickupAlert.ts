@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { getPickupOverdue } from '~/api/pickup'
+import { getPickupOverdueSummary } from '~/api/pickup'
 
 /** 接送滞留是时间敏感状态，30s 足够跟上放学时段的变化 */
 const POLL_MS = 30_000
@@ -8,7 +8,7 @@ const POLL_MS = 30_000
  * 壳层接送滞留信号的唯一状态源（侧栏徽标 + 顶部横幅共用）。
  * 只回答一个问题：现在有没有孩子超时未接、能不能信这个答案。
  *
- * 数据源用列表端点的 overdue_total（实时口径），不用 /overdue/count（累计口径，
+ * 数据源用摘要的 overdue_total（实时口径），不用 /overdue/count（累计口径，
  * 被接走也不清零）——横幅要求「请立即处理」，累计数会在孩子被接走后继续报警。
  */
 export const usePickupAlertStore = defineStore('pickupAlert', () => {
@@ -30,7 +30,7 @@ export const usePickupAlertStore = defineStore('pickupAlert', () => {
 
   async function fetchCount() {
     try {
-      const res = await getPickupOverdue()
+      const res = await getPickupOverdueSummary()
       count.value = res.overdue_total ?? 0
       status.value = 'ok'
       // 数据恢复可信后，允许下一次失败重新出声
