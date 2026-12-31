@@ -2,7 +2,7 @@ import test from "node:test"
 import { readFileSync } from "node:fs"
 import assert from "node:assert/strict"
 import { fileURLToPath } from "node:url"
-import { profileTargets, profileReviewView, verifyDelta, verifyRevision } from "./a12-source-revisions.mjs"
+import { profileTargets, profileReviewView, verifyDelta, verifyDesignLockRevision, verifyRevision } from "./a12-source-revisions.mjs"
 
 test("A12 reads a session profile verdict without mutating or relabelling the manifest", () => {
   const state = "switch-child"
@@ -65,6 +65,30 @@ test("A12 rejects changes to the parent page, shared metadata or page inventory"
   assert.throws(() => verify({ ...lock, version: 2 }))
   assert.throws(() => verify({ ...lock, pages: { ...pages, "parent/30-kindergartens": { title: "B" } } }))
   assert.throws(() => verify({ ...lock, pages: {} }))
+})
+
+test("A12 pins the reviewed doctor calendar and rejects changes to other design entries", () => {
+  const read = path => readFileSync(new URL("../../" + path, import.meta.url), "utf8").replaceAll("\r\n", "\n")
+  const history = "docs/design/history/a12-1217/"
+  const calendar = JSON.parse(read(history + "revisions-0101-doctor-calendar.json"))
+  const album = JSON.parse(read(history + "revisions-1224-album.json"))
+  const notice = JSON.parse(read(history + "revisions-1222-notice.json"))
+  const current = read("docs/design-previews/2026-10-25-full-redesign/design.lock.json")
+  const verify = lock => verifyDesignLockRevision(lock, calendar, album, notice)
+  verify(current)
+
+  const lock = JSON.parse(current)
+  const calendarID = "teacher/21-doctor-calendar"
+  const albumID = "teacher/16-album-index"
+  const replaceEntry = (id, change) => JSON.stringify({
+    ...lock, pages: { ...lock.pages, [id]: { ...lock.pages[id], ...change } }
+  }, null, 2) + "\n"
+  assert.throws(() => verify(replaceEntry(calendarID, { codeCommit: "00000000" })), /doctor calendar reviewed design lock/)
+  assert.throws(() => verify(replaceEntry(albumID, { title: "未复核相册标题" })), /only the doctor calendar entry/)
+  assert.throws(() => verify(JSON.stringify({ ...lock, supportHash: "0".repeat(64) }, null, 2) + "\n"),
+    /only the doctor calendar entry/)
+  assert.throws(() => verifyDesignLockRevision(current, calendar, { ...album, previousEntry: lock.pages[albumID] }, notice),
+    /only the teacher album entry/)
 })
 
 test("A12 separates the original profile script from the current revision without changing template or style", () => {
