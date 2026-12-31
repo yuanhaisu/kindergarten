@@ -41,13 +41,28 @@ export function createParentGate(session, api) {
     roster = []
     session.setConsent(false)
     if (session.entry.invalid) return { stage: "entry" }
-    if (!session.token) await api.silentLogin()
-    const version = session.version
+    const reused = !!session.token
+    if (!reused) await api.silentLogin()
+    let version = session.version
     check(version)
-    const policy = (await api.getConsentStatus()).data
+    let policy = (await api.getConsentStatus()).data
     check(version)
+    // 40301 后同意页会保留原凭证。只有旧会话明确跨版时才换码一次，不能沿用旧身份的同意。
+    const target = policy?.policy_version
+    if (reused && session.policyVersion && typeof target === "string" && target.trim() && target !== session.policyVersion) {
+      const previousUser = session.user.id
+      const renewedVersion = version + 1
+      await api.silentLogin()
+      // acceptLogin 只换一代。换号要在旧页卸载检查前丢弃原目标，后续新入口则不能碰。
+      if (session.version === renewedVersion && session.user?.id !== previousUser) session.entry.clear()
+      check(renewedVersion)
+      version = renewedVersion
+      if (session.policyVersion !== target) return { stage: "policy" }
+      policy = (await api.getConsentStatus()).data
+      check(version)
+    }
     // 与本次签发凭证的政策版本比对。需要同意时，由同意页另行核验包内正文版本。
-    if (!policy?.policy_version || policy.policy_version !== session.policyVersion) return { stage: "policy" }
+    if (typeof policy?.policy_version !== "string" || !policy.policy_version.trim() || policy.policy_version !== session.policyVersion) return { stage: "policy" }
     if (policy.consented !== true) return { stage: "consent" }
     session.setConsent(true)
     if (!session.bound) return { stage: "phone" }
