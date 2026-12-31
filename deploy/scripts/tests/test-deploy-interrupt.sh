@@ -55,7 +55,7 @@ interrupt_after() {
 STUB
 
   make_compose_stub <<'STUB'
-if [[ "$*" == 'compose up -d --pull never --no-build api' ]]; then
+if [[ "$*" == 'compose up -d --pull never --no-build api' || "$*" == 'compose up -d --no-recreate --pull never --no-build api' ]]; then
   printf '%s\n' "$IMAGE_DIGEST" > "$FIXTURE_API_DIGEST_FILE"
   printf 'api up digest=%s\n' "$IMAGE_DIGEST" >> "$STUB_LOG"
   if [[ "$IMAGE_DIGEST" == "$DIGEST" ]]; then
@@ -103,6 +103,10 @@ STUB
 run_case() {
   export INTERRUPT_AFTER=$1
   prepare_case
+  if [[ $2 == first ]]; then
+    rm -- "$KINDERGARTEN_ROOT/admin/current" "$KINDERGARTEN_ROOT/.current_tag" \
+      "$KINDERGARTEN_ROOT/.release-images/$OLD_TAG" "$FIXTURE_API_DIGEST_FILE"
+  fi
   make_interrupt_stubs
   run_capture bash -c 'export INTERRUPT_TARGET=$$; exec bash "$@"' deploy-interrupt \
     "$scripts_dir/deploy.sh" staging "$NEW_TAG" "$TEST_TMP/admin.tar.gz" "$DIGEST" "$TEST_TMP/website.tar.gz"
@@ -110,7 +114,22 @@ run_case() {
   local root=$KINDERGARTEN_ROOT new_record="$KINDERGARTEN_ROOT/.release-images/$NEW_TAG"
   [[ -f "$INTERRUPT_SENT" ]] || fail "TERM did not reach $INTERRUPT_AFTER"$'\n'"$OUTPUT"
   assert_file_content "$INTERRUPT_SENT" "$INTERRUPT_AFTER"
-  assert_file_content "$root/.release-images/$OLD_TAG" "staging $OLD_TAG $OLD_DIGEST"
+  if [[ $2 == first ]]; then
+    assert_rc 143
+    if [[ $INTERRUPT_AFTER != tag-commit ]]; then
+      assert_output_contains 'first API stopped'
+      assert_file_content "$FIXTURE_API_DIGEST_FILE.status" exited
+      assert_file_content "$FIXTURE_API_DIGEST_FILE" "$DIGEST"
+      assert_log_absent "api up digest=$OLD_DIGEST"
+      [[ ! -e $root/.current_tag && ! -e $new_record && ! -L $root/admin/current ]] || fail 'first release committed after TERM'
+      assert_same_dir "$root/website/current" "$root/website/releases/$old_website"
+      return 0
+    fi
+    assert_file_content "$FIXTURE_API_DIGEST_FILE.status" running
+    assert_log_absent 'container stop'
+  else
+    assert_file_content "$root/.release-images/$OLD_TAG" "staging $OLD_TAG $OLD_DIGEST"
+  fi
 
   if [[ "$INTERRUPT_AFTER" == tag-commit ]]; then
     assert_file_content "$root/.current_tag" "$NEW_TAG"
@@ -135,11 +154,13 @@ run_case() {
 
 failed=0
 for phase in api-up admin-switch image-record tag-commit; do
-  echo "==> TERM after $phase"
-  set +e
-  (set -e; run_case "$phase")
-  result=$?
-  set -e
-  if [[ "$result" -ne 0 ]]; then failed=1; fi
+  for source in recorded first; do
+    echo "==> $source: TERM after $phase"
+    set +e
+    (set -e; run_case "$phase" "$source")
+    result=$?
+    set -e
+    if [[ "$result" -ne 0 ]]; then failed=1; fi
+  done
 done
 exit "$failed"

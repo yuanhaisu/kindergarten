@@ -33,29 +33,37 @@ func verifyMigrationTarget(configPath, migrationDSN string) error {
 	if err := file.MapTo(&cfg); err != nil {
 		return errors.New("cannot parse the API configuration for migration target verification")
 	}
-	api, err := parseDatabaseTarget(cfg.MySQL.DSN)
+	api, apiUser, err := parseDatabaseTarget(cfg.MySQL.DSN)
 	if err != nil {
 		return fmt.Errorf("API [mysql] dsn: %w", err)
 	}
-	migration, err := parseDatabaseTarget(migrationDSN)
+	migration, migrationUser, err := parseDatabaseTarget(migrationDSN)
 	if err != nil {
 		return fmt.Errorf("migration MYSQL_DSN: %w", err)
 	}
 	if api != migration {
 		return errors.New("migration target does not match the API database target")
 	}
+	// MySQL account usernames are case-sensitive.
+	if apiUser == migrationUser {
+		return errors.New("migration and API MySQL usernames must differ")
+	}
 	return nil
 }
 
-func parseDatabaseTarget(dsn string) (databaseTarget, error) {
+func parseDatabaseTarget(dsn string) (databaseTarget, string, error) {
 	cfg, err := mysqldrv.ParseDSN(dsn)
 	if err != nil {
-		return databaseTarget{}, errors.New("invalid MySQL DSN")
+		return databaseTarget{}, "", errors.New("invalid MySQL DSN")
 	}
 	if strings.TrimSpace(cfg.DBName) == "" || !hasExplicitEndpoint(dsn, cfg.Net) {
-		return databaseTarget{}, errors.New("an explicit network, endpoint and database name are required")
+		return databaseTarget{}, "", errors.New("an explicit network, endpoint and database name are required")
 	}
-	return databaseTarget{cfg.Net, cfg.Addr, cfg.DBName}, nil
+	// MySQL sends the username as a NUL-terminated string during authentication.
+	if strings.TrimSpace(cfg.User) == "" || strings.ContainsRune(cfg.User, '\x00') {
+		return databaseTarget{}, "", errors.New("an explicit MySQL username is required")
+	}
+	return databaseTarget{cfg.Net, cfg.Addr, cfg.DBName}, cfg.User, nil
 }
 
 // The MySQL driver fills in omitted endpoints. Inspect the network/address part

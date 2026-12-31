@@ -188,7 +188,7 @@ pinned_compose() {
   local -x IMAGE_DIGEST=$1
   shift
   verified_api_field "$IMAGE_DIGEST" >/dev/null || return 1
-  if [[ $1 == up ]]; then api_attempted=true; fi
+  if [[ $1 == up && $2 == -d ]]; then api_attempted=true; fi
   docker compose "$@" </dev/null
 }
 
@@ -209,6 +209,9 @@ require_empty_api() {
   fi
 }
 
+# 首发先创建不启动，记录唯一候选，以便失败时仅停止本次启动的容器。
+first_api_id=""
+
 # 记录绑定仓库摘要，实际容器绑定本机镜像 ID。两者经固定镜像引用核对。
 # 仅交接前允许由运维明确指认的已停源，目标必须运行，恢复则保持交接前状态。
 api_matches() {
@@ -222,15 +225,30 @@ api_matches() {
      ! actual=$(docker container inspect --format '{{.State.Status}} {{.Image}}' "$id" </dev/null 2>/dev/null); then
     return 1
   fi
+  if [[ -n $first_api_id && $id != "$first_api_id" ]]; then return 1; fi
   if [[ $mode == source && -n $stopped_source ]]; then
     [[ $id == "$stopped_source" ]] || return 1
     mode=stopped
   fi
-  if [[ $mode == stopped ]]; then
-    [[ $actual == "exited $expected" || $actual == "created $expected" ]]
-  else
-    [[ $actual == "running $expected" ]]
+  case "$mode" in
+    created)
+      [[ $actual == "created $expected" ]] || return 1
+      first_api_id=$id ;;
+    stopped) [[ $actual == "exited $expected" || $actual == "created $expected" ]] ;;
+    candidate) [[ $actual == "running $expected" || $actual == "restarting $expected" ]] ;;
+    running|source) [[ $actual == "running $expected" ]] ;;
+    *) return 1 ;;
+  esac
+}
+
+stop_first_api() {
+  [[ -n $first_api_id ]] || return 1
+  if ! api_matches "$release_digest" stopped; then
+    api_matches "$release_digest" candidate &&
+      docker container stop "$first_api_id" </dev/null >/dev/null &&
+      api_matches "$release_digest" stopped || return 1
   fi
+  echo "!! no previous tag recorded; first API stopped" >&2
 }
 
 restore_api() {
@@ -321,10 +339,6 @@ prev_website=""
 if [[ -n $website_tar ]]; then prev_website=$(previous_release website/current); fi
 
 rollback_api() {
-  if [ -z "$prev_tag" ]; then
-    echo "!! no previous tag recorded; leaving api as-is" >&2
-    return 0
-  fi
   if [[ $(recorded_digest "$prev_tag") != "$prev_digest" ]] || ! check_miniapps "$prev_digest"; then
     echo "!! previous API failed miniapp preflight; refusing rollback" >&2
     return 1
@@ -429,22 +443,24 @@ recover_link() {
 }
 
 recover_deployment() {
-  local restored=true
+  local restored=true links_restored=true
   previous_marker || return 1
+  # 首发没有可恢复的旧 API。先停调度，即使后续无法恢复静态入口也不能继续写库。
+  if [[ -z $prev_tag ]]; then stop_first_api || restored=false; fi
   if [[ -e $record || -L $record ]]; then
     [[ ! -L $record && $record -ef $pending/image ]] && rm -f -- "$record" || return 1
   fi
   if [[ $static_started == true ]]; then
-    recover_link admin "$prev_admin" || restored=false
+    recover_link admin "$prev_admin" || links_restored=false
     if [[ -n $website_tar ]]; then
-      recover_link website "$prev_website" || restored=false
+      recover_link website "$prev_website" || links_restored=false
     fi
-    if [[ $restored != true ]]; then
+    if [[ $links_restored != true ]]; then
       echo "!! static recovery failed; refusing API rollback; isolate traffic, manual recovery required" >&2
       return 1
     fi
   fi
-  rollback_api
+  if [[ -n $prev_tag ]]; then rollback_api; else [[ $restored == true ]]; fi
 }
 
 finish_deploy() {
@@ -514,7 +530,17 @@ if [[ -n $stopped_source ]] && ! api_matches "$prev_digest" source; then
   exit 1
 fi
 echo "==> deploy api ($env $tag)"
-if ! pinned_compose "$release_digest" up -d --pull never --no-build api; then
+start_options=()
+if [[ -z $prev_tag ]]; then
+  if ! previous_marker || ! require_empty_api ||
+     ! pinned_compose "$release_digest" up --no-start --no-deps --no-recreate --pull never --no-build api ||
+     ! api_matches "$release_digest" created; then
+    echo "!! could not verify first API creation; isolate traffic, manual recovery required" >&2
+    exit 1
+  fi
+  start_options=(--no-recreate)
+fi
+if ! pinned_compose "$release_digest" up -d "${start_options[@]}" --pull never --no-build api; then
   echo "!! api failed to start for $env $tag; rolling back" >&2
   exit 1
 fi

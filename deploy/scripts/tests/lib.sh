@@ -124,6 +124,10 @@ api_state="${STUB_API:-${KINDERGARTEN_ROOT:-.}/.fixture-api-digest}"
 if [[ "$*" == 'compose ps --all --quiet api' ]]; then
   printf '%s\n' "$*" >> "${QUERY_LOG:-/dev/null}"
   state=${PROJECT_API:-}
+  if [[ -f $api_state.status && $(cat "$api_state.status") == running && ${FIRST_FAULT:-} == changed-id ]]; then
+    printf '%064d\n' 4
+    exit 0
+  fi
   if [[ -z $state && ( -f "${KINDERGARTEN_ROOT:-.}/.current_tag" || -f $api_state ) ]]; then state=running; fi
   case $state in
     running|stopped|paused|dead|restarting|created) printf '%s\n' "$container_id" ;;
@@ -139,12 +143,33 @@ if [[ "$*" == "container inspect --format {{.State.Status}} {{.Image}} $containe
   if [[ -f $api_state.status ]]; then read -r status < "$api_state.status"; fi
   digest=${RUNNING_API_DIGEST:-$OLD_DIGEST}
   if [[ -z ${RUNNING_API_DIGEST:-} && -f $api_state ]]; then read -r digest < "$api_state"; fi
+  if [[ $status == running && ${FIRST_FAULT:-} == changed-image ]]; then digest=$OLD_DIGEST; fi
   # 本机镜像 ID 和仓库清单摘要使用不同值。
   printf '%s sha256:f%s\n' "$status" "${digest:8}"
   exit 0
 fi
 if [[ ${RESUME_SOURCE_DURING_SEED:-} == yes && "$*" == 'compose run --rm --pull never seedbase' ]]; then
   printf 'running\n' > "$api_state.status"
+fi
+if [[ "$*" == 'compose up --no-start --no-deps --no-recreate --pull never --no-build api' ]]; then
+  printf 'docker %s digest=%s\n' "$*" "$IMAGE_DIGEST" >> "$STUB_LOG"
+  printf '%s\n' "$IMAGE_DIGEST" > "$api_state"
+  printf '%s\n' "${CREATED_API_STATUS:-created}" > "$api_state.status"
+  exit 0
+fi
+if [[ "$*" == 'compose up -d --no-recreate --pull never --no-build api' ]]; then
+  [[ -f $api_state.status && $(cat "$api_state.status") == created ]] || exit 1
+  printf '%s\n' "${TARGET_API_STATUS:-running}" > "$api_state.status"
+  if [[ ${FIRST_FAULT:-} == after-start ]]; then exit 1; fi
+fi
+if [[ "$*" == "container stop $container_id" ]]; then
+  printf 'docker %s\n' "$*" >> "$STUB_LOG"
+  case ${FIRST_FAULT:-} in
+    stop-error) exit 1 ;;
+    still-running) exit 0 ;;
+  esac
+  printf 'exited\n' > "$api_state.status"
+  exit 0
 fi
 if [[ "$*" == 'compose up --no-start --no-deps --force-recreate --pull never --no-build api' ]]; then
   printf 'docker %s digest=%s\n' "$*" "$IMAGE_DIGEST" >> "$STUB_LOG"

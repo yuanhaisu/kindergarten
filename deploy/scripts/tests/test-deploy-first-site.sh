@@ -51,6 +51,91 @@ assert_rc 0
 assert_file_content "$KINDERGARTEN_ROOT/.current_tag" candidate
 assert_same_dir "$KINDERGARTEN_ROOT/website/current" "$KINDERGARTEN_ROOT/website/releases/managed"
 
+printf -v first_id '%064d' 3
+assert_log_absent 'container stop'
+assert_before 'compose up --no-start --no-deps --no-recreate --pull never --no-build api' 'compose up -d --no-recreate --pull never --no-build api'
+
+assert_first_failed() {
+  assert_rc 1
+  assert_log_absent 'container rm'
+  assert_log_absent 'compose down'
+  assert_output_absent '==> deploy ok:'
+  [[ ! -e "$KINDERGARTEN_ROOT/.current_tag" && ! -e "$KINDERGARTEN_ROOT/.release-images/candidate" ]] ||
+    fail 'failed first release was recorded'
+}
+
+echo '== first release: never activate a container that is already running'
+fixture preexisting
+CREATED_API_STATUS=running deploy
+assert_first_failed
+assert_log_absent 'compose up -d'
+assert_log_absent 'container stop'
+assert_output_contains 'manual recovery required'
+
+echo '== first release: start reported failure after the container was launched'
+fixture after-start
+FIRST_FAULT=after-start deploy
+assert_first_failed
+assert_log_contains "container stop $first_id"
+assert_file_content "$KINDERGARTEN_ROOT/.fixture-api-digest.status" exited
+assert_output_contains 'first API stopped'
+
+echo '== first release: preserve an already stopped candidate'
+fixture stopped
+TARGET_API_STATUS=exited deploy
+assert_first_failed
+assert_file_content "$KINDERGARTEN_ROOT/.fixture-api-digest.status" exited
+assert_output_contains 'first API stopped'
+
+for fault in changed-id changed-image; do
+  echo "== first release: do not stop an unverified API ($fault)"
+  fixture "$fault"
+  FIRST_FAULT=$fault deploy
+  assert_first_failed
+  assert_output_contains 'isolate traffic, manual recovery required'
+  assert_log_absent 'container stop'
+  assert_log_absent 'ln -sfn'
+done
+
+export REAL_LN
+write_stub ln <<'STUB'
+#!/usr/bin/env bash
+case "${!#}" in
+  */admin/current)
+    case ${FIRST_FAULT:-} in
+      switch) exit 1 ;;
+      blocked-link) mkdir "${!#}"; exit 1 ;;
+    esac ;;
+  .release-images/candidate) exit 1 ;;
+esac
+exec "$REAL_LN" "$@"
+STUB
+
+for fault in switch record blocked-link stop-error still-running; do
+  echo "== first release: switch or record failure ($fault)"
+  fixture "$fault"
+  FIRST_FAULT=$fault deploy
+  assert_first_failed
+  assert_log_contains "container stop $first_id"
+  assert_file_content "$KINDERGARTEN_ROOT/admin/releases/candidate/index.html" candidate
+  if [[ $fault == stop-error || $fault == still-running ]]; then
+    assert_output_contains 'isolate traffic, manual recovery required'
+    assert_output_absent 'first API stopped'
+    assert_file_content "$KINDERGARTEN_ROOT/.fixture-api-digest.status" running
+  else
+    assert_file_content "$KINDERGARTEN_ROOT/.fixture-api-digest.status" exited
+    assert_output_contains 'first API stopped'
+    if [[ $fault == blocked-link ]]; then
+      assert_output_contains 'isolate traffic, manual recovery required'
+      [[ -d $KINDERGARTEN_ROOT/admin/current ]] || fail 'unexpected path overwritten'
+    else
+      [[ ! -L $KINDERGARTEN_ROOT/admin/current ]] || fail 'candidate link left active'
+      assert_output_absent 'manual recovery required'
+    fi
+  fi
+done
+make_ln_stub
+
 echo '== first release: validate the existing website link when switching it'
 fixture invalid-website
 mkdir -p "$KINDERGARTEN_ROOT/website/current"

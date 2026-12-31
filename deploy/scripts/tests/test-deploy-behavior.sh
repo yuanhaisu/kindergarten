@@ -354,10 +354,14 @@ case_first_deploy_ready_failure() {
   run_capture bash "$scripts_dir/deploy.sh" staging "$TAG" "$admin_tar" "$DIGEST" "$website_tar"
 
   assert_rc 1
-  assert_output_contains "no previous tag recorded; leaving api as-is"
+  assert_output_contains "no previous tag recorded; first API stopped"
+  local first_id
+  printf -v first_id '%064d' 3
+  assert_log_contains "container stop $first_id"
+  assert_file_content "$root/.fixture-api-digest.status" exited
   # 不假装回滚成功：不得出现回滚提示，也不得再用任何旧 tag 启动 API。
   assert_output_absent "rollback api ->"
-  assert_log_contains "docker digest=$DIGEST compose up -d --pull never --no-build api"
+  assert_log_contains "docker digest=$DIGEST compose up -d --no-recreate --pull never --no-build api"
   assert_log_absent "docker digest=$OLD_DIGEST compose up -d --pull never --no-build api"
   assert_log_absent "ln -sfn"
 

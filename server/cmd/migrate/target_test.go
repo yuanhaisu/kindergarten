@@ -76,6 +76,55 @@ func TestMigrationTargetAllowsSeparateAccountsAndParameters(t *testing.T) {
 	}
 }
 
+func TestMigrationTargetAllowsCaseDistinctAccounts(t *testing.T) {
+	const migrationDSN = "Example_api:" + targetEnvCanary + "@tcp(mysql.invalid:3306)/example_db"
+	output := runTargetCLI(t, "[mysql]\ndsn = "+apiTargetDSN+"\n", migrationDSN, "deploy-up")
+	require.Contains(t, output, targetDialMarker)
+}
+
+func TestMigrationTargetRejectsSharedAccountBeforeDial(t *testing.T) {
+	const migrationDSN = "example_api:" + targetEnvCanary + "/with@syntax@tcp(mysql.invalid:3306)/example_db"
+	for _, tc := range []struct {
+		name string
+		args []string
+	}{
+		{"deploy-up", []string{"deploy-up"}},
+		{"status", []string{"-verify-target", "status"}},
+		{"up-to", []string{"-verify-target", "up-to", "26"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			output := runTargetCLI(t, "[mysql]\ndsn = "+apiTargetDSN+"\n", migrationDSN, tc.args...)
+			require.NotContains(t, output, targetDialMarker)
+			require.Contains(t, output, "migration and API MySQL usernames must differ")
+			require.NotContains(t, output, "example_api")
+		})
+	}
+}
+
+func TestMigrationTargetRejectsUnspecifiedAccountBeforeDial(t *testing.T) {
+	const endpoint = "tcp(mysql.invalid:3306)/example_db"
+	for _, tc := range []struct {
+		name   string
+		apiDSN string
+		dsn    string
+		args   []string
+		want   string
+	}{
+		{"API omitted username", endpoint, migrationTargetDSN, []string{"deploy-up"}, "API [mysql] dsn"},
+		{"migration omitted username", apiTargetDSN, endpoint, []string{"-verify-target", "status"}, "migration MYSQL_DSN"},
+		{"migration empty username", apiTargetDSN, ":" + targetEnvCanary + "@" + endpoint, []string{"-verify-target", "up-to", "26"}, "migration MYSQL_DSN"},
+		{"migration blank username", apiTargetDSN, " \t:" + targetEnvCanary + "@" + endpoint, []string{"deploy-up"}, "migration MYSQL_DSN"},
+		{"API NUL in username", "example_migrator\x00alias:" + targetAPICanary + "@" + endpoint, migrationTargetDSN, []string{"deploy-up"}, "API [mysql] dsn"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			output := runTargetCLI(t, "[mysql]\ndsn = "+tc.apiDSN+"\n", tc.dsn, tc.args...)
+			require.NotContains(t, output, targetDialMarker)
+			require.Contains(t, output, tc.want+": an explicit MySQL username is required")
+			require.NotContains(t, output, "example_migrator")
+		})
+	}
+}
+
 func TestMigrationTargetPreservesRawDatabaseOverride(t *testing.T) {
 	output := runTargetCLI(t, "[mysql]\ndsn = "+apiTargetDSN+"\n", "", "-database", "other_db", "status")
 	require.Contains(t, output, targetDialMarker)
