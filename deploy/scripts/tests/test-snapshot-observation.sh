@@ -57,6 +57,25 @@ count_log() {
 }
 
 failures=0
+# A stale login shell must never select the instance for this release.
+export RDS_INSTANCE_ID=fixture-only FAULT=numeric
+for source_case in absent omitted empty invalid symlink; do
+  export KINDERGARTEN_DEPLOY_ENV="$TEST_TMP/env-$source_case"
+  case "$source_case" in
+    absent) ;;
+    omitted) printf 'CONFIG_MARKER=test\n' > "$KINDERGARTEN_DEPLOY_ENV" ;;
+    empty) printf 'RDS_INSTANCE_ID=\n' > "$KINDERGARTEN_DEPLOY_ENV" ;;
+    invalid) printf "RDS_INSTANCE_ID='not a valid id'\n" > "$KINDERGARTEN_DEPLOY_ENV" ;;
+    symlink) ln -s "$TEST_TMP/deploy.env" "$KINDERGARTEN_DEPLOY_ENV" ;;
+  esac
+  : > "$STUB_LOG"
+  run_capture bash -s -- prod < "$scripts_dir/snapshot-rds.sh"
+  if [[ $RC == 0 || -s $STUB_LOG ]]; then
+    echo "FAIL $source_case must stop before invoking the snapshot CLI" >&2
+    failures=1
+  fi
+done
+export KINDERGARTEN_DEPLOY_ENV="$TEST_TMP/deploy.env" RDS_INSTANCE_ID=fixture-from-shell
 for FAULT in query-error malformed multiple duplicated create-malformed create-ambiguous create-error create-empty create-type transient numeric; do
   export FAULT
   rm -f "$STUB_LOG.seen"

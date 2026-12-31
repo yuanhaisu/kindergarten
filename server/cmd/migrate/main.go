@@ -16,6 +16,7 @@ import (
 	"flag"
 	"log"
 	"os"
+	"strconv"
 
 	mysqldrv "github.com/go-sql-driver/mysql"
 	"github.com/pressly/goose/v3"
@@ -23,6 +24,21 @@ import (
 	"kindergarten-server/internal/config"
 	migrations "kindergarten-server/migrations"
 )
+
+// Only the deployment runbook's commands are valid against a verified
+// target. In particular, an omitted command must not default to "up".
+func verifiedCommand(command string, args []string) (int64, bool) {
+	switch command {
+	case "deploy-up", "status":
+		return 0, len(args) == 0
+	case "up-to":
+		if len(args) == 1 {
+			n, err := strconv.ParseInt(args[0], 10, 64)
+			return n, err == nil && n >= firstVerifiedStep && n <= stagedMigrationEnd && strconv.FormatInt(n, 10) == args[0]
+		}
+	}
+	return 0, false
+}
 
 func main() {
 	database := flag.String("database", "", "覆盖 DSN 中的数据库名（用于本地验证）")
@@ -37,7 +53,13 @@ func main() {
 		log.Fatal("deploy-up does not accept arguments")
 	}
 	checkTarget := command == "deploy-up" || *verifyTarget
+	var step int64
 	if checkTarget {
+		var valid bool
+		step, valid = verifiedCommand(command, args)
+		if !valid {
+			log.Fatal("invalid verified migration command; use status, deploy-up or one approved up-to step")
+		}
 		flag.Visit(func(f *flag.Flag) {
 			if f.Name == "database" {
 				log.Fatal("-database is not allowed when verifying the migration target")
@@ -86,7 +108,12 @@ func main() {
 	}
 
 	ctx := context.Background()
-	if err := checkForwardMetadata(ctx, db, command, args); err != nil {
+	if step != 0 {
+		err = checkVerifiedStep(ctx, db, step)
+	} else {
+		err = checkForwardMetadata(ctx, db, command, args)
+	}
+	if err != nil {
 		log.Fatal(err)
 	}
 	gooseCommand := command

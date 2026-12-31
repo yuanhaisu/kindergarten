@@ -4,16 +4,21 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 
 	"github.com/pressly/goose/v3"
 
 	"kindergarten-server/migrations"
 )
 
-func deploymentVersion(ctx context.Context, db *sql.DB) (int64, error) {
+// An absent ledger is allowed only for the empty installation path. Both
+// entry points check the complete embedded history before Goose can write.
+const noMigrationLedger int64 = -1
+
+func recordedDeploymentVersion(ctx context.Context, db *sql.DB) (int64, error) {
 	history, err := readMigrationHistory(ctx, db)
 	if missingMigrationHistory(err) {
-		return 0, checkEmptyDeploymentSchema(ctx, db, false)
+		return noMigrationLedger, nil
 	}
 	if err != nil {
 		return 0, errors.New("deploy-up: cannot read migration history; review the target database before retrying")
@@ -47,20 +52,62 @@ func deploymentVersion(ctx context.Context, db *sql.DB) (int64, error) {
 			return 0, inconsistent
 		}
 	}
-	current := history[0].Version
+	return history[0].Version, nil
+}
+
+// A verified manual upgrade may cross exactly one approved boundary. This
+// check cannot replace the operator's data review between releases.
+func checkVerifiedStep(ctx context.Context, db *sql.DB, target int64) error {
+	current, err := recordedDeploymentVersion(ctx, db)
+	if err != nil {
+		return err
+	}
+	if target < firstVerifiedStep || target > stagedMigrationEnd || current+1 != target {
+		return errors.New("verified upgrade requires the next migration in the staged sequence; follow deployment runbook §1.2")
+	}
+	tables := append([]string{goose.TableName()}, triggerTargets[target]...)
+	if err := requireTriggerVisibility(ctx, db, tables); err != nil {
+		return err
+	}
+	if err := checkMigrationLedger(ctx, db); err != nil {
+		return err
+	}
+	if target == 27 {
+		return checkContactTriggers(ctx, db)
+	}
+	return nil
+}
+
+func deploymentVersion(ctx context.Context, db *sql.DB) (int64, error) {
+	current, err := recordedDeploymentVersion(ctx, db)
+	if err != nil {
+		return 0, err
+	}
+	if current == noMigrationLedger {
+		return 0, checkEmptyDeploymentSchema(ctx, db, false)
+	}
 	if current == 0 {
 		return 0, checkEmptyDeploymentSchema(ctx, db, true)
 	}
 	if current < stagedMigrationEnd {
 		return 0, errors.New("deploy-up: staged upgrade required; follow deployment runbook §1.2 and use up-to for each approved step")
 	}
-	if err := requireTriggerVisibility(ctx, db, []string{goose.TableName()}); err != nil {
+	// Include the shared identity tables and both legacy writes in the
+	// binding transaction. The migration 17 guards are on a separate table.
+	tables := []string{"kindergartens", "users", "clients", "user_identities", "teacher_invitations", "operation_logs"}
+	for version := int64(26); version <= stagedMigrationEnd; version++ {
+		tables = append(tables, triggerTargets[version]...)
+	}
+	if err := requireTriggerVisibility(ctx, db, append([]string{goose.TableName()}, tables...)); err != nil {
 		return 0, err
 	}
 	if err := checkMigrationLedger(ctx, db); err != nil {
 		return 0, err
 	}
-	return current, checkDeployedSchema(ctx, db)
+	if err := checkDeployedTriggers(ctx, db, tables); err != nil {
+		return 0, err
+	}
+	return current, checkDeployedSchema(ctx, db, tables)
 }
 
 func checkEmptyDeploymentSchema(ctx context.Context, db *sql.DB, hasLedger bool) error {
@@ -93,11 +140,15 @@ func checkEmptyDeploymentSchema(ctx context.Context, db *sql.DB, hasLedger bool)
 	}
 	// Migration 17 installs append-only guards. MySQL 8 can reject CREATE
 	// TRIGGER under binary logging even with schema-level ALL. Stop before
-	// Goose creates its ledger or applies the first sixteen migrations.
-	var binlog, trusted bool
-	if err := db.QueryRowContext(ctx, "SELECT @@GLOBAL.log_bin, @@GLOBAL.log_bin_trust_function_creators").
-		Scan(&binlog, &trusted); err != nil {
-		return errors.New("deploy-up: cannot check binary logging policy for initial triggers")
+	// applying the first sixteen migrations. Goose also creates a missing
+	// ledger using the session's default storage engine.
+	var binlog, trusted, innodbDefault bool
+	if err := db.QueryRowContext(ctx, `SELECT @@GLOBAL.log_bin, @@GLOBAL.log_bin_trust_function_creators,
+		@@SESSION.default_storage_engine = 'InnoDB'`).Scan(&binlog, &trusted, &innodbDefault); err != nil {
+		return errors.New("deploy-up: cannot check initial storage engine and binary logging policies")
+	}
+	if !hasLedger && !innodbDefault {
+		return errors.New("deploy-up: creating the migration ledger requires InnoDB as the session default storage engine")
 	}
 	if binlog && !trusted && !grants.permits("SUPER", nil) {
 		return errors.New("deploy-up: binary logging policy blocks initial triggers; ask the database administrator to review migration 17")
@@ -110,7 +161,7 @@ func checkMigrationLedger(ctx context.Context, db *sql.DB) error {
 	var valid bool
 	err := db.QueryRowContext(ctx, `SELECT EXISTS (
 		SELECT 1 FROM information_schema.tables WHERE BINARY table_schema=BINARY DATABASE()
-		 AND BINARY table_name=? AND table_type='BASE TABLE'
+		 AND BINARY table_name=? AND table_type='BASE TABLE' AND engine='InnoDB'
 	) AND (SELECT COUNT(*) FROM information_schema.columns
 		WHERE BINARY table_schema=BINARY DATABASE() AND BINARY table_name=?) = 4
 	AND (SELECT COUNT(*) FROM information_schema.columns
@@ -139,18 +190,39 @@ func checkMigrationLedger(ctx context.Context, db *sql.DB) error {
 	return nil
 }
 
-// Require the physical tables used by the staged migrations and the API,
+func tableQueryArguments(tables []string) (string, []any) {
+	args := make([]any, len(tables))
+	for i, table := range tables {
+		args[i] = table
+	}
+	return strings.TrimSuffix(strings.Repeat("?,", len(tables)), ","), args
+}
+
+func checkDeployedTriggers(ctx context.Context, db *sql.DB, tables []string) error {
+	placeholders, args := tableQueryArguments(tables)
+	var found bool
+	err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM information_schema.triggers
+		WHERE BINARY event_object_schema=BINARY DATABASE() AND BINARY event_object_table IN (`+placeholders+`))`,
+		args...).Scan(&found)
+	if err != nil {
+		return errors.New("deploy-up: cannot inspect triggers on required tables; check migration account visibility before retrying")
+	}
+	if found {
+		return errors.New("deploy-up: unexpected trigger on a required table; preserve existing objects and review before retrying")
+	}
+	return nil
+}
+
+// Require the transactional tables used by the staged migrations and the API,
 // including its identity, file provenance and profile data.
 // The migration SQL and the runbook still handle per-version validation.
-func checkDeployedSchema(ctx context.Context, db *sql.DB) error {
+func checkDeployedSchema(ctx context.Context, db *sql.DB, tables []string) error {
+	placeholders, args := tableQueryArguments(tables)
 	var compatible bool
 	err := db.QueryRowContext(ctx, `SELECT
 		(SELECT COUNT(*) FROM information_schema.tables
-		 WHERE BINARY table_schema=BINARY DATABASE() AND table_type='BASE TABLE' AND BINARY table_name IN (
-		   ?, 'kindergartens', 'users', 'clients', 'user_identities', 'miniapp_pairs', 'miniapp_endpoints',
-		   'dedicated_contacts', 'dedicated_contact_history', 'dedicated_member_revisions',
-		   'miniapp_verifications', 'miniapp_releases', 'miniapp_bindings', 'miniapp_consents',
-		   'miniapp_notice_dispatches', 'files', 'dedicated_user_profiles')) = 17
+		 WHERE BINARY table_schema=BINARY DATABASE() AND table_type='BASE TABLE' AND engine='InnoDB'
+		   AND BINARY table_name IN (`+placeholders+`)) = ?
 		AND (SELECT COUNT(*) FROM information_schema.columns
 		 WHERE BINARY table_schema=BINARY DATABASE() AND BINARY table_name='files' AND is_nullable='YES'
 		   AND extra='' AND column_default IS NULL AND generation_expression=''
@@ -159,7 +231,8 @@ func checkDeployedSchema(ctx context.Context, db *sql.DB) error {
 		     OR (column_name='source_role' AND column_type='varchar(16)' AND collation_name='ascii_bin'))) = 5
 		AND (SELECT COUNT(*) FROM information_schema.columns
 		 WHERE BINARY table_schema=BINARY DATABASE() AND BINARY table_name='dedicated_user_profiles'
-		   AND column_name IN ('nickname','gender','avatar') AND is_nullable='NO') = 3`, goose.TableName()).Scan(&compatible)
+		   AND column_name IN ('nickname','gender','avatar') AND is_nullable='NO') = 3`,
+		append(args, len(tables))...).Scan(&compatible)
 	if err != nil {
 		return errUnreadableDeployedSchema
 	}
