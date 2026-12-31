@@ -437,14 +437,15 @@ func (s *PickupService) findStudent(ctx context.Context, kindergartenID, student
 	return st, nil
 }
 
-// ListOverdueStudents 全园/按班滞留名单。
+// GetOverdue 返回全园或指定班级的实时滞留名单或人数摘要。
 //
 // 滞留口径（实时）：当日最后一次托管转移是送入（仍在园）且当前时刻已过班级放学时刻。
 // classID 为 0 查全园，否则限该班。对应 design-data/admin-05 的「超时未接」视图。
-func (s *PickupService) ListOverdueStudents(
+func (s *PickupService) GetOverdue(
 	ctx context.Context,
 	kindergartenID, classID uint64,
 	dateStr string,
+	summaryOnly bool,
 ) (map[string]interface{}, error) {
 	day, err := parsePickupDate(dateStr)
 	if err != nil {
@@ -454,6 +455,14 @@ func (s *PickupService) ListOverdueStudents(
 	rows, err := s.pickup.ListOverdueStudents(ctx, kindergartenID, classID, day, time.Now())
 	if err != nil {
 		return nil, err
+	}
+
+	data := map[string]interface{}{
+		"date":          teacherPortalDateString(day),
+		"overdue_total": len(rows),
+	}
+	if summaryOnly {
+		return data, nil
 	}
 
 	type classGroup struct {
@@ -498,16 +507,13 @@ func (s *PickupService) ListOverdueStudents(
 			"students":        g.Students,
 		})
 	}
-	return map[string]interface{}{
-		"date":          teacherPortalDateString(day),
-		"overdue_total": len(rows),
-		"by_class":      out,
-	}, nil
+	data["by_class"] = out
+	return data, nil
 }
 
 // CountOverdueNotPicked 超时未接计数（累计口径，按学生计）。
 //
-// 与 ListOverdueStudents 的实时口径不同：本口径取「在园区间末端越过班级放学时刻」，
+// 与 GetOverdue 的实时口径不同：本口径取「在园区间末端越过班级放学时刻」，
 // 同一学生当日只计一次，随后被接走也不清零（spec TC-NEW-PKU-111）。
 func (s *PickupService) CountOverdueNotPicked(
 	ctx context.Context,

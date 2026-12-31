@@ -213,6 +213,8 @@
 - 学生挂在 `by_class[].students` 下，**无扁平 `list` 字段**；需要扁平行时由前端摊平
 - 超时时长（分钟）后端暂不返回，前端按 `pickup_deadline`（HH:MM）与当前时间推算
 - 计数以**学生**为单位；实时口径，被接走即从 `overdue_total` 中消失
+- 可选查询 `summary_only=true` 仅返回 `date` 与同口径的 `overdue_total`，供园方壳层轮询。日期、班级范围和 `pickup:view` 权限与完整名单相同。省略该参数或传其他值时返回完整名单。
+- 旧服务忽略该查询参数。新版壳层仍可从完整响应读取 `overdue_total`。
 
 ---
 

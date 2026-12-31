@@ -59,7 +59,7 @@ func TestAdminOverdue_ListByKindergarten(t *testing.T) {
 	}, domain.PickupMethodManual)
 	require.NoError(t, err)
 
-	resp, err := svc.ListOverdueStudents(ctx(), testPickupKG, 0, "")
+	resp, err := svc.GetOverdue(ctx(), testPickupKG, 0, "", false)
 	require.NoError(t, err)
 
 	assert.Equal(t, 1, resp["overdue_total"], "全园应见 1 名滞留")
@@ -90,12 +90,12 @@ func TestAdminOverdue_ListByClass(t *testing.T) {
 	require.NoError(t, err)
 
 	// 限本班 → 命中
-	resp, err := svc.ListOverdueStudents(ctx(), testPickupKG, testPickupClass, "")
+	resp, err := svc.GetOverdue(ctx(), testPickupKG, testPickupClass, "", false)
 	require.NoError(t, err)
 	assert.Equal(t, 1, resp["overdue_total"])
 
 	// 限别的班 → 空
-	resp, err = svc.ListOverdueStudents(ctx(), testPickupKG, testPickupClass2, "")
+	resp, err = svc.GetOverdue(ctx(), testPickupKG, testPickupClass2, "", false)
 	require.NoError(t, err)
 	assert.Equal(t, 0, resp["overdue_total"], "别的班不得越权看到")
 }
@@ -219,6 +219,20 @@ func TestAdminOverdue_CountCumulative(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), n)
 
+	list, err := svc.GetOverdue(ctx(), testPickupKG, f.classID, "", false)
+	require.NoError(t, err)
+	summary, err := svc.GetOverdue(ctx(), testPickupKG, f.classID, list["date"].(string), true)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]interface{}{
+		"date":          list["date"],
+		"overdue_total": 1,
+	}, summary)
+	assert.Equal(t, list["overdue_total"], summary["overdue_total"])
+
+	otherClass, err := svc.GetOverdue(ctx(), testPickupKG, testPickupClass2, "", true)
+	require.NoError(t, err)
+	assert.Equal(t, 0, otherClass["overdue_total"])
+
 	// 随后接走 → 仍计 1（不清零）
 	_, err = f.svc.CreatePickupRecord(ctx(), f.tc, TeacherPickupInput{
 		StudentID: f.studentID, Type: 2, AuthorizationID: &authID,
@@ -228,6 +242,14 @@ func TestAdminOverdue_CountCumulative(t *testing.T) {
 	n, err = svc.CountOverdueNotPicked(ctx(), testPickupKG, f.classID, "")
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), n, "随后被接走不得清零")
+
+	summary, err = svc.GetOverdue(ctx(), testPickupKG, f.classID, "", true)
+	require.NoError(t, err)
+	assert.Equal(t, 0, summary["overdue_total"], "实时摘要应移出已接走学生")
+	list, err = svc.GetOverdue(ctx(), testPickupKG, f.classID, "", false)
+	require.NoError(t, err)
+	assert.Equal(t, summary["overdue_total"], list["overdue_total"])
+	assert.Empty(t, list["by_class"])
 }
 
 var _ = context.Background
