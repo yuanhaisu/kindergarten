@@ -1109,7 +1109,7 @@ jobs:
         run: |
           set -o pipefail
           go test -json ./internal/service -count=1 -timeout 600s -p 1 \
-            -run '^TestTaskC5T1' | tee /tmp/c5-t1-tests.json
+            -run '^(TestTaskC5T1|TestActivityEditReadsWholeGroupAndSelectedTask$)' | tee /tmp/c5-t1-tests.json
           if grep -q '"Action":"skip"' /tmp/c5-t1-tests.json; then
             echo "::error::C5-T1 出现 skip：CI 不允许静默跳过"
             grep -E '"Action":"skip"' /tmp/c5-t1-tests.json | tail -20
@@ -1130,6 +1130,7 @@ jobs:
             TestTaskC5T1AdminEditFreeze \
             TestTaskC5T1AdminRequirementsPointerSemantics \
             TestTaskC5T1ActivityEndIgnoresUnchangedStructure \
+            TestActivityEditReadsWholeGroupAndSelectedTask \
             TestTaskC5T1OnceLateSubmissionVisibleAcrossParentSurfaces \
             TestTaskC5T1AdminHistoricalWhitespaceDoesNotLockSafeUpdates \
             TestTaskC5T1AdminEndIndividualLateTaskWithInactiveTarget \

@@ -545,6 +545,7 @@ func registerAdminRoutes(adminG *gin.RouterGroup, h *handler.Handler) {
 	ta := adminG.Group("/task-activities")
 	{
 		ta.POST("", h.CreateTaskActivity)
+		ta.GET("/:activity_id/edit", h.GetTaskActivityEdit)
 		ta.PUT("/:activity_id", h.UpdateTaskActivity)
 		ta.DELETE("/:activity_id", h.DeleteTaskActivity)
 	}

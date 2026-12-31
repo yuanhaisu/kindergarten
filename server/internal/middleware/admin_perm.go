@@ -161,9 +161,10 @@ var adminRoutePermission = map[string]string{
 	"GET /api/v1/admin/tasks/:id/checkins": "task:view",
 
 	// 多班活动（design D12）：创建/批量编辑/整组删除都是写操作。
-	"POST /api/v1/admin/task-activities":                "task:manage",
-	"PUT /api/v1/admin/task-activities/:activity_id":    "task:manage",
-	"DELETE /api/v1/admin/task-activities/:activity_id": "task:manage",
+	"GET /api/v1/admin/task-activities/:activity_id/edit": "task:view",
+	"POST /api/v1/admin/task-activities":                  "task:manage",
+	"PUT /api/v1/admin/task-activities/:activity_id":      "task:manage",
+	"DELETE /api/v1/admin/task-activities/:activity_id":   "task:manage",
 
 	// points
 	"GET /api/v1/admin/points/overview": "points:view",
