@@ -8,6 +8,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"io"
 	"os"
 	"regexp"
 	"strings"
@@ -66,7 +67,14 @@ func openDatabase(cfg *mysql.Config) (*sql.DB, error) {
 	return sql.OpenDB(connector), nil
 }
 
-func verifyStagingDatabase(dsn string, openDB func(*mysql.Config) (*sql.DB, error)) bool {
+// A close error must not turn an incomplete database probe into a release approval.
+func finishCheck(resource io.Closer, allowed *bool) {
+	if err := resource.Close(); err != nil {
+		*allowed = false
+	}
+}
+
+func verifyStagingDatabase(dsn string, openDB func(*mysql.Config) (*sql.DB, error)) (allowed bool) {
 	if !safeDatabaseOptions(dsn) {
 		return false
 	}
@@ -85,7 +93,7 @@ func verifyStagingDatabase(dsn string, openDB func(*mysql.Config) (*sql.DB, erro
 	if err != nil {
 		return false
 	}
-	defer db.Close()
+	defer finishCheck(db, &allowed)
 
 	ctx, cancel := context.WithTimeout(context.Background(), databaseCheckTimeout)
 	defer cancel()
@@ -93,7 +101,7 @@ func verifyStagingDatabase(dsn string, openDB func(*mysql.Config) (*sql.DB, erro
 	if err != nil {
 		return false
 	}
-	defer conn.Close()
+	defer finishCheck(conn, &allowed)
 
 	var account, database, role string
 	err = conn.QueryRowContext(ctx, "SELECT CURRENT_USER(), DATABASE(), CURRENT_ROLE()").Scan(&account, &database, &role)
@@ -128,12 +136,12 @@ func safeDatabaseOptions(dsn string) bool {
 	return true
 }
 
-func hasStagingAppGrants(ctx context.Context, conn *sql.Conn) bool {
+func hasStagingAppGrants(ctx context.Context, conn *sql.Conn) (allowed bool) {
 	rows, err := conn.QueryContext(ctx, "SHOW GRANTS")
 	if err != nil {
 		return false
 	}
-	defer rows.Close()
+	defer finishCheck(rows, &allowed)
 	// Match the canonical MySQL 8.0 output used by staging-app-db.sh.
 	for _, expected := range [...]string{
 		"GRANT USAGE ON *.* TO `kg_app`@`%`",

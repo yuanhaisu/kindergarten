@@ -171,6 +171,20 @@ func TestDatabasePreflightRejectsUnexpectedSession(t *testing.T) {
 	}
 }
 
+func TestDatabasePreflightFailsOnCloseError(t *testing.T) {
+	t.Setenv("MYSQL_DSN", "")
+	path := writeAppConfig(t, "[mysql]\ndsn="+stagingAppDSN+"\n")
+	db, mock := newMockDatabase(t)
+	mock.ExpectQuery(sessionQuery).WillReturnRows(sessionRow("kg_app@%", "kindergarten", "NONE")).RowsWillBeClosed()
+	mock.ExpectQuery("SHOW GRANTS").WillReturnRows(grantRows(usageGrant, dmlGrant)).RowsWillBeClosed()
+	mock.ExpectClose().WillReturnError(errors.New("synthetic close error"))
+	if preflight(path, "shared-staging", []string{"staging", "--verify-database"}, func(*mysql.Config) (*sql.DB, error) {
+		return db, nil
+	}) {
+		t.Fatal("database preflight passed despite a failed database close")
+	}
+}
+
 func TestDatabasePreflightRejectsConnectionFailure(t *testing.T) {
 	t.Setenv("MYSQL_DSN", "")
 	path := writeAppConfig(t, "[mysql]\ndsn="+stagingAppDSN+"\n")
@@ -239,7 +253,9 @@ func newMockDatabase(t *testing.T) (*sql.DB, sqlmock.Sqlmock) {
 		if err := mock.ExpectationsWereMet(); err != nil {
 			t.Error(err)
 		}
-		db.Close()
+		if err := db.Close(); err != nil {
+			t.Error(err)
+		}
 	})
 	return db, mock
 }
