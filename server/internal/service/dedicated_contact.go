@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -52,6 +53,57 @@ func readRosterSnapshot(ctx context.Context, db *gorm.DB, read func(rosterReader
 			parents: repository.NewParentRepo(tx), teachers: repository.NewTeacherRepo(tx),
 		})
 	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+}
+
+type rosterListProfile struct {
+	UserID   uint64
+	Status   int8
+	JoinDate time.Time
+}
+
+func (s rosterReader) listProfiles(ctx context.Context, kgID uint64, role string, ids []uint64) (map[uint64]rosterListProfile, error) {
+	query := s.db.WithContext(ctx).Where("kindergarten_id = ? AND user_id IN ?", kgID, ids)
+	switch role {
+	case domain.ClientRoleParent:
+		query = query.Model(&domain.ParentProfile{}).Select("user_id", "status")
+	case domain.ClientRoleTeacher:
+		query = query.Model(&domain.TeacherProfile{}).Select("user_id", "status", "join_date")
+	default:
+		return nil, fmt.Errorf("unsupported roster list role %q", role)
+	}
+	var rows []rosterListProfile
+	if err := query.Order("id ASC").Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	profiles := make(map[uint64]rosterListProfile, len(rows))
+	for _, row := range rows {
+		// FindProfile uses First. Preserve its lowest-ID row if older data has duplicates.
+		if _, exists := profiles[row.UserID]; !exists {
+			profiles[row.UserID] = row
+		}
+	}
+	return profiles, nil
+}
+
+func (s rosterReader) listUsers(ctx context.Context, ids []uint64) map[uint64]*domain.User {
+	users := make(map[uint64]*domain.User, len(ids))
+	var rows []domain.User
+	err := s.db.WithContext(ctx).Select("id", "phone", "created_at").Where("id IN ?", ids).Find(&rows).Error
+	if err == nil {
+		for i := range rows {
+			users[rows[i].ID] = &rows[i]
+		}
+		return users
+	}
+
+	// A failed user read previously skipped just that user. Retry each row on
+	// the same snapshot to keep successfully read members in the response.
+	for _, id := range ids {
+		if user, err := s.users.FindByID(ctx, id); err == nil && user != nil {
+			users[id] = user
+		}
+	}
+	return users
 }
 
 func (r contactRoster) forUser(u *domain.User) (string, *ContactState) {
