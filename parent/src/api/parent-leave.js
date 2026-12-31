@@ -15,11 +15,12 @@ export function fetchLeaveDetail(id) {
   })
 }
 
-export function createLeave(data) {
+export function createLeave(data, options) {
   return requestWithAuth({
     url: "/parent/leaves",
     method: "POST",
-    data
+    data,
+    ...(options?.silent === true ? { silent: true } : {})
   })
 }
 

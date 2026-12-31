@@ -33,6 +33,30 @@ const photoDetail = "19079cb4fbeecd58a4294acac86f1e167fcc87c862d95a4ae4d1c70dfdb
 const childLinkSnapshot = JSON.parse(readFileSync(join(ROOT, "docs/design/history/parent-dmp-task-link-1229.json"), "utf8"))
 const childLinkDetail = "56e393de9a7bbb8823e2b4b3d894d9589f5352b0e50b2ec35dab591fc740571b"
 
+// 本轮只改任务脚本。先验单独的草稿候选，再按行倒序还原先前的预览检查版。
+// 当前和先前两份全文都固定，连同更早的任务记录依次校验。
+const draftSnapshot = JSON.parse(readFileSync(join(ROOT, "docs/design/history/parent-dmp-edit-drafts-1231.json"), "utf8"))
+function restoreDraftEvents(source, snapshot = draftSnapshot) {
+  const digest = text => createHash("sha256").update(text).digest("hex")
+  assert.equal(snapshot.app, "parent")
+  assert.equal(snapshot.pages[detailPath], "ebfee6527e403819436ee930165aa49bf3f457917e01c778d7c43b5699c8d28a")
+  assert.equal(digest(source), snapshot.pages[detailPath])
+  const lines = source.split("\n")
+  lines.splice(784, 1, "  currentSid.value = getCurrentStudentId() || 0", "  detail.value = {}", "  clearForm()")
+  lines.splice(770, 1)
+  lines.splice(747, 1)
+  lines.splice(506, 3)
+  lines.splice(447, 1)
+  lines.splice(421, 24)
+  lines.splice(117, 1)
+  lines.splice(113, 0, "  resumeMedia = null", "  if (uploading.value) uni.hideLoading()", "  uploading.value = false")
+  lines.splice(100, 10)
+  lines.splice(5, 1)
+  const previous = lines.join("\n")
+  assert.equal(digest(previous), "f6477956c9212297f4d2eda7263a990da4bd50f194d239c414ad45013fe81a5f")
+  return previous
+}
+
 // 只反向移除本次专属预览检查。旧候选仍严格校验此前的文件和摘要。
 function restorePreviewGuard(source) {
   const digest = text => createHash("sha256").update(text).digest("hex")
@@ -133,9 +157,9 @@ function recoverTask(path, source, record = recovery[path]) {
   assert.equal(record.previous, previous)
   assert.equal(lifetime.pages[path], current)
   if (path === detailPath) {
-    // 先逐版撤销预览检查、旧链接拦截、照片选择和快照移动，再核验续期守卫及更早的候选。
+    // 先逐版撤销草稿处理、预览检查、旧链接拦截、照片选择和快照移动，再核验续期守卫及更早的候选。
     assert.equal(resume.pages[path], detailResume)
-    source = restoreAsyncDetail(restorePhotoChoice(restoreChildLink(restorePreviewGuard(source))))
+    source = restoreAsyncDetail(restorePhotoChoice(restoreChildLink(restorePreviewGuard(restoreDraftEvents(source)))))
     assert.equal(digest(source), detailResume)
     const changed = "markTaskRead(id, scoped.sid, active).catch("
     assert.equal(source.split(changed).length, 2)
@@ -270,8 +294,25 @@ test("任务详情双重核对拒绝脚本、模板、旧证据和候选摘要�
   assert.throws(() => checkDetailRevision(entry, source, detailOriginal))
 })
 
-test("专属任务图片预览仅允许本次脚本检查，旧输入和额外变化均拒绝", () => {
+test("专属任务取消上传和会话撤销只准本次脚本差异，逐版保留旧候选及其后全部检查", () => {
   const source = readPage(detailPath)
+  const previous = restoreDraftEvents(source)
+  assert.equal(previous.slice(previous.indexOf("</script>")), source.slice(source.indexOf("</script>")))
+  assert.throws(() => restoreDraftEvents(previous))
+  assert.throws(() => restoreDraftEvents(source, childLinkSnapshot))
+  assert.throws(() => restoreDraftEvents(source, { ...draftSnapshot, app: "teacher" }))
+  assert.throws(() => restorePreviewGuard(source))
+  for (const part of ["clearPendingMedia()", "invalidateDetailSession", '"media-picker", "upload"', "<template>", "</style>"]) {
+    assert.ok(source.includes(part))
+    const changed = source.replace(part, part + " ")
+    const pages = { ...draftSnapshot.pages, [detailPath]: createHash("sha256").update(changed).digest("hex") }
+    assert.throws(() => restoreDraftEvents(changed))
+    assert.throws(() => restoreDraftEvents(changed, { ...draftSnapshot, pages }))
+  }
+})
+
+test("专属任务图片预览仅允许本次脚本检查，旧输入和额外变化均拒绝", () => {
+  const source = restoreDraftEvents(readPage(detailPath))
   const previous = restorePreviewGuard(source)
   assert.equal(previous.slice(previous.indexOf("</script>")), source.slice(source.indexOf("</script>")))
   assert.throws(() => restorePreviewGuard(previous))
@@ -283,7 +324,7 @@ test("专属任务图片预览仅允许本次脚本检查，旧输入和额外�
 })
 
 test("任务链接修复须逐版核对，跨版本候选、额外改动和旧输入全部拒绝", () => {
-  const source = restorePreviewGuard(readPage(detailPath))
+  const source = restorePreviewGuard(restoreDraftEvents(readPage(detailPath)))
   const previous = restoreChildLink(source)
   assert.equal(previous.slice(previous.indexOf("</script>")), source.slice(source.indexOf("</script>")))
   assert.throws(() => restoreChildLink(previous))
@@ -299,7 +340,7 @@ test("任务链接修复须逐版核对，跨版本候选、额外改动和旧�
 })
 
 test("原照片选择候选只允许指定的脚本和模板变化，不能调换新旧输入或重写历史", () => {
-  const source = restoreChildLink(restorePreviewGuard(readPage(detailPath)))
+  const source = restoreChildLink(restorePreviewGuard(restoreDraftEvents(readPage(detailPath))))
   const previous = restorePhotoChoice(source)
   assert.notEqual(photoDetail, runtimeDetail)
   assert.equal(previous.slice(previous.indexOf("\n</template>")), source.slice(source.indexOf("\n</template>")))
@@ -323,7 +364,7 @@ test("原照片选择候选只允许指定的脚本和模板变化，不能调�
 
 test("微信异步加载候选只接受指定的快照位置，不接受旧版冒充现行输入", () => {
   const source = readPage(detailPath)
-  const asyncSource = restorePhotoChoice(restoreChildLink(restorePreviewGuard(source)))
+  const asyncSource = restorePhotoChoice(restoreChildLink(restorePreviewGuard(restoreDraftEvents(source))))
   const before = restoreAsyncDetail(asyncSource)
   assert.equal(createHash("sha256").update(before).digest("hex"), detailResume)
   assert.equal(before.slice(before.indexOf("</script>")), asyncSource.slice(asyncSource.indexOf("</script>")))

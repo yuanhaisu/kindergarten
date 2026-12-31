@@ -178,6 +178,7 @@ function createHarness(t, overrides = {}) {
     const app = vue.createSSRApp({ setup() { return api }, render: renderTemplate })
     return renderToString(app)
   }
+  const failChoice = (err, picker = -1) => pickers.at(picker)?.fail?.(err)
   return {
     api,
     calls,
@@ -196,7 +197,8 @@ function createHarness(t, overrides = {}) {
       chooseOptions.success({ tempFilePaths: [path], tempFiles: [{ path }] })
       await flush()
     },
-    cancelChoice: () => pickers.at(-1)?.fail?.({ errMsg: "chooseImage:fail cancel" })
+    failChoice,
+    cancelChoice: () => failChoice({ errMsg: "chooseImage:fail cancel" })
   }
 }
 
@@ -444,6 +446,7 @@ test("专属家长编辑时从当前孩子名单找到授权人，关闭接走�
     ["PUT", "/parent/pickup/authorized-persons/12?student_id=8"]
   ])
   assert.equal(requests[0].data.student_id, 8)
+  assert.equal(requests[1].silent, true)
   assert.equal(requests[1].data.avatar, avatar)
   assert.equal(requests[1].data.allow_pickup, false)
   assert.equal(harness.calls.some(([kind]) => kind === "upload"), false)
@@ -549,6 +552,62 @@ test("专属家长提交在途时卸载页面，迟到成功不得提示或安�
   assert.doesNotMatch(await harness.render(), /陈秀兰|已提交/)
 })
 
+test("专属家长创建在途时卸载页面，限于表单的失败不弹出全局提示", async (t) => {
+  const pending = deferred()
+  const harness = createHarness(t, {
+    parentSession: parentPageSession(),
+    fetchers: {
+      async createAuthorizedPerson(_payload, _studentId, options) {
+        try {
+          return await pending.promise
+        } catch (err) {
+          if (!options?.silent) uni.showToast({ title: err.message, icon: "none" })
+          throw err
+        }
+      }
+    }
+  })
+  await harness.load()
+  fillValidForm(harness.api)
+  const saving = harness.api.handleSubmit()
+  await flush()
+  assert.match(await harness.render(), /提交中…/)
+
+  harness.unload()
+  pending.reject(new Error("合成请求失败"))
+  await saving
+
+  assert.equal(harness.toasts.length, 0)
+  assert.doesNotMatch(await harness.render(), /合成请求失败|重试提交/)
+})
+
+test("专属家长保存失败在表单显示原因，并可重试保存", async (t) => {
+  t.mock.method(console, "warn", () => {})
+  let writes = 0
+  const harness = createHarness(t, {
+    parentSession: parentPageSession(),
+    fetchers: {
+      async updateAuthorizedPerson(_id, _payload, _studentId, options) {
+        if (++writes === 1) {
+          if (!options?.silent) uni.showToast({ title: "合成网络错误", icon: "none" })
+          throw new Error("合成网络错误")
+        }
+        return { data: { review_status: 1 } }
+      }
+    }
+  })
+  await harness.load({ mode: "edit", id: "2" })
+  await harness.api.handleSubmit()
+  const failedHtml = await harness.render()
+  assert.match(failedHtml, /合成网络错误/)
+  assert.match(failedHtml, /重试提交/)
+  assert.equal(harness.toasts.length, 0)
+
+  await harness.api.handleSubmit()
+  assert.equal(writes, 2)
+  assert.equal(harness.toasts.at(-1)?.title, "已保存（已通过）")
+})
+
 test("专属家长提交成功后换孩，旧页面定时器不得关闭新页面", async (t) => {
   const { harness, session, students } = dedicatedEdit(t)
   await harness.load({ mode: "edit", id: "12" })
@@ -631,6 +690,44 @@ test("专属家长取消选图后仍可选择头像，已结束的选择回调�
     "wxfile://tmp/current.jpg"
   ])
   assert.match(await harness.render(), /cdn\.example\.com\/pickup\/person\.jpg/)
+})
+
+test("专属头像选择失败提示重试且日志不含平台原始错误，主动取消静默", async (t) => {
+  const warnings = []
+  t.mock.method(console, "warn", (...args) => warnings.push(args))
+  const harness = createHarness(t, { parentSession: parentPageSession() })
+  await harness.load()
+  harness.api.pickAvatar()
+  harness.cancelChoice()
+  assert.deepEqual(harness.toasts, [])
+  assert.deepEqual(warnings, [])
+
+  harness.api.pickAvatar()
+  harness.failChoice({ errMsg: "chooseImage:fail denied wxfile://tmp/synthetic-private.jpg?signature=test" })
+  assert.equal(harness.toasts.length, 1)
+  assert.match(harness.toasts[0].title, /选择照片失败.*重试/)
+  assert.equal(warnings.length, 1)
+  assert.doesNotMatch(JSON.stringify([harness.toasts, warnings]), /wxfile:|synthetic-private|signature=/)
+
+  harness.api.pickAvatar()
+  await harness.choose()
+  assert.equal(harness.calls.filter(([kind]) => kind === "upload").length, 1)
+  assert.equal(harness.toasts.at(-1)?.title, "照片已上传")
+})
+
+test("专属头像选择失效后，迟到的失败不提示也不记录", async (t) => {
+  const warnings = []
+  t.mock.method(console, "warn", (...args) => warnings.push(args))
+  const session = parentPageSession()
+  const harness = createHarness(t, { parentSession: session })
+  await harness.load()
+  harness.api.pickAvatar()
+
+  session.setConsent(false)
+  harness.failChoice({ errMsg: "chooseImage:fail denied" })
+
+  assert.deepEqual(harness.toasts, [])
+  assert.deepEqual(warnings, [])
 })
 
 test("专属家长取消改选后可重试原头像，连续点击只发出一次重试", async (t) => {

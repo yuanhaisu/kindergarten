@@ -69,10 +69,16 @@ function finishUpload(key) {
   uni.hideLoading()
 }
 
+// 专属页自行承接错误，避免旧请求在下一页弹出全局提示。
+const draftFeedback = parentSession ? { silent: true } : undefined
 const draftClosed = ref(false)
 const draftActive = bindParentDraft(parentSession, onUnload, () => {
   draftClosed.value = true
   pendingPicker = null
+  sheetOpen.value = false
+  sheetPending.value = ""
+  submitFailed.value = false
+  submitting.value = false
   photos.value = []
   child.value = { id: 0, name: "", class_name: "" }
   form.value = emptyForm()
@@ -181,7 +187,7 @@ const calendarCells = computed(() => {
 })
 
 function selectType(key) {
-  if (submitting.value || loading.value) return
+  if (draftClosed.value || submitting.value || loading.value) return
   form.value.leave_type = key
 }
 
@@ -204,6 +210,7 @@ function closeSheet() {
 }
 
 function moveMonth(delta) {
+  if (draftClosed.value) return
   if (delta < 0 && prevMonthDisabled.value) return
   const next = new Date(sheetYear.value, sheetMonth.value + delta, 1)
   sheetYear.value = next.getFullYear()
@@ -212,12 +219,12 @@ function moveMonth(delta) {
 }
 
 function pickDate(cell) {
-  if (!cell || cell.blank || cell.disabled) return
+  if (draftClosed.value || !cell || cell.blank || cell.disabled) return
   sheetPending.value = cell.dateStr
 }
 
 function confirmSheet() {
-  if (sheetConfirmDisabled.value) return
+  if (draftClosed.value || sheetConfirmDisabled.value) return
   const picked = sheetPending.value
   if (sheetField.value === "start") {
     form.value.start_date = picked
@@ -239,7 +246,7 @@ async function loadChild() {
   try {
     await ensureLogin()
     if (!draftActive()) throw new Error("当前身份或孩子已变更")
-    const res = await fetchParentHomeOverview(getCurrentStudentId() || undefined)
+    const res = await fetchParentHomeOverview(getCurrentStudentId() || undefined, draftFeedback)
     const stu = res.data?.current_student
     if (!stu?.id || !draftActive(stu.id)) throw new Error("未获取到孩子信息")
     syncCurrentStudentFromOverview(res.data)
@@ -387,6 +394,7 @@ function addPhotos() {
       if (!finishPicker()) return
       // 用户主动取消不提示。
       if (String(err?.errMsg || "").includes("cancel")) return
+      if (parentSession) console.warn("[leave-create] chooseImage failed")
       uni.showToast({ title: "选择照片失败", icon: "none" })
     }
   }
@@ -473,7 +481,7 @@ async function handleSubmit(isRetry = false) {
       phone: form.value.emergency_contact.phone.trim()
     }
     if (contact.name || contact.phone) payload.emergency_contact = contact
-    await createLeave(payload)
+    await createLeave(payload, draftFeedback)
     if (!draftActive(payload.student_id)) return
     // 成功后到自动返回之间仍有 800ms，锁住按钮避免重复提交。
     submitted.value = true
@@ -749,7 +757,7 @@ onLoad(options => {
     </template>
 
     <template #bottom>
-      <view class="submit-dock">
+      <view v-if="!draftClosed" class="submit-dock">
         <view v-if="submitFailed" class="failure-bar" @click="retrySubmit">
           <image class="failure-icon" src="/static/icons/dna/icon-error.svg" mode="aspectFit" />
           <text class="failure-text">提交失败，请重试</text>
