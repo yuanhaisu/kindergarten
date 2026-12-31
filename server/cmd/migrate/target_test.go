@@ -65,6 +65,19 @@ func TestMigrationTargetRejectsUnverifiedConnections(t *testing.T) {
 	}
 }
 
+func TestVerifiedTargetOnlyAcceptsDocumentedCommands(t *testing.T) {
+	for _, args := range [][]string{
+		{}, {"up"}, {"down"}, {"status", "25"}, {"up-to"}, {"up-to", "23"},
+		{"up-to", "33"}, {"up-to", "024"}, {"up-to", "25", "32"},
+	} {
+		t.Run(fmt.Sprint(args), func(t *testing.T) {
+			output := runTargetCLI(t, "[mysql]\ndsn = "+apiTargetDSN+"\n", migrationTargetDSN, append([]string{"-verify-target"}, args...)...)
+			require.Contains(t, output, "invalid verified migration command")
+			require.NotContains(t, output, targetDialMarker)
+		})
+	}
+}
+
 func TestMigrationTargetAllowsSeparateAccountsAndParameters(t *testing.T) {
 	for _, args := range [][]string{
 		{"deploy-up"},

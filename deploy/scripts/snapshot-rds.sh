@@ -10,14 +10,19 @@ env=${1:-prod}
 # 与 deploy.sh / rollback.sh 共用 deploy.env 测试接缝；本脚本不读写部署根目录，
 # 因此不接收 KINDERGARTEN_ROOT。
 deploy_env="${KINDERGARTEN_DEPLOY_ENV:-/etc/kindergarten/$env/deploy.env}"
-if [ -f "$deploy_env" ]; then
-  set -a
-  # shellcheck disable=SC1090
-  . "$deploy_env"
-  set +a
+[[ $env == prod || $env == staging ]] || { echo 'invalid backup environment' >&2; exit 2; }
+# Do not let a missing key silently inherit another instance from the login shell.
+if [[ ! -f $deploy_env || -L $deploy_env ]]; then
+  echo "!! a regular deploy.env is required for the backup target" >&2
+  exit 2
 fi
-
-: "${RDS_INSTANCE_ID:?RDS_INSTANCE_ID is required (set it in $deploy_env)}"
+unset RDS_INSTANCE_ID
+# shellcheck disable=SC1090
+. "$deploy_env"
+if [[ ! ${RDS_INSTANCE_ID:-} =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]]; then
+  echo "!! a valid RDS_INSTANCE_ID is required in deploy.env" >&2
+  exit 2
+fi
 command -v aliyun >/dev/null || { echo "aliyun CLI is required" >&2; exit 1; }
 command -v jq >/dev/null || { echo "jq is required" >&2; exit 1; }
 

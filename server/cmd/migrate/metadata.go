@@ -27,7 +27,10 @@ var triggerTargets = map[int64][]string{
 	32: {"dedicated_user_profiles"},
 }
 
-const stagedMigrationEnd = 32
+const (
+	firstVerifiedStep  = 24
+	stagedMigrationEnd = 32
+)
 
 func checkForwardMetadata(ctx context.Context, db *sql.DB, command string, args []string) error {
 	target := int64(stagedMigrationEnd)
@@ -79,17 +82,22 @@ func checkForwardMetadata(ctx context.Context, db *sql.DB, command string, args 
 	// The published 27 SQL checks legacy definitions but cannot detect
 	// triggers on tables left behind by an interrupted upgrade.
 	if current < 27 && target >= 27 {
-		t := triggerTargets[27]
-		var found bool
-		err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM information_schema.triggers
+		return checkContactTriggers(ctx, db)
+	}
+	return nil
+}
+
+func checkContactTriggers(ctx context.Context, db *sql.DB) error {
+	t := triggerTargets[27]
+	var found bool
+	err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM information_schema.triggers
 			WHERE event_object_schema=DATABASE() AND event_object_table IN (?,?,?))`,
-			t[0], t[1], t[2]).Scan(&found)
-		if err != nil {
-			return errors.New("migration metadata: cannot inspect triggers for migration 27")
-		}
-		if found {
-			return errors.New("migration metadata: unexpected trigger before migration 27; preserve contact history and review before retrying")
-		}
+		t[0], t[1], t[2]).Scan(&found)
+	if err != nil {
+		return errors.New("migration metadata: cannot inspect triggers for migration 27")
+	}
+	if found {
+		return errors.New("migration metadata: unexpected trigger before migration 27; preserve contact history and review before retrying")
 	}
 	return nil
 }

@@ -42,6 +42,7 @@ func TestDeployUpRequiresDedicatedIdentitySchema(t *testing.T) {
 			mock.ExpectQuery(listHistory).WillReturnRows(deploymentHistory(32, -1))
 			expectDeploymentGrants(mock, "GRANT ALL PRIVILEGES ON `kg_test`.* TO 'synthetic'@'%'")
 			expectLedgerShape(mock, true)
+			expectDeployedTriggers(mock).WillReturnRows(sqlmock.NewRows([]string{"found"}).AddRow(false))
 			mock.ExpectQuery(`(?i)SELECT .*information_schema\.tables.*dedicated_user_profiles`).
 				WillReturnRows(sqlmock.NewRows([]string{"compatible"}).AddRow(true))
 			mock.ExpectQuery(dedicatedColumnsQuery).
@@ -71,6 +72,7 @@ func TestDeployUpRejectsAdditionalUniqueMemberKey(t *testing.T) {
 	mock.ExpectQuery(listHistory).WillReturnRows(deploymentHistory(32, -1))
 	expectDeploymentGrants(mock, "GRANT ALL PRIVILEGES ON `kg_test`.* TO 'synthetic'@'%'")
 	expectLedgerShape(mock, true)
+	expectDeployedTriggers(mock).WillReturnRows(sqlmock.NewRows([]string{"found"}).AddRow(false))
 	mock.ExpectQuery(`(?i)SELECT .*information_schema\.tables.*dedicated_user_profiles`).
 		WillReturnRows(sqlmock.NewRows([]string{"compatible"}).AddRow(true))
 	mock.ExpectQuery(dedicatedColumnsQuery).
@@ -253,6 +255,7 @@ func TestDeployUpRequiresGeneratedKeys(t *testing.T) {
 			mock.ExpectQuery(listHistory).WillReturnRows(deploymentHistory(32, -1))
 			expectDeploymentGrants(mock, "GRANT ALL PRIVILEGES ON `kg_test`.* TO 'synthetic'@'%'")
 			expectLedgerShape(mock, true)
+			expectDeployedTriggers(mock).WillReturnRows(sqlmock.NewRows([]string{"found"}).AddRow(false))
 			mock.ExpectQuery("(?i)SELECT .*information_schema.tables.*dedicated_user_profiles").
 				WillReturnRows(sqlmock.NewRows([]string{"compatible"}).AddRow(true))
 			mock.ExpectQuery(dedicatedColumnsQuery).

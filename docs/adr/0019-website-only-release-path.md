@@ -16,7 +16,7 @@ ADR-0017 决定官网静态包与 `api` 镜像、`admin` 静态包一起由 `rel
 ## Decision
 
 1. 新增手动触发的 `.github/workflows/website-release.yml` 作为**官网唯一自动发布路径**：选择 `staging` / `production`，构建 design tokens 与官网，跑 fixture 测试与内容门禁（生产额外跑 `--production` 法务 preflight），打包后经 SSH 上传并执行 `deploy/scripts/deploy-website.sh`。版本标签为 `website-<run>-<attempt>-<sha7>`，同环境串行、不可取消在途发布。
-2. `release.yml` **不再构建、打包、上传或部署官网**，也不再向 `deploy.sh` 传第 4 个 website 参数；全栈 release 只发布后端镜像与 admin 静态包。`deploy.sh` 保留可选的第 4 个参数，供人工运维时按需切换官网 symlink，但它不是自动发布路径。
+2. `release.yml` 只发布后端镜像与 admin 静态包，不构建、上传或部署官网。启用镜像摘要校验后，`deploy.sh` 第 4 个参数必填镜像摘要。人工运维如需一并切换官网链接，可通过第 5 个参数传入官网包。自动发布流程省略第 5 个参数。
 3. ADR-0017 中「官网与后端同 tag 发布」的发布耦合条款由本 ADR 取代；共享 ECS / nginx / 证书与 symlink 回滚方式保持不变。
 
 ## Consequences
