@@ -175,6 +175,13 @@ func (s *PlatformService) ListKindergartens(ctx context.Context, page, pageSize 
 			registration[p.KindergartenID] = p.BusinessOpen
 		}
 	}
+	var counts map[uint64]int64
+	var snapshots map[uint64]string
+	if len(kgIDs) > 1 {
+		// A nil map keeps the previous per-garden reads on a batch failure.
+		counts, _ = s.kgRepo.CountStudentsByKindergartenIDs(ctx, kgIDs)
+		snapshots, _ = s.orderRepo.LatestActivePlanSnapshotsByKindergartenIDs(ctx, kgIDs)
+	}
 	out := make([]PlatformKindergartenRow, 0, len(kgs))
 	for _, kg := range kgs {
 		open, registered := registration[kg.ID]
@@ -186,17 +193,26 @@ func (s *PlatformService) ListKindergartens(ctx context.Context, page, pageSize 
 		if row.Status == "" {
 			row.Status = domain.KindergartenStatusActive
 		}
-		if n, err := s.kgRepo.CountStudents(ctx, kg.ID); err == nil {
-			row.StudentCount = n
+		row.StudentCount = counts[kg.ID]
+		if counts == nil {
+			if n, err := s.kgRepo.CountStudents(ctx, kg.ID); err == nil {
+				row.StudentCount = n
+			}
 		}
 		if t, ok := soonest[kg.ID]; ok {
 			t := t
 			row.SoonestExpireAt = &t
 		}
-		if o, err := s.orderRepo.FindLatestActiveByKindergarten(ctx, kg.ID); err == nil && o != nil {
-			row.ActivePlanName = snapshotPlanName(o.PlanSnapshot)
+		snapshot := snapshots[kg.ID]
+		if snapshots == nil {
+			if o, err := s.orderRepo.FindLatestActiveByKindergarten(ctx, kg.ID); err == nil && o != nil {
+				snapshot = o.PlanSnapshot
+			}
+		}
+		if snapshot != "" {
+			row.ActivePlanName = snapshotPlanName(snapshot)
 			var snap PlanSnapshot
-			if err := json.Unmarshal([]byte(o.PlanSnapshot), &snap); err == nil && snap.TierMaxStudents > 0 {
+			if err := json.Unmarshal([]byte(snapshot), &snap); err == nil && snap.TierMaxStudents > 0 {
 				row.TierMaxStudents = snap.TierMaxStudents
 				row.OverLimit = row.StudentCount > int64(snap.TierMaxStudents)
 			}
