@@ -145,6 +145,34 @@ func TestDedicatedNoticeReceiptAudience(t *testing.T) {
 	rows := result["list"].([]map[string]any)
 	require.Len(t, rows, 1)
 	assert.Equal(t, "100%", rows[0]["read_rate"])
+
+	// Fill the notice history while leaving the departed guardian unread.
+	for range 10 {
+		readID := f.publishedForConfirmation()
+		require.NoError(t, f.h.DB.Create(&domain.NoticeReadLog{NoticeID: readID, UserID: f.parentID, ReadAt: time.Now()}).Error)
+	}
+	latestID := f.publishedForConfirmation()
+	count, err = f.repo.CountUnreadNoticesForClasses(f.ctx, f.kg.ID, classes)
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, count)
+	latest, unread, err = f.repo.LatestUnreadNoticeForClasses(f.ctx, f.kg.ID, classes)
+	require.NoError(t, err)
+	require.NotNil(t, latest)
+	assert.Equal(t, latestID, latest.ID)
+	assert.EqualValues(t, 1, unread)
+
+	revoked := f.h.DB.Model(&domain.DedicatedContact{}).
+		Where("kindergarten_id = ? AND user_id = ? AND role = ?", f.kg.ID, f.parentID, string(domain.ClientRoleParent)).
+		Updates(map[string]any{"active": false, "confirmed": false})
+	require.NoError(t, revoked.Error)
+	require.EqualValues(t, 1, revoked.RowsAffected)
+	count, err = f.repo.CountUnreadNoticesForClasses(f.ctx, f.kg.ID, classes)
+	require.NoError(t, err)
+	assert.Zero(t, count)
+	latest, unread, err = f.repo.LatestUnreadNoticeForClasses(f.ctx, f.kg.ID, classes)
+	require.NoError(t, err)
+	assert.Nil(t, latest)
+	assert.Zero(t, unread)
 }
 
 func TestDedicatedNoticeReceiptHistory(t *testing.T) {
