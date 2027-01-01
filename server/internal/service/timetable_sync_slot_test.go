@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm"
 
 	"kindergarten-server/internal/domain"
+	"kindergarten-server/internal/repository"
 )
 
 func TestCalendar_TimetableTeacherMovesIntoSlotDuringSourceRecheck(t *testing.T) {
@@ -23,65 +24,98 @@ func checkTeacherMovingIntoSlot(t *testing.T, beforeInsert bool) {
 	t.Helper()
 	f := newCalFixture(t)
 	svc := newTimetableSvc(f)
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	today := teacherPortalDay(time.Now())
 	to := today.AddDate(0, 0, 1)
 	from := to.AddDate(0, 0, 7)
 	wd := isoWeekday(to)
+	lessons := make(map[string]uint64)
 	for _, period := range []int{1, 2} {
 		require.NoError(t, f.db.Create(&domain.TimetableTemplate{
 			KindergartenID: testCalKG, Grade: "小班", Weekday: wd, Period: period, Title: "Weekly class",
 		}).Error)
+		event := domain.CalendarEvent{
+			KindergartenID: testCalKG, ClassID: testCalClassA, EventDate: from, Title: "Weekly class",
+			EventType: domain.EventTypeActivity, Source: domain.CalendarSourceTimetable, SourceSlot: timetableSlotKey(wd, period),
+			Scope: domain.CalendarScopeClass, Status: domain.CalendarStatusPublished,
+		}
+		require.NoError(t, f.db.Create(&event).Error)
+		lessons[event.SourceSlot] = event.ID
 	}
-	event := domain.CalendarEvent{
-		KindergartenID: testCalKG, ClassID: testCalClassA, EventDate: from, Title: "Weekly class",
-		EventType: domain.EventTypeActivity, Source: domain.CalendarSourceTimetable, SourceSlot: timetableSlotKey(wd, 1),
-		Scope: domain.CalendarScopeClass, Status: domain.CalendarStatusPublished,
-	}
-	require.NoError(t, f.db.Create(&event).Error)
 
-	// Moving the lesson can race either the source recheck or the insert
-	// itself. In the latter case the unoccupied slot has already been read.
-	moved := false
-	move := func() {
-		moved = true
-		require.NoError(t, f.svcT.UpdateCalendarEvent(context.Background(), f.tcA, event.ID, TeacherCalendarInput{
+	var moved string
+	var duplicate bool
+	move := func(slot string) {
+		moved = slot
+		require.NotZero(t, lessons[slot])
+		require.NoError(t, f.svcT.UpdateCalendarEvent(ctx, f.tcA, lessons[slot], TeacherCalendarInput{
 			Title: "Teacher move", EventType: "activity", Status: domain.CalendarStatusPublished,
 			EventDate: to.Format("2006-01-02"),
 		}))
 	}
 	const hook = "test:timetable_move_during_sync"
 	if beforeInsert {
-		require.NoError(t, f.db.Callback().Create().Before("gorm:create").Register(hook, func(tx *gorm.DB) {
+		// Choose the first insert, whatever the map order. An earlier insert
+		// can hold a next-key lock needed by the independent teacher write,
+		// which must finish before this callback can return.
+		target := func(tx *gorm.DB) (*domain.CalendarEvent, bool) {
 			row, ok := tx.Statement.Dest.(*domain.CalendarEvent)
-			if !moved && tx.Statement.Context == ctx && ok && row.SourceSlot == event.SourceSlot && row.EventDate.Equal(to) {
-				move()
+			return row, ok && tx.Statement.Context == ctx && row.ClassID == testCalClassA &&
+				row.Source == domain.CalendarSourceTimetable && row.EventDate.Equal(to)
+		}
+		require.NoError(t, f.db.Callback().Create().Before("gorm:create").Register(hook, func(tx *gorm.DB) {
+			if row, ok := target(tx); ok && moved == "" {
+				move(row.SourceSlot)
 			}
 		}))
 		t.Cleanup(func() { require.NoError(t, f.db.Callback().Create().Remove(hook)) })
+		const check = "test:timetable_duplicate_slot"
+		require.NoError(t, f.db.Callback().Create().After("gorm:create").Register(check, func(tx *gorm.DB) {
+			if row, ok := target(tx); ok && row.SourceSlot == moved {
+				duplicate = repository.IsDuplicateKeyFor(tx.Error, "uk_calendar_slot")
+			}
+		}))
+		t.Cleanup(func() { require.NoError(t, f.db.Callback().Create().Remove(check)) })
 	} else {
 		require.NoError(t, f.db.Callback().Query().After("gorm:query").Register(hook, func(tx *gorm.DB) {
 			_, inside := tx.Statement.ConnPool.(gorm.TxCommitter)
-			if !moved && inside && tx.Statement.Context == ctx && tx.Statement.Table == "timetable_overrides" {
-				move()
+			if moved == "" && inside && tx.Statement.Context == ctx && tx.Statement.Table == "timetable_overrides" {
+				move(timetableSlotKey(wd, 1))
 			}
 		}))
 		t.Cleanup(func() { require.NoError(t, f.db.Callback().Query().Remove(hook)) })
 	}
 
 	_, err := svc.syncClass(ctx, testCalKG, testCalClassA, "小班", today)
-	require.True(t, moved)
 	require.NoError(t, err)
-	var rows []domain.CalendarEvent
-	require.NoError(t, f.db.Where("class_id = ? AND event_date = ? AND source = ?",
-		testCalClassA, to, domain.CalendarSourceTimetable).Order("source_slot").Find(&rows).Error)
-	require.Len(t, rows, 2)
-	require.Equal(t, event.ID, rows[0].ID)
-	require.True(t, rows[0].Overridden)
-	require.Equal(t, "Teacher move", rows[0].Title)
-	require.Equal(t, timetableSlotKey(wd, 2), rows[1].SourceSlot)
-	require.Equal(t, "Weekly class", rows[1].Title)
+	require.NotEmpty(t, moved)
+	require.Equal(t, beforeInsert, duplicate)
+	checkDay := func(date time.Time, destination bool) {
+		t.Helper()
+		var rows []domain.CalendarEvent
+		require.NoError(t, f.db.Where("class_id = ? AND event_date = ? AND source = ?",
+			testCalClassA, date, domain.CalendarSourceTimetable).Order("source_slot").Find(&rows).Error)
+		require.Len(t, rows, 2)
+		for i, row := range rows {
+			require.Equal(t, timetableSlotKey(wd, i+1), row.SourceSlot)
+			if destination && row.SourceSlot == moved {
+				require.Equal(t, lessons[moved], row.ID)
+				require.True(t, row.Overridden)
+				require.Equal(t, "Teacher move", row.Title)
+				continue
+			}
+			if !destination && row.SourceSlot != moved {
+				require.Equal(t, lessons[row.SourceSlot], row.ID)
+			} else {
+				require.NotEqual(t, lessons[row.SourceSlot], row.ID)
+			}
+			require.False(t, row.Overridden)
+			require.Equal(t, "Weekly class", row.Title)
+		}
+	}
+	checkDay(to, true)
+	checkDay(from, false)
 }
 
 func TestCalendar_TimetableTeacherMovesOutBetweenSlotChecks(t *testing.T) {
@@ -152,5 +186,68 @@ func TestCalendar_TimetableTeacherMovesOutBetweenSlotChecks(t *testing.T) {
 			require.True(t, row.Overridden)
 			require.Equal(t, "Teacher edit", row.Title)
 		}
+	}
+}
+
+func TestCalendar_TimetableTeacherMovesOutAfterDailyRead(t *testing.T) {
+	for _, title := range []string{"Weekly class", "Old title"} {
+		t.Run(title, func(t *testing.T) {
+			f := newCalFixture(t)
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			today := teacherPortalDay(time.Now())
+			from := today.AddDate(0, 0, 1)
+			to := from.AddDate(0, 0, 1)
+			wd := isoWeekday(from)
+			for _, period := range []int{1, 2} {
+				require.NoError(t, f.db.Create(&domain.TimetableTemplate{
+					KindergartenID: testCalKG, Grade: "小班", Weekday: wd, Period: period, Title: "Weekly class",
+				}).Error)
+			}
+			// The absent second period forces a daily read even if the first
+			// period already matches. A changed title also exercises a guarded
+			// update which loses the race to the teacher.
+			lesson := domain.CalendarEvent{
+				KindergartenID: testCalKG, ClassID: testCalClassA, EventDate: from, Title: title,
+				EventType: domain.EventTypeActivity, Source: domain.CalendarSourceTimetable, SourceSlot: timetableSlotKey(wd, 1),
+				Scope: domain.CalendarScopeClass, Status: domain.CalendarStatusPublished,
+			}
+			require.NoError(t, f.db.Create(&lesson).Error)
+			const hook = "test:timetable_move_after_day_read"
+			moved := false
+			require.NoError(t, f.db.Callback().Query().After("gorm:query").Register(hook, func(tx *gorm.DB) {
+				if moved || tx.Statement.Context != ctx || tx.Statement.Table != "calendar_events" {
+					return
+				}
+				rows, ok := tx.Statement.Dest.(*[]domain.CalendarEvent)
+				if !ok || len(*rows) != 1 || (*rows)[0].ID != lesson.ID {
+					return
+				}
+				moved = true
+				require.NoError(t, f.svcT.UpdateCalendarEvent(ctx, f.tcA, lesson.ID, TeacherCalendarInput{
+					Title: "Teacher move", EventType: "activity", Status: domain.CalendarStatusPublished,
+					EventDate: to.Format("2006-01-02"),
+				}))
+			}))
+			t.Cleanup(func() { require.NoError(t, f.db.Callback().Query().Remove(hook)) })
+
+			_, err := newTimetableSvc(f).syncClass(ctx, testCalKG, testCalClassA, "小班", today)
+			require.NoError(t, err)
+			require.True(t, moved)
+			var edited domain.CalendarEvent
+			require.NoError(t, f.db.Where("id = ? AND event_date = ?", lesson.ID, to).Take(&edited).Error)
+			require.True(t, edited.Overridden)
+			require.Equal(t, "Teacher move", edited.Title)
+			var rows []domain.CalendarEvent
+			require.NoError(t, f.db.Where("class_id = ? AND event_date = ? AND source = ?",
+				testCalClassA, from, domain.CalendarSourceTimetable).Order("source_slot").Find(&rows).Error)
+			require.Len(t, rows, 2)
+			for i, row := range rows {
+				require.NotEqual(t, lesson.ID, row.ID)
+				require.Equal(t, timetableSlotKey(wd, i+1), row.SourceSlot)
+				require.Equal(t, "Weekly class", row.Title)
+				require.False(t, row.Overridden)
+			}
+		})
 	}
 }

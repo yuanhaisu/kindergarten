@@ -476,14 +476,23 @@ func applyTimetableDay(
 				if err != nil {
 					return err
 				}
-				if affected == 0 {
-					stats.Skipped++
-				} else {
+				if affected > 0 {
 					stats.Updated++
+					delete(desired, row.SourceSlot)
+					continue
 				}
+				stats.Skipped++
 			}
-			// The daily read already found this slot. A guarded no-op must not recreate it.
-			delete(desired, row.SourceSlot)
+			// A matching daily row or a guarded no-op doesn't prove the
+			// original slot is still occupied. A move can free it, while
+			// an in-place edit or a cancellation must still block recreation.
+			taken, err := calendar.SlotTaken(ctx, classID, date, row.SourceSlot)
+			if err != nil {
+				return err
+			}
+			if taken {
+				delete(desired, row.SourceSlot)
+			}
 		} else {
 			// 槽位不再需要：系统自有行（未被覆盖）硬删，释放唯一槽位键位
 			affected, err := calendar.HardDeleteTimetableEvent(ctx, kindergartenID, classID, row.ID)
