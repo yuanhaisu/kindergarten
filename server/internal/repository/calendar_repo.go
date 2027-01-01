@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"kindergarten-server/internal/domain"
 )
@@ -137,15 +138,37 @@ func (r *CalendarRepo) DotsForTeacher(
 	return rows, nil
 }
 
+// ListTimetableDay returns live slots. A cancelled slot is still reserved
+// and is checked separately by SlotTaken before an insert.
+func (r *CalendarRepo) ListTimetableDay(ctx context.Context, kindergartenID, classID uint64, date time.Time) ([]domain.CalendarEvent, error) {
+	var live []domain.CalendarEvent
+	err := r.db.WithContext(ctx).
+		Where("class_id = ? AND event_date = ? AND source = ? AND kindergarten_id = ?", classID, date, domain.CalendarSourceTimetable, kindergartenID).
+		Find(&live).Error
+	return live, err
+}
+
 // SlotTaken 课表槽位是否已占。必须带 Unscoped：被老师覆盖/取消的实例虽然软删，
 // 但仍占据唯一槽位，同步重生成必须据此跳过（软删行占唯一索引是本仓库已知陷阱）。
 func (r *CalendarRepo) SlotTaken(ctx context.Context, classID uint64, date time.Time, slot string) (bool, error) {
-	var n int64
-	err := r.db.WithContext(ctx).Unscoped().
-		Model(&domain.CalendarEvent{}).
+	// A plain read keeps an empty slot free of gap locks. The unique index
+	// still arbitrates if another writer fills it before our insert.
+	query := r.db.WithContext(ctx).Unscoped().Model(&domain.CalendarEvent{})
+	var id uint64
+	if err := query.Session(&gorm.Session{}).Select("id").
 		Where("class_id = ? AND event_date = ? AND source_slot = ?", classID, date, slot).
-		Count(&n).Error
-	return n > 0, err
+		Find(&id).Error; err != nil || id == 0 {
+		return false, err
+	}
+
+	// A previous slot check can pin an older repeatable-read snapshot.
+	// Lock this occupant by primary key and check its current slot in SQL:
+	// a teacher may have moved it, freeing the slot we need to refill.
+	var taken bool
+	err := query.Clauses(clause.Locking{Strength: "SHARE"}).
+		Select("class_id = ? AND event_date = ? AND source_slot = ? AS taken", classID, date, slot).
+		Where("id = ?", id).Find(&taken).Error
+	return taken, err
 }
 
 // timetableEventForSync restricts writes to live timetable rows still owned by the sync engine.
