@@ -148,12 +148,23 @@ func (r *CalendarRepo) SlotTaken(ctx context.Context, classID uint64, date time.
 	return n > 0, err
 }
 
-// HardDeleteEvent 硬删事件（Unscoped）。仅用于系统自有行（source=timetable 且未被覆盖）：
-// 模板不再需要该槽位时须真正释放唯一键位，否则软删行会占位、该槽位永远无法重建。
-func (r *CalendarRepo) HardDeleteEvent(ctx context.Context, kindergartenID, id uint64) error {
-	return r.db.WithContext(ctx).Unscoped().
-		Where("id = ? AND kindergarten_id = ?", id, kindergartenID).
-		Delete(&domain.CalendarEvent{}).Error
+// timetableEventForSync restricts writes to live timetable rows still owned by the sync engine.
+// A teacher edit or cancellation after the daily read makes the conditional write a no-op.
+func (r *CalendarRepo) timetableEventForSync(ctx context.Context, kindergartenID, classID, id uint64) *gorm.DB {
+	return r.db.WithContext(ctx).Unscoped().Model(&domain.CalendarEvent{}).
+		Where("id = ? AND kindergarten_id = ? AND class_id = ? AND source = ? AND overridden = ? AND deleted_at IS NULL",
+			id, kindergartenID, classID, domain.CalendarSourceTimetable, false)
+}
+
+func (r *CalendarRepo) UpdateTimetableEvent(ctx context.Context, kindergartenID, classID, id uint64, updates map[string]any) (int64, error) {
+	result := r.timetableEventForSync(ctx, kindergartenID, classID, id).Updates(updates)
+	return result.RowsAffected, result.Error
+}
+
+// HardDeleteTimetableEvent releases an obsolete system slot without removing cancellation tombstones.
+func (r *CalendarRepo) HardDeleteTimetableEvent(ctx context.Context, kindergartenID, classID, id uint64) (int64, error) {
+	result := r.timetableEventForSync(ctx, kindergartenID, classID, id).Delete(&domain.CalendarEvent{})
+	return result.RowsAffected, result.Error
 }
 
 // ── 园级事件（scope=kindergarten；发布者为管理端园长角色或医生，class_id 为 NULL）──

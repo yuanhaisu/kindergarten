@@ -310,8 +310,18 @@ func (s *TimetableService) syncClass(ctx context.Context, kindergartenID, classI
 	}
 
 	start := teacherPortalDay(now)
-	for d := 0; d < timetableWindowDays; d++ {
-		date := start.AddDate(0, 0, d)
+	dates := make([]time.Time, timetableWindowDays)
+	for d := range dates {
+		dates[d] = start.AddDate(0, 0, d)
+	}
+	window, err := s.listLiveTimetableWindow(ctx, classID, dates)
+	if err != nil {
+		log.L(ctx).Warn("timetable sync: window read failed", "kindergarten", kindergartenID, "class", classID, "err", err)
+	}
+
+	var stable []timetableDayPlan
+	var hasStableEvents bool
+	for d, date := range dates {
 		wd := isoWeekday(date)
 
 		// 1) desired：模板叠加微调
@@ -335,73 +345,177 @@ func (s *TimetableService) syncClass(ctx context.Context, kindergartenID, classI
 			}
 		}
 
-		// 2) 现存活体课表实例（软删行由 gorm 默认作用域排除）
-		var live []domain.CalendarEvent
-		if err := s.db.WithContext(ctx).
-			Where("class_id = ? AND event_date = ? AND source = ?", classID, date, domain.CalendarSourceTimetable).
-			Find(&live).Error; err != nil {
+		if window != nil && timetableDayUnchanged(window[d], desired) {
+			stable = append(stable, timetableDayPlan{date: date, desired: desired})
+			hasStableEvents = hasStableEvents || len(desired) > 0
+			continue
+		}
+		if err := s.syncTimetableDay(ctx, kindergartenID, classID, date, desired, &stats); err != nil {
 			return stats, err
 		}
-		for i := range live {
-			row := &live[i]
-			if row.Overridden {
-				stats.Skipped++ // 老师覆盖过：永久不触碰
-				continue
-			}
-			if want, ok := desired[row.SourceSlot]; ok {
-				updates := map[string]any{}
-				if row.Title != want.Title {
-					updates["title"] = want.Title
-				}
-				if row.Location != want.Location {
-					updates["location"] = want.Location
-				}
-				if row.StartTime != want.StartTime {
-					updates["start_time"] = want.StartTime
-				}
-				if row.EndTime != want.EndTime {
-					updates["end_time"] = want.EndTime
-				}
-				if len(updates) > 0 {
-					if _, err := s.calendar.UpdateEvent(ctx, kindergartenID, classID, row.ID, updates); err != nil {
-						return stats, err
-					}
-					stats.Updated++
-				}
-				delete(desired, row.SourceSlot)
-			} else {
-				// 槽位不再需要：系统自有行（未被覆盖）硬删，释放唯一槽位键位
-				if err := s.calendar.HardDeleteEvent(ctx, kindergartenID, row.ID); err != nil {
-					return stats, err
-				}
-				stats.Deleted++
-			}
-		}
+	}
 
-		// 3) 新增：槽位未被任何行占据（含软删的覆盖行）才创建
-		for key, want := range desired {
-			taken, err := s.calendar.SlotTaken(ctx, classID, date, key)
-			if err != nil {
-				return stats, err
-			}
-			if taken {
-				stats.Skipped++
+	// A teacher can move a live event after the initial read and free its old slot.
+	// Recheck only dates we skipped, including possible destinations with no prior events.
+	if hasStableEvents {
+		stableDates := make([]time.Time, len(stable))
+		for d, day := range stable {
+			stableDates[d] = day.date
+		}
+		rechecked, err := s.listLiveTimetableWindow(ctx, classID, stableDates)
+		if err != nil {
+			log.L(ctx).Warn("timetable sync: window recheck failed", "kindergarten", kindergartenID, "class", classID, "err", err)
+		}
+		for d, day := range stable {
+			if rechecked != nil && timetableDayUnchanged(rechecked[d], day.desired) {
 				continue
 			}
-			row := &domain.CalendarEvent{
-				KindergartenID: kindergartenID, ClassID: classID, CreatorID: 0,
-				Title: want.Title, EventType: domain.EventTypeActivity,
-				Scope: domain.CalendarScopeClass, Status: domain.CalendarStatusPublished,
-				Source: domain.CalendarSourceTimetable, SourceSlot: key,
-				EventDate: date, StartTime: want.StartTime, EndTime: want.EndTime, Location: want.Location,
-			}
-			if err := s.calendar.CreateEvent(ctx, row); err != nil {
+			if err := s.syncTimetableDay(ctx, kindergartenID, classID, day.date, day.desired, &stats); err != nil {
 				return stats, err
 			}
-			stats.Created++
 		}
 	}
 	return stats, nil
+}
+
+type timetableDayPlan struct {
+	date    time.Time
+	desired map[string]timetableDesired
+}
+
+func (s *TimetableService) syncTimetableDay(
+	ctx context.Context, kindergartenID, classID uint64, date time.Time, desired map[string]timetableDesired, stats *TimetableSyncStats,
+) error {
+
+	// 2) 现存活体课表实例（软删行由 gorm 默认作用域排除）
+	var live []domain.CalendarEvent
+	if err := s.db.WithContext(ctx).
+		Where("class_id = ? AND event_date = ? AND source = ?", classID, date, domain.CalendarSourceTimetable).
+		Find(&live).Error; err != nil {
+		return err
+	}
+	for i := range live {
+		row := &live[i]
+		if row.Overridden {
+			stats.Skipped++ // 老师覆盖过：永久不触碰
+			continue
+		}
+		if want, ok := desired[row.SourceSlot]; ok {
+			updates := map[string]any{}
+			if row.Title != want.Title {
+				updates["title"] = want.Title
+			}
+			if row.Location != want.Location {
+				updates["location"] = want.Location
+			}
+			if row.StartTime != want.StartTime {
+				updates["start_time"] = want.StartTime
+			}
+			if row.EndTime != want.EndTime {
+				updates["end_time"] = want.EndTime
+			}
+			if len(updates) > 0 {
+				affected, err := s.calendar.UpdateTimetableEvent(ctx, kindergartenID, classID, row.ID, updates)
+				if err != nil {
+					return err
+				}
+				if affected == 0 {
+					stats.Skipped++
+				} else {
+					stats.Updated++
+				}
+			}
+			// The daily read already found this slot. A guarded no-op must not recreate it.
+			delete(desired, row.SourceSlot)
+		} else {
+			// 槽位不再需要：系统自有行（未被覆盖）硬删，释放唯一槽位键位
+			affected, err := s.calendar.HardDeleteTimetableEvent(ctx, kindergartenID, classID, row.ID)
+			if err != nil {
+				return err
+			}
+			if affected == 0 {
+				stats.Skipped++
+			} else {
+				stats.Deleted++
+			}
+		}
+	}
+
+	// 3) 新增：槽位未被任何行占据（含软删的覆盖行）才创建
+	for key, want := range desired {
+		taken, err := s.calendar.SlotTaken(ctx, classID, date, key)
+		if err != nil {
+			return err
+		}
+		if taken {
+			stats.Skipped++
+			continue
+		}
+		row := &domain.CalendarEvent{
+			KindergartenID: kindergartenID, ClassID: classID, CreatorID: 0,
+			Title: want.Title, EventType: domain.EventTypeActivity,
+			Scope: domain.CalendarScopeClass, Status: domain.CalendarStatusPublished,
+			Source: domain.CalendarSourceTimetable, SourceSlot: key,
+			EventDate: date, StartTime: want.StartTime, EndTime: want.EndTime, Location: want.Location,
+		}
+		if err := s.calendar.CreateEvent(ctx, row); err != nil {
+			return err
+		}
+		stats.Created++
+	}
+	return nil
+}
+
+type timetableWindowEvent struct {
+	DayIndex   int
+	SourceSlot string
+	Title      string
+	Location   string
+	StartTime  string
+	EndTime    string
+	Overridden bool
+}
+
+// Match each date using the same bound time as the daily read. DATE values
+// decoded in the connection's timezone need not match the sync timezone.
+func (s *TimetableService) listLiveTimetableWindow(ctx context.Context, classID uint64, dates []time.Time) ([][]timetableWindowEvent, error) {
+	args := make([]any, 0, 2*len(dates))
+	for day, date := range dates {
+		args = append(args, day, date)
+	}
+	join := "JOIN (SELECT ? AS day_index, ? AS event_date" +
+		strings.Repeat(" UNION ALL SELECT ?, ?", len(dates)-1) +
+		") AS timetable_dates ON calendar_events.event_date = CAST(timetable_dates.event_date AS DATETIME(6))"
+
+	var rows []timetableWindowEvent
+	if err := s.db.WithContext(ctx).Model(&domain.CalendarEvent{}).
+		Select("timetable_dates.day_index, calendar_events.source_slot, calendar_events.title, calendar_events.location, calendar_events.start_time, calendar_events.end_time, calendar_events.overridden").
+		Joins(join, args...).
+		Where("calendar_events.class_id = ? AND calendar_events.source = ?", classID, domain.CalendarSourceTimetable).
+		Find(&rows).Error; err != nil {
+		return nil, err
+	}
+
+	window := make([][]timetableWindowEvent, len(dates))
+	for _, row := range rows {
+		window[row.DayIndex] = append(window[row.DayIndex], row)
+	}
+	return window, nil
+}
+
+// A changed, missing, or overridden slot needs the existing fresh daily read.
+func timetableDayUnchanged(rows []timetableWindowEvent, desired map[string]timetableDesired) bool {
+	if len(rows) != len(desired) {
+		return false
+	}
+	for _, row := range rows {
+		want, exists := desired[row.SourceSlot]
+		if !exists || row.Overridden || row.Title != want.Title || row.Location != want.Location ||
+			row.StartTime != want.StartTime || row.EndTime != want.EndTime {
+			return false
+		}
+	}
+	return true
 }
 
 // resyncIfEnabled 课表变更后重算（仅当园所开启课表）。
