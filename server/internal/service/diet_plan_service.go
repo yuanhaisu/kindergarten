@@ -501,7 +501,7 @@ func (s *DietPlanService) SavePlan(
 	if kindergartenID == 0 {
 		return nil, dietPlanInvalid("未绑定园所，无法保存周食谱")
 	}
-	plan, err := s.plans.FindByIDWithItems(ctx, kindergartenID, id)
+	plan, err := s.plans.FindByID(ctx, kindergartenID, id)
 	if err != nil {
 		return nil, err
 	}
@@ -626,7 +626,7 @@ func (s *DietPlanService) ClearPlan(
 	if kindergartenID == 0 {
 		return nil, dietPlanInvalid("未绑定园所，无法清空周食谱")
 	}
-	plan, err := s.plans.FindByIDWithItems(ctx, kindergartenID, id)
+	plan, err := s.plans.FindByID(ctx, kindergartenID, id)
 	if err != nil {
 		return nil, err
 	}

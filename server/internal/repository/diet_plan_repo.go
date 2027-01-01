@@ -72,7 +72,8 @@ func (r *DietPlanRepo) FindByName(
 	return &plan, nil
 }
 
-func (r *DietPlanRepo) FindByIDWithItems(
+// FindByID 只读取本园未删除的周食谱表头。
+func (r *DietPlanRepo) FindByID(
 	ctx context.Context,
 	kindergartenID, id uint64,
 ) (*domain.MealPlan, error) {
@@ -86,6 +87,17 @@ func (r *DietPlanRepo) FindByIDWithItems(
 	if err != nil {
 		return nil, err
 	}
+	return &plan, nil
+}
+
+func (r *DietPlanRepo) FindByIDWithItems(
+	ctx context.Context,
+	kindergartenID, id uint64,
+) (*domain.MealPlan, error) {
+	plan, err := r.FindByID(ctx, kindergartenID, id)
+	if err != nil || plan == nil {
+		return nil, err
+	}
 
 	var items []domain.MealPlanItem
 	if err := r.db.WithContext(ctx).
@@ -95,7 +107,7 @@ func (r *DietPlanRepo) FindByIDWithItems(
 		return nil, err
 	}
 	plan.Items = items
-	return &plan, nil
+	return plan, nil
 }
 
 // Create 在同一事务内写入周食谱与明细。
