@@ -354,6 +354,7 @@
 </template>
 
 <script setup lang="ts">
+import { onBeforeUnmount } from 'vue'
 import type {
   ClassItem,
   ClassStarJar,
@@ -633,6 +634,10 @@ const editClassId = computed<number | null>({
 // 星星罐前置校验：star_scope=class 时每个班都必须有当前学期目标，否则提交必被 422。
 type StarJarEntry = { status: 'loading' | 'ok' | 'error'; jar?: ClassStarJar; error?: string }
 const starJars = ref<Record<number, StarJarEntry>>({})
+const MULTI_CLASS_STAR_JAR_DELAY_MS = 220
+let starJarTimer: ReturnType<typeof setTimeout> | undefined
+let starJarSeq = 0
+let lastClassChangeAt: number | undefined
 
 function starJarState(id: number): StarJarEntry | undefined {
   return starJars.value[id]
@@ -642,28 +647,39 @@ function starJarError(id: number) {
   return starJars.value[id]?.error ?? '未知错误'
 }
 
-async function refreshStarJars() {
+function cancelStarJarRefresh() {
+  clearTimeout(starJarTimer)
+  starJarTimer = undefined
+  starJarSeq++
+}
+
+async function loadStarJar(id: number, seq: number) {
+  try {
+    const jar = await getClassStarJar(id)
+    if (seq !== starJarSeq) return
+    starJars.value[id] = { status: 'ok', jar }
+  } catch (e: unknown) {
+    if (seq !== starJarSeq) return
+    // 查询失败与「未配置」必须分开：前者是故障，不该被当成可以继续提交的状态。
+    starJars.value[id] = { status: 'error', error: e instanceof Error ? e.message : '请求失败' }
+  }
+}
+
+function refreshStarJars(delay = 0) {
+  cancelStarJarRefresh()
   if (form.star_scope !== 'class' || form.class_ids.length === 0) {
     starJars.value = {}
     return
   }
   const ids = [...new Set(form.class_ids)]
-  const prev = starJars.value
-  starJars.value = Object.fromEntries(ids.map((id) => [id, prev[id] ?? { status: 'loading' }]))
-  await Promise.all(
-    ids.map(async (id) => {
-      try {
-        const jar = await getClassStarJar(id)
-        starJars.value = { ...starJars.value, [id]: { status: 'ok', jar } }
-      } catch (e: unknown) {
-        // 查询失败与「未配置」必须分开：前者是故障，不该被当成可以继续提交的状态。
-        starJars.value = {
-          ...starJars.value,
-          [id]: { status: 'error', error: e instanceof Error ? e.message : '请求失败' },
-        }
-      }
-    }),
-  )
+  const seq = starJarSeq
+  starJars.value = Object.fromEntries(ids.map((id) => [id, { status: 'loading' }]))
+  const load = () => {
+    starJarTimer = undefined
+    for (const id of ids) void loadStarJar(id, seq)
+  }
+  if (delay > 0) starJarTimer = setTimeout(load, delay)
+  else load()
 }
 
 const starJarMissing = computed(() => {
@@ -695,14 +711,22 @@ const submitDisabled = computed(() => {
 })
 
 function onClassChange() {
-  void refreshStarJars()
+  // 新建时只合并连续多选操作，停下后重新校验最终选中的每个班。
+  const now = performance.now()
+  const isBurst = lastClassChangeAt !== undefined && now - lastClassChangeAt < MULTI_CLASS_STAR_JAR_DELAY_MS
+  lastClassChangeAt = now
+  const multiClassCreate = mode.value === 'create' && form.class_ids.length > 1
+  refreshStarJars(isBurst && multiClassCreate ? MULTI_CLASS_STAR_JAR_DELAY_MS : 0)
 }
 
 function onStarScopeChange() {
-  void refreshStarJars()
+  lastClassChangeAt = undefined
+  refreshStarJars()
 }
 
 function resetForm() {
+  cancelStarJarRefresh()
+  lastClassChangeAt = undefined
   Object.assign(form, {
     title: '',
     description: '',
@@ -817,7 +841,7 @@ async function openEditTask(row: TaskListRow) {
     contentLocked.value = lock.contentLocked
     lockReason.value = lock.lockReason
     dialogVisible.value = true
-    void refreshStarJars()
+    refreshStarJars()
   } catch (e: unknown) {
     // 请求失败时用户可能已经点了别的行：陈旧错误提示不该冒出来
     if (seq === editSeq) ElMessage.error(e instanceof Error ? e.message : '加载任务失败')
@@ -1115,10 +1139,14 @@ async function removeActivity(row: TaskListRow) {
   }
 }
 
-// 弹窗关闭后，在途的编辑详情请求不能再把弹窗打开/改写表单
+// 弹窗关闭后，作废编辑详情和星星罐查询。
 watch(dialogVisible, (open) => {
-  if (!open) editSeq++
-})
+  if (open) return
+  editSeq++
+  cancelStarJarRefresh()
+}, { flush: 'sync' })
+
+onBeforeUnmount(cancelStarJarRefresh)
 
 onMounted(async () => {
   await loadClassOptions()
