@@ -768,6 +768,15 @@
         "parent/02-login": "旧会话确认协议换版后至多换码一次，按新身份重读协议和名单。换人不携带原账号的通知、任务和孩子。",
         "parent/04-consent": "同意后由登录页按凭证版本重新核对。未勾齐不提交，版本仍不一致时不能进入业务页。"
       }
+    },
+    {
+      "version": "parent-dmp-conflict-recovery-0101",
+      "snapshot": "parent-dmp-conflict-recovery-0101",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "parent/02-login": "身份冲突后保留核实提示。普通回前台和恢复网络不换码。园方纠正后，家长通过有效的新入口重新核对身份、协议与孩子关系。"
+      }
     }
   ]
 }

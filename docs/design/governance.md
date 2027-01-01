@@ -109,3 +109,7 @@ PR 自测先核对原常规锁、逐页记录、编译补充与转发记录，�
 ## 2027-01-01 专属家长协议换版复核
 
 [家长端对比记录](history/parent-dmp-policy-renewal-0101.json)登记 `ce35bcec` 的公共依赖变化。与上一份家长记录相比，34 项页面指纹不变，仅在 `parent/02-login` 和 `parent/04-consent` 追加行为候选。两园模拟器均使用合成身份核对，详见[协议换版复验](../design-changes/2026-12-28-dmp-runtime.md)。历史批准与正式发布要求保持不变。
+
+## 2027-01-01 专属家长身份冲突恢复复核
+
+[家长端对比记录](history/parent-dmp-conflict-recovery-0101.json)登记 `65f940a7` 的公共依赖和登录页变化。与前一份家长端记录相比，34 项页面指纹中 33 项不变，仅为 `parent/02-login` 追加候选。两园复验范围见[冲突恢复记录](../design-changes/2026-12-28-dmp-runtime.md)。真实微信和真机仍待验收，历史批准和正式门禁保持不变。
