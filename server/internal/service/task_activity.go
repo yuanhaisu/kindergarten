@@ -249,7 +249,7 @@ func (s *TaskService) CreateActivity(
 	taskIDs := make([]uint64, 0, len(tasks))
 	for _, t := range tasks {
 		taskIDs = append(taskIDs, t.ID)
-		n, f := notifyTaskPublishedFor(ctx, s.db, s.msg, t)
+		n, f := notifyNewTask(ctx, s.db, s.msg, t, true)
 		notified += n
 		notifyFailed += f
 	}
