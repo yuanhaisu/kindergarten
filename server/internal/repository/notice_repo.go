@@ -143,6 +143,32 @@ func (r *NoticeRepo) ListNoticeTargetClassIDs(ctx context.Context, noticeID uint
 	return ids, err
 }
 
+// ListNoticeEditClassIDs returns the stored targets, including classes that
+// are no longer selectable. A surviving class in another garden is corrupt.
+func (r *NoticeRepo) ListNoticeEditClassIDs(ctx context.Context, kindergartenID, noticeID uint64) ([]uint64, error) {
+	var rows []struct {
+		ClassID             uint64
+		ClassKindergartenID *uint64
+	}
+	err := r.db.WithContext(ctx).Table("notice_targets AS t").
+		Select("t.class_id, c.kindergarten_id AS class_kindergarten_id").
+		Joins("LEFT JOIN classes AS c ON c.id = t.class_id").
+		Where("t.notice_id = ? AND t.kindergarten_id = ? AND t.deleted_at IS NULL", noticeID, kindergartenID).
+		Order("t.class_id ASC").
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]uint64, 0, len(rows))
+	for _, row := range rows {
+		if row.ClassKindergartenID != nil && *row.ClassKindergartenID != kindergartenID {
+			return nil, errors.New("notice target class belongs to another kindergarten")
+		}
+		ids = append(ids, row.ClassID)
+	}
+	return ids, nil
+}
+
 // ClassNamesByNoticeIDs 批量取通知的目标班级名（按 class_id 升序），供列表聚合。
 func (r *NoticeRepo) ClassNamesByNoticeIDs(ctx context.Context, kindergartenID uint64, noticeIDs []uint64) (map[uint64][]string, error) {
 	out := make(map[uint64][]string, len(noticeIDs))
@@ -155,7 +181,7 @@ func (r *NoticeRepo) ClassNamesByNoticeIDs(ctx context.Context, kindergartenID u
 	}
 	err := r.db.WithContext(ctx).Table("notice_targets AS t").
 		Select("t.notice_id, c.name").
-		Joins("INNER JOIN classes AS c ON c.id = t.class_id AND c.deleted_at IS NULL").
+		Joins("INNER JOIN classes AS c ON c.id = t.class_id AND c.kindergarten_id = t.kindergarten_id AND c.deleted_at IS NULL").
 		Where("t.kindergarten_id = ? AND t.deleted_at IS NULL AND t.notice_id IN ?", kindergartenID, noticeIDs).
 		Order("t.class_id ASC").
 		Scan(&rows).Error

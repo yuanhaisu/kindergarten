@@ -985,8 +985,16 @@ func (s *TeacherPortalService) GetNotice(ctx context.Context, tc *TeacherPortalC
 		"scheduled_at": formatOptionalTime(n.ScheduledAt),
 		"published_at": formatOptionalTime(n.PublishedAt), "created_at": n.CreatedAt.UTC().Format(time.RFC3339),
 	}
+	canEdit := checkTeacherNoticeEdit(n, tc.UserID, dedicated) == nil
 	if dedicated {
-		detail["can_edit"] = checkTeacherNoticeEdit(n, tc.UserID, dedicated) == nil
+		detail["can_edit"] = canEdit
+	}
+	if canEdit {
+		classIDs, err := s.notices.ListNoticeEditClassIDs(ctx, tc.KindergartenID, n.ID)
+		if err != nil {
+			return nil, err
+		}
+		detail["class_ids"] = classIDs
 	}
 	return detail, nil
 }

@@ -700,6 +700,7 @@ jobs:
         run: |
           set -o pipefail
           go test -json ./internal/testutil/authharness -count=1 -timeout 600s | tee /tmp/authharness.json
+          grep -q '"Action":"pass".*"Test":"TestTeacherNoticeDetail_DedicatedEditTargetClassIDsHTTP"' /tmp/authharness.json
           for suffix in ScheduledNoticeGrantContinuity ScheduledNoticeEvidence ScheduledNoticeUnavailableHTTP \
             ScheduledNoticeRevokedBeforeLock ScheduledNoticeTwoGardens ScheduledNoticeQueueIsolation \
             ScheduledNoticeRecipientRoles ScheduledNoticeRevoked ScheduledNoticeAtMostOnce \
