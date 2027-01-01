@@ -232,7 +232,7 @@ func (tx *activityCommitTx) Commit() error {
 		return tx.Tx.Commit()
 	}
 	tx.pool.remaining--
-	finish := tx.Tx.Rollback
+	finish := tx.Rollback
 	if tx.pool.committed {
 		finish = tx.Tx.Commit
 	}
