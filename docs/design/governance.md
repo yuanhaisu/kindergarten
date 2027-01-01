@@ -117,3 +117,7 @@ PR 自测先核对原常规锁、逐页记录、编译补充与转发记录，�
 ## 2027-01-01 登录页恢复路径复核
 
 [老师端登录页复核记录](history/teacher-dmp-login-recovery-review-0101.json)对照 `35f1cf02` 和 `6adb84b3`，校验原锁、上次登录复核、启动文件、登录页、实际依赖及三个测试文件。常规同步对象为 `teacher/02-login`，候选基线按路由登记为 `teacher/pages/auth/login`。家长端只在 `parent/02-login` 追加候选。保留既有批准、历史证据与正式锁。启动文件变化仍须按实际构建核验老师端全部受影响对象。详见[复核与测试记录](../design-changes/2026-12-28-dmp-runtime.md)。
+
+## 2027-01-02 通知目标和家长端恢复复核
+
+[老师端通知编辑复核](history/teacher-dmp-notice-targets-review-0102.json)对照 `63cb4749` 和 `f2ceeb74`，校验 `teacher/03-notice-create`、实际依赖和两份测试的历史版本。[家长端对比记录](history/parent-dmp-warm-resume-0102.json)只改变公共依赖。34 项页面指纹未变，按影响为请假、接送人和任务详情追加交互候选。保留原批准与正式锁，详见[复核与测试记录](../design-changes/2026-12-28-dmp-runtime.md)。

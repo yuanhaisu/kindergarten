@@ -795,6 +795,26 @@
       "targets": {
         "parent/02-login": "共享家长在原登录页主动重新核对微信身份。普通唤醒不重试，离场后不接纳旧请求的结果。"
       }
+    },
+    {
+      "version": "teacher-dmp-notice-targets-0102",
+      "snapshot": "teacher-dmp-notice-targets-0102",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "teacher/03-notice-create": "按原班级编号恢复通知接收范围。同名班或空白班名显示编号，名单核对失败后可重试，核实前不能提交。"
+      }
+    },
+    {
+      "version": "parent-dmp-warm-resume-0102",
+      "snapshot": "parent-dmp-warm-resume-0102",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "parent/09-leave-create": "专属家长普通回前台时仍核对当前关系。身份与权限有效时保留原请假表单，权限撤回时清理。",
+        "parent/20-pickup-authorized-create": "普通回前台不重放上次打开任务的参数。身份与权限有效时保留当前接送人草稿。",
+        "parent/22-tasks-detail": "普通回前台不凭旧入口重新打开任务。新扫码或分享入口仍须核实园所与孩子。"
+      }
     }
   ]
 }

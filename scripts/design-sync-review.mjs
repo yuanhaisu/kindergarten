@@ -52,6 +52,10 @@ const noticePickerSnapshotFiles = {
   before: 'docs/design/history/teacher-dmp-notice-create-return-1231.json',
   current: 'docs/design/history/teacher-dmp-notice-picker-0101.json',
 };
+const noticeTargetsFile = 'docs/design/history/teacher-dmp-notice-targets-review-0102.json';
+const noticeTargetsDigest = '025051feac4dd2341e94fb806ab7fffe0eec9f2ba79e08c7ad72a7b3c385662d';
+const noticeTargetsSnapshotFile = 'docs/design/history/teacher-dmp-notice-targets-0102.json';
+const noticeTargetsTests = [noticePickerTest, noticeTest];
 const sharePages = ['teacher/10-tasks-detail', 'teacher/10a-tasks-create'];
 const shareFiles = ['teacher/src/utils/dedicatedShare.mjs', 'teacher/src/utils/task-share.mjs'];
 const loginReviewFile = "docs/design/history/teacher-dmp-login-recovery-review-0101.json";
@@ -193,7 +197,7 @@ function verifyConsentReview(data, expectedSupport) {
   expectedSupport[consentPage] = change.current;
 }
 
-function verifyNoticeReview(data) {
+function verifyNoticeReview(data, historicalInputs) {
   const { noticeReview: row, review } = data;
   assert.equal(data.noticeDigest, noticeDigest, '通知详情复核记录已改变');
   assert.ok(row, '缺少通知详情复核记录');
@@ -216,7 +220,7 @@ function verifyNoticeReview(data) {
   for (const file of change.modules) assert.ok(Object.hasOwn(review.support, file), `通知详情额外依赖尚未复核 ${file}`);
   assert.ok(change.reason?.trim(), noticePage);
   assert.deepEqual(keys(row.inputs), [noticeTest], '通知详情测试输入范围有变化');
-  assert.deepEqual(data.noticeInputs, row.inputs, '通知详情测试输入有变化');
+  assert.deepEqual(historicalInputs, row.inputs, '通知详情测试输入有变化');
   return change.current;
 }
 
@@ -248,7 +252,7 @@ function verifyNoticeCreateReview(data) {
   return change.current;
 }
 
-function verifyNoticePickerReview(data, previous) {
+function verifyNoticePickerReview(data, previous, history) {
   const { noticePickerReview: row } = data;
   assert.equal(data.noticePickerDigest, noticePickerDigest, '通知选图复核记录已改变');
   assert.ok(row, '缺少通知选图复核记录');
@@ -266,23 +270,63 @@ function verifyNoticePickerReview(data, previous) {
   assert.deepEqual(change.modules, data.noticeCreateModules, '通知选图额外依赖清单有变化');
   assert.ok(change.reason?.trim(), noticeCreatePage);
   assert.deepEqual(keys(row.inputs), [noticePickerTest], '通知选图测试输入范围有变化');
-  assert.deepEqual(data.noticePickerInputs, row.inputs, '通知选图测试输入有变化');
+  assert.deepEqual(history.pickerInputs, row.inputs, '通知选图测试输入有变化');
   assert.equal(row.lifecycleTest.file, noticeTest, '通知选图关联的通知生命周期测试路径不符');
-  assert.equal(row.lifecycleTest.before, data.noticeInputs[noticeTest], '通知选图关联的历史通知生命周期测试指纹不符');
+  assert.equal(row.lifecycleTest.before, data.noticeReview.inputs[noticeTest], '通知选图关联的历史通知生命周期测试指纹不符');
   assert.notEqual(row.lifecycleTest.current, row.lifecycleTest.before, '通知选图关联的通知生命周期测试缺少页面桩');
-  assert.equal(data.noticePickerLifecycleDigest, row.lifecycleTest.current, '通知选图关联的通知生命周期测试有变化');
+  assert.equal(history.pickerLifecycleDigest, row.lifecycleTest.current, '通知选图关联的通知生命周期测试有变化');
   return change.current;
 }
 
 const sha256Text = text => createHash('sha256').update(text).digest('hex');
 
-function noticeLifecycleInputs() {
-  const absolute = path.join(root, noticeTest);
-  assert.ok(fs.lstatSync(absolute).isFile(), noticeTest);
-  const contents = fs.readFileSync(absolute, 'utf8').replaceAll('\r\n', '\n');
-  // Recover the preceding input by removing only the two newly reviewed page stubs.
-  const previous = contents.replace(/^( +)const editorPage = \{ route: "pages\/notice\/create" \}\n\1globalThis\.getCurrentPages = \(\) => \[editorPage\]\n/gm, '');
-  return { noticeInputs: { [noticeTest]: sha256Text(previous) }, noticePickerLifecycleDigest: sha256Text(contents) };
+function restoreTest(contents, edits, file) {
+  assert.ok(Array.isArray(edits) && edits.length > 0, `${file} 缺少测试还原差异`);
+  const lines = contents.split('\n');
+  const restored = [];
+  let cursor = 0;
+  let lastStart = -1;
+  // Offsets are zero-based and measured against the normalized current file.
+  for (const edit of edits) {
+    assert.ok(edit && typeof edit === 'object', `${file} 测试还原差异格式不符`);
+    assert.deepEqual(keys(edit), ['oldLines', 'remove', 'start'], `${file} 测试还原差异格式不符`);
+    const { start, remove, oldLines } = edit;
+    assert.ok(Number.isSafeInteger(start) && start > lastStart && start >= cursor && start <= lines.length
+      && Number.isSafeInteger(remove) && remove >= 0 && remove <= lines.length - start,
+    `${file} 测试还原差异范围无效`);
+    assert.ok(Array.isArray(oldLines) && oldLines.every(line => typeof line === 'string' && !/[\r\n]/.test(line)),
+      `${file} 测试还原差异原行无效`);
+    assert.ok(remove || oldLines.length, `${file} 测试还原差异为空`);
+    restored.push(...lines.slice(cursor, start), ...oldLines);
+    cursor = start + remove;
+    lastStart = start;
+  }
+  restored.push(...lines.slice(cursor));
+  return restored.join('\n');
+}
+
+function verifyNoticeTestHistory(data) {
+  const { noticeTargetsReview: row, noticeTargetsInputs: contents } = data;
+  assert.equal(data.noticeTargetsDigest, noticeTargetsDigest, '通知接收范围复核记录已改变');
+  assert.ok(row, '缺少通知接收范围复核记录');
+  assert.deepEqual(keys(row.inputs), noticeTargetsTests, '通知接收范围测试输入范围有变化');
+  assert.deepEqual(keys(contents), noticeTargetsTests, '通知接收范围测试输入范围有变化');
+  const pickerTexts = {};
+  for (const [file, input] of Object.entries(row.inputs)) {
+    assert.ok(typeof contents[file] === 'string' && sha256Text(contents[file]) === input.current,
+      `${file} 通知接收范围测试输入有变化`);
+    assert.notEqual(input.current, input.before, `${file} 通知接收范围测试缺少本次变化`);
+    const prior = restoreTest(contents[file], input.reverse, file);
+    assert.equal(sha256Text(prior), input.before, `${file} 通知接收范围还原测试指纹不符`);
+    pickerTexts[file] = prior;
+  }
+  // Recover the detail review's lifecycle input by removing the two reviewed editor-page stubs.
+  const detailLifecycle = pickerTexts[noticeTest].replace(/^( +)const editorPage = \{ route: "pages\/notice\/create" \}\n\1globalThis\.getCurrentPages = \(\) => \[editorPage\]\n/gm, '');
+  return {
+    detailInputs: { [noticeTest]: sha256Text(detailLifecycle) },
+    pickerInputs: { [noticePickerTest]: sha256Text(pickerTexts[noticePickerTest]) },
+    pickerLifecycleDigest: sha256Text(pickerTexts[noticeTest]),
+  };
 }
 
 function verifyLoginReview(data, expectedSupport) {
@@ -322,6 +366,38 @@ function verifyLoginReview(data, expectedSupport) {
   return page.current;
 }
 
+function verifyNoticeTargetsReview(data, previous) {
+  const { noticeTargetsReview: row, noticePickerReview: picker } = data;
+  assert.equal(row.status, 'candidate', '通知接收范围复核仍是候选');
+  assert.equal(row.baselineCommit, '63cb47494255bcbae240974c31163a514b03648d', '通知接收范围基线提交不符');
+  assert.equal(row.sourceCommit, 'f2ceeb74b9ebe74e688804db0f615b9eeed1532a', '通知接收范围修复提交不符');
+  assert.equal(row.noticePickerDigest, data.noticePickerDigest, '通知接收范围前序通知选图复核摘要不符');
+  assert.equal(row.loginReviewDigest, data.loginReviewDigest, '通知接收范围前序登录复核摘要不符');
+  assert.deepEqual(row.snapshots.before, data.loginSnapshot, '通知接收范围前序比较点已改变');
+  assert.deepEqual(row.snapshots.current, data.noticeTargetsSnapshot, '通知接收范围当前比较点已改变');
+
+  assert.deepEqual(keys(row.pages), [noticeCreatePage], '通知接收范围复核页面范围有变化');
+  const page = row.pages[noticeCreatePage];
+  assert.equal(page.source, noticeCreateSource, '通知接收范围页面来源不符');
+  assert.deepEqual(page.before, previous, '通知接收范围上次候选指纹不符');
+  assert.notEqual(page.current.sha256, page.before.sha256, '通知接收范围缺少本次源码变化');
+  assert.notEqual(page.current.depsSha, page.before.depsSha, '通知接收范围缺少本次依赖指纹变化');
+  assert.deepEqual(page.modules, data.noticeCreateModules, '通知接收范围额外依赖清单有变化');
+  assert.ok(page.reason?.trim(), noticeCreatePage);
+
+  const { before, current } = data.noticeTargetsSnapshotContents;
+  assert.equal(before.pages[noticeCreateSource], page.before.sha256, '通知接收范围前序快照页面指纹不符');
+  assert.equal(current.pages[noticeCreateSource], page.current.sha256, '通知接收范围当前快照页面指纹不符');
+  const restored = { ...current, pages: { ...current.pages, [noticeCreateSource]: page.before.sha256 } };
+  assert.deepEqual(restored, before, '通知接收范围比较快照超出范围');
+
+  const priorTests = { ...picker.inputs, [noticeTest]: picker.lifecycleTest.current };
+  for (const [file, input] of Object.entries(row.inputs)) {
+    assert.equal(input.before, priorTests[file], `${file} 通知接收范围历史测试指纹不符`);
+  }
+  return page.current;
+}
+
 function checkTestFile(file) {
   assert.match(file, /^teacher\/tests\/[a-z0-9-]+\.test\.mjs$/);
   assert.ok(fs.lstatSync(path.join(root, file)).isFile(), file);
@@ -331,6 +407,13 @@ function fingerprint(file) {
   const absolute = path.join(root, file);
   assert.ok(fs.lstatSync(absolute).isFile(), file);
   return sha256File(absolute);
+}
+
+function testContents(file) {
+  const absolute = path.join(root, file);
+  if (!fs.existsSync(absolute)) return null;
+  assert.ok(fs.lstatSync(absolute).isFile(), file);
+  return fs.readFileSync(absolute, 'utf8').replaceAll('\r\n', '\n');
 }
 
 function loadReviewLock() {
@@ -370,7 +453,6 @@ export function loadReviewInputs(entries) {
   const noticeRecordDigest = sha256File(noticeFile);
   assert.equal(noticeRecordDigest, noticeDigest, '通知详情复核记录已改变');
   const noticeReview = JSON.parse(fs.readFileSync(noticeFile, 'utf8'));
-  const { noticeInputs, noticePickerLifecycleDigest } = noticeLifecycleInputs();
   const creationDigest = sha256File(noticeCreateFile);
   assert.equal(creationDigest, noticeCreateDigest, '通知新建复核记录已改变');
   const noticeCreateReview = JSON.parse(fs.readFileSync(noticeCreateFile, 'utf8'));
@@ -380,13 +462,23 @@ export function loadReviewInputs(entries) {
   const noticePickerReview = JSON.parse(fs.readFileSync(noticePickerFile, 'utf8'));
   const noticePickerSnapshots = Object.fromEntries(Object.entries(noticePickerSnapshotFiles).map(([when, file]) =>
     [when, { file, sha256: sha256File(path.join(root, file)) }]));
-  const noticePickerInputs = { [noticePickerTest]: fingerprint(noticePickerTest) };
   const loginDigest = sha256File(path.join(root, loginReviewFile));
   assert.equal(loginDigest, loginReviewDigest, '老师登录复核记录已改变');
   const loginReview = JSON.parse(fs.readFileSync(path.join(root, loginReviewFile), 'utf8'));
   const loginSnapshot = { file: loginSnapshotFile, sha256: sha256File(path.join(root, loginSnapshotFile)) };
+  assert.deepEqual(loginSnapshot, loginReview.snapshots.current, '老师登录当前比较点已改变');
   const loginInputs = Object.fromEntries(loginTests.map(file => [file, fingerprint(file)]));
   const loginApp = fingerprint(loginAppSource);
+  const targetsDigest = sha256File(path.join(root, noticeTargetsFile));
+  assert.equal(targetsDigest, noticeTargetsDigest, '通知接收范围复核记录已改变');
+  const noticeTargetsReview = JSON.parse(fs.readFileSync(path.join(root, noticeTargetsFile), 'utf8'));
+  const noticeTargetsSnapshot = { file: noticeTargetsSnapshotFile, sha256: sha256File(path.join(root, noticeTargetsSnapshotFile)) };
+  assert.deepEqual(noticeTargetsSnapshot, noticeTargetsReview.snapshots.current, '通知接收范围当前比较点已改变');
+  const noticeTargetsSnapshotContents = {
+    before: JSON.parse(fs.readFileSync(path.join(root, loginSnapshotFile), 'utf8')),
+    current: JSON.parse(fs.readFileSync(path.join(root, noticeTargetsSnapshotFile), 'utf8')),
+  };
+  const noticeTargetsInputs = Object.fromEntries(noticeTargetsTests.map(file => [file, testContents(file)]));
   const support = Object.fromEntries(Object.keys(review.support).map(name => [name, fingerprint(name)]));
   const shareConsumers = Object.fromEntries(shareFiles.map(file => [file, []]));
   const current = {};
@@ -425,11 +517,11 @@ export function loadReviewInputs(entries) {
     upgradeReview, upgradeDigest: issuanceDigest, upgradeTestDigest: fingerprint(upgradeTest),
     previewReview, previewDigest: imageDigest, previewInputs,
     consentReview, consentDigest: agreementDigest, consentInputs,
-    noticeReview, noticeDigest: noticeRecordDigest, noticeInputs, noticeModules,
+    noticeReview, noticeDigest: noticeRecordDigest, noticeModules,
     noticeCreateReview, noticeCreateDigest: creationDigest, noticeCreateInputs, noticeCreateModules,
-    noticePickerReview, noticePickerDigest: pickerDigest, noticePickerInputs, noticePickerSnapshots,
-    noticePickerLifecycleDigest,
+    noticePickerReview, noticePickerDigest: pickerDigest, noticePickerSnapshots,
     loginReview, loginReviewDigest: loginDigest, loginApp, loginInputs, loginSnapshot, loginModules,
+    noticeTargetsReview, noticeTargetsDigest: targetsDigest, noticeTargetsSnapshot, noticeTargetsSnapshotContents, noticeTargetsInputs,
   };
 }
 
@@ -449,12 +541,15 @@ export function verifyReview(data) {
   verifyUpgradeReview(data, expectedSupport);
   verifyPreviewReview(data, expectedSupport);
   verifyConsentReview(data, expectedSupport);
-  const expectedNotice = verifyNoticeReview(data);
+  const noticeTestHistory = verifyNoticeTestHistory(data);
+  const expectedNotice = verifyNoticeReview(data, noticeTestHistory.detailInputs);
   const expectedNoticeCreate = verifyNoticeCreateReview(data);
+  const expectedNoticePicker = verifyNoticePickerReview(data, expectedNoticeCreate, noticeTestHistory);
+  const expectedLogin = verifyLoginReview(data, expectedSupport);
   const pageFollowUps = {
     [noticePage]: expectedNotice,
-    [noticeCreatePage]: verifyNoticePickerReview(data, expectedNoticeCreate),
-    [loginPage]: verifyLoginReview(data, expectedSupport),
+    [noticeCreatePage]: verifyNoticeTargetsReview(data, expectedNoticePicker),
+    [loginPage]: expectedLogin,
   };
   assert.deepEqual(data.support, expectedSupport, '专属包公共代码有变化');
   assert.deepEqual(keys(current), keys(lock.pages), '常规页面清单有变化');
