@@ -13,6 +13,8 @@ import { takePendingRoute, resumePendingRoute } from "../src/utils/pendingRoute.
 import { createParentSession } from "../src/utils/dedicatedSession.mjs"
 import { createParentGate } from "../src/utils/dedicatedGate.mjs"
 import { toPhoneBindError } from "../src/utils/authErrors.mjs"
+import { clearEntitlementCache } from "../src/utils/entitlement-cache.mjs"
+import { isPublicCode, parseScenePublicCode } from "../src/utils/scene.mjs"
 import { parentHttp } from "./dedicated-fixture.mjs"
 
 const vueBindings = Object.fromEntries(
@@ -81,7 +83,6 @@ const toLoginError = (err) => ({
 })
 
 function createLoginHarness(t, overrides = {}) {
-  let loadHandler
   let token = overrides.token || ""
   let user = overrides.user === undefined ? null : overrides.user
   let consentResult = overrides.consent === undefined ? true : overrides.consent
@@ -92,6 +93,7 @@ function createLoginHarness(t, overrides = {}) {
   const previousUni = globalThis.uni
 
   globalThis.uni = {
+    login: overrides.wxLogin,
     showToast(options) { toasts.push(options) },
     navigateTo(options) { navigations.push(["navigate", options]) },
     reLaunch(options) {
@@ -101,7 +103,10 @@ function createLoginHarness(t, overrides = {}) {
     },
     switchTab(options) { navigations.push(["switchTab", options]) },
     getStorageSync(key) { return storage.get(key) || "" },
-    setStorageSync(key, value) { storage.set(key, value) },
+    setStorageSync(key, value) {
+      storage.set(key, value)
+      overrides.onStorageWrite?.(key, value)
+    },
     removeStorageSync(key) { storage.delete(key) }
   }
   t.mock.method(globalThis, "setTimeout", (handler) => { handler(); return 1 })
@@ -131,50 +136,127 @@ function createLoginHarness(t, overrides = {}) {
     return user
   }
 
-  const bindings = {
-    ...vueBindings,
-    onLoad(handler) { loadHandler = handler },
-    onUnload() {},
-    parentSession: null,
-    school: null,
-    getIdentityConflict: () => null,
-    createParentGate,
-    fetchTaskDetail: async id => ({ data: { id } }),
-    toPhoneBindError,
-    ...overrides.dedicated,
-    DnaPage,
-    DnaButton,
-    BrandBlock,
-    silentLogin,
-    ensureConsent,
-    toLoginError,
-    nextAfterLogin,
-    getToken,
-    getUser,
-    takePendingRoute,
-    resumePendingRoute,
-    hasParentRole
-  }
-  const component = new Function(...Object.keys(bindings), compiledPage)(...Object.values(bindings))
-  const api = component.setup({}, { expose() {} })
+  const sharedRuntime = overrides.createSharedRuntime?.(uni)
   const renderTemplate = new Function(...Object.keys(templateBindings), compiledTemplate)(...Object.values(templateBindings))
-  const render = async () => {
-    const app = vue.createSSRApp({ setup() { return api }, render: renderTemplate })
-    return renderToString(app)
+  function mount() {
+    let loadHandler
+    let unloadHandler
+    const bindings = {
+      ...vueBindings,
+      onLoad(handler) { loadHandler = handler },
+      onUnload(handler) { unloadHandler = handler },
+      parentSession: null,
+      school: null,
+      getIdentityConflict: () => null,
+      createParentGate,
+      fetchTaskDetail: async id => ({ data: { id } }),
+      toPhoneBindError,
+      ...overrides.dedicated,
+      DnaPage,
+      DnaButton,
+      BrandBlock,
+      silentLogin,
+      ensureConsent,
+      toLoginError,
+      nextAfterLogin,
+      getToken,
+      getUser,
+      takePendingRoute,
+      resumePendingRoute,
+      hasParentRole,
+      ...sharedRuntime
+    }
+    const component = new Function(...Object.keys(bindings), compiledPage)(...Object.values(bindings))
+    const api = component.setup({}, { expose() {} })
+    return {
+      api,
+      async render() {
+        const app = vue.createSSRApp({ setup() { return api }, render: renderTemplate })
+        return renderToString(app)
+      },
+      load: async () => { await loadHandler?.() },
+      unload: () => unloadHandler?.()
+    }
   }
 
   return {
-    api,
+    ...mount(),
+    mount,
+    sharedRuntime,
     calls,
     toasts,
     navigations,
     storage,
-    render,
-    load: async () => { await loadHandler?.() },
     setToken(value) { token = value },
     setUser(value) { user = value },
     setConsent(value) { consentResult = value }
   }
+}
+
+function loadRuntimeSource(path) {
+  const raw = readFileSync(join(HERE, "../src", path), "utf8")
+  return (raw.match(/<script setup>([\s\S]+?)<\/script>/)?.[1] ?? raw)
+    .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "")
+    .replace(/^export /gm, "")
+}
+
+function evaluateRuntime(path, bindings, exports = "") {
+  return new Function(...Object.keys(bindings), loadRuntimeSource(path) + `\nreturn { ${exports} }`)(...Object.values(bindings))
+}
+
+const CONFLICT_DETAIL = "服务端的敏感身份详情"
+function rejectIdentityConflict() {
+  throw { code: 40900, message: CONFLICT_DETAIL }
+}
+
+function sharedIdentity(id) {
+  return { data: { token: `fixture-${id}`, refresh_token: `refresh-${id}`, user: { ...PARENT_USER, id } } }
+}
+
+function sharedLoginPage(t, respond, onStorageWrite) {
+  const codes = []
+  const exchanges = []
+  const consentRequests = []
+  let launch
+  let wake
+  let readEntry
+  const page = createLoginHarness(t, {
+    onStorageWrite,
+    wxLogin({ success }) {
+      const code = `wx-fixture-${codes.length + 1}`
+      codes.push(code)
+      success({ code })
+    },
+    createSharedRuntime(uni) {
+      const platform = { parentSession: null, uni, clearEntitlementCache, clearCurrentStudentId() {} }
+      const auth = evaluateRuntime("utils/auth.js", platform,
+        "getToken, getUser, setToken, setRefreshToken, setUser, getSessionVersion, clearAuth")
+      const login = evaluateRuntime("utils/login.js", {
+        ...platform,
+        ...auth,
+        async wxCodeLogin({ code }) {
+          exchanges.push(code)
+          return respond(code)
+        },
+        async getConsentStatus() {
+          consentRequests.push(auth.getToken())
+          return { data: { consented: true } }
+        }
+      }, "silentLogin, bindPhoneLogin, ensureLogin, ensureConsent, toLoginError, getIdentityConflict, recheckSharedIdentity")
+      const entry = evaluateRuntime("utils/entryScene.mjs", {
+        ...platform, isPublicCode, parseScenePublicCode
+      }, "captureEntryScene, readPendingEntry")
+      readEntry = () => entry.readPendingEntry(uni)
+      evaluateRuntime("App.vue", {
+        ...platform, ...login, ...entry,
+        onLaunch(handler) { launch = handler },
+        onShow(handler) { wake = handler },
+        serifFontBase64: "", latinSerifFontBase64: "", wx: { loadFontFace() {} }, console: { info() {} }
+      })
+      return { ...auth, ...login }
+    }
+  })
+  return { ...page, codes, exchanges, consentRequests, launch, wake, readEntry }
 }
 
 test("专属入口在本园同意后授权手机号、选择孩子，再继续分享的任务", async (t) => {
@@ -415,6 +497,155 @@ test("登录失败渲染常驻行内错误并恢复重试文案，下一次点�
   assert.doesNotMatch(html, /error-strip|网络异常|重新登录/)
   assert.match(html, /微信一键登录/)
   assert.deepEqual(harness.navigations.at(-1), ["reLaunch", { url: "/pages/index/index" }])
+})
+
+test("共享登录页遇到身份冲突后须主动勾选，园所纠正后手动重新核验", async t => {
+  let corrected = false
+  const page = sharedLoginPage(t, () => corrected ? sharedIdentity(17) : rejectIdentityConflict())
+  await page.load()
+  page.api.toggleAgreed()
+  await page.api.handleLogin()
+
+  const conflict = await page.render()
+  assert.match(conflict, /role="alert"[\s\S]*微信身份需要核实[\s\S]*请联系园所管理员核实微信身份/)
+  assert.match(conflict, /重新核验/)
+  assert.match(conflict, /aria-checked="false"/)
+  assert.doesNotMatch(conflict, new RegExp(CONFLICT_DETAIL))
+  assert.deepEqual(page.exchanges, ["wx-fixture-1"])
+  assert.equal(page.sharedRuntime.getToken(), "")
+
+  corrected = true
+  await page.api.handleLogin()
+  assert.match(await page.render(), new RegExp(CONSENT_ERROR))
+  assert.deepEqual(page.exchanges, ["wx-fixture-1"])
+
+  page.api.toggleAgreed()
+  await page.api.handleLogin()
+  assert.deepEqual(page.codes, ["wx-fixture-1", "wx-fixture-2"])
+  assert.deepEqual(page.exchanges, page.codes)
+  assert.equal(page.sharedRuntime.getToken(), "fixture-17")
+  assert.equal(await page.sharedRuntime.ensureLogin(), true)
+  assert.deepEqual(page.navigations, [["reLaunch", { url: "/pages/index/index" }]])
+  assert.doesNotMatch(await page.render(), /微信身份需要核实/)
+})
+
+test("共享普通唤醒、新园码和静默调用不重验，手动重验仍冲突时保留常驻脱敏提示", async t => {
+  const pending = deferred()
+  const page = sharedLoginPage(t, code => code === "wx-fixture-1" ? rejectIdentityConflict() : pending.promise)
+  const plain = { path: "pages/index/index", query: {} }
+  page.launch(plain)
+  await flush()
+  await page.load()
+  page.wake(plain)
+  page.wake({ ...plain, scene: 1047, query: { scene: "kg_abc987" } })
+  await flush()
+  assert.equal(page.readEntry().public_code, "abc987")
+  for (const login of [page.sharedRuntime.ensureLogin, page.sharedRuntime.silentLogin, page.sharedRuntime.bindPhoneLogin]) {
+    await assert.rejects(login(), { code: 40900 })
+  }
+  assert.deepEqual(page.exchanges, ["wx-fixture-1"])
+
+  page.api.toggleAgreed()
+  const retry = page.api.handleLogin()
+  await page.api.handleLogin()
+  await flush()
+  const working = await page.render()
+  assert.match(working, /aria-busy="true"/)
+  assert.match(working, /请联系园所管理员核实微信身份/)
+  await assert.rejects(page.sharedRuntime.ensureLogin(), { code: 40900 })
+  assert.deepEqual(page.exchanges, ["wx-fixture-1", "wx-fixture-2"])
+  pending.reject({ code: 40900, message: CONFLICT_DETAIL })
+  await retry
+  const conflict = await page.render()
+  assert.match(conflict, /请联系园所管理员核实微信身份/)
+  assert.match(conflict, /重新核验微信身份/)
+  assert.match(conflict, /aria-checked="false"/)
+  assert.doesNotMatch(conflict, new RegExp(CONFLICT_DETAIL))
+  assert.deepEqual(page.codes, page.exchanges)
+  assert.deepEqual(page.consentRequests, [])
+  assert.equal(page.sharedRuntime.getToken(), "")
+  assert.deepEqual(page.navigations, [["reLaunch", { url: "/pages/auth/login" }]])
+})
+
+test("共享登录页离开后，旧核验的成功或冲突回包不能污染新页面或凭证", async t => {
+  for (const complete of [pending => pending.resolve(sharedIdentity(24)),
+    pending => pending.reject({ code: 40900, message: CONFLICT_DETAIL })]) {
+    const pending = deferred()
+    const page = sharedLoginPage(t, code => {
+      if (code === "wx-fixture-1") return rejectIdentityConflict()
+      if (code === "wx-fixture-2") return pending.promise
+      return sharedIdentity(17)
+    })
+    await page.load()
+    page.api.toggleAgreed()
+    await page.api.handleLogin()
+    page.api.toggleAgreed()
+    const old = page.api.handleLogin()
+    await flush()
+
+    const next = page.mount()
+    await next.load()
+    next.api.toggleAgreed()
+    await next.api.handleLogin()
+    assert.deepEqual(page.exchanges, ["wx-fixture-1", "wx-fixture-2"])
+    assert.equal(page.sharedRuntime.getToken(), "")
+
+    page.unload()
+    await next.api.handleLogin()
+    assert.equal(page.sharedRuntime.getToken(), "fixture-17")
+    const view = await next.render()
+    complete(pending)
+    await old
+    assert.equal(await next.render(), view)
+    assert.deepEqual(page.codes, ["wx-fixture-1", "wx-fixture-2", "wx-fixture-3"])
+    assert.deepEqual(page.exchanges, page.codes)
+    assert.equal(page.sharedRuntime.getToken(), "fixture-17")
+    await assert.doesNotReject(page.sharedRuntime.ensureLogin())
+    assert.deepEqual(page.navigations, [["reLaunch", { url: "/pages/index/index" }]])
+  }
+})
+
+test("共享静默换码先发后回，不能使用旧结果覆盖已确认的身份冲突", async t => {
+  const pending = deferred()
+  const page = sharedLoginPage(t, code => {
+    if (code === "wx-fixture-1") return pending.promise
+    if (code === "wx-fixture-2") return rejectIdentityConflict()
+    return sharedIdentity(17)
+  })
+  page.launch({ path: "pages/index/index" })
+  await flush()
+  await page.load()
+  page.api.toggleAgreed()
+  await page.api.handleLogin()
+  pending.resolve(sharedIdentity(24))
+  await flush()
+  assert.equal(page.sharedRuntime.getToken(), "")
+  assert.deepEqual(page.consentRequests, [])
+  await assert.rejects(page.sharedRuntime.ensureLogin(), { code: 40900 })
+  assert.match(await page.render(), /请联系园所管理员核实微信身份/)
+
+  page.api.toggleAgreed()
+  await page.api.handleLogin()
+  assert.equal(page.sharedRuntime.getToken(), "fixture-17")
+  assert.deepEqual(page.codes, ["wx-fixture-1", "wx-fixture-2", "wx-fixture-3"])
+  assert.deepEqual(page.exchanges, page.codes)
+  assert.deepEqual(page.navigations, [["reLaunch", { url: "/pages/index/index" }]])
+})
+
+test("共享重新核验通过后，若页面接收回包前会话已失效则不跳转", async t => {
+  const page = sharedLoginPage(t, code => code === "wx-fixture-1" ? rejectIdentityConflict() : sharedIdentity(17),
+    key => { if (key === "parent_user") queueMicrotask(page.sharedRuntime.clearAuth) })
+  await page.load()
+  page.api.toggleAgreed()
+  await page.api.handleLogin()
+  page.api.toggleAgreed()
+  await page.api.handleLogin()
+
+  assert.equal(page.sharedRuntime.getToken(), "")
+  assert.deepEqual(page.codes, ["wx-fixture-1", "wx-fixture-2"])
+  assert.deepEqual(page.exchanges, page.codes)
+  assert.deepEqual(page.toasts, [])
+  assert.deepEqual(page.navigations, [])
 })
 
 test("onLoad 已登录时保持同意优先、非家长回首页与待回跳恢复", async (t) => {

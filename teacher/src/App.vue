@@ -1,6 +1,6 @@
 <script setup>
 import { onLaunch, onShow } from "@dcloudio/uni-app"
-import { ensureConsent, ensureLogin, hasTeacherRole } from "@/utils/login"
+import { ensureConsent, ensureLogin, hasTeacherRole, receiveLoginInvite } from "@/utils/login"
 import { getUser } from "@/utils/auth"
 import { captureInviteCode } from "@/utils/inviteScene.mjs"
 
@@ -22,7 +22,9 @@ function redirectToBindIfNeeded() {
 function captureInvite(options) {
   if (hasTeacherRole(getUser())) return
   const code = captureInviteCode(options, uni)
-  if (code) console.info("[invite] captured from entry")
+  if (!code) return
+  console.info("[invite] captured from entry")
+  return receiveLoginInvite(code)
 }
 
 onLaunch((options) => {
@@ -41,7 +43,9 @@ onLaunch((options) => {
 })
 
 onShow((options) => {
-  captureInvite(options)
+  if (captureInvite(options) && options?.path !== "pages/auth/login") {
+    uni.reLaunch({ url: "/pages/auth/login" })
+  }
 })
 </script>
 

@@ -1,10 +1,14 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { install, login, invite } from "./helpers/dedicated.mjs"
+import { loadSfcSetup } from "./helpers/sfc-setup.mjs"
+import { captureInviteCode } from "../src/utils/inviteScene.mjs"
 
 const {requests,nav,storage,hooks}=install(null)
-const {ensureLogin,silentLogin,toLoginError}=await import("../src/utils/login.js")
-const {clearAuth}=await import("../src/utils/auth.js")
+const flow=await import("../src/utils/login.js")
+const {ensureLogin,silentLogin,toLoginError}=flow
+const auth=await import("../src/utils/auth.js")
+const {clearAuth}=auth
 hooks.deregister()
 const tick=()=>new Promise(resolve=>setImmediate(resolve))
 const fail=(code)=>requests.at(-1).success({statusCode:Math.floor(code/100),data:{code,message:"private"}})
@@ -44,5 +48,13 @@ test("共享微信冲突只提示联系管理员，不泄露详情、不再自�
   assert.match(error.detail,/联系园方管理员核实/)
   assert.doesNotMatch(JSON.stringify(error),/其他微信|private/)
   await assert.rejects(ensureLogin(),{code:40900})
+  let wake
+  loadSfcSetup(new URL("../src/App.vue",import.meta.url),{uni,imports:{
+    "@dcloudio/uni-app":{onLaunch(){},onShow:fn=>{wake=fn}},
+    "@/utils/login":flow,"@/utils/auth":auth,"@/utils/inviteScene.mjs":{captureInviteCode}
+  }}).setup()
+  wake({path:"pages/index/index",query:{invite_code:"fedcba9876543210"}})
+  await assert.rejects(ensureLogin(),{code:40900,source:"wechat"})
+  await assert.rejects(flow.bindPhoneLogin(),{code:40900,source:"wechat"})
   assert.equal(requests.length,1)
 })

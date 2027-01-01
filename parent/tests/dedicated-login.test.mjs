@@ -14,6 +14,7 @@ function loginHarness({ appId = "demo", shared = false, conflict = false, delay 
   const bindings = {
     parentSession: session,
     uni: { login(options) { calls.push(options); if (!delay) options.success({ code: "demo" }) } },
+    getSessionVersion: () => session?.version || 0,
     getToken: () => session?.token || "",
     wxCodeLogin: async () => {
       if (conflict) throw { code: 40900, message: "敏感冲突详情" }

@@ -83,7 +83,7 @@ function harness({ shared = false, response = conflictResponse } = {}) {
   }
   const parentSession = shared ? null : createParentSession(app, uni, () => ({ appId: app.app_id, envVersion: "trial" }))
   const platform = { uni, parentSession, clearEntitlementCache }
-  const auth = execute(authSource, platform, "getToken, getUser, setToken, setRefreshToken, setUser, clearAuth")
+  const auth = execute(authSource, platform, "getToken, getUser, getSessionVersion, setToken, setRefreshToken, setUser, clearAuth")
   const http = {
     async wxCodeLogin({ code }) {
       calls.login.push(code)

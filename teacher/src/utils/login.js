@@ -1,3 +1,4 @@
+import { ref, watch } from "vue"
 import { bindInvite, wxCodeLogin } from "@/api/auth"
 import { getConsentStatus } from "@/api/consent"
 import { clearAuth, getSessionVersion, getToken, setRefreshToken, setToken, setUser } from "@/utils/auth"
@@ -9,13 +10,45 @@ import { INVITE_CODE_KEY } from "./inviteScene.mjs"
 
 let loginPromise = null
 // 40900 在微信登录和共享邀请绑定中语义不同。只在本地标记发起阶段，
-// 不从响应文案猜测原因，也不保存原始错误、账号或邀请。
+// 不从响应文案猜测原因。已拒绝的邀请只保留在进程内，用于识别旧入口。
 const INVITE_OCCUPIED = Object.freeze({ code:40900, source:"bind-invite" })
 const WECHAT_CONFLICT = Object.freeze({ code:40900, source:"wechat" })
 let identityConflict = null
+let lastInviteEntry
+const rejectedInvites = new Set()
+const recoveryInvite = ref("")
 
 export function getLoginConflict() {
-  return identityConflict
+  return recoveryInvite.value ? null : identityConflict
+}
+
+// 只有 App 从本次入口解析出的码可以解锁手动登录，storage 不能解除冲突。
+export function receiveLoginInvite(code) {
+  lastInviteEntry = { code }
+  if (identityConflict !== INVITE_OCCUPIED) return false
+  const next = rejectedInvites.has(code) ? "" : code
+  if (!next) uni.removeStorageSync(INVITE_CODE_KEY)
+  if (next === recoveryInvite.value) return false
+  clearAuth()
+  recoveryInvite.value = next
+  return !!next
+}
+
+export function watchInviteRecovery(show) {
+  return watch(recoveryInvite, () => {
+    if (identityConflict) show(getLoginConflict())
+  }, { flush:"sync" })
+}
+
+function rejectSharedLogin(conflict, usedInvite, inviteEntry) {
+  if (usedInvite) rejectedInvites.add(usedInvite)
+  identityConflict = conflict
+  clearAuth()
+  const newCode = lastInviteEntry !== inviteEntry ? lastInviteEntry?.code : ""
+  const next = conflict === INVITE_OCCUPIED && newCode && !rejectedInvites.has(newCode) ? newCode : ""
+  if (!next) uni.removeStorageSync(INVITE_CODE_KEY)
+  recoveryInvite.value = next
+  throw conflict
 }
 
 function uniLogin() {
@@ -42,38 +75,36 @@ function applySession(data) {
   setUser(data.user)
 }
 
-export async function silentLogin(extra = {}) {
+export async function silentLogin(extra = {}, checkCurrent) {
   if (teacherSession) {
     if (teacherSession.entry.invalid || teacherSession.entry.taskId) throw { code:"INVALID_SCOPE" }
     teacherSession.check()
   }
-  if (!teacherSession && identityConflict) throw identityConflict
-  try {
-    return await loginWithWechat(extra)
-  } catch (err) {
-    if (!teacherSession && err?.code === 40900) {
-      identityConflict = err === INVITE_OCCUPIED ? INVITE_OCCUPIED : WECHAT_CONFLICT
-      clearAuth()
-      uni.removeStorageSync(INVITE_CODE_KEY)
-      throw identityConflict
-    }
-    throw err
-  }
+  if (identityConflict) throw identityConflict
+  return loginWithWechat(extra, "", checkCurrent)
 }
 
-async function loginWithWechat(extra) {
+async function loginWithWechat(extra, confirmedInvite, checkCurrent) {
   const expected = getSessionVersion()
   const loginRes = await uniLogin()
   if (getSessionVersion() !== expected) throw { code:"SESSION_CHANGED" }
+  checkCurrent?.(expected)
   const res = await wxCodeLogin({
     code: loginRes.code,
     encryptedData: extra.encryptedData,
     iv: extra.iv
+  }).catch(err => {
+    if (!teacherSession && err?.code === 40900) {
+      if (getSessionVersion() !== expected) throw { code:"SESSION_CHANGED" }
+      rejectSharedLogin(WECHAT_CONFLICT)
+    }
+    throw err
   })
 
   let data = res.data || {}
   if (getSessionVersion() !== expected) throw { code:"SESSION_CHANGED" }
   if (teacherSession) {
+    checkCurrent?.(expected)
     teacherSession.accept(data)
     return data
   }
@@ -85,12 +116,14 @@ async function loginWithWechat(extra) {
     // 已绑定账号不再需要邀请码：避免换微信登录时误用设备上残留的旧码。
     uni.removeStorageSync(INVITE_CODE_KEY)
   } else {
-    const inviteCode = uni.getStorageSync(INVITE_CODE_KEY) || ""
+    const inviteCode = confirmedInvite || uni.getStorageSync(INVITE_CODE_KEY) || ""
     if (inviteCode) {
       const version = getSessionVersion()
+      const inviteEntry = lastInviteEntry
       const bound = await bindInvite(inviteCode).catch(err => {
-        if (err?.code === 40900) throw INVITE_OCCUPIED
-        throw err
+        if (err?.code !== 40900) throw err
+        if (version !== getSessionVersion()) throw { code:"SESSION_CHANGED" }
+        rejectSharedLogin(INVITE_OCCUPIED, inviteCode, inviteEntry)
       })
       if (version !== getSessionVersion()) throw { code:"SESSION_CHANGED" }
       data = bound.data || {}
@@ -98,10 +131,17 @@ async function loginWithWechat(extra) {
       applySession(data)
     }
   }
+  if (confirmedInvite && hasTeacherRole(data.user)) {
+    identityConflict = null
+    lastInviteEntry = undefined
+    rejectedInvites.clear()
+    recoveryInvite.value = ""
+  }
   return data
 }
 
 export async function bindPhoneLogin(extra = {}) {
+  if (recoveryInvite.value) return loginWithWechat(extra, recoveryInvite.value)
   return silentLogin(extra)
 }
 

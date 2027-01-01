@@ -188,6 +188,93 @@ test("版本或业务入口被拒后显示固定更新和联系指引，不泄�
   events.unload()
 })
 
+test("协议换版后在原专属登录页主动核对本园身份，并在同意页独立勾选新版", async () => {
+  const root = mountRoot(session.teacherSession)
+  const entry = {path:"pages/auth/login"}
+  root.launch(entry)
+  await root.show(entry)
+  const {events,page,nodes} = mountLogin()
+  const loaded = events.load()
+  const respond = (index,data) => requests[index].success({statusCode:200,data:{code:0,data}})
+  await tick()
+  respond(0,login())
+  await tick()
+  respond(1,{policy_version:"v3",consented:false})
+  await loaded
+  const button = () => nodes(node => node.type === "button")[0]
+  assert.equal(page.stage.value,"policy")
+  assert.match(button()?.children?.at(-1)?.children || "",/重新核对/)
+  assert.equal(session.teacherSession.token,"")
+  assert.equal(page.agreed.value,false)
+  await root.show(entry)
+  assert.equal(requests.length,2)
+
+  const pending = button().props.onClick()
+  button().props.onClick()
+  await tick()
+  assert.match(requests[2]?.url,/login\/wechat$/)
+  assert.deepEqual(requests[2]?.data,{...session.teacherSession.identity(),role:"teacher",code:"demo"})
+  respond(2,{...login(),current_policy_version:"v3",token:"demo3"})
+  await tick()
+  assert.equal(requests[3]?.header.Authorization,"Bearer demo3")
+  respond(3,{policy_version:"v3",consented:false})
+  await pending
+  assert.deepEqual(nav,["/pages/auth/consent"])
+  events.unload()
+
+  const consentPage = mountLogin("consent")
+  const consentLoad = consentPage.events.load()
+  respond(4,{policy_version:"v3",consented:false})
+  await consentLoad
+  assert.equal(consentPage.page.versionLabel.value,"版本 v3")
+  const consentButton = consentPage.nodes(node => node.type === "button")[0]
+  await consentButton.props.onClick()
+  assert.equal(requests.length,5)
+  assert.equal(session.teacherSession.consented,false)
+  consentPage.nodes(node => node.props?.class === "agree-row")[0].props.onClick()
+  const submission = consentButton.props.onClick()
+  assert.deepEqual(requests[5]?.data,{policy_version:"v3"})
+  respond(5,{})
+  await submission
+  consentPage.events.unload()
+})
+
+test("专属协议重核不消费旧邀请，离场或换入口后不接纳在途身份", async () => {
+  const s = session.teacherSession
+  const entry = {path:"pages/auth/login",query:{invite_code:"0123456789abcdef"}}
+  for (const outcome of ["pending","unload","relay"]) {
+    requests.length = nav.length = 0
+    s.begin(entry)
+    const {events,nodes} = mountLogin()
+    const loaded = events.load()
+    const respond = (index,data) => requests[index].success({statusCode:200,data:{code:0,data}})
+    await tick()
+    respond(0,login(false))
+    await tick()
+    respond(1,{policy_version:"v3",consented:false})
+    await loaded
+    const retry = nodes(node => node.type === "button")[0].props.onClick()
+    await tick()
+    if (outcome === "unload") events.unload()
+    if (outcome === "relay") s.begin({path:"pages/auth/login",query:{id:"81"}})
+    respond(2,{...login(false),current_policy_version:"v3"})
+    await tick()
+    if (outcome === "pending") {
+      respond(3,{policy_version:"v3",consented:true})
+      await retry
+      assert.equal(requests.length,4)
+      assert.match(requests[3].url,/\/common\/consent$/)
+      assert.equal(s.invite,"")
+    } else {
+      await retry
+      assert.equal(requests.length,3)
+      assert.equal(s.token,"")
+    }
+    assert.deepEqual(nav,[])
+    if (outcome !== "unload") events.unload()
+  }
+})
+
 test("错包首帧和登录拒绝后只显示中性标志，正确本园包保留园标、名称与边饰", async t => {
   t.after(() => { runtime.appId = app.app_id })
   runtime.appId = app.peer_app_id

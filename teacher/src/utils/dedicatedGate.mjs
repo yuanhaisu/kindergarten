@@ -15,6 +15,7 @@ export async function parentNavigation(session, fetchTarget) {
 
 export function createTeacherGate(session, api) {
   let retry = null
+  let policyRetryVersion = null
   let closed = false
   function check(version) {
     if (closed) throw Object.assign(new Error("页面已退出"), { code:"SESSION_CHANGED" })
@@ -26,12 +27,18 @@ export function createTeacherGate(session, api) {
     if (session.entry.invalid) return { stage:"invalid" }
     if (session.entry.taskId) return { stage:"relay" }
     if (retry?.version === session.version) return { stage:"timeout" }
-    if (!session.token) await api.silentLogin()
+    if (!session.token) await api.silentLogin({}, check)
     const version = session.version
     check(version)
     const status = (await api.getConsentStatus()).data
     check(version)
-    if (!status?.policy_version || status.policy_version !== session.policy) return { stage:"policy" }
+    if (!status?.policy_version || status.policy_version !== session.policy) {
+      // 换版后旧凭证、待消费邀请和待重试绑定一起失效。
+      session.clear()
+      retry = null
+      policyRetryVersion = session.version
+      return { stage:"policy" }
+    }
     if (status.consented !== true) return { stage:"consent" }
     session.consent(status.policy_version)
     if (session.bound) return { stage:"ready", url:session.entry.url }
@@ -66,6 +73,11 @@ export function createTeacherGate(session, api) {
 
   return {
     open,
+    async recheckPolicy() {
+      check(policyRetryVersion)
+      policyRetryVersion = null
+      return open()
+    },
     async retry() {
       const operation = retry
       retry = null

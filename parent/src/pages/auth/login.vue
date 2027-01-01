@@ -7,8 +7,8 @@
  */
 import { computed, ref } from "vue"
 import { onLoad, onUnload } from "@dcloudio/uni-app"
-import { ensureConsent, getIdentityConflict, silentLogin, toLoginError } from "@/utils/login"
-import { getToken, getUser } from "@/utils/auth"
+import { ensureConsent, getIdentityConflict, recheckSharedIdentity, silentLogin, toLoginError } from "@/utils/login"
+import { getSessionVersion, getToken, getUser } from "@/utils/auth"
 import { takePendingRoute, resumePendingRoute } from "@/utils/pendingRoute"
 import { hasParentRole } from "@/utils/onboarding.mjs"
 import { nextAfterLogin, toPhoneBindError } from "@/utils/authErrors.mjs"
@@ -26,6 +26,7 @@ import DnaButton from "@/dna/DnaButton.vue"
 const loading = ref(false)
 // 内联错误态 { title, detail }；null 表示无错误
 const loginError = ref(null)
+const sharedConflict = ref(false)
 // 主动勾选：两端一致，不用「登录即视为同意」的被动推定
 const agreed = ref(false)
 const consentError = ref("")
@@ -41,6 +42,8 @@ const selecting = computed(() => !loading.value && !loginError.value?.terminal &
 const visibleChildren = computed(() => selecting.value ? children.value : [])
 const verifiedSchool = ref(null)
 let stopGateView
+let pageActive = true
+const isPageActive = () => pageActive
 
 // 不等到 onLoad 或点击时再判断，避免错包的首帧显示园名和登录按钮。
 if (gate) {
@@ -139,9 +142,9 @@ function recheck() {
   if (["empty", "retry", "check-binding"].includes(stage.value)) return runGate(gate.open)
 }
 
-// 一颗按钮承载三态文案：空闲 / 登录中 / 失败后重试
 const buttonLabel = computed(() => {
   if (loading.value) return "正在唤起微信…"
+  if (sharedConflict.value) return "重新核验微信身份"
   if (loginError.value) return "重新登录"
   return "微信一键登录"
 })
@@ -152,21 +155,36 @@ function toggleAgreed() {
   if (agreed.value) consentError.value = ""
 }
 
+function showSharedConflict(conflict) {
+  sharedConflict.value = true
+  agreed.value = false
+  loginError.value = toLoginError(conflict)
+}
+
 async function handleLogin() {
-  if (loading.value || loginError.value?.terminal) return
+  if (!pageActive || loading.value || (loginError.value?.terminal && !sharedConflict.value)) return
+  if (!gate && !sharedConflict.value) {
+    const conflict = getIdentityConflict()
+    if (conflict) showSharedConflict(conflict)
+  }
   if (!agreed.value) {
     consentError.value = "请先阅读并同意《隐私政策》《未成年人个人信息保护规则》与《用户协议》"
     return
   }
 
-  // 重试前先清掉上一轮错误，避免旧错误与本次请求同屏。
   consentError.value = ""
   if (gate) return runGate(gate.open)
-  loginError.value = null
+  // 身份冲突提示保留到服务器接受重新核验。
+  if (!sharedConflict.value) loginError.value = null
   loading.value = true
+  const rechecking = sharedConflict.value
   try {
-    const data = await silentLogin()
-    const next = nextAfterLogin(data)
+    const result = rechecking ? await recheckSharedIdentity(isPageActive) : { data: await silentLogin() }
+    const mayNavigate = () => pageActive && (!rechecking || getSessionVersion() === result.version)
+    if (!mayNavigate()) return
+    sharedConflict.value = false
+    loginError.value = null
+    const next = nextAfterLogin(result.data)
     // 已登录但未同意当前政策：先完成同意，不进入业务页。
     if (next === "consent") {
       uni.reLaunch({ url: "/pages/auth/consent" })
@@ -176,20 +194,24 @@ async function handleLogin() {
     if (next === "bind-phone") {
       takePendingRoute()
       uni.showToast({ title: "登录成功", icon: "success" })
-      setTimeout(() => uni.reLaunch({ url: "/pages/index/index" }), 800)
+      setTimeout(() => {
+        if (mayNavigate()) uni.reLaunch({ url: "/pages/index/index" })
+      }, 800)
       return
     }
     uni.showToast({ title: "登录成功", icon: "success" })
     setTimeout(() => {
       // 从深链/401 过来时优先回到原页面；没有保留路径才回首页。
-      if (!resumePendingRoute()) uni.reLaunch({ url: "/pages/index/index" })
+      if (mayNavigate() && !resumePendingRoute()) uni.reLaunch({ url: "/pages/index/index" })
     }, 800)
   } catch (err) {
-    // 不用 toast —— 1.5 秒就消失，失败原因读不到，也没有第二次机会。
-    // 改渲染成卡片内常驻错误条，按钮切「重新登录」。
-    loginError.value = toLoginError(err)
+    if (!pageActive || err?.code === "SESSION_CHANGED") return
+    // 失败原因放在卡片内，便于读完后重试。
+    const conflict = getIdentityConflict()
+    if (conflict) showSharedConflict(conflict)
+    else loginError.value = toLoginError(err)
   } finally {
-    loading.value = false
+    if (pageActive) loading.value = false
   }
 }
 
@@ -198,8 +220,10 @@ function openPolicy(type) {
 }
 
 onLoad(async () => {
-  if (getIdentityConflict()) {
-    loginError.value = toLoginError(getIdentityConflict())
+  const conflict = getIdentityConflict()
+  if (conflict) {
+    if (gate) loginError.value = toLoginError(conflict)
+    else showSharedConflict(conflict)
     return
   }
   if (gate) {
@@ -219,6 +243,7 @@ onLoad(async () => {
   if (!resumePendingRoute()) uni.reLaunch({ url: "/pages/index/index" })
 })
 onUnload(() => {
+  pageActive = false
   stopGateView?.()
   gate?.dispose()
 })
@@ -245,7 +270,7 @@ onUnload(() => {
           </view>
         </view>
 
-        <view v-if="loginError && loginError.terminal" />
+        <view v-if="loginError && loginError.terminal && !sharedConflict" />
         <view v-else-if="gate && loading" class="gate-note" role="status">正在核对本园信息…</view>
         <view v-else-if="stage === 'phone'">
           <text class="gate-title">核对家长手机号</text>

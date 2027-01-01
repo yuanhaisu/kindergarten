@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from "vue"
 import { onLoad, onUnload } from "@dcloudio/uni-app"
-import { bindPhoneLogin, hasTeacherRole, getLoginConflict, silentLogin, toLoginError, UNBOUND_LOGIN_ERROR } from "@/utils/login"
+import { bindPhoneLogin, hasTeacherRole, getLoginConflict, silentLogin, toLoginError, UNBOUND_LOGIN_ERROR, watchInviteRecovery } from "@/utils/login"
 import { getUser } from "@/utils/auth"
 import { getConsentStatus } from "@/api/consent"
 import { bindInvite, fetchParentTarget } from "@/api/auth"
@@ -23,8 +23,18 @@ const loginError = ref(null)
 const gate = teacherSession && createTeacherGate(teacherSession, { silentLogin, getConsentStatus, bindInvite })
 const stage = ref("login")
 let disposed = false
+let sharedAttempt = 0
+const unwatchInvite = !teacherSession && watchInviteRecovery(conflict => {
+  sharedAttempt++
+  submitting.value = false
+  agreed.value = false
+  if (conflict) return showFailure(conflict)
+  stage.value = "login"
+  loginError.value = null
+})
 onUnload(() => {
   disposed = true
+  if (unwatchInvite) unwatchInvite()
   gate?.dispose()
 })
 
@@ -33,6 +43,7 @@ const buttonLabel = computed(() => {
   if (stage.value === "relay") return submitting.value ? "正在核对入口…" : "打开本园家长端"
   if (stage.value === "invalid") return "返回本园登录"
   if (stage.value === "timeout") return "重试本次绑定"
+  if (stage.value === "policy") return submitting.value ? "正在重新核对…" : "重新核对本园身份"
   if (submitting.value) return "登录中..."
   if (loginError.value) return "重新登录"
   return "微信授权登录"
@@ -42,7 +53,7 @@ const hints = {
   invalid: { title:"入口无效", detail:"请重新打开本园的邀请或分享链接" },
   invite: UNBOUND_LOGIN_ERROR,
   timeout: { title:"绑定结果待确认", detail:"可使用刚才的邀请重新核对" },
-  policy: { title:"协议版本已更新", detail:"请重新打开本园老师端核对" }
+  policy: { title:"协议版本已更新", detail:"请重新核对本园身份，再阅读并确认新版协议" }
 }
 
 function showFailure(error) {
@@ -65,9 +76,13 @@ async function openSchool() {
   submitting.value = true
   loginError.value = null
   try {
-    const result = stage.value === "timeout" ? await gate.retry() : await gate.open()
+    let result
+    if (stage.value === "timeout") result = await gate.retry()
+    else if (stage.value === "policy") result = await gate.recheckPolicy()
+    else result = await gate.open()
     if (disposed) return
     stage.value = result.stage
+    if (result.stage === "policy") agreed.value = false
     if (result.stage === "ready" || result.stage === "consent") {
       const version = teacherSession.version
       const failed = () => {
@@ -126,7 +141,7 @@ function copyPolicy(type) {
 
 async function handleWxLogin() {
   if (submitting.value) return
-  if (["conflict","wrongApp","blocked","policy","invite"].includes(stage.value)) return
+  if (["conflict","wrongApp","blocked","invite"].includes(stage.value)) return
   if (stage.value === "relay") return openParent()
   if (stage.value === "invalid") {
     teacherSession.clear()
@@ -134,19 +149,21 @@ async function handleWxLogin() {
     loginError.value = null
     return
   }
-  if (stage.value === "timeout") return openSchool()
+  if (stage.value === "timeout" || stage.value === "policy") return openSchool()
   if (!agreed.value) {
     uni.showToast({ title: "请先阅读并同意用户协议和隐私政策", icon: "none" })
     return
   }
 
   if (teacherSession) return openSchool()
+  const attempt = ++sharedAttempt
   // 重试前先清掉上一轮错误条，避免「登录中」与旧错误同屏
   loginError.value = null
   submitting.value = true
 
   try {
     const data = await bindPhoneLogin()
+    if (disposed || sharedAttempt !== attempt) return
     // #168：登录只拿到待绑定 token；没有邀请码就没有教师角色，不能进工作台。
     if (!hasTeacherRole(data?.user)) {
       loginError.value = UNBOUND_LOGIN_ERROR
@@ -162,9 +179,9 @@ async function handleWxLogin() {
   } catch (err) {
     // 不再用 toast —— 1.5 秒就消失，失败原因读不到。
     // 改渲染成卡片内常驻错误条，按钮切「重新登录」。
-    showFailure(err)
+    if (sharedAttempt === attempt) showFailure(err)
   } finally {
-    submitting.value = false
+    if (sharedAttempt === attempt) submitting.value = false
   }
 }
 
@@ -204,7 +221,7 @@ onLoad(() => {
       </view>
 
       <button
-        v-if="!['conflict','wrongApp','blocked','policy','invite','ready','consent'].includes(stage)"
+        v-if="!['conflict','wrongApp','blocked','invite','ready','consent'].includes(stage)"
         class="login-btn"
         :class="{ 'is-loading': submitting }"
         :disabled="submitting"

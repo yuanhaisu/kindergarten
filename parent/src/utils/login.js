@@ -1,12 +1,15 @@
 import { wxCodeLogin } from "@/api/auth"
 import { getConsentStatus } from "@/api/consent"
-import { getToken, setRefreshToken, setToken, setUser } from "@/utils/auth"
+import { getSessionVersion, getToken, setRefreshToken, setToken, setUser } from "@/utils/auth"
 import { clearEntitlementCache } from "./entitlement-cache.mjs"
 import { parentSession } from "./dedicatedSession.mjs"
 
 let loginPromise = null
 const IDENTITY_CONFLICT = Object.freeze({ code: 40900, message: "请联系园所管理员核实微信身份" })
+const SESSION_CHANGED = Object.freeze({ code: "SESSION_CHANGED", message: "登录已取消" })
 let sharedIdentityConflict = false
+let sharedConflictVersion = 0
+let activeSharedRecheck
 
 export function getIdentityConflict() {
   const blocked = parentSession ? parentSession.identityConflict : sharedIdentityConflict
@@ -25,10 +28,28 @@ function uniLogin() {
 
 export async function silentLogin(extra = {}) {
   if (getIdentityConflict()) throw IDENTITY_CONFLICT
+  return exchangeWechatCode(extra)
+}
+
+// 只有共享登录页经主动勾选和点击才调用。核对期间静默登录继续被拦截。
+export async function recheckSharedIdentity(isPageActive) {
+  if (parentSession || !sharedIdentityConflict) throw IDENTITY_CONFLICT
+  if (!isPageActive() || activeSharedRecheck?.()) throw SESSION_CHANGED
+  activeSharedRecheck = isPageActive
+  try {
+    return await exchangeWechatCode({}, () => activeSharedRecheck === isPageActive && isPageActive())
+  } finally {
+    if (activeSharedRecheck === isPageActive) activeSharedRecheck = undefined
+  }
+}
+
+async function exchangeWechatCode(extra, isRecheckCurrent) {
   parentSession?.loginIdentity()
-  const version = parentSession?.version
+  const version = parentSession?.version ?? getSessionVersion()
+  const conflictVersion = sharedConflictVersion
   function checkVersion() {
-    if (version !== parentSession?.version) throw { code: "SESSION_CHANGED", message: "登录已取消" }
+    if (version !== (parentSession?.version ?? getSessionVersion()) || conflictVersion !== sharedConflictVersion ||
+      (isRecheckCurrent && !isRecheckCurrent())) throw SESSION_CHANGED
   }
   const loginRes = await uniLogin()
   checkVersion()
@@ -40,7 +61,10 @@ export async function silentLogin(extra = {}) {
     checkVersion()
     if (Number(err?.code) !== 40900) throw err
     if (parentSession) parentSession.rejectLoginConflict()
-    else sharedIdentityConflict = true
+    else {
+      sharedConflictVersion++
+      sharedIdentityConflict = true
+    }
     throw IDENTITY_CONFLICT
   })
 
@@ -50,11 +74,16 @@ export async function silentLogin(extra = {}) {
     parentSession.acceptLogin(data)
     return data
   }
+  if (isRecheckCurrent && (typeof data.token !== "string" || !data.token.trim())) throw IDENTITY_CONFLICT
   // 登录成功即换会话：未走登出直接登录另一账号时，也要丢弃上一会话的授权缓存。
   clearEntitlementCache(uni)
   setToken(data.token)
   setRefreshToken(data.refresh_token)
   setUser(data.user)
+  if (isRecheckCurrent) {
+    sharedIdentityConflict = false
+    return { data, version: getSessionVersion() }
+  }
   return data
 }
 
