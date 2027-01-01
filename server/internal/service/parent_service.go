@@ -135,15 +135,9 @@ func (s rosterReader) listParents(
 	if err != nil {
 		return nil, 0, 0, 0, err
 	}
-	profiles := make(map[uint64]*domain.ParentProfile, len(ids))
-	for _, uid := range ids {
-		p, err := s.parents.FindProfile(ctx, kindergartenID, uid)
-		if err != nil {
-			return nil, 0, 0, 0, err
-		}
-		if p != nil {
-			profiles[uid] = p
-		}
+	profiles, err := s.listProfiles(ctx, kindergartenID, domain.ClientRoleParent, ids)
+	if err != nil {
+		return nil, 0, 0, 0, err
 	}
 	spRows, err := s.parents.ListStudentParentsForUsersInKindergarten(ctx, kindergartenID, ids)
 	if err != nil {
@@ -153,15 +147,16 @@ func (s rosterReader) listParents(
 	for _, sp := range spRows {
 		byUser[sp.UserID] = append(byUser[sp.UserID], sp)
 	}
+	users := s.listUsers(ctx, ids)
 	out := make([]parentListItem, 0, len(ids))
 	for _, uid := range ids {
-		u, err := s.users.FindByID(ctx, uid)
-		if err != nil || u == nil {
+		u := users[uid]
+		if u == nil {
 			continue
 		}
-		prof := profiles[uid]
+		prof, hasProfile := profiles[uid]
 		st := int8(1)
-		if prof != nil {
+		if hasProfile {
 			st = prof.Status
 		}
 		children := make([]parentChildBrief, 0)
