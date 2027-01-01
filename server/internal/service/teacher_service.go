@@ -139,15 +139,9 @@ func (s rosterReader) listTeachers(
 	if err != nil {
 		return nil, 0, 0, 0, err
 	}
-	profiles := make(map[uint64]*domain.TeacherProfile, len(ids))
-	for _, uid := range ids {
-		p, err := s.teachers.FindProfile(ctx, kindergartenID, uid)
-		if err != nil {
-			return nil, 0, 0, 0, err
-		}
-		if p != nil {
-			profiles[uid] = p
-		}
+	profiles, err := s.listProfiles(ctx, kindergartenID, domain.ClientRoleTeacher, ids)
+	if err != nil {
+		return nil, 0, 0, 0, err
 	}
 	ctRows, err := s.teachers.ListClassTeachersForUsersInKindergarten(ctx, kindergartenID, ids)
 	if err != nil {
@@ -157,16 +151,17 @@ func (s rosterReader) listTeachers(
 	for _, ct := range ctRows {
 		byUser[ct.UserID] = append(byUser[ct.UserID], ct)
 	}
+	users := s.listUsers(ctx, ids)
 	out := make([]teacherListItem, 0, len(ids))
 	for _, uid := range ids {
-		u, err := s.users.FindByID(ctx, uid)
-		if err != nil || u == nil {
+		u := users[uid]
+		if u == nil {
 			continue
 		}
-		p := profiles[uid]
+		p, hasProfile := profiles[uid]
 		st := int8(1)
 		var jd time.Time
-		if p != nil {
+		if hasProfile {
 			st = p.Status
 			jd = p.JoinDate
 		}
