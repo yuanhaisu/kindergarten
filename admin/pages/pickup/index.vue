@@ -148,13 +148,29 @@
         </el-tab-pane>
         <!-- Tab 4: 滞留名单 -->
         <el-tab-pane label="滞留名单" name="overdue">
-          <div class="mb-3 flex items-center gap-2">
-            <el-button type="warning" size="small" :loading="notifyLoading" @click="handleNotifyAll">
+          <div class="mb-3 flex flex-wrap items-center gap-2">
+            <el-button
+              type="warning"
+              size="small"
+              :loading="notifyLoading"
+              :disabled="!canNotifyOverdue"
+              @click="handleNotifyAll"
+            >
               一键通知全部滞留家长
             </el-button>
             <span class="text-sm text-text-muted">共 {{ overdueList.length }} 人滞留</span>
+            <el-pagination
+              v-if="overdueList.length > overduePageSize"
+              class="ml-auto"
+              aria-label="滞留名单分页"
+              v-model:current-page="overduePage"
+              :page-size="overduePageSize"
+              :total="overdueList.length"
+              :disabled="overdueLoading"
+              layout="prev, pager, next"
+            />
           </div>
-          <el-table :data="overdueList" v-loading="overdueLoading" stripe>
+          <el-table :data="overduePageRows" v-loading="overdueLoading" stripe>
             <el-table-column prop="name" label="学生" width="120" />
             <el-table-column prop="class_name" label="班级" width="120" />
             <el-table-column prop="pickup_deadline" label="放学时间" width="100" />
@@ -166,7 +182,9 @@
             </el-table-column>
             <el-table-column label="操作" width="120">
               <template #default="{ row }">
-                <el-button type="warning" size="small" @click="handleNotifyOne(row)">通知家长</el-button>
+                <el-button type="warning" size="small" :disabled="!canNotifyOverdue" @click="handleNotifyOne(row)">
+                  通知家长
+                </el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -326,9 +344,20 @@ interface OverdueRow {
   overdue_minutes: number
 }
 const overdueList = ref<OverdueRow[]>([])
+const overduePage = ref(1)
+const overduePageSize = 30
+const overduePageRows = computed(() => {
+  const start = (overduePage.value - 1) * overduePageSize
+  return overdueList.value.slice(start, start + overduePageSize)
+})
 const overdueByClass = ref<Array<{ class_id: number; class_name: string; count: number }>>([])
 const overdueLoading = ref(false)
+const overdueDataDate = ref('')
 const notifyLoading = ref(false)
+const canNotifyOverdue = computed(() =>
+  !overdueLoading.value && overdueDataDate.value === date.value && overdueList.value.length > 0,
+)
+let overdueRequest = 0
 
 /** 滞留时长（分钟）：后端未返回该字段，按班级放学时刻 HH:MM 与当前时间推算 */
 function overdueMinutesOf(deadlineHM: string): number {
@@ -340,9 +369,12 @@ function overdueMinutesOf(deadlineHM: string): number {
 }
 
 async function loadOverdue() {
+  const request = ++overdueRequest
+  const requestedDate = date.value
   overdueLoading.value = true
   try {
-    const res = await getPickupOverdue({ date: date.value })
+    const res = await getPickupOverdue({ date: requestedDate })
+    if (request !== overdueRequest || requestedDate !== date.value) return
     // 后端把学生挂在 by_class[].students 下（无扁平 list），这里摊平供表格使用
     const rows: OverdueRow[] = []
     const byClass: Array<{ class_id: number; class_name: string; count: number }> = []
@@ -359,19 +391,24 @@ async function loadOverdue() {
         })
       }
     }
+    overduePage.value = Math.min(overduePage.value, Math.max(1, Math.ceil(rows.length / overduePageSize)))
     overdueList.value = rows
     overdueByClass.value = byClass
     overdueCount.value = res.overdue_total || 0
+    overdueDataDate.value = requestedDate
   } catch (e: unknown) {
+    if (request !== overdueRequest || requestedDate !== date.value) return
+    overduePage.value = 1
     overdueList.value = []
     overdueByClass.value = []
     ElMessage.error(e instanceof Error ? e.message : '加载滞留名单失败')
   } finally {
-    overdueLoading.value = false
+    if (request === overdueRequest) overdueLoading.value = false
   }
 }
 
 async function handleNotifyOne(row: OverdueRow) {
+  if (!canNotifyOverdue.value) return
   try {
     await notifyPickupOverdue({ student_id: row.student_id })
     ElMessage.success(`已通知 ${row.name} 家长`)
@@ -381,12 +418,18 @@ async function handleNotifyOne(row: OverdueRow) {
 }
 
 async function handleNotifyAll() {
+  if (!canNotifyOverdue.value) return
+  const roster = overdueList.value
   try {
     await ElMessageBox.confirm(`确定通知全部 ${overdueList.value.length} 位滞留儿童的家长吗？`, '一键通知', {
       confirmButtonText: '通知',
       cancelButtonText: '取消',
       type: 'warning',
     })
+    if (!canNotifyOverdue.value || roster !== overdueList.value) {
+      ElMessage.warning('滞留名单已更新，请重新确认。')
+      return
+    }
     notifyLoading.value = true
     await notifyPickupOverdue({})
     ElMessage.success('已通知全部滞留家长')
@@ -407,6 +450,7 @@ function onTabChange(tabName: string | number) {
 }
 
 function onDateChange() {
+  overduePage.value = 1
   loadOv()
   // 级联刷新当前可见表格，避免日期切换后其他 Tab 仍显示旧数据
   if (activeTab.value === 'records') loadRecords()
