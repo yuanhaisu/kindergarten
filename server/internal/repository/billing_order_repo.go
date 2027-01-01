@@ -91,6 +91,26 @@ func (r *OrderRepo) FindByID(ctx context.Context, id uint64) (*domain.Order, err
 	return &o, err
 }
 
+// FindOrderNumbersByIDs 读取现存订单的 ID 与订单号，供佣金台账补充展示字段。
+func (r *OrderRepo) FindOrderNumbersByIDs(ctx context.Context, ids []uint64) (map[uint64]string, error) {
+	numbers := make(map[uint64]string, len(ids))
+	if len(ids) == 0 {
+		return numbers, nil
+	}
+	var orders []struct {
+		ID      uint64
+		OrderNo string
+	}
+	if err := r.db.WithContext(ctx).Model(&domain.Order{}).Select("id", "order_no").
+		Where("id IN ?", ids).Find(&orders).Error; err != nil {
+		return nil, err
+	}
+	for _, order := range orders {
+		numbers[order.ID] = order.OrderNo
+	}
+	return numbers, nil
+}
+
 func (r *OrderRepo) FindByIDForUpdate(ctx context.Context, tx *gorm.DB, id uint64) (*domain.Order, error) {
 	var o domain.Order
 	err := tx.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).First(&o, id).Error
