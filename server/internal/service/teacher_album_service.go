@@ -171,7 +171,7 @@ func (s *TeacherPortalService) ListAlbums(
 	for i := range albums {
 		albumIDs = append(albumIDs, albums[i].ID)
 	}
-	covers, err := s.albumRepo().ListFirstPhotos(ctx, albumIDs, teacherAlbumCoverMax)
+	covers, err := s.albumRepo().ListFirstPhotoURLs(ctx, albumIDs, teacherAlbumCoverMax)
 	if err != nil {
 		return nil, err
 	}
@@ -179,7 +179,7 @@ func (s *TeacherPortalService) ListAlbums(
 	list := make([]map[string]any, 0, len(albums))
 	for i := range albums {
 		item := teacherAlbumListItem(&albums[i])
-		item["cover_urls"] = teacherAlbumCoverURLs(covers[albums[i].ID])
+		item["cover_urls"] = covers[albums[i].ID]
 		list = append(list, item)
 	}
 	return map[string]any{"list": list, "total": total, "page": q.Page, "page_size": q.PageSize}, nil
@@ -562,16 +562,6 @@ func teacherAlbumListItem(a *domain.Album) map[string]any {
 		"published_at":   teacherAlbumPublishedAt(a.PublishedAt),
 		"published_by":   a.PublishedBy,
 	}
-}
-
-// teacherAlbumCoverURLs 只取 file_url 与 cover_url 同源；空切片而非 nil，
-// 保证 JSON 序列化为 [] 而不是 null，端上可直接 length 判断。
-func teacherAlbumCoverURLs(photos []domain.AlbumPhoto) []string {
-	urls := make([]string, 0, len(photos))
-	for _, p := range photos {
-		urls = append(urls, p.FileURL)
-	}
-	return urls
 }
 
 // teacherAlbumBuild 校验后的落库视图：album 携带冗余的 cover_url/photo_count，

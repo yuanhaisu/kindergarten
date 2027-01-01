@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -265,32 +267,44 @@ func (r *AlbumRepo) ListAlbumStudents(ctx context.Context, albumID uint64) ([]Al
 	return rows, err
 }
 
-// ListFirstPhotos 列表页批量取每个相册的前 perAlbum 张照片（sort_num 升序），
-// 一次查询覆盖整页相册，避免逐相册查询的 N+1。
-// 截断放在 Go 侧：MySQL 5.7 没有窗口函数，而每相册的 LIMIT 无法在单条 SQL 里表达。
-func (r *AlbumRepo) ListFirstPhotos(
+// ListFirstPhotoURLs 按 sort_num、id 返回每个相册的封面 URL，空相册返回空切片。
+func (r *AlbumRepo) ListFirstPhotoURLs(
 	ctx context.Context,
 	albumIDs []uint64,
 	perAlbum int,
-) (map[uint64][]domain.AlbumPhoto, error) {
-	out := make(map[uint64][]domain.AlbumPhoto, len(albumIDs))
-	if len(albumIDs) == 0 || perAlbum <= 0 {
+) (map[uint64][]string, error) {
+	out := make(map[uint64][]string, len(albumIDs))
+	if perAlbum <= 0 {
 		return out, nil
 	}
 
-	var photos []domain.AlbumPhoto
-	err := r.db.WithContext(ctx).
-		Where("album_id IN ?", albumIDs).
-		Order("album_id ASC, sort_num ASC, id ASC").
-		Find(&photos).Error
-	if err != nil {
-		return nil, err
-	}
-	for _, p := range photos {
-		if len(out[p.AlbumID]) >= perAlbum {
-			continue
+	// MySQL 5.7 支持 UNION ALL 子查询中的 ORDER BY 和 LIMIT。每批最多
+	// 覆盖老师端的一页并只回传封面字段，避免在 Go 侧扫描相册的全部照片。
+	const batchSize = 50
+	const firstPhotos = " FROM album_photos WHERE album_id = ? AND deleted_at IS NULL ORDER BY sort_num, id LIMIT ?"
+	for batch := range slices.Chunk(dedupeIDs(albumIDs), batchSize) {
+		args := make([]any, 0, 2*len(batch))
+		for _, id := range batch {
+			args = append(args, id, perAlbum)
+			out[id] = []string{}
 		}
-		out[p.AlbumID] = append(out[p.AlbumID], p)
+
+		query := "SELECT album_id, file_url" + firstPhotos
+		if len(batch) > 1 {
+			const branch = "(SELECT album_id, file_url, sort_num, id" + firstPhotos + ")"
+			albumQueries := strings.Repeat(branch+" UNION ALL ", len(batch)-1) + branch
+			query = "SELECT album_id, file_url FROM (" + albumQueries + ") AS covers ORDER BY album_id, sort_num, id"
+		}
+		var rows []struct {
+			AlbumID uint64
+			FileURL string
+		}
+		if err := r.db.WithContext(ctx).Raw(query, args...).Scan(&rows).Error; err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			out[row.AlbumID] = append(out[row.AlbumID], row.FileURL)
+		}
 	}
 	return out, nil
 }
