@@ -13,14 +13,17 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"sync"
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
@@ -283,12 +286,15 @@ type timetableDesired struct {
 	EndTime   string
 }
 
-func (s *TimetableService) syncClass(ctx context.Context, kindergartenID, classID uint64, grade string, now time.Time) (TimetableSyncStats, error) {
-	var stats TimetableSyncStats
+type timetableWeek struct {
+	templates map[int]map[int]domain.TimetableTemplate
+	overrides map[int]map[int]domain.TimetableOverride
+}
 
-	templateRows, err := s.repo.ListTemplates(ctx, kindergartenID, grade)
+func loadTimetableWeek(ctx context.Context, repo *repository.TimetableRepo, kindergartenID, classID uint64, grade string) (timetableWeek, error) {
+	templateRows, err := repo.ListTemplates(ctx, kindergartenID, grade)
 	if err != nil {
-		return stats, err
+		return timetableWeek{}, err
 	}
 	tmpl := map[int]map[int]domain.TimetableTemplate{}
 	for _, t := range templateRows {
@@ -297,9 +303,9 @@ func (s *TimetableService) syncClass(ctx context.Context, kindergartenID, classI
 		}
 		tmpl[t.Weekday][t.Period] = t
 	}
-	overrideRows, err := s.repo.ListOverrides(ctx, kindergartenID, classID)
+	overrideRows, err := repo.ListOverrides(ctx, kindergartenID, classID)
 	if err != nil {
-		return stats, err
+		return timetableWeek{}, err
 	}
 	ovr := map[int]map[int]domain.TimetableOverride{}
 	for _, o := range overrideRows {
@@ -307,6 +313,42 @@ func (s *TimetableService) syncClass(ctx context.Context, kindergartenID, classI
 			ovr[o.Weekday] = map[int]domain.TimetableOverride{}
 		}
 		ovr[o.Weekday][o.Period] = o
+	}
+
+	return timetableWeek{templates: tmpl, overrides: ovr}, nil
+}
+
+func (w timetableWeek) day(wd int) map[string]timetableDesired {
+	// 1) desired：模板叠加微调
+	desired := map[string]timetableDesired{}
+	for period, t := range w.templates[wd] {
+		desired[timetableSlotKey(wd, period)] = timetableDesired{
+			Title: t.Title, Location: t.Location, StartTime: t.StartTime, EndTime: t.EndTime,
+		}
+	}
+	for period, o := range w.overrides[wd] {
+		key := timetableSlotKey(wd, period)
+		switch o.Action {
+		case "remove":
+			delete(desired, key)
+		case "replace":
+			desired[key] = timetableDesired{Title: o.Title, Location: o.Location, StartTime: o.StartTime, EndTime: o.EndTime}
+		case "add":
+			if _, exists := desired[key]; !exists {
+				desired[key] = timetableDesired{Title: o.Title, Location: o.Location, StartTime: o.StartTime, EndTime: o.EndTime}
+			}
+		}
+	}
+
+	return desired
+}
+
+func (s *TimetableService) syncClass(ctx context.Context, kindergartenID, classID uint64, grade string, now time.Time) (TimetableSyncStats, error) {
+	var stats TimetableSyncStats
+
+	week, err := loadTimetableWeek(ctx, s.repo, kindergartenID, classID, grade)
+	if err != nil {
+		return stats, err
 	}
 
 	start := teacherPortalDay(now)
@@ -324,27 +366,7 @@ func (s *TimetableService) syncClass(ctx context.Context, kindergartenID, classI
 	for d, date := range dates {
 		wd := isoWeekday(date)
 
-		// 1) desired：模板叠加微调
-		desired := map[string]timetableDesired{}
-		for period, t := range tmpl[wd] {
-			desired[timetableSlotKey(wd, period)] = timetableDesired{
-				Title: t.Title, Location: t.Location, StartTime: t.StartTime, EndTime: t.EndTime,
-			}
-		}
-		for period, o := range ovr[wd] {
-			key := timetableSlotKey(wd, period)
-			switch o.Action {
-			case "remove":
-				delete(desired, key)
-			case "replace":
-				desired[key] = timetableDesired{Title: o.Title, Location: o.Location, StartTime: o.StartTime, EndTime: o.EndTime}
-			case "add":
-				if _, exists := desired[key]; !exists {
-					desired[key] = timetableDesired{Title: o.Title, Location: o.Location, StartTime: o.StartTime, EndTime: o.EndTime}
-				}
-			}
-		}
-
+		desired := week.day(wd)
 		if window != nil && timetableDayUnchanged(window[d], desired) {
 			stable = append(stable, timetableDayPlan{date: date, desired: desired})
 			hasStableEvents = hasStableEvents || len(desired) > 0
@@ -384,16 +406,51 @@ type timetableDayPlan struct {
 }
 
 func (s *TimetableService) syncTimetableDay(
-	ctx context.Context, kindergartenID, classID uint64, date time.Time, desired map[string]timetableDesired, stats *TimetableSyncStats,
+	ctx context.Context, kindergartenID, classID uint64, date time.Time, planned map[string]timetableDesired, stats *TimetableSyncStats,
 ) error {
-
-	// 2) 现存活体课表实例（软删行由 gorm 默认作用域排除）
-	var live []domain.CalendarEvent
-	if err := s.db.WithContext(ctx).
-		Where("class_id = ? AND event_date = ? AND source = ?", classID, date, domain.CalendarSourceTimetable).
-		Find(&live).Error; err != nil {
+	live, err := s.calendar.ListTimetableDay(ctx, kindergartenID, classID, date)
+	if err != nil || (len(live) == 0 && len(planned) == 0) {
 		return err
 	}
+
+	// Recheck only changed days, never the entire rolling window under lock.
+	// Keep the class grade stable without blocking a teacher's foreign-key
+	// check. Current reads of templates then overrides serialize writers
+	// for any desired slot. InnoDB repeatable read also guards empty ranges
+	// against concurrent replacement until the day's calendar writes commit.
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var class domain.Class
+		if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).Select("grade").
+			Where("id = ? AND kindergarten_id = ? AND status = 1", classID, kindergartenID).Take(&class).Error; err != nil {
+			// The class can leave the active roster after SyncKindergarten lists it.
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil
+			}
+			return err
+		}
+		wd := isoWeekday(date)
+		source := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("weekday = ?", wd)
+		week, err := loadTimetableWeek(ctx, repository.NewTimetableRepo(source), kindergartenID, classID, class.Grade)
+		if err != nil {
+			return err
+		}
+		desired := week.day(wd)
+		calendar := repository.NewCalendarRepo(tx)
+		// A newer save can recreate a slot with a different event ID.
+		if !maps.Equal(planned, desired) {
+			live, err = calendar.ListTimetableDay(ctx, kindergartenID, classID, date)
+			if err != nil {
+				return err
+			}
+		}
+		return applyTimetableDay(ctx, calendar, kindergartenID, classID, date, live, desired, stats)
+	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead})
+}
+
+func applyTimetableDay(
+	ctx context.Context, calendar *repository.CalendarRepo, kindergartenID, classID uint64, date time.Time,
+	live []domain.CalendarEvent, desired map[string]timetableDesired, stats *TimetableSyncStats,
+) error {
 	for i := range live {
 		row := &live[i]
 		if row.Overridden {
@@ -415,7 +472,7 @@ func (s *TimetableService) syncTimetableDay(
 				updates["end_time"] = want.EndTime
 			}
 			if len(updates) > 0 {
-				affected, err := s.calendar.UpdateTimetableEvent(ctx, kindergartenID, classID, row.ID, updates)
+				affected, err := calendar.UpdateTimetableEvent(ctx, kindergartenID, classID, row.ID, updates)
 				if err != nil {
 					return err
 				}
@@ -429,7 +486,7 @@ func (s *TimetableService) syncTimetableDay(
 			delete(desired, row.SourceSlot)
 		} else {
 			// 槽位不再需要：系统自有行（未被覆盖）硬删，释放唯一槽位键位
-			affected, err := s.calendar.HardDeleteTimetableEvent(ctx, kindergartenID, classID, row.ID)
+			affected, err := calendar.HardDeleteTimetableEvent(ctx, kindergartenID, classID, row.ID)
 			if err != nil {
 				return err
 			}
@@ -443,7 +500,7 @@ func (s *TimetableService) syncTimetableDay(
 
 	// 3) 新增：槽位未被任何行占据（含软删的覆盖行）才创建
 	for key, want := range desired {
-		taken, err := s.calendar.SlotTaken(ctx, classID, date, key)
+		taken, err := calendar.SlotTaken(ctx, classID, date, key)
 		if err != nil {
 			return err
 		}
@@ -458,7 +515,14 @@ func (s *TimetableService) syncTimetableDay(
 			Source: domain.CalendarSourceTimetable, SourceSlot: key,
 			EventDate: date, StartTime: want.StartTime, EndTime: want.EndTime, Location: want.Location,
 		}
-		if err := s.calendar.CreateEvent(ctx, row); err != nil {
+		if err := calendar.CreateEvent(ctx, row); err != nil {
+			// A teacher can move a lesson here after our read. Use the unique
+			// key as the final arbiter: pre-locking a missing slot can deadlock
+			// inserts for two unrelated classes sharing the same index gap.
+			if repository.IsDuplicateKeyFor(err, "uk_calendar_slot") {
+				stats.Skipped++
+				continue
+			}
 			return err
 		}
 		stats.Created++

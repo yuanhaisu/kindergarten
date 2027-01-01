@@ -137,6 +137,16 @@ func (r *CalendarRepo) DotsForTeacher(
 	return rows, nil
 }
 
+// ListTimetableDay returns live slots. A cancelled slot is still reserved
+// and is checked separately by SlotTaken before an insert.
+func (r *CalendarRepo) ListTimetableDay(ctx context.Context, kindergartenID, classID uint64, date time.Time) ([]domain.CalendarEvent, error) {
+	var live []domain.CalendarEvent
+	err := r.db.WithContext(ctx).
+		Where("class_id = ? AND event_date = ? AND source = ? AND kindergarten_id = ?", classID, date, domain.CalendarSourceTimetable, kindergartenID).
+		Find(&live).Error
+	return live, err
+}
+
 // SlotTaken 课表槽位是否已占。必须带 Unscoped：被老师覆盖/取消的实例虽然软删，
 // 但仍占据唯一槽位，同步重生成必须据此跳过（软删行占唯一索引是本仓库已知陷阱）。
 func (r *CalendarRepo) SlotTaken(ctx context.Context, classID uint64, date time.Time, slot string) (bool, error) {
