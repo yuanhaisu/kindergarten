@@ -375,18 +375,29 @@ func (s *TimetableService) syncClass(ctx context.Context, kindergartenID, classI
 					updates["end_time"] = want.EndTime
 				}
 				if len(updates) > 0 {
-					if _, err := s.calendar.UpdateEvent(ctx, kindergartenID, classID, row.ID, updates); err != nil {
+					affected, err := s.calendar.UpdateTimetableEvent(ctx, kindergartenID, classID, row.ID, updates)
+					if err != nil {
 						return stats, err
 					}
-					stats.Updated++
+					if affected == 0 {
+						stats.Skipped++
+					} else {
+						stats.Updated++
+					}
 				}
+				// The daily read already found this slot. A guarded no-op must not recreate it.
 				delete(desired, row.SourceSlot)
 			} else {
 				// 槽位不再需要：系统自有行（未被覆盖）硬删，释放唯一槽位键位
-				if err := s.calendar.HardDeleteEvent(ctx, kindergartenID, row.ID); err != nil {
+				affected, err := s.calendar.HardDeleteTimetableEvent(ctx, kindergartenID, classID, row.ID)
+				if err != nil {
 					return stats, err
 				}
-				stats.Deleted++
+				if affected == 0 {
+					stats.Skipped++
+				} else {
+					stats.Deleted++
+				}
 			}
 		}
 
