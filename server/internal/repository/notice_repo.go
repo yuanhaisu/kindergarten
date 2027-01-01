@@ -514,24 +514,69 @@ const noticeUnreadParentCountSQL = `(SELECT COUNT(DISTINCT sp.user_id)
 	  )
 )`
 
-// CountUnreadNoticesForClasses 统计目标班命中的已发布通知条数：同一通知多班/多孩只计一次，
-// 不设 Limit，供工作台概览使用。它与 LatestUnreadNoticeForClasses 共享同一可见性与未读口径。
+// Materialize current guardians only for classes targeted by visible published notices.
+// A notice visible to one selected class can still have unread guardians in its other target classes.
+const noticeHomeGuardianPairsSQL = `(SELECT DISTINCT s.class_id, sp.user_id
+	FROM (
+		SELECT DISTINCT scope.class_id
+		FROM notice_targets scope
+		JOIN notices candidate ON candidate.id = scope.notice_id AND candidate.kindergarten_id = scope.kindergarten_id
+		WHERE scope.kindergarten_id = ? AND scope.deleted_at IS NULL
+		  AND candidate.status = ? AND candidate.deleted_at IS NULL
+		  AND EXISTS (SELECT 1 FROM notice_targets visible
+			WHERE visible.notice_id = candidate.id AND visible.deleted_at IS NULL AND visible.class_id IN ?)
+	) target_classes
+	JOIN students s ON s.class_id = target_classes.class_id AND s.kindergarten_id = ?
+	` + MessageGuardianJoins + `
+	)`
+
+const noticeHomeUnreadGuardiansSQL = `FROM notice_targets t
+	JOIN ` + noticeHomeGuardianPairsSQL + ` g ON g.class_id = t.class_id
+	LEFT JOIN notice_read_logs rl ON rl.notice_id = t.notice_id AND rl.user_id = g.user_id AND rl.deleted_at IS NULL
+	WHERE t.notice_id = n.id AND t.kindergarten_id = ? AND t.deleted_at IS NULL AND rl.id IS NULL`
+
+// A short history, including a single broadcast, can be cheaper to read directly.
+// Evaluate the bounded gate in the same statement as the candidate result.
+const noticeHomeHasHistorySQL = `EXISTS (
+	SELECT 1 FROM notices history
+	WHERE history.kindergarten_id = ? AND history.status = ? AND history.deleted_at IS NULL
+	  AND EXISTS (SELECT 1 FROM notice_targets visible
+		WHERE visible.notice_id = history.id AND visible.deleted_at IS NULL AND visible.class_id IN ?)
+	LIMIT 1 OFFSET 4
+)`
+
+const noticeHomeHasUnreadSQL = `CASE WHEN ` + noticeHomeHasHistorySQL + `
+	THEN EXISTS (SELECT 1 ` + noticeHomeUnreadGuardiansSQL + `)
+	ELSE ` + noticeHasUnreadParentSQL + ` END`
+
+const noticeHomeUnreadCountSQL = `CASE WHEN ` + noticeHomeHasHistorySQL + `
+	THEN (SELECT COUNT(DISTINCT g.user_id) ` + noticeHomeUnreadGuardiansSQL + `)
+	ELSE ` + noticeUnreadParentCountSQL + ` END`
+
+func noticeHomeUnreadArgs(kindergartenID uint64, classIDs []uint64) []any {
+	return []any{kindergartenID, domain.NoticeStatusPublished, classIDs, kindergartenID, domain.NoticeStatusPublished, classIDs, kindergartenID, kindergartenID, kindergartenID}
+}
+
+func noticeHomeVisible(db *gorm.DB, kindergartenID uint64, classIDs []uint64) *gorm.DB {
+	return db.Table("notices AS n").
+		Where("n.kindergarten_id = ? AND n.status = ? AND n.deleted_at IS NULL", kindergartenID, domain.NoticeStatusPublished).
+		Where(`EXISTS (SELECT 1 FROM notice_targets visible
+			WHERE visible.notice_id = n.id AND visible.deleted_at IS NULL AND visible.class_id IN ?)`, classIDs)
+}
+
+// CountUnreadNoticesForClasses counts visible published notices with at least one unread guardian.
 func (r *NoticeRepo) CountUnreadNoticesForClasses(ctx context.Context, kindergartenID uint64, classIDs []uint64) (int64, error) {
 	var count int64
 	if len(classIDs) == 0 {
 		return count, nil
 	}
-	err := r.db.WithContext(ctx).Table("notices AS n").
-		Where("n.kindergarten_id = ? AND n.status = ? AND n.deleted_at IS NULL", kindergartenID, domain.NoticeStatusPublished).
-		Where(`EXISTS (SELECT 1 FROM notice_targets t
-			WHERE t.notice_id = n.id AND t.deleted_at IS NULL AND t.class_id IN ?)`, classIDs).
-		Where(noticeHasUnreadParentSQL, kindergartenID).
+	err := noticeHomeVisible(r.db.WithContext(ctx), kindergartenID, classIDs).
+		Where(noticeHomeHasUnreadSQL, noticeHomeUnreadArgs(kindergartenID, classIDs)...).
 		Count(&count).Error
 	return count, err
 }
 
-// LatestUnreadNoticeForClasses 返回目标班命中的最新一条仍有未读家长的已发布通知，
-// 以及该通知未读家长数。SQL 直接完成全量筛选，避免先 Limit(50) 再在内存漏掉更早的未读通知。
+// LatestUnreadNoticeForClasses selects the latest unread notice across the full visible history.
 func (r *NoticeRepo) LatestUnreadNoticeForClasses(ctx context.Context, kindergartenID uint64, classIDs []uint64) (*domain.Notice, int64, error) {
 	if len(classIDs) == 0 {
 		return nil, 0, nil
@@ -540,15 +585,12 @@ func (r *NoticeRepo) LatestUnreadNoticeForClasses(ctx context.Context, kindergar
 		domain.Notice
 		UnreadParents int64 `gorm:"column:unread_parents"`
 	}
-	err := r.db.WithContext(ctx).Table("notices AS n").
-		Select("n.*, "+noticeUnreadParentCountSQL+" AS unread_parents", kindergartenID).
-		Where("n.kindergarten_id = ? AND n.status = ? AND n.deleted_at IS NULL", kindergartenID, domain.NoticeStatusPublished).
-		Where(`EXISTS (SELECT 1 FROM notice_targets t
-			WHERE t.notice_id = n.id AND t.deleted_at IS NULL AND t.class_id IN ?)`, classIDs).
-		Where(noticeHasUnreadParentSQL, kindergartenID).
+	args := noticeHomeUnreadArgs(kindergartenID, classIDs)
+	err := noticeHomeVisible(r.db.WithContext(ctx), kindergartenID, classIDs).
+		Select(`n.*, `+noticeHomeUnreadCountSQL+` AS unread_parents`, args...).
+		Where(noticeHomeHasUnreadSQL, args...).
 		Order("COALESCE(n.published_at,n.created_at) DESC, n.id DESC").
-		Limit(1).
-		Take(&row).Error
+		Limit(1).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, 0, nil
 	}
