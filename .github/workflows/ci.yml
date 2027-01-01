@@ -814,7 +814,7 @@ jobs:
         run: |
           set -euo pipefail
           go test -json ./internal/repository ./internal/service ./internal/handler/http ./internal/middleware ./pkg/response -count=1 -timeout=300s -p 1 \
-            -run '^Test(DashboardMetricsMySQL$|DashboardAttendanceTrend_BatchesMatchDailyAttendance$|DashboardClassRanking|DedicatedMediaAdminCurrentGrant$|DedicatedParentEditCorrectsOnlyOneLink$|StudentImportBirthday$|DedicatedContact|SharedRoster|DedicatedTeacherPhoneEditRequiresCurrentRosterPhone|MemberAvatarKeepsSeparateObjectScope|DedicatedMemberDisplaysParent|AdminRosterDisplay|DedicatedAdministratorNameIsolation|DedicatedPortalChannelMatch|DedicatedAlbumMessage|DedicatedTaskNotify|DedicatedPickupNotifyCurrentGuardian|DedicatedHealthNotify)' | tee /tmp/dmp-contacts.json
+            -run '^Test(DashboardMetricsMySQL$|DashboardAttendanceTrend_BatchesMatchDailyAttendance$|DashboardClassRanking|GrowthStatsByClassPreservesScopeAndCounts$|DedicatedMediaAdminCurrentGrant$|DedicatedParentEditCorrectsOnlyOneLink$|StudentImportBirthday$|DedicatedContact|SharedRoster|DedicatedTeacherPhoneEditRequiresCurrentRosterPhone|MemberAvatarKeepsSeparateObjectScope|DedicatedMemberDisplaysParent|AdminRosterDisplay|DedicatedAdministratorNameIsolation|DedicatedPortalChannelMatch|DedicatedAlbumMessage|DedicatedTaskNotify|DedicatedPickupNotifyCurrentGuardian|DedicatedHealthNotify)' | tee /tmp/dmp-contacts.json
           ! grep -q '"Action":"skip"' /tmp/dmp-contacts.json || exit 1
           for suffix in ScopeAndRevocation TeacherRoster ParentsAndChildren AdminScope ReviewAfterRecycle \
             TeacherTurnover ParentStatusAndRoster AssignmentRevisions StudentChanges HistoricalScope \
@@ -825,7 +825,7 @@ jobs:
             grep -q "\"Action\":\"pass\".*\"Test\":\"TestDedicatedContact$suffix\"" /tmp/dmp-contacts.json
           done
           for test in TestDashboardMetricsMySQL TestDashboardAttendanceTrend_BatchesMatchDailyAttendance \
-            TestDashboardClassRankingMySQL TestDashboardClassRankingCountFailure \
+            TestDashboardClassRankingMySQL TestDashboardClassRankingCountFailure TestGrowthStatsByClassPreservesScopeAndCounts \
             TestDedicatedMediaAdminCurrentGrant TestDedicatedParentEditCorrectsOnlyOneLink TestStudentImportBirthday \
             TestDedicatedMemberDisplaysParent TestMemberAvatarKeepsSeparateObjectScope \
             TestAdminRosterDisplayUsesLocalArchive TestAdminRosterDisplayLocalAndHistoricalRecords \
