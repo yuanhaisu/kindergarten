@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs"
 import test from "node:test"
 import { computed, ref } from "vue"
 import { toPhoneBindError } from "../src/utils/authErrors.mjs"
+import { bindParentDraft } from "../src/utils/dedicatedDraft.mjs"
 import { createParentGate } from "../src/utils/dedicatedGate.mjs"
 import { createParentSession } from "../src/utils/dedicatedSession.mjs"
 import { clearEntitlementCache } from "../src/utils/entitlement-cache.mjs"
@@ -58,6 +59,7 @@ function harness({ shared = false, response = conflictResponse } = {}) {
   let unload
   let binding = async () => assert.fail("已绑定身份不应重新绑定")
   let responder = response
+  let students = async () => ({ data: { list: [{ id: auth.getUser().id + 100 }] } })
   let policy = "fixture-policy"
   let view
   const uni = {
@@ -97,9 +99,9 @@ function harness({ shared = false, response = conflictResponse } = {}) {
       calls.schools.push(auth.getToken())
       return { data: [{ kindergarten_id: 17, public_code: "abc123" }] }
     },
-    async fetchStudents() {
+    fetchStudents() {
       calls.students.push(auth.getToken())
-      return { data: { list: [{ id: auth.getUser().id + 100 }] } }
+      return students()
     }
   }
   const login = execute(loginSource, { ...platform, ...http, ...auth },
@@ -134,8 +136,9 @@ function harness({ shared = false, response = conflictResponse } = {}) {
   }
 
   return {
-    ...login, calls, parentSession,
+    ...login, calls, parentSession, flushNavigation,
     respondWith(callback) { responder = callback },
+    respondWithStudents(callback) { students = callback },
     viewError() { return view.loginError.value },
     bind(respond) {
       binding = respond
@@ -162,6 +165,87 @@ function harness({ shared = false, response = conflictResponse } = {}) {
     }
   }
 }
+
+for (const [name, stack, launch, destination] of [
+  ["请假", ["pages/leave/index", "pages/leave/create"], taskCard, "/pages/tasks/detail?id=24"],
+  ["接送人", ["pages/pickup/authorized", "pages/pickup/authorized-create"], taskCode(8), "/pages/tasks/detail?id=8"]
+]) {
+  test("普通前台带回旧任务入口时仍核对孩子并保留" + name + "草稿", async () => {
+    const h = harness({ response: async () => identity(21) })
+    await h.launch(launch)
+    assert.deepEqual(h.calls.routes, [loginPage, destination])
+    h.setStack(...stack)
+    let draft = "未提交的表单内容"
+    const canSubmit = bindParentDraft(h.parentSession, () => {}, () => { draft = "" })
+
+    await h.show({ ...launch, scene: 1001 })
+
+    assert.equal(draft, "未提交的表单内容")
+    assert.equal(canSubmit(121), true)
+    assert.deepEqual(h.calls.routes, [loginPage, destination])
+    assert.deepEqual(h.calls.students, ["demo-21", "demo-21"])
+    assert.equal(h.calls.login.length, 1)
+  })
+}
+
+for (const [name, respond] of [
+  ["关联撤销", async () => ({ data: { list: [{ id: 122 }] } })],
+  ["权限变化", async () => ({ data: { list: [{ id: 121, album_read_only: true }, { id: 122 }] } })],
+  ["名单请求失败", async () => { throw new Error("测试名单请求无响应") }]
+]) {
+  test("普通前台复核发现" + name + "时清除草稿并回到门禁", async () => {
+    const h = harness({ response: async () => identity(21) })
+    await h.launch(taskCard)
+    h.setStack("pages/pickup/authorized", "pages/pickup/authorized-create")
+    let draft = "未提交的接送人信息"
+    const canSubmit = bindParentDraft(h.parentSession, () => {}, () => { draft = "" })
+    h.respondWithStudents(respond)
+
+    await h.show({ ...taskCard, scene: 1001 })
+    await h.flushNavigation()
+
+    assert.equal(draft, "")
+    assert.equal(canSubmit(121), false)
+    assert.equal(h.parentSession.studentId, null)
+    assert.deepEqual(h.calls.routes, [loginPage, "/pages/tasks/detail?id=24", loginPage])
+    assert.deepEqual(h.calls.students, ["demo-21", "demo-21", "demo-21"])
+    assert.equal(h.calls.login.length, 1)
+  })
+}
+
+test("普通前台的名单检查在途时只检查一次且不能覆盖新任务码", async () => {
+  const h = harness({ response: async () => identity(21) })
+  await h.launch(taskCard)
+  h.setStack("pages/leave/index", "pages/leave/create")
+  let finishCheck
+  const checking = new Promise(resolve => { finishCheck = resolve })
+  h.respondWithStudents(() => checking)
+  await h.show({ ...taskCard, scene: 1001 })
+  await h.show({ ...taskCard, scene: 1001 })
+  assert.deepEqual(h.calls.students, ["demo-21", "demo-21"])
+  assert.deepEqual(h.calls.routes, [loginPage, "/pages/tasks/detail?id=24"])
+
+  h.respondWith(async () => identity(33))
+  h.respondWithStudents(async () => ({ data: { list: [{ id: 133 }] } }))
+  h.queueShow(taskCode(42))
+  await h.show({ ...taskCard, scene: 1001 })
+  finishCheck({ data: { list: [] } })
+  await checking
+  await h.flushNavigation()
+
+  assert.deepEqual(h.calls.routes, [loginPage, "/pages/tasks/detail?id=24", loginPage, "/pages/tasks/detail?id=42"])
+  assert.deepEqual(h.calls.students, ["demo-21", "demo-21", "demo-33"])
+  assert.equal(h.parentSession.studentId, 133)
+  assert.equal(h.calls.login.length, 2)
+})
+
+test("场景 1001 的真正冷启动仍核对并打开任务入口", async () => {
+  const h = harness({ response: async () => identity(21) })
+  await h.launch({ ...taskCard, scene: 1001 })
+  assert.deepEqual(h.calls.routes, [loginPage, "/pages/tasks/detail?id=24"])
+  assert.deepEqual(h.calls.students, ["demo-21"])
+  assert.equal(h.calls.login.length, 1)
+})
 
 test("专属微信登录冲突后重复登录、普通回前台及网络恢复不再换码", async () => {
   const h = harness()

@@ -72,6 +72,8 @@ export function registerSchoolEntry(fetchStudents) {
       return
     }
     if (offline) return
+    // 普通回前台可能带回上次入口的参数。只复核当前关系，保留场景用于保护排队中的新入口。
+    if (options.scene === 1001) options = { scene: 1001 }
     if (parentSession.identityConflict || Object.keys(options.query || {}).length ||
         options.referrerInfo?.appId || options.path === "pages/messages/index") {
       openSchool()

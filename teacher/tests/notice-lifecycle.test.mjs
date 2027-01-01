@@ -75,6 +75,7 @@ async function createHarness(t, overrides = {}) {
     StateBlock: { render() { return null } },
     onLoad(handler) { loaded = handler },
     onMounted(handler) { mounted = handler },
+    onUnload() {},
     createTeacherNotice: async (payload) => {
       calls.create.push(payload)
       return { data: { id: 301 } }
@@ -1294,7 +1295,7 @@ test("03 专属入口读取失败不开放提交，重试取得本条编辑许�
     teacherSession: { version: 1 },
     fetchTeacherNotice: async () => {
       if (++reads === 1) throw new Error("网络忙")
-      return { data: { id: 204, status: 1, can_edit: true, title: "我的通知", content: "原内容", class_names: ["小一班"] } }
+      return { data: { id: 204, status: 1, can_edit: true, title: "我的通知", content: "原内容", class_ids: [1], class_names: ["小一班"] } }
     },
     // 模拟保存异常，保留当前页重试，避免发生真实的延时导航。
     updateTeacherNotice: async (id, payload) => {
@@ -1364,7 +1365,7 @@ test("03 专属新建和共享端预览不指定原通知", async (t) => {
     const { api, calls, load, mount } = await createHarness(t, {
       teacherSession: edit ? null : { version: 1 },
       fetchTeacherNotice: async () => ({ data: {
-        id: 205, status: 0, title: "原通知", content: "原文", class_names: ["小一班"]
+        id: 205, status: 0, title: "原通知", content: "原文", class_ids: [1], class_names: ["小一班"]
       } })
     })
     load(edit ? { id: "205" } : {})
@@ -1385,7 +1386,7 @@ test("03 编辑草稿时旧图换签晚到，只更新仍在表单中的原图�
       file_type: "image", file_name: name, file_size: 100
     })
     const draft = {
-      id: 204, status: 0, can_edit: true, title: "旧标题", content: "旧正文", class_names: ["小一班"],
+      id: 204, status: 0, can_edit: true, title: "旧标题", content: "旧正文", class_ids: [1], class_names: ["小一班"],
       attachments: [photo("deleted", "old"), photo("kept", "old")]
     }
     const { api, calls, load, mount } = await createHarness(t, {
@@ -1431,7 +1432,7 @@ test("03 编辑草稿时旧图换签晚到，只更新仍在表单中的原图�
 test("03a 编辑预览显示后换签才完成，确认提交的内容与预览请求逐项一致", async (t) => {
   let refresh, reads = 0
   const draft = {
-    id: 204, status: 0, can_edit: true, title: "旧标题", content: "旧正文", class_names: ["小一班"],
+    id: 204, status: 0, can_edit: true, title: "旧标题", content: "旧正文", class_ids: [1], class_names: ["小一班"],
     attachments: [{ file_url: "https://media.invalid/old.jpg?Signature=before" }]
   }
   const { api, calls, load, mount } = await createHarness(t, {
@@ -1511,7 +1512,7 @@ test("03 旧图换签不能越过会话切换或编辑权限收回，也不能�
     let refresh, finishUpload, reads = 0
     const session = { version: 1 }
     const draft = {
-      id: 204, status: 0, can_edit: true, title: "旧标题", content: "旧正文", class_names: ["小一班"],
+      id: 204, status: 0, can_edit: true, title: "旧标题", content: "旧正文", class_ids: [1], class_names: ["小一班"],
       attachments: [{ file_url: "https://media.invalid/original.jpg?Signature=old" }]
     }
     const { api, calls, load, mount } = await createHarness(t, {
