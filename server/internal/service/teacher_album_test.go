@@ -609,9 +609,21 @@ func TestTeacherAlbumListFilterByCategory(t *testing.T) {
 func TestTeacherAlbumListCoverURLs(t *testing.T) {
 	f := newTALFixture(t)
 
-	seedTALAlbum(t, f.db, 996151, testTALKG, testTALClassA, domain.AlbumCategoryActivity, talThisMonthDate(2), 4, domain.AlbumStatusDraft, false)
+	seedTALAlbum(t, f.db, 996151, testTALKG, testTALClassA, domain.AlbumCategoryActivity, talThisMonthDate(2), 5, domain.AlbumStatusDraft, false)
 	seedTALAlbum(t, f.db, 996152, testTALKG, testTALClassA, domain.AlbumCategoryDaily, talThisMonthDate(1), 1, domain.AlbumStatusDraft, false)
 	seedTALAlbum(t, f.db, 996153, testTALKG, testTALClassA, domain.AlbumCategoryWork, talThisMonthDate(0), 0, domain.AlbumStatusDraft, false)
+
+	// Exercise the id tie-breaker and a soft-deleted photo that would sort first.
+	const firstAlbum uint64 = 996151
+	const coverPrefix = "https://cdn.example.com/seed/996151/"
+	require.NoError(t, f.db.Model(&domain.AlbumPhoto{}).
+		Where("album_id = ? AND file_url = ?", firstAlbum, coverPrefix+"1.jpg").
+		Update("sort_num", 0).Error)
+	require.NoError(t, f.db.Model(&domain.AlbumPhoto{}).
+		Where("album_id = ? AND file_url = ?", firstAlbum, coverPrefix+"3.jpg").
+		Update("sort_num", -1).Error)
+	require.NoError(t, f.db.Where("album_id = ? AND file_url = ?", firstAlbum, coverPrefix+"3.jpg").
+		Delete(&domain.AlbumPhoto{}).Error)
 
 	data, err := f.svc.ListAlbums(context.Background(), f.tcA, "", "", 1, 20)
 	require.NoError(t, err)
@@ -626,6 +638,12 @@ func TestTeacherAlbumListCoverURLs(t *testing.T) {
 	assert.Equal(t, "https://cdn.example.com/seed/996151/0.jpg", list[0]["cover_url"], "cover_url 保留兼容")
 	assert.Equal(t, []string{"https://cdn.example.com/seed/996152/0.jpg"}, list[1]["cover_urls"], "1 张就返回 1 张")
 	assert.Equal(t, []string{}, list[2]["cover_urls"], "无照片是空数组，不是 nil")
+
+	one, err := f.svc.ListAlbums(context.Background(), f.tcA, "daily", "", 1, 20)
+	require.NoError(t, err)
+	filtered := one["list"].([]map[string]any)
+	require.Len(t, filtered, 1)
+	assert.Equal(t, list[1], filtered[0])
 
 	// HTTP 形状：null 与 [] 在端上不等价，空相册必须序列化成 []。
 	raw, err := json.Marshal(data)
