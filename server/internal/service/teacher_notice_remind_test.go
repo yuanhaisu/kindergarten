@@ -519,6 +519,13 @@ func TestTeacherNoticeHomeTodo_OverviewCountsBeyondLatest50(t *testing.T) {
 		setNoticePublishedAt(t, f, id, base.Add(time.Duration(i)*time.Minute))
 		ids = append(ids, id)
 	}
+	setNoticePublishedAt(t, f, ids[1], base)
+	now := time.Now()
+	notTargeted := domain.Notice{
+		KindergartenID: f.tc.KindergartenID, ClassID: f.tc.ClassID, CreatorID: f.tc.UserID,
+		Category: domain.NoticeCategoryOther, Title: "无目标通知", Status: domain.NoticeStatusPublished, PublishedAt: &now,
+	}
+	require.NoError(t, f.db.Create(&notTargeted).Error)
 	for _, id := range ids[2:] {
 		insertNoticeReadLog(t, f, id, testNMTParent, time.Now(), nil)
 	}
@@ -538,7 +545,42 @@ func TestTeacherNoticeHomeTodo_OverviewCountsBeyondLatest50(t *testing.T) {
 		}
 	}
 	require.NotNil(t, noticeTodo, "最新 50 条之外存在未读通知时仍须生成待办")
-	assert.EqualValues(t, ids[1], noticeTodo["id"], "待办取最新的一条未读通知")
+	assert.EqualValues(t, ids[1], noticeTodo["id"], "发布时间相同取 ID 更大的未读通知")
+
+	newest := ids[len(ids)-1]
+	require.NoError(t, f.db.Where("notice_id = ? AND user_id = ?", newest, testNMTParent).Delete(&domain.NoticeReadLog{}).Error)
+	classes := []uint64{f.classA}
+	count, err := f.repo.CountUnreadNoticesForClasses(ctx, f.tc.KindergartenID, classes)
+	require.NoError(t, err)
+	require.EqualValues(t, 3, count)
+	latest, unread, err := f.repo.LatestUnreadNoticeForClasses(ctx, f.tc.KindergartenID, classes)
+	require.NoError(t, err)
+	require.NotNil(t, latest)
+	require.Equal(t, newest, latest.ID, "软删除的已读记录不能排除这条通知")
+	require.EqualValues(t, 1, unread)
+
+	secondClassChild := f.pcMulti.Students[1].ID
+	require.NoError(t, f.db.Create(&domain.StudentParent{
+		StudentID: secondClassChild, UserID: testNMTParent2, Relation: domain.RelationFather,
+	}).Error)
+	crossClassNotice := createParentNotice(t, f, TeacherNoticeInput{
+		Category: "other", Title: "两班待办", Content: "正文", ClassIDs: []uint64{f.classA, f.classB},
+	})
+	latest, unread, err = f.repo.LatestUnreadNoticeForClasses(ctx, f.tc.KindergartenID, classes)
+	require.NoError(t, err)
+	require.NotNil(t, latest)
+	require.Equal(t, crossClassNotice, latest.ID)
+	require.EqualValues(t, 2, unread, "跨班双孩家长只计一次")
+
+	insertNoticeReadLog(t, f, crossClassNotice, testNMTParent, time.Now(), nil)
+	latest, unread, err = f.repo.LatestUnreadNoticeForClasses(ctx, f.tc.KindergartenID, classes)
+	require.NoError(t, err)
+	require.NotNil(t, latest)
+	require.Equal(t, crossClassNotice, latest.ID, "本班全已读时仍需统计另一目标班")
+	require.EqualValues(t, 1, unread)
+	count, err = f.repo.CountUnreadNoticesForClasses(ctx, f.tc.KindergartenID, classes)
+	require.NoError(t, err)
+	require.EqualValues(t, 4, count)
 }
 
 func TestTeacherNoticeList_OverviewStatsUseFullPublishedSet(t *testing.T) {
