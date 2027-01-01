@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,7 +18,7 @@ import (
 	"kindergarten-server/internal/repository"
 )
 
-func addActivityGuardianFamilies(t *testing.T, f *c2Fixture) []uint64 {
+func addActivityGuardianFamilies(t *testing.T, f *c2Fixture, count int) []uint64 {
 	t.Helper()
 	var users, students []uint64
 	t.Cleanup(func() {
@@ -32,19 +33,26 @@ func addActivityGuardianFamilies(t *testing.T, f *c2Fixture) []uint64 {
 			require.NoError(t, f.db.Unscoped().Where("id IN ?", users).Delete(&domain.User{}).Error)
 		}
 	})
-	for i := range 4 {
-		parent := domain.User{Nickname: "活动测试家长", Phone: fmt.Sprintf("139009937%02d", i), PasswordHash: "x"}
-		require.NoError(t, f.db.Create(&parent).Error)
+	parents := make([]domain.User, count)
+	for i := range parents {
+		parents[i] = domain.User{Nickname: "活动测试家长", Phone: fmt.Sprintf("1390099%04d", i), PasswordHash: "x"}
+	}
+	require.NoError(t, f.db.CreateInBatches(&parents, 100).Error)
+	children := make([]domain.Student, 0, count*2)
+	for _, parent := range parents {
 		users = append(users, parent.ID)
 		for _, classID := range []uint64{testC2Class, testC2ClassB} {
-			student := domain.Student{KindergartenID: testC2KG, ClassID: classID, Name: "活动测试幼儿", Status: 1,
-				Birthday: f.today.AddDate(-4, 0, 0), EnrollDate: f.today.AddDate(-1, 0, 0)}
-			require.NoError(t, f.db.Create(&student).Error)
-			students = append(students, student.ID)
-			require.NoError(t, f.db.Create(&domain.StudentParent{UserID: parent.ID, StudentID: student.ID,
-				Relation: domain.RelationMother, IsPrimary: true}).Error)
+			children = append(children, domain.Student{KindergartenID: testC2KG, ClassID: classID, Name: "活动测试幼儿", Status: 1,
+				Birthday: f.today.AddDate(-4, 0, 0), EnrollDate: f.today.AddDate(-1, 0, 0)})
 		}
 	}
+	require.NoError(t, f.db.CreateInBatches(&children, 100).Error)
+	links := make([]domain.StudentParent, 0, len(children))
+	for i, child := range children {
+		students = append(students, child.ID)
+		links = append(links, domain.StudentParent{UserID: parents[i/2].ID, StudentID: child.ID, Relation: domain.RelationMother, IsPrimary: true})
+	}
+	require.NoError(t, f.db.CreateInBatches(&links, 100).Error)
 	return users
 }
 
@@ -52,7 +60,7 @@ func TestMessageWriterActivityPublishKeepsRecipientOrderAndScope(t *testing.T) {
 	for _, channel := range []string{domain.AppChannelShared, domain.AppChannelDedicated} {
 		t.Run(channel, func(t *testing.T) {
 			f := setupC2(t)
-			users := addActivityGuardianFamilies(t, f)
+			users := addActivityGuardianFamilies(t, f, 4)
 			if channel == domain.AppChannelDedicated {
 				require.NoError(t, f.db.Model(&domain.Kindergarten{}).Where("id = ?", testC2KG).Update("app_channel", channel).Error)
 				seedMessageGuardians(t, f.db, testC2KG, append(users, testC2Parent, testC2ParentB)...)
@@ -93,7 +101,7 @@ func TestMessageWriterActivityPublishKeepsRecipientOrderAndScope(t *testing.T) {
 
 func TestMessageWriterActivityPublishRetriesWithoutDuplicateMessages(t *testing.T) {
 	f := setupC2(t)
-	addActivityGuardianFamilies(t, f)
+	addActivityGuardianFamilies(t, f, 4)
 	db, err := f.db.DB()
 	require.NoError(t, err)
 	for _, scenario := range []struct {
@@ -106,7 +114,7 @@ func TestMessageWriterActivityPublishRetriesWithoutDuplicateMessages(t *testing.
 		{"two_missing_acknowledgments", 2, true},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
-			task, recipients := activityUnpublishedTask(t, f)
+			task, recipients := activityUnpublishedTask(t, f, 5)
 			fault := &activityCommitPool{DB: db, remaining: scenario.failures, committed: scenario.committed}
 			measured := f.db.Session(&gorm.Session{Context: f.ctx})
 			measured.Statement.ConnPool = fault
@@ -130,8 +138,8 @@ func TestMessageWriterActivityPublishRetriesWithoutDuplicateMessages(t *testing.
 
 func TestMessageWriterActivityPublishFallsBackAfterBatchWriteFailure(t *testing.T) {
 	f := setupC2(t)
-	addActivityGuardianFamilies(t, f)
-	task, recipients := activityUnpublishedTask(t, f)
+	addActivityGuardianFamilies(t, f, 4)
+	task, recipients := activityUnpublishedTask(t, f, 5)
 	blocked := recipients[2].UserID
 	const callback = "test:activity_message_partial_failure"
 	fail := func(tx *gorm.DB) {
@@ -160,8 +168,8 @@ func TestMessageWriterActivityPublishFallsBackAfterBatchWriteFailure(t *testing.
 
 func TestMessageWriterActivityPublishMatchesLegacyDedupeScope(t *testing.T) {
 	f := setupC2(t)
-	addActivityGuardianFamilies(t, f)
-	task, recipients := activityUnpublishedTask(t, f)
+	addActivityGuardianFamilies(t, f, 4)
+	task, recipients := activityUnpublishedTask(t, f, 5)
 	for i, recipient := range recipients[:3] {
 		message := domain.Message{UserID: recipient.UserID, StudentID: recipient.StudentID, KindergartenID: testC2KG,
 			Type: string(domain.MessageTypeTask), Context: domain.MessageContextChild, ContextSource: domain.MessageContextSourceTask,
@@ -187,7 +195,7 @@ func TestMessageWriterActivityPublishMatchesLegacyDedupeScope(t *testing.T) {
 	require.EqualValues(t, 6, activityMessageCount(t, f, task.ID))
 }
 
-func activityUnpublishedTask(t *testing.T, f *c2Fixture) (*domain.ParentTask, []messageRecipient) {
+func activityUnpublishedTask(t *testing.T, f *c2Fixture, count int) (*domain.ParentTask, []messageRecipient) {
 	t.Helper()
 	task := &domain.ParentTask{
 		KindergartenID: testC2KG, ClassID: testC2Class, CreatorID: testC2Admin,
@@ -197,7 +205,7 @@ func activityUnpublishedTask(t *testing.T, f *c2Fixture) (*domain.ParentTask, []
 	require.NoError(t, f.db.Create(task).Error)
 	recipients, err := taskNotifyTargets(f.ctx, f.db, task)
 	require.NoError(t, err)
-	require.Len(t, recipients, 5)
+	require.Len(t, recipients, count)
 	return task, taskMessageRecipients(task, recipients)
 }
 
@@ -245,7 +253,7 @@ func (tx *activityCommitTx) Commit() error {
 // Malformed inputs must retain the single-recipient validation and counting rules.
 func TestMessageWriterActivityPublishKeepsLegacyRecipientValidation(t *testing.T) {
 	f := setupC2(t)
-	addActivityGuardianFamilies(t, f)
+	addActivityGuardianFamilies(t, f, 4)
 	for _, scenario := range []struct {
 		name         string
 		change       func(*messageRecipient)
@@ -259,7 +267,7 @@ func TestMessageWriterActivityPublishKeepsLegacyRecipientValidation(t *testing.T
 		{"invalid path", func(r *messageRecipient) { r.ActionPath = "https://invalid.example/" }, 4, 1},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
-			task, recipients := activityUnpublishedTask(t, f)
+			task, recipients := activityUnpublishedTask(t, f, 5)
 			scenario.change(&recipients[2])
 			counter := &activityBatchQueryCounter{Interface: logger.Default.LogMode(logger.Silent)}
 			measured := f.db.Session(&gorm.Session{Logger: counter})
@@ -281,4 +289,121 @@ func (l *activityBatchQueryCounter) Trace(_ context.Context, _ time.Time, query 
 	if strings.Contains(statement, "FOR UPDATE") {
 		l.taskLocks++
 	}
+}
+
+// Exercise a class that needs two transactions, including replay across the boundary.
+func TestMessageWriterActivityPublishAcrossBatchBoundary(t *testing.T) {
+	f := setupC2(t)
+	addActivityGuardianFamilies(t, f, 104)
+	task, recipients := activityUnpublishedTask(t, f, 105)
+	counter := &activityBatchQueryCounter{Interface: logger.Default.LogMode(logger.Silent)}
+	measured := f.db.Session(&gorm.Session{Logger: counter})
+	msg := repository.NewMessageRepo(measured)
+	for pass := 1; pass <= 2; pass++ {
+		sent, failed := sendActivityTaskMessages(f.ctx, msg, task, recipients, "活动测试", "活动测试")
+		require.Equal(t, 105, sent)
+		require.Zero(t, failed)
+		require.Equal(t, 2*pass, counter.taskLocks)
+		var messages []domain.Message
+		require.NoError(t, f.db.Where("kindergarten_id = ? AND reference_id = ?", testC2KG, task.ID).Order("id ASC").Find(&messages).Error)
+		require.Len(t, messages, len(recipients))
+		for i, message := range messages {
+			require.Equal(t, recipients[i].UserID, message.UserID)
+			require.Equal(t, recipients[i].StudentID, message.StudentID)
+		}
+	}
+}
+
+func TestMessageWriterActivityPublishRetryWaitsForCommit(t *testing.T) {
+	f := setupC2(t)
+	addActivityGuardianFamilies(t, f, 4)
+	task, recipients := activityUnpublishedTask(t, f, 5)
+	db, err := f.db.DB()
+	require.NoError(t, err)
+	if db.Stats().MaxOpenConnections == 1 {
+		db.SetMaxOpenConns(2)
+		t.Cleanup(func() { db.SetMaxOpenConns(1) })
+	}
+
+	ctx, cancel := context.WithTimeout(f.ctx, 10*time.Second)
+	defer cancel()
+	pool := &activityDelayedCommitPool{
+		DB: db, retryLockRead: make(chan struct{}), allowCommit: make(chan struct{}), commitDone: make(chan error, 1),
+	}
+	release := sync.OnceFunc(func() { close(pool.allowCommit) })
+	defer release()
+	measured := f.db.Session(&gorm.Session{Context: ctx})
+	measured.Statement.ConnPool = pool
+
+	result := make(chan [2]int, 1)
+	go func() {
+		sent, failed := sendActivityTaskMessages(ctx, repository.NewMessageRepo(measured), task, recipients, "活动测试", "活动测试")
+		result <- [2]int{sent, failed}
+	}()
+	select {
+	case <-pool.retryLockRead:
+	case <-ctx.Done():
+		t.Fatal("retry never reached the task row lock")
+	}
+	select {
+	case early := <-result:
+		t.Fatalf("retry finished while the previous transaction still held the lock: %v", early)
+	case <-time.After(200 * time.Millisecond):
+	}
+	release()
+	select {
+	case err := <-pool.commitDone:
+		require.NoError(t, err)
+	case <-ctx.Done():
+		t.Fatal("initial transaction did not commit")
+	}
+	select {
+	case got := <-result:
+		require.Equal(t, [2]int{5, 0}, got)
+	case <-ctx.Done():
+		t.Fatal("retry did not finish after the initial commit released its lock")
+	}
+	require.EqualValues(t, 5, activityMessageCount(t, f, task.ID))
+}
+
+type activityDelayedCommitPool struct {
+	*sql.DB
+	attempts      int
+	retryLockRead chan struct{}
+	allowCommit   chan struct{}
+	commitDone    chan error
+}
+
+func (p *activityDelayedCommitPool) BeginTx(ctx context.Context, opts *sql.TxOptions) (gorm.ConnPool, error) {
+	txn, err := p.DB.BeginTx(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	p.attempts++
+	return &activityDelayedCommitTx{Tx: txn, pool: p, attempt: p.attempts}, nil
+}
+
+type activityDelayedCommitTx struct {
+	*sql.Tx
+	pool    *activityDelayedCommitPool
+	attempt int
+}
+
+func (tx *activityDelayedCommitTx) QueryContext(ctx context.Context, statement string, args ...any) (*sql.Rows, error) {
+	if tx.attempt == 2 && strings.Contains(statement, "FOR UPDATE") {
+		close(tx.pool.retryLockRead)
+	}
+	return tx.Tx.QueryContext(ctx, statement, args...)
+}
+
+func (tx *activityDelayedCommitTx) Commit() error {
+	if tx.attempt != 1 {
+		return tx.Tx.Commit()
+	}
+	// Leave the first physical transaction alive after returning a lost acknowledgment.
+	go func() {
+		<-tx.pool.allowCommit
+		tx.pool.commitDone <- tx.Tx.Commit()
+	}()
+	return context.DeadlineExceeded
 }
