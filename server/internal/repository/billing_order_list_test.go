@@ -33,7 +33,7 @@ func TestOrderRepo_ListAggregatesPaidAndFilters(t *testing.T) {
 
 	start := time.Date(2026, 10, 1, 10, 0, 0, 0, time.Local)
 	duePast := time.Date(2026, 10, 1, 0, 0, 0, 0, time.Local)
-	dueFuture := time.Date(2027, 1, 1, 0, 0, 0, 0, time.Local)
+	dueFuture := time.Now().AddDate(0, 0, 7)
 
 	type orderSeed struct {
 		no      string
