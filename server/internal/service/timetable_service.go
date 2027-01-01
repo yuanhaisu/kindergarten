@@ -310,8 +310,16 @@ func (s *TimetableService) syncClass(ctx context.Context, kindergartenID, classI
 	}
 
 	start := teacherPortalDay(now)
-	for d := 0; d < timetableWindowDays; d++ {
-		date := start.AddDate(0, 0, d)
+	dates := make([]time.Time, timetableWindowDays)
+	for d := range dates {
+		dates[d] = start.AddDate(0, 0, d)
+	}
+	window, err := s.listLiveTimetableWindow(ctx, classID, dates)
+	if err != nil {
+		log.L(ctx).Warn("timetable sync: window read failed", "kindergarten", kindergartenID, "class", classID, "err", err)
+	}
+
+	for d, date := range dates {
 		wd := isoWeekday(date)
 
 		// 1) desired：模板叠加微调
@@ -333,6 +341,10 @@ func (s *TimetableService) syncClass(ctx context.Context, kindergartenID, classI
 					desired[key] = timetableDesired{Title: o.Title, Location: o.Location, StartTime: o.StartTime, EndTime: o.EndTime}
 				}
 			}
+		}
+
+		if window != nil && timetableDayUnchanged(window[d], desired) {
+			continue
 		}
 
 		// 2) 现存活体课表实例（软删行由 gorm 默认作用域排除）
@@ -402,6 +414,58 @@ func (s *TimetableService) syncClass(ctx context.Context, kindergartenID, classI
 		}
 	}
 	return stats, nil
+}
+
+type timetableWindowEvent struct {
+	DayIndex   int
+	SourceSlot string
+	Title      string
+	Location   string
+	StartTime  string
+	EndTime    string
+	Overridden bool
+}
+
+// Match each date using the same bound time as the daily read. DATE values
+// decoded in the connection's timezone need not match the sync timezone.
+func (s *TimetableService) listLiveTimetableWindow(ctx context.Context, classID uint64, dates []time.Time) ([][]timetableWindowEvent, error) {
+	args := make([]any, 0, 2*len(dates))
+	for day, date := range dates {
+		args = append(args, day, date)
+	}
+	join := "JOIN (SELECT ? AS day_index, ? AS event_date" +
+		strings.Repeat(" UNION ALL SELECT ?, ?", len(dates)-1) +
+		") AS timetable_dates ON calendar_events.event_date = CAST(timetable_dates.event_date AS DATETIME(6))"
+
+	var rows []timetableWindowEvent
+	if err := s.db.WithContext(ctx).Model(&domain.CalendarEvent{}).
+		Select("timetable_dates.day_index, calendar_events.source_slot, calendar_events.title, calendar_events.location, calendar_events.start_time, calendar_events.end_time, calendar_events.overridden").
+		Joins(join, args...).
+		Where("calendar_events.class_id = ? AND calendar_events.source = ?", classID, domain.CalendarSourceTimetable).
+		Find(&rows).Error; err != nil {
+		return nil, err
+	}
+
+	window := make([][]timetableWindowEvent, len(dates))
+	for _, row := range rows {
+		window[row.DayIndex] = append(window[row.DayIndex], row)
+	}
+	return window, nil
+}
+
+// A changed, missing, or overridden slot needs the existing fresh daily read.
+func timetableDayUnchanged(rows []timetableWindowEvent, desired map[string]timetableDesired) bool {
+	if len(rows) != len(desired) {
+		return false
+	}
+	for _, row := range rows {
+		want, exists := desired[row.SourceSlot]
+		if !exists || row.Overridden || row.Title != want.Title || row.Location != want.Location ||
+			row.StartTime != want.StartTime || row.EndTime != want.EndTime {
+			return false
+		}
+	}
+	return true
 }
 
 // resyncIfEnabled 课表变更后重算（仅当园所开启课表）。
