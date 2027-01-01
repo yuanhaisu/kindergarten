@@ -99,6 +99,9 @@ jobs:
           args: ./...
       - name: Unit tests (DB-free packages)
         run: cd server && go test ./internal/app ./internal/config ./internal/middleware ./internal/auth ./internal/issuance ./internal/testutil/testdb ./internal/handler/http ./pkg/... ./cmd/internal/seedutil ./cmd/setadmin -count=1
+      - name: Role list query tests (DB-free)
+        working-directory: server
+        run: go test ./internal/service -run '^TestListRoles' -count=1 -timeout 60s
       - name: Pickup authorization rule tests (DB-free, fail closed, no skips)
         working-directory: server
         run: |

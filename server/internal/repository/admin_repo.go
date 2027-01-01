@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"gorm.io/gorm"
@@ -243,6 +244,65 @@ func (r *AdminRepo) ListPermissionCodesForRole(ctx context.Context, roleID uint6
 		out = append(out, row.Code)
 	}
 	return out, err
+}
+
+// AdminRoleListDetails holds the counts and permissions shown in the role list.
+type AdminRoleListDetails struct {
+	AdminCount      int64
+	PermissionCodes []string
+}
+
+func (r *AdminRepo) ListAdminRoleDetails(ctx context.Context, kindergartenID uint64, roleIDs []uint64) (map[uint64]AdminRoleListDetails, error) {
+	details := make(map[uint64]AdminRoleListDetails, len(roleIDs))
+	if len(roleIDs) == 1 {
+		id := roleIDs[0]
+		count, err := r.CountUserAdminRolesForRole(ctx, kindergartenID, id)
+		if err != nil {
+			return nil, err
+		}
+		codes, err := r.ListPermissionCodesForRole(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		details[id] = AdminRoleListDetails{AdminCount: count, PermissionCodes: codes}
+		return details, nil
+	}
+
+	// Bound the number of placeholders for gardens with many roles.
+	const batchSize = 1000
+	for batch := range slices.Chunk(roleIDs, batchSize) {
+		var counts []struct {
+			AdminRoleID uint64
+			AdminCount  int64
+		}
+		if err := r.db.WithContext(ctx).Model(&domain.UserAdminRole{}).
+			Select("admin_role_id, COUNT(*) AS admin_count").
+			Where("kindergarten_id = ? AND admin_role_id IN ?", kindergartenID, batch).
+			Group("admin_role_id").Scan(&counts).Error; err != nil {
+			return nil, err
+		}
+		for _, row := range counts {
+			details[row.AdminRoleID] = AdminRoleListDetails{AdminCount: row.AdminCount}
+		}
+
+		var permissions []struct {
+			RoleID uint64
+			Code   string
+		}
+		if err := r.db.WithContext(ctx).Table("admin_role_permissions AS arp").
+			Select("arp.role_id, ap.code").
+			Joins("INNER JOIN admin_permissions AS ap ON ap.id = arp.permission_id AND ap.deleted_at IS NULL").
+			Where("arp.role_id IN ? AND arp.deleted_at IS NULL", batch).
+			Scan(&permissions).Error; err != nil {
+			return nil, err
+		}
+		for _, row := range permissions {
+			role := details[row.RoleID]
+			role.PermissionCodes = append(role.PermissionCodes, row.Code)
+			details[row.RoleID] = role
+		}
+	}
+	return details, nil
 }
 
 func (r *AdminRepo) FindPermissionIDsByCodes(ctx context.Context, codes []string) (map[string]uint64, error) {
