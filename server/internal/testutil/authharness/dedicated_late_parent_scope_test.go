@@ -15,7 +15,89 @@ import (
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/middleware"
 	"kindergarten-server/internal/service"
+	"kindergarten-server/internal/testutil/authharness"
 )
+
+// TC-DMP-0014. Each client serves its own garden channel. Give the same
+// applicant two enrolled children in each garden to exercise both scopes.
+func TestDedicatedAndSharedParentLeaveSiblingPagination(t *testing.T) {
+	h := authharness.New(t)
+	g := newDMPLab(t, h).open()
+	shared := seedKindergartenWithChannel(t, h, "合成共享园", domain.AppChannelShared)
+	sharedApp := uniqueAppID("shared-leave")
+	seedSharedClient(t, h, sharedApp, domain.ClientRoleParent)
+	oid := uniqueOpenID("sibling-leave")
+	applicant := seedMember(t, h, g.app("parent"), oid, memberRole{"parent", g.kg}, memberRole{"parent", shared})
+	seedIdentityFor(t, h, applicant.ID, sharedApp, oid)
+	g.member(applicant.ID, "parent", uniquePhone())
+
+	var first domain.Student
+	require.NoError(t, h.DB.Where("kindergarten_id=?", g.kg.ID).First(&first).Error)
+	second := seedSupportChild(t, h, g.kg, applicant.ID, "合成专属同胞")
+	sharedFirst := seedSupportChild(t, h, shared, applicant.ID, "合成共享幼儿")
+	sharedSecond := seedSupportChild(t, h, shared, applicant.ID, "合成共享同胞")
+	t.Cleanup(func() {
+		h.HardDelete(t, &domain.LeaveRequest{}, "kindergarten_id IN ?", []uint64{g.kg.ID, shared.ID})
+		h.HardDelete(t, &domain.UserConsent{}, "user_id=?", applicant.ID)
+	})
+
+	routes := h.Authenticated.Group("/parent/leaves", middleware.RequireConsent(businessConsent{h.Auth}))
+	routes.GET("", h.Handler.ParentListLeaves)
+	routes.POST("", h.Handler.ParentCreateLeave)
+	const leaves = "/api/v1/parent/leaves"
+	dedicatedToken := g.login("parent", oid).Token
+	sharedToken := loginWithClient(t, h, sharedApp, oid).Token
+	for _, token := range []string{dedicatedToken, sharedToken} {
+		expectBusiness(t, h.PostJSONWithToken(t, "/api/v1/common/consent", token, gin.H{"policy_version": service.CurrentPrivacyPolicyVersion}), 200, nil)
+	}
+
+	type person struct{ ID uint64 }
+	type entry struct {
+		ID        uint64
+		Student   person
+		Applicant person
+	}
+	create := func(token, query string, child uint64) entry {
+		t.Helper()
+		input := service.ParentLeaveInput{StudentID: child, Reason: "合成待审批请假", StartDate: "2027-03-22", EndDate: "2027-03-23"}
+		var created struct{ ID uint64 }
+		expectBusiness(t, h.PostJSONWithToken(t, leaves+query, token, input), 201, &created)
+		require.NotZero(t, created.ID)
+		return entry{ID: created.ID, Student: person{ID: child}, Applicant: person{ID: applicant.ID}}
+	}
+	firstLeave := create(dedicatedToken, studentQuery(first.ID), first.ID)
+	secondLeave := create(dedicatedToken, studentQuery(second.ID), second.ID)
+	sharedFirstLeave := create(sharedToken, "", sharedFirst.ID)
+	sharedSecondLeave := create(sharedToken, "", sharedSecond.ID)
+
+	checkPage := func(token, extraQuery string, page, total, all int, want ...entry) {
+		t.Helper()
+		var got struct {
+			Total    *int
+			Page     int
+			PageSize int `json:"page_size"`
+			Stats    map[string]int
+			List     []entry
+		}
+		path := fmt.Sprintf("%s?page=%d&page_size=1%s", leaves, page, extraQuery)
+		expectBusiness(t, h.Get(t, path, token), 200, &got)
+		require.Equal(t, &total, got.Total)
+		require.Equal(t, page, got.Page)
+		require.Equal(t, 1, got.PageSize)
+		require.Equal(t, map[string]int{"all": all, "pending": all, "approved": 0}, got.Stats)
+		require.NotNil(t, got.List)
+		require.ElementsMatch(t, want, got.List)
+	}
+	for _, item := range []entry{firstLeave, secondLeave} {
+		selected := fmt.Sprintf("&student_id=%d", item.Student.ID)
+		checkPage(dedicatedToken, selected, 1, 1, 1, item)
+		checkPage(dedicatedToken, selected, 2, 1, 1)
+		checkPage(dedicatedToken, selected+"&status=approved", 1, 0, 1)
+	}
+	checkPage(sharedToken, "", 1, 2, 2, sharedSecondLeave)
+	checkPage(sharedToken, "", 2, 2, 2, sharedFirstLeave)
+	checkPage(sharedToken, "&status=approved", 1, 0, 2)
+}
 
 // TC-DMP-0014. The applicant, garden and role are identical on both
 // synthetic requests. Only the selected child distinguishes the two records.
