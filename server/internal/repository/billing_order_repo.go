@@ -204,6 +204,28 @@ func (r *OrderRepo) FindLatestActiveByKindergarten(ctx context.Context, kinderga
 	return &o, err
 }
 
+// LatestActivePlanSnapshotsByKindergartenIDs follows the single-garden lookup's
+// highest-ID order, including when several orders have the same confirmation time.
+func (r *OrderRepo) LatestActivePlanSnapshotsByKindergartenIDs(ctx context.Context, ids []uint64) (map[uint64]string, error) {
+	snapshots := make(map[uint64]string, len(ids))
+	if len(ids) == 0 {
+		return snapshots, nil
+	}
+	db := r.db.WithContext(ctx)
+	latestIDs := db.Model(&domain.Order{}).
+		Select("MAX(id)").
+		Where("kindergarten_id IN ? AND status <> ? AND confirmed_at IS NOT NULL", ids, domain.OrderStatusCancelled).
+		Group("kindergarten_id")
+	var rows []domain.Order
+	if err := db.Select("kindergarten_id", "plan_snapshot").Where("id IN (?)", latestIDs).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		snapshots[row.KindergartenID] = row.PlanSnapshot
+	}
+	return snapshots, nil
+}
+
 // SumOutstanding 未收余额 = 未取消订单的 max(应收 - 已收, 0) 合计。
 // 已收只计未删除收款；直接复用订单列表的 orderPaidJoin，避免两处聚合口径漂移。
 func (r *OrderRepo) SumOutstanding(ctx context.Context) (int64, error) {
