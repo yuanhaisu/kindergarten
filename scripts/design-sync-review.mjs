@@ -54,6 +54,19 @@ const noticePickerSnapshotFiles = {
 };
 const sharePages = ['teacher/10-tasks-detail', 'teacher/10a-tasks-create'];
 const shareFiles = ['teacher/src/utils/dedicatedShare.mjs', 'teacher/src/utils/task-share.mjs'];
+const loginReviewFile = "docs/design/history/teacher-dmp-login-recovery-review-0101.json";
+const loginReviewDigest = '55a10b16ed3ea682e44f110ca2fada8feb4b6a408bf56c86773a8bc67b588610';
+const loginBaselineSnapshotDigest = '9a1d9da27cc027ec749241fc9bcf8c76b5804d0b9537c10f720e4682d32e4081';
+const loginSnapshotFile = "docs/design/history/teacher-dmp-login-recovery-0101.json";
+const loginPage = "teacher/02-login";
+const loginSource = "teacher/src/pages/auth/login.vue";
+const loginAppSource = "teacher/src/App.vue";
+const loginSupport = ["teacher/src/utils/dedicatedGate.mjs","teacher/src/utils/login.js"];
+const loginTests = [
+  'teacher/tests/dedicated-invite-conflict.test.mjs',
+  'teacher/tests/dedicated-root.test.mjs',
+  'teacher/tests/dedicated-shared.test.mjs',
+];
 
 // Only the three WeChat commands and the two direct compiler dependencies
 // changed here. Unrelated scripts or package updates need no page re-review.
@@ -272,6 +285,43 @@ function noticeLifecycleInputs() {
   return { noticeInputs: { [noticeTest]: sha256Text(previous) }, noticePickerLifecycleDigest: sha256Text(contents) };
 }
 
+function verifyLoginReview(data, expectedSupport) {
+  const { loginReview: row, review } = data;
+  assert.equal(data.loginReviewDigest, loginReviewDigest, '老师登录复核记录已改变');
+  assert.ok(row, '缺少老师登录复核记录');
+  assert.equal(row.status, 'candidate', '老师登录复核仍是候选');
+  assert.equal(row.baselineCommit, '35f1cf02c24d85607a07eea0552d3091e64410b5', '老师登录基线提交不符');
+  assert.equal(row.sourceCommit, '6adb84b36564d5bf2db2149d81aceb714301d58c', '老师登录修复提交不符');
+  assert.equal(row.reviewDigest, data.reviewDigest, '老师登录前序复核摘要不符');
+  assert.deepEqual(row.snapshots.priorCandidate, data.noticePickerSnapshots.current, '老师登录历史比较点已改变');
+  assert.equal(row.snapshots.baselineSha256, loginBaselineSnapshotDigest, '老师登录基线比较摘要不符');
+  assert.deepEqual(row.snapshots.current, data.loginSnapshot, '老师登录当前比较点已改变');
+
+  assert.deepEqual(keys(row.pages), [loginPage], '老师登录复核页面范围有变化');
+  const page = row.pages[loginPage];
+  assert.equal(page.source, loginSource, '老师登录页面来源不符');
+  assert.equal(page.source, review.pages[loginPage]?.source, '老师登录原页面来源不符');
+  assert.deepEqual(page.before, review.pages[loginPage].current, '老师登录上次候选指纹不符');
+  assert.notEqual(page.current.sha256, page.before.sha256, '老师登录缺少本次源码变化');
+  assert.notEqual(page.current.depsSha, page.before.depsSha, '老师登录缺少本次依赖指纹变化');
+  assert.deepEqual(page.modules, data.loginModules, '老师登录额外依赖清单有变化');
+  assert.ok(page.reason?.trim(), loginPage);
+
+  assert.equal(row.app.source, loginAppSource, '老师登录入口来源不符');
+  assert.notEqual(row.app.current, row.app.before, '老师登录入口缺少本次变化');
+  assert.equal(data.loginApp, row.app.current, '登录入口公共代码有变化');
+  assert.deepEqual(keys(row.support), loginSupport, '老师登录公共代码范围有变化');
+  for (const [file, change] of Object.entries(row.support)) {
+    assert.equal(change.before, review.support[file], file + ' 原登录指纹不符');
+    assert.equal(change.before, expectedSupport[file], file + ' 与先前复核重叠');
+    assert.notEqual(change.current, change.before, file + ' 缺少本次变化');
+    expectedSupport[file] = change.current;
+  }
+  assert.deepEqual(keys(row.inputs), loginTests, '老师登录测试范围有变化');
+  assert.deepEqual(data.loginInputs, row.inputs, '老师登录测试输入有变化');
+  return page.current;
+}
+
 function checkTestFile(file) {
   assert.match(file, /^teacher\/tests\/[a-z0-9-]+\.test\.mjs$/);
   assert.ok(fs.lstatSync(path.join(root, file)).isFile(), file);
@@ -331,16 +381,27 @@ export function loadReviewInputs(entries) {
   const noticePickerSnapshots = Object.fromEntries(Object.entries(noticePickerSnapshotFiles).map(([when, file]) =>
     [when, { file, sha256: sha256File(path.join(root, file)) }]));
   const noticePickerInputs = { [noticePickerTest]: fingerprint(noticePickerTest) };
+  const loginDigest = sha256File(path.join(root, loginReviewFile));
+  assert.equal(loginDigest, loginReviewDigest, '老师登录复核记录已改变');
+  const loginReview = JSON.parse(fs.readFileSync(path.join(root, loginReviewFile), 'utf8'));
+  const loginSnapshot = { file: loginSnapshotFile, sha256: sha256File(path.join(root, loginSnapshotFile)) };
+  const loginInputs = Object.fromEntries(loginTests.map(file => [file, fingerprint(file)]));
+  const loginApp = fingerprint(loginAppSource);
   const support = Object.fromEntries(Object.keys(review.support).map(name => [name, fingerprint(name)]));
   const shareConsumers = Object.fromEntries(shareFiles.map(file => [file, []]));
   const current = {};
   let noticeModules;
   let noticeCreateModules;
+  let loginModules;
   for (const entry of entries) {
     const key = `${entry.surface}/${entry.slug}`;
     assert.ok(!Object.hasOwn(current, key), key);
     current[key] = { sha256: fingerprint(entry.path), depsSha: depsSha(entry) };
     const modules = unboundModules(entry);
+    if (key === loginPage) {
+      assert.equal(entry.path, loginSource, '老师登录清单来源不符');
+      loginModules = modules;
+    }
     if (key === noticePage) {
       assert.equal(entry.path, noticeSource, '通知详情清单来源不符');
       noticeModules = modules;
@@ -368,6 +429,7 @@ export function loadReviewInputs(entries) {
     noticeCreateReview, noticeCreateDigest: creationDigest, noticeCreateInputs, noticeCreateModules,
     noticePickerReview, noticePickerDigest: pickerDigest, noticePickerInputs, noticePickerSnapshots,
     noticePickerLifecycleDigest,
+    loginReview, loginReviewDigest: loginDigest, loginApp, loginInputs, loginSnapshot, loginModules,
   };
 }
 
@@ -392,6 +454,7 @@ export function verifyReview(data) {
   const pageFollowUps = {
     [noticePage]: expectedNotice,
     [noticeCreatePage]: verifyNoticePickerReview(data, expectedNoticeCreate),
+    [loginPage]: verifyLoginReview(data, expectedSupport),
   };
   assert.deepEqual(data.support, expectedSupport, '专属包公共代码有变化');
   assert.deepEqual(keys(current), keys(lock.pages), '常规页面清单有变化');

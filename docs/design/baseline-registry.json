@@ -777,6 +777,24 @@
       "targets": {
         "parent/02-login": "身份冲突后保留核实提示。普通回前台和恢复网络不换码。园方纠正后，家长通过有效的新入口重新核对身份、协议与孩子关系。"
       }
+    },
+    {
+      "version": "teacher-dmp-login-recovery-0101",
+      "snapshot": "teacher-dmp-login-recovery-0101",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "teacher/pages/auth/login": "共享老师收到新邀请后只能手动登录。专属老师遇到协议换版后可清理旧身份，重新核对并由本人同意新版。"
+      }
+    },
+    {
+      "version": "parent-dmp-login-recovery-0101",
+      "snapshot": "parent-dmp-login-recovery-0101",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "parent/02-login": "共享家长在原登录页主动重新核对微信身份。普通唤醒不重试，离场后不接纳旧请求的结果。"
+      }
     }
   ]
 }

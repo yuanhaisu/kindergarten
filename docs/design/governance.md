@@ -113,3 +113,7 @@ PR 自测先核对原常规锁、逐页记录、编译补充与转发记录，�
 ## 2027-01-01 专属家长身份冲突恢复复核
 
 [家长端对比记录](history/parent-dmp-conflict-recovery-0101.json)登记 `65f940a7` 的公共依赖和登录页变化。与前一份家长端记录相比，34 项页面指纹中 33 项不变，仅为 `parent/02-login` 追加候选。两园复验范围见[冲突恢复记录](../design-changes/2026-12-28-dmp-runtime.md)。真实微信和真机仍待验收，历史批准和正式门禁保持不变。
+
+## 2027-01-01 登录页恢复路径复核
+
+[老师端登录页复核记录](history/teacher-dmp-login-recovery-review-0101.json)对照 `35f1cf02` 和 `6adb84b3`，校验原锁、上次登录复核、启动文件、登录页、实际依赖及三个测试文件。常规同步对象为 `teacher/02-login`，候选基线按路由登记为 `teacher/pages/auth/login`。家长端只在 `parent/02-login` 追加候选。保留既有批准、历史证据与正式锁。启动文件变化仍须按实际构建核验老师端全部受影响对象。详见[复核与测试记录](../design-changes/2026-12-28-dmp-runtime.md)。

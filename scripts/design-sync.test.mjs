@@ -954,3 +954,81 @@ test('dedicated notice picker rejects restoring the lifecycle test without the e
   data.noticePickerLifecycleDigest = data.noticeInputs['teacher/tests/notice-lifecycle.test.mjs'];
   assert.throws(() => verifyReview(data), /通知选图关联的通知生命周期测试有变化/);
 });
+
+test('dedicated teacher login review rejects a change to the shared App entry', t => {
+  const target = path.join(repoRoot, 'teacher/src/App.vue');
+  const readFile = fs.readFileSync;
+  t.mock.method(fs, 'readFileSync', (name, ...options) => {
+    const result = readFile(name, ...options);
+    return name === target ? result + '\n<!-- changed entry -->\n' : result;
+  });
+  assert.throws(() => verifyReview(loadReviewInputs(entries)), /登录入口公共代码有变化/);
+});
+
+test('dedicated teacher login review binds the original page to the recovery version', () => {
+  const data = loadReviewInputs(entries);
+  const page = 'teacher/02-login';
+  verifyReview(data);
+  assert.ok(data.loginReview, 'missing teacher login recovery review');
+  assert.equal(data.loginReview.baselineCommit, '35f1cf02c24d85607a07eea0552d3091e64410b5');
+  assert.equal(data.loginReview.sourceCommit, '6adb84b36564d5bf2db2149d81aceb714301d58c');
+  assert.equal(data.loginReview.reviewDigest, data.reviewDigest);
+  assert.deepEqual(Object.keys(data.loginReview.pages), [page]);
+  assert.deepEqual(data.loginReview.pages[page].before, data.review.pages[page].current);
+  assert.deepEqual(data.loginReview.pages[page].current, data.current[page]);
+});
+
+test('dedicated teacher login review rejects missing or altered evidence files', async t => {
+  const readFile = fs.readFileSync;
+  const exists = fs.existsSync;
+  for (const [file, expected] of [
+    ['docs/design/history/teacher-dmp-login-recovery-review-0101.json', /老师登录复核记录已改变/],
+    ['docs/design/history/teacher-dmp-login-recovery-0101.json', /老师登录当前比较点已改变/],
+    ['teacher/tests/dedicated-invite-conflict.test.mjs', /老师登录测试输入有变化/],
+    ['teacher/tests/dedicated-root.test.mjs', /老师登录测试输入有变化/],
+    ['teacher/tests/dedicated-shared.test.mjs', /老师登录测试输入有变化/],
+  ]) {
+    const target = path.join(repoRoot, file);
+    await t.test(`missing ${file}`, t => {
+      t.mock.method(fs, 'existsSync', name => name !== target && exists(name));
+      assert.throws(() => verifyReview(loadReviewInputs(entries)), expected);
+    });
+    await t.test(`altered ${file}`, t => {
+      t.mock.method(fs, 'readFileSync', (name, ...options) => {
+        const result = readFile(name, ...options);
+        return name === target ? result + '\n' : result;
+      });
+      assert.throws(() => verifyReview(loadReviewInputs(entries)), expected);
+    });
+  }
+});
+
+test('dedicated teacher login review rejects rollback and edits outside its candidate', async t => {
+  const original = loadReviewInputs(entries);
+  const page = 'teacher/02-login';
+  const gate = 'teacher/src/utils/dedicatedGate.mjs';
+  const login = 'teacher/src/utils/login.js';
+  const changed = '0'.repeat(64);
+  for (const [label, edit, expected] of [
+    ['missing review', d => { delete d.loginReview; }, /缺少老师登录复核记录/],
+    ['candidate promoted', d => { d.loginReview.status = 'approved'; }, /老师登录复核仍是候选/],
+    ['old review detached', d => { d.loginReview.reviewDigest = changed; }, /老师登录前序复核摘要不符/],
+    ['baseline snapshot detached', d => { d.loginReview.snapshots.baselineSha256 = changed; }, /老师登录基线比较摘要不符/],
+    ['historical snapshot changed', d => { d.loginReview.snapshots.priorCandidate.sha256 = changed; }, /老师登录历史比较点已改变/],
+    ['wrong source commit', d => { d.loginReview.sourceCommit = d.loginReview.baselineCommit; }, /老师登录修复提交不符/],
+    ['wrong base commit', d => { d.loginReview.baselineCommit = d.loginReview.sourceCommit; }, /老师登录基线提交不符/],
+    ['source reverted', d => { d.current[page].sha256 = d.review.pages[page].current.sha256; }, /超出本次复核范围/],
+    ['dependencies reverted', d => { d.current[page].depsSha = d.review.pages[page].current.depsSha; }, /超出本次复核范围/],
+    ['new dependency', d => { d.loginModules.push('teacher/src/utils/new-login.mjs'); }, /老师登录额外依赖清单有变化/],
+    ['gate reverted', d => { d.support[gate] = d.review.support[gate]; }, /专属包公共代码有变化/],
+    ['login helper reverted', d => { d.support[login] = d.review.support[login]; }, /专属包公共代码有变化/],
+    ['consent touched', d => { d.support['teacher/src/pages/auth/consent.vue'] = changed; }, /专属包公共代码有变化/],
+    ['calendar touched', d => { d.current['teacher/21-doctor-calendar'].sha256 = changed; }, /未登记的变更/],
+  ]) {
+    await t.test(label, () => {
+      const data = structuredClone(original);
+      edit(data);
+      assert.throws(() => verifyReview(data), { name: 'AssertionError', message: expected });
+    });
+  }
+});
