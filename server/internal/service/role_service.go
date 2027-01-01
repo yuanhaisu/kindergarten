@@ -79,15 +79,20 @@ func (s *RoleService) ListRoles(ctx context.Context, kindergartenID uint64) (*li
 	if err != nil {
 		return nil, err
 	}
+	roleIDs := make([]uint64, 0, len(rows))
+	for _, ar := range rows {
+		roleIDs = append(roleIDs, ar.ID)
+	}
+	details, err := s.admins.ListAdminRoleDetails(ctx, kindergartenID, roleIDs)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]roleListItem, 0, len(rows))
 	for _, ar := range rows {
-		cnt, err := s.admins.CountUserAdminRolesForRole(ctx, kindergartenID, ar.ID)
-		if err != nil {
-			return nil, err
-		}
-		codes, err := s.admins.ListPermissionCodesForRole(ctx, ar.ID)
-		if err != nil {
-			return nil, err
+		role := details[ar.ID]
+		codes := role.PermissionCodes
+		if codes == nil {
+			codes = []string{}
 		}
 		perms := normalizeRolePermissionResponse(&ar, codes)
 		out = append(out, roleListItem{
@@ -95,7 +100,7 @@ func (s *RoleService) ListRoles(ctx context.Context, kindergartenID uint64) (*li
 			Name:        ar.Name,
 			Description: ar.Description,
 			IsSystem:    ar.IsSystem,
-			AdminCount:  cnt,
+			AdminCount:  role.AdminCount,
 			Permissions: perms,
 			CreatedAt:   ar.CreatedAt.UTC().Format(time.RFC3339),
 		})
