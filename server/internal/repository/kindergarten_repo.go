@@ -165,3 +165,26 @@ func (r *KindergartenRepo) CountStudents(ctx context.Context, kindergartenID uin
 		Count(&n).Error
 	return n, err
 }
+
+// CountStudentsByKindergartenIDs uses the same enrollment scope as CountStudents.
+func (r *KindergartenRepo) CountStudentsByKindergartenIDs(ctx context.Context, ids []uint64) (map[uint64]int64, error) {
+	counts := make(map[uint64]int64, len(ids))
+	if len(ids) == 0 {
+		return counts, nil
+	}
+	var rows []struct {
+		KindergartenID uint64
+		StudentCount   int64
+	}
+	err := r.db.WithContext(ctx).Table("students").
+		Select("kindergarten_id, COUNT(*) AS student_count").
+		Where("kindergarten_id IN ? AND status = ? AND deleted_at IS NULL", ids, 1).
+		Group("kindergarten_id").Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		counts[row.KindergartenID] = row.StudentCount
+	}
+	return counts, nil
+}
