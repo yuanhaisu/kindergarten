@@ -180,12 +180,7 @@ func (s *DistributorService) enrichCommissions(ctx context.Context, rows []domai
 		distIDs = append(distIDs, r.DistributorID)
 		kgIDs = append(kgIDs, r.KindergartenID)
 	}
-	orderMap := make(map[uint64]domain.Order, len(orderIDs))
-	for _, id := range uniqueIDs(orderIDs) {
-		if o, err := s.orders.FindByID(ctx, id); err == nil && o != nil {
-			orderMap[id] = *o
-		}
-	}
+	orderMap := s.commissionOrderNumbers(ctx, uniqueIDs(orderIDs))
 	distMap := make(map[uint64]string, len(distIDs))
 	if dists, err := s.dists.FindByIDs(ctx, uniqueIDs(distIDs)); err == nil {
 		for _, d := range dists {
@@ -208,14 +203,28 @@ func (s *DistributorService) enrichCommissions(ctx context.Context, rows []domai
 			Status:              r.Status,
 			EligibleAt:          r.EligibleAt, ReversalOf: r.ReversalOf,
 			DistributorName: distMap[r.DistributorID], KindergartenName: kgMap[r.KindergartenID],
-		}
-		if o, ok := orderMap[r.OrderID]; ok {
-			row.OrderNo = o.OrderNo
+			OrderNo: orderMap[r.OrderID],
 		}
 		row.ReceivedAt = r.CreatedAt
 		out = append(out, row)
 	}
 	return out, nil
+}
+
+func (s *DistributorService) commissionOrderNumbers(ctx context.Context, ids []uint64) map[uint64]string {
+	if len(ids) > 1 {
+		if numbers, err := s.orders.FindOrderNumbersByIDs(ctx, ids); err == nil {
+			return numbers
+		}
+		// 批量读取异常时逐单补读，保留仍可读取的订单号。
+	}
+	numbers := make(map[uint64]string, len(ids))
+	for _, id := range ids {
+		if order, err := s.orders.FindByID(ctx, id); err == nil && order != nil {
+			numbers[id] = order.OrderNo
+		}
+	}
+	return numbers
 }
 
 func uniqueIDs(ids []uint64) []uint64 {
