@@ -167,6 +167,10 @@ func recordResponseNotifyTargetCount(ctx context.Context, db *gorm.DB, responseI
 // 抽成自由函数而不是各写一份：两个入口的收件人口径、文案、深链、判重必须完全一致。
 // 消息判重带完整标题，标题前缀一变就会重复打扰家长，所以文案只能有一个出处。
 func notifyTaskPublishedFor(ctx context.Context, db *gorm.DB, msg *repository.MessageRepo, task *domain.ParentTask) (sent, failed int) {
+	return notifyNewTask(ctx, db, msg, task, false)
+}
+
+func notifyNewTask(ctx context.Context, db *gorm.DB, msg *repository.MessageRepo, task *domain.ParentTask, batchActivity bool) (sent, failed int) {
 	targets, err := taskNotifyTargets(ctx, db, task)
 	if err != nil {
 		log.L(ctx).Error("task publish notify: load targets failed", "task", task.ID, "err", err)
@@ -179,10 +183,13 @@ func notifyTaskPublishedFor(ctx context.Context, db *gorm.DB, msg *repository.Me
 	recordTaskNotifyTargetCount(ctx, db, task.ID, &count)
 
 	recipients := taskMessageRecipients(task, targets)
-	sent, failed = sendMessageToRecipients(ctx, msg, recipients, domain.MessageTypeTask,
-		"新亲子任务："+task.Title,
-		fmt.Sprintf("老师发布了亲子任务「%s」，点击查看并陪孩子一起完成。", task.Title),
-		task.ID, true)
+	title := "新亲子任务：" + task.Title
+	content := fmt.Sprintf("老师发布了亲子任务「%s」，点击查看并陪孩子一起完成。", task.Title)
+	if batchActivity {
+		sent, failed = sendActivityTaskMessages(ctx, msg, task, recipients, title, content)
+	} else {
+		sent, failed = sendMessageToRecipients(ctx, msg, recipients, domain.MessageTypeTask, title, content, task.ID, true)
+	}
 	if failed > 0 {
 		log.L(ctx).Warn("task publish notify: partial failure", "task", task.ID, "sent", sent, "failed", failed)
 	}
