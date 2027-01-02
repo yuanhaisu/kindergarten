@@ -9,6 +9,7 @@ import { ref } from 'vue'
 import type { RouteLocationNormalized } from 'vue-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { uploadFile } from '../../api/common'
+import { notifyPickupOverdue } from '../../api/pickup'
 import { importStudents } from '../../api/students'
 import { useAdminLogout } from '../../composables/useLogout'
 import { useAuthStore } from '../../stores/auth'
@@ -512,6 +513,59 @@ describe('园所后台登录切换', () => {
       expect(calls).toEqual(['/auth/logout'])
       expect(navigate).not.toHaveBeenCalled()
       expectNewLoginIntact()
+    } finally {
+      raw.defaults.adapter = original
+    }
+  })
+
+  it('园方滞留提醒只通过 POST 提交一名学生，并返回实际写入结果', async () => {
+    startSession()
+    vi.stubGlobal('useRuntimeConfig', () => ({ public: { apiBase: '/api/v1' } }))
+    vi.stubGlobal('useHttp', useHttp)
+    const raw = useHttp().raw
+    const original = raw.defaults.adapter
+    const requests: Array<{ method?: string; url?: string; data: unknown }> = []
+    const payload = {
+      student_id: 65,
+      notified: true,
+      sent_count: 2,
+      notified_at: '2027-01-02T08:01:00Z',
+    }
+    raw.defaults.adapter = adapterOf(({ method, url, data }) => {
+      requests.push({ method, url, data: JSON.parse(data) })
+      return { status: 200, data: { code: 0, data: payload } }
+    })
+    try {
+      await expect(notifyPickupOverdue({ student_id: 65 })).resolves.toEqual(payload)
+      expect(requests).toEqual([{
+        method: 'post',
+        url: '/admin/pickup/overdue/notify',
+        data: { student_id: 65 },
+      }])
+    } finally {
+      raw.defaults.adapter = original
+    }
+  })
+
+  it('园方滞留提醒收到 401 时携带原凭证且不走续期重放', async () => {
+    const { auth, navigate } = startSession()
+    vi.stubGlobal('useRuntimeConfig', () => ({ public: { apiBase: '/api/v1' } }))
+    vi.stubGlobal('useHttp', useHttp)
+    const raw = useHttp().raw
+    const original = raw.defaults.adapter
+    const requests: Array<{ url?: string; authorization: unknown }> = []
+    raw.defaults.adapter = adapterOf(config => {
+      requests.push({ url: config.url, authorization: config.headers.Authorization })
+      if (config.url === REFRESH_URL) {
+        return { status: 200, data: { code: 0, data: { token: 'renewed', refresh_token: 'next' } } }
+      }
+      return { status: 401, data: { code: 40100, message: '登录已过期，请重新登录' } }
+    })
+    const authorization = 'Bearer ' + auth.getAccessToken()
+    try {
+      await expect(notifyPickupOverdue({ student_id: 65 })).rejects.toThrow('登录已过期')
+      expect(requests).toEqual([{ url: '/admin/pickup/overdue/notify', authorization }])
+      expect(navigate).toHaveBeenCalledWith('/login')
     } finally {
       raw.defaults.adapter = original
     }
