@@ -386,7 +386,9 @@ func TestExportGrowthLogsXLSXContent(t *testing.T) {
 	require.Equal(t, "growth_export_20261201_20261201.xlsx", name)
 	book, err := excelize.OpenReader(bytes.NewReader(data))
 	require.NoError(t, err)
-	defer book.Close()
+	t.Cleanup(func() {
+		assert.NoError(t, book.Close())
+	})
 	got, err := book.GetRows(book.GetSheetName(0))
 	require.NoError(t, err)
 	require.Len(t, got, len(tests)+1)
