@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-29",
+  "generatedAt": "2027-01-02",
   "baseline": {
     "tag": "design-v1.0.2",
     "commit": "eadbf0bd"
@@ -136,7 +136,7 @@
         "hash": "65bc692c66153857a0581c2136d689d804c7d5c8d0c9ebbc0a146be5985f3042"
       },
       "contracts": {
-        "backend/api/api-teacher/04-notices.md": "9934490b43ec2fd91b26ed2c285c2fa6288ba70301521f6c1373c728c9646f7d"
+        "backend/api/api-teacher/04-notices.md": "907dd3752297832b41fdc0c7776cb4b9e11f456a883d4a797b43fbe65055045a"
       },
       "states": [
         "default",
@@ -146,8 +146,8 @@
         "read-status-sheet",
         "error"
       ],
-      "reviewedAt": "2026-12-29",
-      "reason": "本轮复核列表仍只打开回执入口，催读拒绝不产生发送状态，列表不变。"
+      "reviewedAt": "2027-01-02",
+      "reason": "96bb1083 通知列表复核，继续以同园 class_names 展示接收班级。编辑时另取详情校验原编号，列表筛选、计数与操作权限保持不变。"
     },
     "teacher/08a-notice-detail": {
       "scope": "v1",
@@ -166,7 +166,7 @@
         "hash": "38232f0b48b187b112e09824732ff258b85ee05a1eeebfe88161bee1846655b6"
       },
       "contracts": {
-        "backend/api/api-teacher/04-notices.md": "9934490b43ec2fd91b26ed2c285c2fa6288ba70301521f6c1373c728c9646f7d"
+        "backend/api/api-teacher/04-notices.md": "907dd3752297832b41fdc0c7776cb4b9e11f456a883d4a797b43fbe65055045a"
       },
       "states": [
         "published",
@@ -177,8 +177,8 @@
         "attachment",
         "error"
       ],
-      "reviewedAt": "2026-12-29",
-      "reason": "本轮复核通知详情只展示数据并跳转回执，权限拒绝无需修改详情交互。"
+      "reviewedAt": "2027-01-02",
+      "reason": "96bb1083 通知详情复核，仅可编辑时返回 class_ids，空目标为数组。恢复时逐个核对班级编号，名单缺失或不匹配需重试。只读详情与审核权限保持不变。"
     },
     "teacher/08b-notice-receipts": {
       "scope": "v1",
@@ -197,7 +197,7 @@
         "hash": "941889855125cdff94d61afaa28ef6e8d2e442ffa4940243a2b072ca3f5440ff"
       },
       "contracts": {
-        "backend/api/api-teacher/04-notices.md": "9934490b43ec2fd91b26ed2c285c2fa6288ba70301521f6c1373c728c9646f7d"
+        "backend/api/api-teacher/04-notices.md": "907dd3752297832b41fdc0c7776cb4b9e11f456a883d4a797b43fbe65055045a"
       },
       "states": [
         "unread",
@@ -210,8 +210,8 @@
         "no-stats",
         "error"
       ],
-      "reviewedAt": "2026-12-29",
-      "reason": "专属园整单核验催读权限。403 在未读回执内提示，失败不减少未读且不占用去重窗口。"
+      "reviewedAt": "2027-01-02",
+      "reason": "96bb1083 通知回执复核，班级名仅展示同园数据。可编辑详情的 class_ids 不参与回执列表、筛选、提醒及统计，回执口径保持不变。"
     },
     "teacher/09-tasks-index": {
       "scope": "v1",
