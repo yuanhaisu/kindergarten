@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"kindergarten-server/internal/domain"
 )
@@ -23,6 +24,10 @@ func (r *MessageRepo) WithGuardian(grant MessageGuardianGrant) *MessageRepo {
 }
 
 func (r *MessageRepo) messageScopeQuery(db *gorm.DB, userID uint64, scope domain.MessageScope) *gorm.DB {
+	return r.scopedMessageQuery(db, userID, scope, false)
+}
+
+func (r *MessageRepo) scopedMessageQuery(db *gorm.DB, userID uint64, scope domain.MessageScope, useReadPlan bool) *gorm.DB {
 	q := db.Where("user_id = ? AND kindergarten_id = ?", userID, scope.KindergartenID)
 	if !scope.RequireChild {
 		return q.Where("context = ?", domain.MessageContextGlobal)
@@ -32,7 +37,19 @@ func (r *MessageRepo) messageScopeQuery(db *gorm.DB, userID uint64, scope domain
 		Select("1").Where(`BINARY nk.app_channel = 'dedicated' OR (s.status <> 3 AND EXISTS (
 			SELECT 1 FROM user_roles ur WHERE ur.user_id = sp.user_id AND ur.kindergarten_id = s.kindergarten_id
 			AND ur.role = 'parent' AND ur.deleted_at IS NULL))`)
-	return q.Where("EXISTS (?)", eligible).
+	if useReadPlan {
+		// 标量子查询只执行一次。无合格关系时返回 NULL，仍在本条 SQL 内拒绝访问。
+		q = q.Where("(?) = 1", eligible.Limit(1))
+		if q.Name() == "mysql" {
+			// 软删除索引的合并范围几乎覆盖全表。保留其他索引供优化器选择。
+			selectClause := q.Statement.Clauses["SELECT"]
+			selectClause.AfterNameExpression = clause.Expr{SQL: "/*+ NO_INDEX_MERGE(messages idx_messages_deleted_at) */"}
+			q.Statement.Clauses["SELECT"] = selectClause
+		}
+	} else {
+		q = q.Where("EXISTS (?)", eligible)
+	}
+	return q.
 		Where("context = ? OR (context = ? AND student_id = ?)",
 			domain.MessageContextGlobal, domain.MessageContextChild, scope.StudentID)
 }
@@ -68,7 +85,7 @@ func (r *MessageRepo) Exists(
 }
 
 func (r *MessageRepo) List(ctx context.Context, userID uint64, scope domain.MessageScope, msgType string, isRead *bool, page, pageSize int) ([]domain.Message, int64, error) {
-	q := r.messageScopeQuery(r.db.WithContext(ctx), userID, scope)
+	q := r.scopedMessageQuery(r.db.WithContext(ctx), userID, scope, true)
 	if msgType != "" {
 		q = q.Where("type = ?", msgType)
 	}
@@ -164,7 +181,7 @@ type UnreadCount struct {
 
 func (r *MessageRepo) UnreadCounts(ctx context.Context, userID uint64, scope domain.MessageScope) ([]UnreadCount, error) {
 	var counts []UnreadCount
-	err := r.messageScopeQuery(r.db.WithContext(ctx), userID, scope).
+	err := r.scopedMessageQuery(r.db.WithContext(ctx), userID, scope, true).
 		Model(&domain.Message{}).
 		Select("context, type, count(*) as count").
 		Where("is_read = ?", false).

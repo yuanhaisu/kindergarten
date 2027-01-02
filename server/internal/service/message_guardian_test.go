@@ -110,6 +110,19 @@ func TestDedicatedTaskNotifyRevokedMessageScope(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, current)
 
+	assertReads := func(requestContext context.Context, want int) {
+		t.Helper()
+		list, err := msg.List(requestContext, uid, scope, "task", nil, 1, 20)
+		require.NoError(t, err)
+		require.EqualValues(t, want, list.Total)
+		require.Len(t, list.List, want)
+		counts, err := msg.UnreadCount(requestContext, uid, scope)
+		require.NoError(t, err)
+		require.EqualValues(t, want, counts.Total)
+		require.EqualValues(t, want, counts.ChildByType["task"])
+	}
+	assertReads(original, 2)
+
 	// 请求已解析到当前孩子，实际访问前本园取消授权。账号、角色和关系仍在。
 	confirm := func(allowed bool) {
 		t.Helper()
@@ -139,6 +152,8 @@ func TestDedicatedTaskNotifyRevokedMessageScope(t *testing.T) {
 	stale, err := msg.Get(original, before[0].ID, uid, scope)
 	require.NoError(t, err)
 	assert.Nil(t, stale, "重新核实不会恢复旧请求的访问权")
+	assertReads(original, 0)
+	assertReads(request(contact.AuthVersion+2), 2)
 	renewed, err := msg.Get(request(contact.AuthVersion+2), before[0].ID, uid, scope)
 	require.NoError(t, err)
 	assert.Equal(t, current, renewed)

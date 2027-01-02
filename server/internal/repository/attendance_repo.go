@@ -88,12 +88,12 @@ type AttendanceRecordJoinRow struct {
 
 // EffectiveRecords overlays approved leave without changing the source punches.
 func (r *AttendanceRepo) EffectiveRecords(ctx context.Context, kg uint64, classID *uint64, from, to time.Time) ([]AttendanceRecordJoinRow, error) {
-	return r.effectiveRecords(ctx, kg, classID, nil, from, to)
+	return r.effectiveRecords(ctx, kg, classID, nil, from, to, false)
 }
 
 // DailyRecords uses the same decisions as the principal's report, scoped before querying.
 func (r *AttendanceRepo) DailyRecords(ctx context.Context, kg uint64, classID, studentID *uint64, day time.Time) (map[uint64]AttendanceRecordJoinRow, error) {
-	rows, err := r.effectiveRecords(ctx, kg, classID, studentID, day, day.AddDate(0, 0, 1))
+	rows, err := r.effectiveRecords(ctx, kg, classID, studentID, day, day.AddDate(0, 0, 1), true)
 	if err != nil {
 		return nil, err
 	}
@@ -126,16 +126,21 @@ func (r *AttendanceRepo) attendanceSources(ctx context.Context, kg uint64, class
 	return attendances, leaves
 }
 
-func (r *AttendanceRepo) effectiveRecords(ctx context.Context, kg uint64, classID, studentID *uint64, from, to time.Time) ([]AttendanceRecordJoinRow, error) {
+func (r *AttendanceRepo) effectiveRecords(ctx context.Context, kg uint64, classID, studentID *uint64, from, to time.Time, daily bool) ([]AttendanceRecordJoinRow, error) {
 	attendance, approvedLeave := r.attendanceSources(ctx, kg, classID, studentID, from, to)
-	const identity = "a.student_id,a.class_id,s.name AS student_name,s.avatar AS student_avatar,c.name AS class_name,"
+	projection := "a.student_id,a.class_id,s.name AS student_name,s.avatar AS student_avatar,c.name AS class_name,"
+	if daily && studentID == nil && classID != nil && *classID > 0 {
+		// For a class-day lookup, index merge can scan the kindergarten's and
+		// most of the table's live rows before applying the date filter.
+		projection = "/*+ NO_INDEX_MERGE(a) */ " + projection
+	}
 	var rows, leaves []AttendanceRecordJoinRow
 	if err := attendance.
 		Joins("LEFT JOIN users reviewer ON reviewer.id=ar.reviewer_id").
-		Select(identity + "a.id,a.date,a.status,a.check_in_time,a.remark,ar.decision,ar.created_at AS resolved_at,ar.reviewer_id," + RosterNicknameSQL("reviewer", "a.kindergarten_id", "") + " AS reviewer_name").Scan(&rows).Error; err != nil {
+		Select(projection + "a.id,a.date,a.status,a.check_in_time,a.remark,ar.decision,ar.created_at AS resolved_at,ar.reviewer_id," + RosterNicknameSQL("reviewer", "a.kindergarten_id", "") + " AS reviewer_name").Scan(&rows).Error; err != nil {
 		return nil, err
 	}
-	if err := approvedLeave.Select(identity + "a.start_date,a.end_date").Scan(&leaves).Error; err != nil {
+	if err := approvedLeave.Select(projection + "a.start_date,a.end_date").Scan(&leaves).Error; err != nil {
 		return nil, err
 	}
 	return overlayLeaves(rows, leaves, from, to), nil
