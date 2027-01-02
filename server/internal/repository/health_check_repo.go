@@ -214,9 +214,15 @@ type SymptomCount struct {
 
 func (r *HealthCheckRepo) SymptomRanking(ctx context.Context, kgID uint64, date string) ([]SymptomCount, error) {
 	var tags []string
-	err := r.checkScope(r.db.WithContext(ctx).Model(&domain.MorningHealthCheck{})).
-		Where("kindergarten_id = ? AND date = ? AND symptom_tags != '' AND deleted_at IS NULL", kgID, date).
-		Pluck("symptom_tags", &tags).Error
+	q := r.checkScope(r.db.WithContext(ctx).Model(&domain.MorningHealthCheck{})).
+		Where("kindergarten_id = ? AND date = ? AND symptom_tags != '' AND deleted_at IS NULL", kgID, date)
+	if q.Name() == "mysql" {
+		// The active-row index covers most checks. Keep the narrower date and garden indexes available to merge.
+		selectClause := q.Statement.Clauses["SELECT"]
+		selectClause.AfterNameExpression = clause.Expr{SQL: "/*+ NO_INDEX_MERGE(morning_health_checks idx_morning_health_checks_deleted_at) */"}
+		q.Statement.Clauses["SELECT"] = selectClause
+	}
+	err := q.Pluck("symptom_tags", &tags).Error
 	if err != nil {
 		return nil, err
 	}
