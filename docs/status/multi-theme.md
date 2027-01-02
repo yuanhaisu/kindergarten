@@ -2,6 +2,12 @@
 
 跨专项先查[决策 001](../architecture/decisions/001-pairs-and-themes.md)及[协作表](workstreams.md)。共享包实验仅验证家长端展示，生产采用每园独立双端。b85 首组已独立回放，保留为历史诊断 1/3。其余真机后置，1.2 尚未达到，P3 未开始。
 
+## 2026-12-28 · 第 2 组拆分提请确认
+
+- **待主交付决定**。是否采纳[2A 可选隔离展示和 2B 原顺序接入准备](../../openspec/changes/validate-multi-theme-foundation/design.md#阶段准入)？请在本 PR 或双方可见的交接记录注明采纳、暂缓或拒绝及适用修订。本次未申请开工。采纳也不自动授权实施、占用 IDE 或接入页面。未确认时按原顺序执行。
+- **交接范围**。分支 `codex/theme-phase-split`，起点 main `035bd32b`，最新提交以 PR 头为准。沿用 #358、#359 与 [DMP 1](../../backend/api/dedicated-miniapps.md) 的边界。#360、#362、#363 提供[历史证据和差距](../architecture/multi-theme/offline-report.md)，不授予准入。此次仅改 [OpenSpec 计划及证据规格](../../openspec/changes/validate-multi-theme-foundation/tasks.md)、[MT 分册](../tests/TEST_CATALOG-MT.md)和本页。原勾选不变，2.0 和 TC-MT-0020–0023 待核。
+- **后续条件**。若启用 2A，主交付先核对两页输入与成本口径，单独登记实施范围，提供加入实验前后的受控实编对照。出现发行混入或公共影响立即停下交接。2B 仍等 1.2 和适配、身份与共享变更前置，用受控 parent 工程验证实际实现，页面接入仍归第 3 组。首发默认套件及本园品牌按 C/D 独立推进。本批不改运行代码，不占用构建、真机、微信开发者工具、预览、staging 或部署资源。
+
 ## 2026-12-27 · B 专项交还与集成请求
 
 - 基于 #358、#359 的 main `2b11a002`，[DMP 1](../../backend/api/dedicated-miniapps.md) 为专属接口约定。主交付统一合并。实验不能替代 DMP 25 项、正式视觉与真机门禁。
