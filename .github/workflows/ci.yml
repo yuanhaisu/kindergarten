@@ -1093,7 +1093,7 @@ jobs:
         run: |
           set -o pipefail
           go test -json ./internal/service -count=1 -timeout 300s -p 1 \
-            -run '^(TestCreateAuthorizedPerson_RejectsInvalidPhone|TestUpdateAuthorizedPerson_RejectsInvalidPhone|TestParentPickupListAuthorizedPersons_ValidOnly|TestParentPickupUpdateAuthorizedPerson_DisablePickupClearsDesignation|TestCreatePickupRecord_ScanRejectedWhenPickupDisallowed|TestPickupStudents_AuthorizedPersonList|TestStudentAuthorizedPersons_ReturnsValid|TestStudentAuthorizedPersons_FiltersPickupDisallowed|TestAdminOverdue_ArrivalFollowsStudentAcrossRecordScope|TestAdminOverdue_CountCumulative|TestAdminPickupOverview_CalendarDateAndClassScope)$' \
+            -run '^(TestCreateAuthorizedPerson_RejectsInvalidPhone|TestUpdateAuthorizedPerson_RejectsInvalidPhone|TestParentPickupListAuthorizedPersons_ValidOnly|TestParentPickupUpdateAuthorizedPerson_DisablePickupClearsDesignation|TestCreatePickupRecord_ScanRejectedWhenPickupDisallowed|TestPickupStudents_AuthorizedPersonList|TestStudentAuthorizedPersons_ReturnsValid|TestStudentAuthorizedPersons_FiltersPickupDisallowed|TestAdminOverdue_ArrivalFollowsStudentAcrossRecordScope|TestAdminOverdue_CountCumulative|TestAdminPickupOverview_CalendarDateAndClassScope|TestAdminPickupLists_CalendarDateAndPagination)$' \
             | tee /tmp/pickup-authorization-tests.json
           if grep -q '"Action":"skip"' /tmp/pickup-authorization-tests.json; then
             echo "::error::接送授权 DB 测试出现 skip：CI 不允许静默跳过"
@@ -1111,7 +1111,8 @@ jobs:
             TestStudentAuthorizedPersons_FiltersPickupDisallowed \
             TestAdminOverdue_ArrivalFollowsStudentAcrossRecordScope \
             TestAdminOverdue_CountCumulative \
-            TestAdminPickupOverview_CalendarDateAndClassScope; do
+            TestAdminPickupOverview_CalendarDateAndClassScope \
+            TestAdminPickupLists_CalendarDateAndPagination; do
             if ! grep -q "\"Action\":\"pass\".*\"Test\":\"$name\"" /tmp/pickup-authorization-tests.json; then
               echo "::error::接送授权 DB 用例未执行或未通过：$name"
               exit 1
