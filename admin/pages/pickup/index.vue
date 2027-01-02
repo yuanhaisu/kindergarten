@@ -12,7 +12,7 @@
         <StatCard title="已到园" :value="ov.arrived" />
         <StatCard title="已接走" :value="ov.picked_up" />
         <StatCard title="未接走" :value="ov.not_picked_up" />
-        <StatCard title="超时未接" :value="ov.overdue_not_picked ?? overdueCount" color="#EF4444" />
+        <StatCard title="超时未接" :value="ov.overdue_not_picked ?? (overdueReady ? overdueCount : '—')" color="#EF4444" />
         <StatCard title="异常" :value="ov.abnormal_count" />
       </div>
     </el-card>
@@ -153,15 +153,25 @@
               一键通知全部滞留家长
             </el-button>
             <span id="overdue-bulk-hint" class="text-sm text-text-muted">暂不支持批量通知</span>
+            <span v-if="!date" class="text-sm text-text-muted">
+              当前查看北京时间 {{ selectedPickupDate }} 的滞留名单
+            </span>
             <span v-if="!isCurrentPickupDate" class="text-sm text-text-muted">
               仅可提醒北京时间当日的滞留名单
+            </span>
+            <span v-else-if="!permissions.loaded" class="text-sm text-text-muted">
+              正在等待接送权限，当前仅可查看滞留名单
             </span>
             <span v-else-if="!canManagePickup" class="text-sm text-text-muted">
               当前账号仅可查看滞留名单
             </span>
-            <span class="text-sm text-text-muted">共 {{ overdueList.length }} 人滞留</span>
+            <span v-if="overdueReady" class="text-sm text-text-muted">共 {{ overdueList.length }} 人滞留</span>
+            <template v-else-if="isOverdueSessionCurrent && overdueLoadFailed">
+              <span role="status" class="text-sm text-text-muted">滞留名单加载失败</span>
+              <el-button size="small" @click="loadOverdue">重试</el-button>
+            </template>
             <el-pagination
-              v-if="overdueList.length > overduePageSize"
+              v-if="isOverdueSessionCurrent && overdueList.length > overduePageSize"
               class="ml-auto"
               aria-label="滞留名单分页"
               v-model:current-page="overduePage"
@@ -171,7 +181,12 @@
               layout="prev, pager, next"
             />
           </div>
-          <el-table :data="overduePageRows" v-loading="overdueLoading" stripe>
+          <el-table
+            v-if="isOverdueSessionCurrent && (overdueSnapshot || overdueLoading)"
+            :data="overduePageRows"
+            v-loading="overdueLoading"
+            stripe
+          >
             <el-table-column prop="name" label="学生" width="120" />
             <el-table-column prop="class_name" label="班级" width="120" />
             <el-table-column prop="pickup_deadline" label="放学时间" width="100" />
@@ -195,7 +210,7 @@
               </template>
             </el-table-column>
           </el-table>
-          <div v-if="overdueByClass.length > 0" class="mt-4">
+          <div v-if="overdueReady && overdueByClass.length > 0" class="mt-4">
             <h4 class="text-sm font-medium text-text-body mb-2">各班滞留计数</h4>
             <div class="flex flex-wrap gap-2">
               <el-tag v-for="c in overdueByClass" :key="c.class_id" type="warning">
@@ -216,6 +231,7 @@ import { getPickupOverview, getPickupRecords, getPickupAbnormal, auditPickupAuth
 
 // ---- 概览 ----
 const route = useRoute()
+const auth = useAuthStore()
 const beijingOffsetMs = 8 * 60 * 60 * 1000
 const dayMs = 24 * 60 * 60 * 1000
 
@@ -225,26 +241,45 @@ function pickupDate(now = Date.now()) {
 
 const pickupToday = ref(pickupDate())
 const date = ref(pickupToday.value)
-const isCurrentPickupDate = computed(() => date.value === pickupToday.value)
+// 异常记录依然用空日期查询全部，概览和滞留名单用明确的业务日期。
+const selectedPickupDate = computed(() => date.value || pickupToday.value)
+const isCurrentPickupDate = computed(() => selectedPickupDate.value === pickupToday.value)
 let pickupDayTimer: ReturnType<typeof setTimeout> | undefined
 
 function schedulePickupDayUpdate() {
   const now = Date.now()
   const previousDay = pickupToday.value
   pickupToday.value = pickupDate(now)
-  if (pickupToday.value !== previousDay && activeTab.value === 'overdue'
-    && date.value === pickupToday.value) {
-    loadOverdue()
+  if (pickupToday.value !== previousDay) {
+    if (!date.value) loadOv()
+    if (activeTab.value === 'overdue' && isCurrentPickupDate.value) loadOverdue()
   }
   const elapsedToday = (now + beijingOffsetMs) % dayMs
   pickupDayTimer = setTimeout(schedulePickupDayUpdate, dayMs - elapsedToday)
 }
-const ov = ref<PickupOverview | null>(null)
+const overviewSnapshot = ref<{ data: PickupOverview; date: string; sessionVersion: number } | null>(null)
+const ov = computed(() => {
+  const snapshot = overviewSnapshot.value
+  return snapshot && matchesPickupContext(snapshot.date, snapshot.sessionVersion) ? snapshot.data : null
+})
 const overdueCount = ref(0)
+let overviewRequest = 0
+
+function matchesPickupContext(requestedDate: string, sessionVersion: number) {
+  return requestedDate === selectedPickupDate.value && sessionVersion === auth.sessionVersion
+}
+
 async function loadOv() {
+  const request = ++overviewRequest
+  const requestedDate = selectedPickupDate.value
+  const sessionVersion = auth.sessionVersion
+  const isCurrentRequest = () =>
+    !disposed && request === overviewRequest && matchesPickupContext(requestedDate, sessionVersion)
   try {
-    ov.value = await getPickupOverview({ date: date.value })
+    const data = await getPickupOverview({ date: requestedDate })
+    if (isCurrentRequest()) overviewSnapshot.value = { data, date: requestedDate, sessionVersion }
   } catch (e: unknown) {
+    if (!isCurrentRequest()) return
     ElMessage.error(e instanceof Error ? e.message : '加载失败')
   }
 }
@@ -382,15 +417,21 @@ const overduePageRows = computed(() => {
 })
 const overdueByClass = ref<Array<{ class_id: number; class_name: string; count: number }>>([])
 const overdueLoading = ref(false)
-const overdueReminderDate = ref('')
+const overdueLoadFailed = ref(false)
+const overdueSnapshot = ref<{ date: string; requestedOn: string } | null>(null)
 const notifyingStudentId = ref<number | null>(null)
-const { can } = usePermission()
-const canManagePickup = computed(() => can('pickup:manage'))
+const permissions = usePermissionStore()
+const overdueSessionVersion = ref(auth.sessionVersion)
+const isOverdueSessionCurrent = computed(() => overdueSessionVersion.value === auth.sessionVersion)
+const overdueReady = computed(() =>
+  isOverdueSessionCurrent.value && !overdueLoading.value && overdueSnapshot.value?.date === selectedPickupDate.value,
+)
+const canManagePickup = computed(() => permissions.loaded && permissions.can('pickup:manage'))
 let pickupPermissionVersion = 0
 watch(canManagePickup, () => { pickupPermissionVersion++ }, { flush: 'sync' })
 const canNotifyOverdue = computed(() =>
   activeTab.value === 'overdue' && isCurrentPickupDate.value && canManagePickup.value
-  && !overdueLoading.value && overdueReminderDate.value === date.value
+  && overdueReady.value && overdueSnapshot.value?.requestedOn === selectedPickupDate.value
   && overdueList.value.length > 0 && notifyingStudentId.value === null,
 )
 let overdueRequest = 0
@@ -411,19 +452,23 @@ function overdueMinutesOf(deadlineHM: string): number {
 
 async function loadOverdue() {
   const request = ++overdueRequest
-  const requestedDate = date.value
+  const requestedDate = selectedPickupDate.value
   const requestedOn = pickupDate()
-  overdueReminderDate.value = ''
-  if (!requestedDate) {
+  const sessionVersion = auth.sessionVersion
+  const isCurrentRequest = () =>
+    request === overdueRequest && matchesPickupContext(requestedDate, sessionVersion)
+  if (!isOverdueSessionCurrent.value) {
+    overduePage.value = 1
     overdueList.value = []
     overdueByClass.value = []
-    overdueLoading.value = false
-    return
   }
+  overdueSessionVersion.value = sessionVersion
+  overdueSnapshot.value = null
+  overdueLoadFailed.value = false
   overdueLoading.value = true
   try {
     const res = await getPickupOverdue({ date: requestedDate })
-    if (request !== overdueRequest || requestedDate !== date.value) return
+    if (!isCurrentRequest()) return
     if (res.date !== requestedDate) {
       throw new Error('滞留名单日期与所选日期不一致，请重新加载。')
     }
@@ -447,12 +492,13 @@ async function loadOverdue() {
     overdueList.value = rows
     overdueByClass.value = byClass
     overdueCount.value = res.overdue_total || 0
-    if (requestedDate === requestedOn) overdueReminderDate.value = res.date
+    overdueSnapshot.value = { date: res.date, requestedOn }
   } catch (e: unknown) {
-    if (request !== overdueRequest || requestedDate !== date.value) return
+    if (!isCurrentRequest()) return
     overduePage.value = 1
     overdueList.value = []
     overdueByClass.value = []
+    overdueLoadFailed.value = true
     ElMessage.error(e instanceof Error ? e.message : '加载滞留名单失败')
   } finally {
     if (request === overdueRequest) overdueLoading.value = false
@@ -460,17 +506,19 @@ async function loadOverdue() {
 }
 
 async function handleNotifyOne(row: OverdueRow) {
-  const selectedDay = date.value
+  const selectedDay = selectedPickupDate.value
   const request = overdueRequest
   const roster = overdueList.value
   const studentId = row.student_id
+  const sessionVersion = auth.sessionVersion
   const permissionVersion = pickupPermissionVersion
   const isCurrentReminder = () =>
     !disposed && activeTab.value === 'overdue'
     && canManagePickup.value && permissionVersion === pickupPermissionVersion
-    && date.value === selectedDay && pickupDate() === selectedDay
-    && overdueReminderDate.value === selectedDay && !overdueLoading.value
+    && matchesPickupContext(selectedDay, sessionVersion) && pickupDate() === selectedDay
+    && overdueReady.value && overdueSnapshot.value?.requestedOn === selectedDay
     && overdueRequest === request && overdueList.value === roster && roster.includes(row)
+    && auth.ownsSession(sessionVersion)
   if (!canNotifyOverdue.value || !isOverdueStudentId(studentId) || !isCurrentReminder()) return
 
   notifyingStudentId.value = studentId
@@ -481,7 +529,7 @@ async function handleNotifyOne(row: OverdueRow) {
       type: 'warning',
     })
     if (!isCurrentReminder()) {
-      if (!disposed && activeTab.value === 'overdue') {
+      if (!disposed && activeTab.value === 'overdue' && sessionVersion === auth.sessionVersion) {
         ElMessage.warning(permissionVersion === pickupPermissionVersion
           ? '滞留名单已更新，请重新确认。'
           : '接送管理权限已变更，本次提醒未发送。')
@@ -522,6 +570,12 @@ function onDateChange() {
   else if (activeTab.value === 'abnormal') loadAbnormal()
   else if (activeTab.value === 'overdue') loadOverdue()
 }
+
+watch(() => auth.sessionVersion, () => {
+  if (activeTab.value !== 'overdue' || !auth.user || !auth.ownsSession()) return
+  loadOv()
+  loadOverdue()
+})
 
 // ---- Init ----
 onMounted(async () => {

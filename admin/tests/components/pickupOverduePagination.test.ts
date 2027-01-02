@@ -2,10 +2,15 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import ElementPlus, { ElDatePicker } from 'element-plus'
+import { createPinia, setActivePinia } from 'pinia'
 import Pickup from '../../pages/pickup/index.vue'
+import StatCard from '../../components/common/StatCard.vue'
 import { usePagination } from '../../composables/usePagination'
+import { usePermissionStore } from '../../stores/permission'
 
-const { getPickupOverdue, notifyPickupOverdue } = vi.hoisted(() => ({
+const { getPickupAbnormal, getPickupOverview, getPickupOverdue, notifyPickupOverdue } = vi.hoisted(() => ({
+  getPickupAbnormal: vi.fn(async () => ({ list: [], total: 0 })),
+  getPickupOverview: vi.fn(),
   getPickupOverdue: vi.fn(),
   notifyPickupOverdue: vi.fn(),
 }))
@@ -13,14 +18,18 @@ const { getPickupOverdue, notifyPickupOverdue } = vi.hoisted(() => ({
 vi.mock('~/api/pickup', () => ({
   getPickupOverdue,
   notifyPickupOverdue,
-  getPickupOverview: async () => ({}),
+  getPickupOverview,
   getPickupRecords: async () => ({ list: [], total: 0 }),
-  getPickupAbnormal: async () => ({ list: [], total: 0 }),
+  getPickupAbnormal,
   getAuthorizedPersons: async () => ({ list: [], total: 0 }),
   auditPickupAuthorizedPerson: vi.fn(),
 }))
 
 const today = '2027-01-02'
+
+function overview(overdue_count: number) {
+  return { arrived: 15, picked_up: 6, not_picked_up: 9, abnormal_count: 0, overdue_not_picked: overdue_count }
+}
 
 function roster(count: number, first = 1, date = today) {
   return {
@@ -43,13 +52,17 @@ function roster(count: number, first = 1, date = today) {
 const show = () => mount(Pickup, {
   global: {
     plugins: [ElementPlus],
-    stubs: { StatCard: true, DataTable: true },
+    components: { StatCard },
+    stubs: { DataTable: true },
   },
 })
 const rows = (wrapper: ReturnType<typeof show>) =>
   wrapper.findAll('#pane-overdue .el-table__body tbody tr')
+const overviewOverdueCount = (wrapper: ReturnType<typeof show>) =>
+  wrapper.findAllComponents(StatCard).find(card => card.props('title') === '超时未接')?.props('value')
 
-const permissions = ref(new Set<string>())
+let permissions: ReturnType<typeof usePermissionStore>
+const auth = ref({ sessionVersion: 0, user: { id: 1 } })
 const confirm = vi.fn()
 const messageSuccess = vi.fn()
 const messageError = vi.fn()
@@ -58,7 +71,8 @@ let wrapper: ReturnType<typeof show> | undefined
 
 beforeEach(() => {
   getPickupOverdue.mockReset()
-  permissions.value = new Set(['pickup:view', 'pickup:manage'])
+  getPickupOverview.mockReset().mockResolvedValue(overview(0))
+  getPickupAbnormal.mockClear()
   vi.setSystemTime(new Date('2027-01-01T18:00:00Z'))
   notifyPickupOverdue.mockReset().mockImplementation(async ({ student_id }) => ({
     student_id,
@@ -74,7 +88,17 @@ beforeEach(() => {
   vi.stubGlobal('onMounted', onMounted)
   vi.stubGlobal('useRoute', () => ({ query: { tab: 'overdue' } }))
   vi.stubGlobal('usePagination', usePagination)
-  vi.stubGlobal('usePermission', () => ({ can: (code: string) => permissions.value.has(code) }))
+  setActivePinia(createPinia())
+  permissions = usePermissionStore()
+  permissions.setCodes(['pickup:view', 'pickup:manage'])
+  auth.value = { sessionVersion: 0, user: { id: 1 } }
+  vi.stubGlobal('usePermission', () => ({ can: permissions.can }))
+  vi.stubGlobal('usePermissionStore', () => permissions)
+  vi.stubGlobal('useAuthStore', () => ({
+    get sessionVersion() { return auth.value.sessionVersion },
+    get user() { return auth.value.user },
+    ownsSession: (version = auth.value.sessionVersion) => version === auth.value.sessionVersion,
+  }))
   vi.stubGlobal('ElMessage', { error: messageError, warning: messageWarning, success: messageSuccess })
   vi.stubGlobal('ElMessageBox', { confirm })
 })
@@ -93,6 +117,79 @@ async function selectDate(wrapper: ReturnType<typeof show>, date: string) {
   field.vm.$emit('change', date)
   await nextTick()
 }
+
+async function clearDate(wrapper: ReturnType<typeof show>) {
+  const field = wrapper.getComponent(ElDatePicker)
+  await field.get('.el-date-editor').trigger('mouseenter')
+  await field.get('.clear-icon').trigger('click')
+  await flushPromises()
+}
+
+it('清空历史日期后查看北京时间当天，并可再次选择历史日期', async () => {
+  const historicalDay = '2027-01-01'
+  getPickupOverdue
+    .mockResolvedValueOnce(roster(1))
+    .mockResolvedValueOnce(roster(1, 2, historicalDay))
+    .mockResolvedValueOnce(roster(1, 3))
+    .mockResolvedValueOnce(roster(1, 4, historicalDay))
+  wrapper = show()
+  await flushPromises()
+  await selectDate(wrapper, historicalDay)
+  await flushPromises()
+
+  await clearDate(wrapper)
+  expect(getPickupOverdue).toHaveBeenLastCalledWith({ date: today })
+  expect(rows(wrapper)[0].get('td').text()).toBe('学生 3')
+  expect(rows(wrapper)[0].get('button').attributes()).not.toHaveProperty('disabled')
+  expect(wrapper.get('#pane-overdue').text()).toContain(`北京时间 ${today}`)
+  expect((wrapper.getComponent(ElDatePicker).get('input').element as HTMLInputElement).value).toBe('')
+
+  await selectDate(wrapper, historicalDay)
+  await flushPromises()
+  expect(getPickupOverdue).toHaveBeenLastCalledWith({ date: historicalDay })
+  expect(rows(wrapper)[0].get('td').text()).toBe('学生 4')
+  expect(rows(wrapper)[0].get('button').attributes()).toHaveProperty('disabled')
+})
+
+it('日期选择器清空后，异常记录仍可查询所有日期', async () => {
+  getPickupOverdue.mockResolvedValue(roster(1))
+  wrapper = show()
+  await flushPromises()
+  await clearDate(wrapper)
+  await wrapper.get('#tab-abnormal').trigger('click')
+  await flushPromises()
+
+  expect(getPickupAbnormal).toHaveBeenLastCalledWith(expect.objectContaining({ date: null }))
+  expect((wrapper.getComponent(ElDatePicker).get('input').element as HTMLInputElement).value).toBe('')
+})
+
+it('同日两次清空均刷新并使之前的提醒确认失效', async () => {
+  getPickupOverdue.mockResolvedValue(roster(1))
+  wrapper = show()
+  await flushPromises()
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt > 0) {
+      await selectDate(wrapper, today)
+      await flushPromises()
+    }
+    let resolveConfirm!: (value: string) => void
+    confirm.mockReturnValueOnce(new Promise<string>(resolve => { resolveConfirm = resolve }))
+    await rows(wrapper)[0].get('button').trigger('click')
+    expect(confirm).toHaveBeenCalledTimes(attempt + 1)
+    const beforeClear = getPickupOverdue.mock.calls.length
+
+    await clearDate(wrapper)
+    resolveConfirm('confirm')
+    await flushPromises()
+
+    expect(getPickupOverdue).toHaveBeenCalledTimes(beforeClear + 1)
+    expect(getPickupOverdue).toHaveBeenLastCalledWith({ date: today })
+    expect(rows(wrapper)[0].get('td').text()).toBe('学生 1')
+    expect(notifyPickupOverdue).not.toHaveBeenCalled()
+  }
+  expect(messageWarning).toHaveBeenCalledTimes(2)
+})
 
 it('pages through the full snapshot and keeps reminder scope on the last page', async () => {
   getPickupOverdue.mockResolvedValue(roster(65))
@@ -138,6 +235,7 @@ it('resets on date change and ignores a late failure for the previous request', 
   await selectDate(wrapper, '2026-12-30')
   expect(allButton.attributes()).toHaveProperty('disabled')
   expect(rows(wrapper)[0].get('button').attributes()).toHaveProperty('disabled')
+  expect(wrapper.get('#pane-overdue').text()).not.toContain('共 65 人滞留')
   await selectDate(wrapper, '2026-12-31')
   await flushPromises()
   expect(getPickupOverdue.mock.calls.slice(-2)).toEqual([
@@ -244,6 +342,26 @@ it('滞留名单的返回日期不匹配时不给旧名单开放提醒', async (
   expect(rows(wrapper)).toHaveLength(0)
   expect(messageError).toHaveBeenCalledWith('滞留名单日期与所选日期不一致，请重新加载。')
   expect(notifyPickupOverdue).not.toHaveBeenCalled()
+})
+
+it.each(['网络故障', '日期不符'])('滞留名单%s时显示读取失败，重试成功后才显示人数', async issue => {
+  if (issue === '网络故障') getPickupOverdue.mockRejectedValueOnce(new Error('网络故障'))
+  else getPickupOverdue.mockResolvedValueOnce(roster(1, 1, '2027-01-01'))
+  getPickupOverdue.mockResolvedValueOnce(roster(0))
+  wrapper = show()
+  await flushPromises()
+
+  const pane = wrapper.get('#pane-overdue')
+  expect(pane.text()).not.toContain('共 0 人滞留')
+  expect(pane.text()).toContain('滞留名单加载失败')
+  const retry = pane.findAll('button').find(button => button.text() === '重试')
+  expect(retry).toBeDefined()
+  await retry!.trigger('click')
+  await flushPromises()
+
+  expect(getPickupOverdue.mock.calls).toEqual([[{ date: today }], [{ date: today }]])
+  expect(pane.text()).toContain('共 0 人滞留')
+  expect(pane.text()).not.toContain('滞留名单加载失败')
 })
 
 it('滞留提醒确认和请求在途时，重复点击只提交一次', async () => {
@@ -393,9 +511,66 @@ it('跨日后先重读此前查看的未来名单，再开放提醒', async () =
   expect(notifyPickupOverdue.mock.calls).toEqual([[{ student_id: 3 }]])
 })
 
+it('清空日期后跨北京时间零点，自动重读当天名单并使旧确认失效', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  vi.setSystemTime(new Date('2027-01-02T15:59:59Z'))
+  const nextDay = '2027-01-03'
+  getPickupOverview.mockResolvedValueOnce(overview(8))
+    .mockResolvedValueOnce(overview(7))
+    .mockResolvedValueOnce(overview(1))
+  getPickupOverdue
+    .mockResolvedValueOnce(roster(1))
+    .mockResolvedValueOnce(roster(1))
+    .mockResolvedValueOnce(roster(1, 2, nextDay))
+  let resolveConfirm!: (value: string) => void
+  confirm.mockReturnValueOnce(new Promise<string>(resolve => { resolveConfirm = resolve }))
+  wrapper = show()
+  await flushPromises()
+  await rows(wrapper)[0].get('button').trigger('click')
+  expect(confirm).toHaveBeenCalledOnce()
+  await clearDate(wrapper)
+  expect(overviewOverdueCount(wrapper)).toBe(7)
+
+  await vi.advanceTimersByTimeAsync(1000)
+  resolveConfirm('confirm')
+  await flushPromises()
+
+  expect(getPickupOverdue.mock.calls).toEqual([
+    [{ date: today }],
+    [{ date: today }],
+    [{ date: nextDay }],
+  ])
+  expect(rows(wrapper)[0].get('td').text()).toBe('学生 2')
+  expect(notifyPickupOverdue).not.toHaveBeenCalled()
+  expect(overviewOverdueCount(wrapper)).toBe(1)
+  expect(getPickupOverview).toHaveBeenLastCalledWith({ date: nextDay })
+})
+
+it.each(['选日', '登录代次'])('%s变化后旧接送概览不能覆盖新数据', async context => {
+  let resolveOldOverview!: (value: ReturnType<typeof overview>) => void
+  getPickupOverview
+    .mockResolvedValueOnce(overview(1))
+    .mockReturnValueOnce(new Promise(resolve => { resolveOldOverview = resolve }))
+    .mockResolvedValueOnce(overview(3))
+  getPickupOverdue.mockImplementation(async ({ date }) => roster(1, 1, date))
+  wrapper = show()
+  await flushPromises()
+  expect(overviewOverdueCount(wrapper)).toBe(1)
+  await selectDate(wrapper, '2027-01-01')
+
+  if (context === '选日') await selectDate(wrapper, today)
+  else auth.value = { sessionVersion: 1, user: { id: 2 } }
+  await flushPromises()
+  expect(overviewOverdueCount(wrapper)).toBe(3)
+
+  resolveOldOverview(overview(9))
+  await flushPromises()
+  expect(overviewOverdueCount(wrapper)).toBe(3)
+})
+
 
 it('只有接送查看权限时仍可查看滞留名单，无法提交提醒', async () => {
-  permissions.value = new Set(['pickup:view'])
+  permissions.setCodes(['pickup:view'])
   getPickupOverdue.mockResolvedValue(roster(1))
   wrapper = show()
   await flushPromises()
@@ -420,8 +595,8 @@ it.each([false, true])('确认期间接送管理权限被撤销，之后恢复�
   const button = rows(wrapper)[0].get('button')
   await button.trigger('click')
   expect(confirm).toHaveBeenCalledOnce()
-  permissions.value = new Set(['pickup:view'])
-  if (restore) permissions.value = new Set(['pickup:view', 'pickup:manage'])
+  permissions.setCodes(['pickup:view'])
+  if (restore) permissions.setCodes(['pickup:view', 'pickup:manage'])
   resolveConfirm('confirm')
   await flushPromises()
 
@@ -434,6 +609,98 @@ it.each([false, true])('确认期间接送管理权限被撤销，之后恢复�
   } else {
     expect(button.attributes()).toHaveProperty('disabled')
   }
+})
+
+it('权限未加载时可看名单，资料确认允许管理后才可提交提醒', async () => {
+  permissions.reset()
+  getPickupOverdue.mockResolvedValue(roster(1))
+  wrapper = show()
+  await flushPromises()
+
+  const button = rows(wrapper)[0].get('button')
+  expect(rows(wrapper)[0].get('td').text()).toBe('学生 1')
+  expect(button.attributes()).toHaveProperty('disabled')
+  await button.trigger('click')
+  expect(confirm).not.toHaveBeenCalled()
+  expect(notifyPickupOverdue).not.toHaveBeenCalled()
+
+  permissions.setCodes(['*'])
+  await nextTick()
+  expect(button.attributes()).not.toHaveProperty('disabled')
+  await button.trigger('click')
+  await flushPromises()
+  expect(notifyPickupOverdue.mock.calls).toEqual([[{ student_id: 1 }]])
+})
+
+it('确认期间权限重置，恢复通配权限也不继续原提醒', async () => {
+  permissions.setCodes(['*'])
+  getPickupOverdue.mockResolvedValue(roster(1))
+  let resolveConfirm!: (value: string) => void
+  confirm.mockReturnValueOnce(new Promise<string>(resolve => { resolveConfirm = resolve }))
+  wrapper = show()
+  await flushPromises()
+
+  const button = rows(wrapper)[0].get('button')
+  await button.trigger('click')
+  expect(confirm).toHaveBeenCalledOnce()
+  permissions.reset()
+  permissions.setCodes(['*'])
+  resolveConfirm('confirm')
+  await flushPromises()
+
+  expect(notifyPickupOverdue).not.toHaveBeenCalled()
+  expect(messageWarning).toHaveBeenCalledWith('接送管理权限已变更，本次提醒未发送。')
+  await button.trigger('click')
+  await flushPromises()
+  expect(notifyPickupOverdue.mock.calls).toEqual([[{ student_id: 1 }]])
+})
+
+it('提醒在途时登录代次变化，忽略旧会话的错误反馈', async () => {
+  getPickupOverdue.mockResolvedValue(roster(1))
+  let rejectRequest!: (error: Error) => void
+  notifyPickupOverdue.mockReturnValueOnce(new Promise((_, reject) => { rejectRequest = reject }))
+  wrapper = show()
+  await flushPromises()
+  const button = rows(wrapper)[0].get('button')
+  await button.trigger('click')
+  await flushPromises()
+  expect(notifyPickupOverdue).toHaveBeenCalledOnce()
+
+  auth.value.sessionVersion++
+  rejectRequest(new Error('旧会话失败'))
+  await flushPromises()
+
+  expect(messageError).not.toHaveBeenCalled()
+  expect(messageSuccess).not.toHaveBeenCalled()
+  expect(rows(wrapper)[0].get('button').attributes()).not.toHaveProperty('disabled')
+})
+
+it('同权限账号换登录后先换名单，旧的确认和名单都不能沿用', async () => {
+  let resolveRoster!: (value: ReturnType<typeof roster>) => void
+  getPickupOverdue
+    .mockResolvedValueOnce(roster(1))
+    .mockReturnValueOnce(new Promise(resolve => { resolveRoster = resolve }))
+  let resolveConfirm!: (value: string) => void
+  confirm.mockReturnValueOnce(new Promise<string>(resolve => { resolveConfirm = resolve }))
+  wrapper = show()
+  await flushPromises()
+  await rows(wrapper)[0].get('button').trigger('click')
+  expect(confirm).toHaveBeenCalledOnce()
+
+  auth.value = { sessionVersion: 1, user: { id: 2 } }
+  await flushPromises()
+  expect(rows(wrapper)).toHaveLength(0)
+  expect(getPickupOverdue).toHaveBeenCalledTimes(2)
+  resolveConfirm('confirm')
+  await flushPromises()
+  expect(notifyPickupOverdue).not.toHaveBeenCalled()
+
+  resolveRoster(roster(1, 2))
+  await flushPromises()
+  expect(rows(wrapper)[0].get('td').text()).toBe('学生 2')
+  await rows(wrapper)[0].get('button').trigger('click')
+  await flushPromises()
+  expect(notifyPickupOverdue.mock.calls).toEqual([[{ student_id: 2 }]])
 })
 
 it('浏览器不支持 sv-SE 时仍使用北京时间 ISO 日期', async () => {
