@@ -2394,7 +2394,7 @@ func studentIDs(students []domain.Student) []uint64 {
 // 纯函数形态是为了让规则本身可被单元测试直接断言。
 func growthLogVisibilityWhere(kgID uint64, students []domain.Student, student *domain.Student) (string, []any) {
 	if student != nil {
-		return repository.GrowthPublishedSQL + " AND growth_daily_logs.kindergarten_id = ? AND ((growth_daily_logs.target_type = 1 AND growth_daily_logs.class_id = ? AND growth_daily_logs.sync_to_feed = 1) OR (growth_daily_logs.target_type = 2 AND growth_daily_logs.id IN (SELECT log_id FROM growth_log_students WHERE student_id = ? AND deleted_at IS NULL)))",
+		return "growth_daily_logs.kindergarten_id = ? AND ((growth_daily_logs.target_type = 1 AND growth_daily_logs.class_id = ? AND growth_daily_logs.sync_to_feed = 1) OR (growth_daily_logs.target_type = 2 AND growth_daily_logs.id IN (SELECT log_id FROM growth_log_students WHERE student_id = ? AND deleted_at IS NULL))) AND " + repository.GrowthPublishedSQL,
 			[]any{kgID, student.ClassID, student.ID}
 	}
 	ids := studentIDs(students)
@@ -2409,7 +2409,7 @@ func growthLogVisibilityWhere(kgID uint64, students []domain.Student, student *d
 			classIDs = append(classIDs, st.ClassID)
 		}
 	}
-	return repository.GrowthPublishedSQL + " AND growth_daily_logs.kindergarten_id = ? AND ((growth_daily_logs.target_type = 1 AND growth_daily_logs.class_id IN ? AND growth_daily_logs.sync_to_feed = 1) OR (growth_daily_logs.target_type = 2 AND growth_daily_logs.id IN (SELECT log_id FROM growth_log_students WHERE student_id IN ? AND deleted_at IS NULL)))",
+	return "growth_daily_logs.kindergarten_id = ? AND ((growth_daily_logs.target_type = 1 AND growth_daily_logs.class_id IN ? AND growth_daily_logs.sync_to_feed = 1) OR (growth_daily_logs.target_type = 2 AND growth_daily_logs.id IN (SELECT log_id FROM growth_log_students WHERE student_id IN ? AND deleted_at IS NULL))) AND " + repository.GrowthPublishedSQL,
 		[]any{kgID, classIDs, ids}
 }
 
