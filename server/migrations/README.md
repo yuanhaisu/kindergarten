@@ -81,11 +81,17 @@ CI rollback 使用显式版本目标（`down-to 20/18/17/16/15`），不依赖�
 
 ### 00033 教师接送当日读取索引
 
-在同版本 MySQL 8 的隔离实例预演 32 → 33 → 32 → 33。上线前核实备份及恢复、长事务、索引构建所需的磁盘余量和在线变更日志空间，避开接送高峰。新增索引在约 70 万条合成接送记录上占用约 21 MiB。实际空间和构建时长按目标表及写入压力评估。
+在同版本 MySQL 8 的隔离实例预演 32 → 33 → 32 → 33。上线前核实备份可恢复、索引构建的磁盘余量和在线变更日志空间，避开接送高峰。新增索引在约 70 万条合成接送记录上占用约 21 MiB。实际空间和构建时长按目标表及写入压力评估。
 
-升级和回退都显式要求 `ALGORITHM=INPLACE, LOCK=NONE`。建索引期间允许读写，开始和结束仍需要元数据锁。执行前检查长事务和锁等待。部署将 `MIGRATE_MYSQL_DSN` 传为迁移器的 `MYSQL_DSN`，在该连接串中设置符合发布窗口的有限 `lock_wait_timeout`。本机预演使用 `&lock_wait_timeout=5`，以同一连接串执行 `SELECT @@SESSION.lock_wait_timeout` 核对。在线算法不受支持、磁盘不足或等待超时时，保留当前状态和日志并复核后重试。
+升级和回退均要求 `ALGORITHM=INPLACE, LOCK=NONE`。构建主体可与读写并行，开始和结束仍需元数据锁。等待中的排他元数据锁会让后续读写排队。发布前用有可见性的只读监控检查 `pickup_records` 及其外键关联表的长事务和元数据锁。存在长持锁或排队时推迟迁移，待事务结束后重查。[MySQL 在线 DDL 锁行为](https://dev.mysql.com/doc/refman/8.0/en/innodb-online-ddl-performance.html)
 
-升级后用 `dbcheck --query` 执行 `SHOW INDEX FROM pickup_records`，核对 `idx_pickup_records_student_date_active_type` 的 `Visible` 和列顺序，并复核老师概览、班级名单和园方按班翻页。由 33 回退至 32 时，`Down` 仅移除此索引。若索引已可见而迁移账本仍为 32，先核实列顺序、可见性、数据和日志，由数据库负责人确认恢复步骤后再重试。
+通过 `MIGRATE_MYSQL_DSN` 仅为迁移连接设置有限的 `lock_wait_timeout`。可在同版本隔离预演中从 `&lock_wait_timeout=1` 开始，用同一连接串执行 `SELECT @@SESSION.lock_wait_timeout` 核对，再按实际发布窗口确定值。该值按每次元数据锁申请分别计时，整体构建耗时可能更长。[MySQL `lock_wait_timeout` 说明](https://dev.mysql.com/doc/refman/8.0/en/server-system-variables.html#sysvar_lock_wait_timeout)
+
+MySQL 8.0.46 上用 691,200 条合成记录补测。5 秒和 1 秒各做 3 次长事务对照，每次让 3 个读和 3 个写在排他锁排队后访问接送表。读写等待分别约为 5 秒和 1 秒，迁移器均报 1205。读写在迁移进程退出前完成，原长事务当时仍持锁。各次账本仍为 32，索引不存在。无长事务时两档各建索引成功 4 次，1 秒配置下整个迁移命令耗时 2.40–2.89 秒，数据校验和一致。这些结果只覆盖本机合成负载，目标环境仍需预演。
+
+在线算法不受支持、磁盘不足或等待超时时，保留日志并核对迁移账本和实际索引。账本仍为 32 且没有索引时，解除阻塞后在发布窗口内重试。若索引已可见而账本仍为 32，先核实列顺序、可见性、数据和日志，由数据库负责人确认恢复步骤后再重试。
+
+升级后用 `dbcheck --query` 执行 `SHOW INDEX FROM pickup_records`，核对 `idx_pickup_records_student_date_active_type` 的 `Visible` 和列顺序，并复核老师概览、班级名单和园方按班翻页。由 33 回退至 32 时，`Down` 仅移除此索引。
 
 ### 00032 专属显示资料
 
