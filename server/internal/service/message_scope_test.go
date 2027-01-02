@@ -100,32 +100,39 @@ func TestMessageServiceListExcludesUnknownLegacyRows(t *testing.T) {
 func TestMessageServiceScopeAcrossListDetailUnreadAndReadAll(t *testing.T) {
 	f := newMessageScopeFixture(t)
 	ctx := context.Background()
+	tiedTime := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
 	global := f.createMessage(t, &domain.Message{
-		UserID: testMessageScopeParent, Type: string(domain.MessageTypeNotice),
+		BaseModel: domain.BaseModel{CreatedAt: tiedTime},
+		UserID:    testMessageScopeParent, Type: string(domain.MessageTypeNotice),
 		Context: domain.MessageContextGlobal, KindergartenID: testMessageScopeKG,
 		ContextSource: domain.MessageContextSourceExplicit, Title: "园所通知", Content: "全局正文",
 	})
 	childPickup := f.createMessage(t, &domain.Message{
-		UserID: testMessageScopeParent, Type: string(domain.MessageTypePickup),
+		BaseModel: domain.BaseModel{CreatedAt: tiedTime},
+		UserID:    testMessageScopeParent, Type: string(domain.MessageTypePickup),
 		Context: domain.MessageContextChild, KindergartenID: testMessageScopeKG, StudentID: testMessageScopeChildA,
 		ContextSource: domain.MessageContextSourcePickup, Title: "甲接送", Content: "甲完整正文",
 	})
 	childTask := f.createMessage(t, &domain.Message{
-		UserID: testMessageScopeParent, Type: string(domain.MessageTypeTask),
+		BaseModel: domain.BaseModel{CreatedAt: tiedTime},
+		UserID:    testMessageScopeParent, Type: string(domain.MessageTypeTask),
 		Context: domain.MessageContextChild, KindergartenID: testMessageScopeKG, StudentID: testMessageScopeChildA,
 		ContextSource: domain.MessageContextSourceTask, Title: "甲任务", Content: "任务正文",
 	})
 	otherChild := f.createMessage(t, &domain.Message{
-		UserID: testMessageScopeParent, Type: string(domain.MessageTypePickup),
+		BaseModel: domain.BaseModel{CreatedAt: tiedTime},
+		UserID:    testMessageScopeParent, Type: string(domain.MessageTypePickup),
 		Context: domain.MessageContextChild, KindergartenID: testMessageScopeKG, StudentID: testMessageScopeChildB,
 		ContextSource: domain.MessageContextSourcePickup, Title: "乙接送", Content: "乙正文",
 	})
 	unknown := f.createMessage(t, &domain.Message{
-		UserID: testMessageScopeParent, Type: string(domain.MessageTypeSystem),
+		BaseModel: domain.BaseModel{CreatedAt: tiedTime},
+		UserID:    testMessageScopeParent, Type: string(domain.MessageTypeSystem),
 		Title: "未知系统消息", Content: "不得读取",
 	})
 	otherKG := f.createMessage(t, &domain.Message{
-		UserID: testMessageScopeParent, Type: string(domain.MessageTypeNotice),
+		BaseModel: domain.BaseModel{CreatedAt: tiedTime},
+		UserID:    testMessageScopeParent, Type: string(domain.MessageTypeNotice),
 		Context: domain.MessageContextGlobal, KindergartenID: testMessageScopeOtherKG,
 		ContextSource: domain.MessageContextSourceExplicit, Title: "别园通知", Content: "不得读取",
 	})
@@ -165,6 +172,24 @@ func TestMessageServiceScopeAcrossListDetailUnreadAndReadAll(t *testing.T) {
 	require.EqualValues(t, 1, unread.ByType["notice"])
 	require.EqualValues(t, 1, unread.ChildByType["pickup"])
 	require.EqualValues(t, 1, unread.GlobalByType["notice"])
+
+	unreadOnly := false
+	for page, wantID := range []uint64{childPickup.ID, global.ID, 0} {
+		pageList, err := f.svc.List(ctx, testMessageScopeParent, scopeA, "", &unreadOnly, page+2, 1)
+		require.NoError(t, err)
+		require.EqualValues(t, 3, pageList.Total)
+		if wantID == 0 {
+			require.Empty(t, pageList.List)
+			continue
+		}
+		require.Len(t, pageList.List, 1)
+		require.Equal(t, wantID, pageList.List[0].ID)
+	}
+	pickups, err := f.svc.List(ctx, testMessageScopeParent, scopeA, "pickup", &unreadOnly, 1, 20)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, pickups.Total)
+	require.Len(t, pickups.List, 1)
+	require.Equal(t, childPickup.ID, pickups.List[0].ID)
 
 	read, err := f.svc.MarkRead(ctx, childPickup.ID, testMessageScopeParent, scopeA)
 	require.NoError(t, err)

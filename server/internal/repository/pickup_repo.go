@@ -22,6 +22,7 @@ func NewPickupRepo(db *gorm.DB) *PickupRepo {
 }
 
 // CountDistinctStudentsByType 指定日、园所下，某接送类型的去重学生数。
+// pickup_records.date 是 DATE 列，直接比较可使用现有日期索引。
 func (r *PickupRepo) CountDistinctStudentsByType(
 	ctx context.Context,
 	kindergartenID uint64,
@@ -32,7 +33,7 @@ func (r *PickupRepo) CountDistinctStudentsByType(
 	var n sql.NullInt64
 	err := r.db.WithContext(ctx).Raw(`
 SELECT COUNT(DISTINCT student_id) FROM pickup_records
-WHERE kindergarten_id = ? AND deleted_at IS NULL AND DATE(date) = ? AND type = ?`,
+WHERE kindergarten_id = ? AND deleted_at IS NULL AND date = ? AND type = ?`,
 		kindergartenID, d, pickupType).Scan(&n).Error
 	if err != nil || !n.Valid {
 		return 0, err
@@ -50,11 +51,11 @@ func (r *PickupRepo) CountStudentsDroppedButNotPicked(
 	var n sql.NullInt64
 	err := r.db.WithContext(ctx).Raw(`
 SELECT COUNT(DISTINCT pr.student_id) FROM pickup_records pr
-WHERE pr.kindergarten_id = ? AND pr.deleted_at IS NULL AND DATE(pr.date) = ? AND pr.type = ?
+WHERE pr.kindergarten_id = ? AND pr.deleted_at IS NULL AND pr.date = ? AND pr.type = ?
 AND NOT EXISTS (
   SELECT 1 FROM pickup_records x
   WHERE x.deleted_at IS NULL AND x.kindergarten_id = pr.kindergarten_id
-  AND DATE(x.date) = ? AND x.student_id = pr.student_id AND x.type = ?
+  AND x.date = ? AND x.student_id = pr.student_id AND x.type = ?
 )`, kindergartenID, d, domain.PickupTypeDropOff, d, domain.PickupTypePickUp).Scan(&n).Error
 	if err != nil || !n.Valid {
 		return 0, err
@@ -67,7 +68,7 @@ func (r *PickupRepo) CountAbnormalRecords(ctx context.Context, kindergartenID ui
 	var n int64
 	err := r.db.WithContext(ctx).Model(&domain.PickupRecord{}).
 		Where("kindergarten_id = ? AND is_abnormal = ? AND deleted_at IS NULL", kindergartenID, true).
-		Where("DATE(date) = ?", day.Format("2006-01-02")).
+		Where("date = ?", day.Format("2006-01-02")).
 		Count(&n).Error
 	return n, err
 }
@@ -94,7 +95,7 @@ func (r *PickupRepo) AggregateByClass(ctx context.Context, kindergartenID uint64
 SELECT pr.class_id, COUNT(DISTINCT pr.student_id) AS cnt
 FROM pickup_records pr
 INNER JOIN classes c ON c.id = pr.class_id AND c.deleted_at IS NULL AND c.kindergarten_id = ?
-WHERE pr.kindergarten_id = ? AND pr.deleted_at IS NULL AND DATE(pr.date) = ? AND pr.type = ?
+WHERE pr.kindergarten_id = ? AND pr.deleted_at IS NULL AND pr.date = ? AND pr.type = ?
 GROUP BY pr.class_id`, kindergartenID, kindergartenID, d, domain.PickupTypeDropOff).Scan(&drops).Error
 	if err != nil {
 		return nil, err
@@ -105,7 +106,7 @@ GROUP BY pr.class_id`, kindergartenID, kindergartenID, d, domain.PickupTypeDropO
 SELECT pr.class_id, COUNT(DISTINCT pr.student_id) AS cnt
 FROM pickup_records pr
 INNER JOIN classes c ON c.id = pr.class_id AND c.deleted_at IS NULL AND c.kindergarten_id = ?
-WHERE pr.kindergarten_id = ? AND pr.deleted_at IS NULL AND DATE(pr.date) = ? AND pr.type = ?
+WHERE pr.kindergarten_id = ? AND pr.deleted_at IS NULL AND pr.date = ? AND pr.type = ?
 GROUP BY pr.class_id`, kindergartenID, kindergartenID, d, domain.PickupTypePickUp).Scan(&picks).Error
 	if err != nil {
 		return nil, err
@@ -116,11 +117,11 @@ GROUP BY pr.class_id`, kindergartenID, kindergartenID, d, domain.PickupTypePickU
 SELECT pr.class_id, COUNT(DISTINCT pr.student_id) AS cnt
 FROM pickup_records pr
 INNER JOIN classes c ON c.id = pr.class_id AND c.deleted_at IS NULL AND c.kindergarten_id = ?
-WHERE pr.kindergarten_id = ? AND pr.deleted_at IS NULL AND DATE(pr.date) = ? AND pr.type = ?
+WHERE pr.kindergarten_id = ? AND pr.deleted_at IS NULL AND pr.date = ? AND pr.type = ?
 AND NOT EXISTS (
   SELECT 1 FROM pickup_records x
   WHERE x.deleted_at IS NULL AND x.kindergarten_id = pr.kindergarten_id
-  AND DATE(x.date) = ? AND x.class_id = pr.class_id AND x.student_id = pr.student_id AND x.type = ?
+  AND x.date = ? AND x.class_id = pr.class_id AND x.student_id = pr.student_id AND x.type = ?
 )
 GROUP BY pr.class_id`, kindergartenID, kindergartenID, d, domain.PickupTypeDropOff, d, domain.PickupTypePickUp).Scan(&notPicked).Error
 	if err != nil {
@@ -217,7 +218,7 @@ func (r *PickupRepo) ListRecords(
 		Joins("INNER JOIN classes AS c ON c.id = pr.class_id AND c.deleted_at IS NULL").
 		Joins("LEFT JOIN users AS u ON u.id = pr.operator_id").
 		Where("pr.kindergarten_id = ? AND pr.deleted_at IS NULL", kindergartenID).
-		Where("DATE(pr.date) = ?", day.Format("2006-01-02"))
+		Where("pr.date = ?", day.Format("2006-01-02"))
 	if classID != nil && *classID > 0 {
 		base = base.Where("pr.class_id = ?", *classID)
 	}
@@ -251,7 +252,7 @@ func (r *PickupRepo) ListAbnormalRecords(
 		Joins("LEFT JOIN users AS u ON u.id = pr.operator_id").
 		Where("pr.kindergarten_id = ? AND pr.is_abnormal = ? AND pr.deleted_at IS NULL", kindergartenID, true)
 	if day != nil {
-		base = base.Where("DATE(pr.date) = ?", day.Format("2006-01-02"))
+		base = base.Where("pr.date = ?", day.Format("2006-01-02"))
 	}
 	var total int64
 	if err := base.Session(&gorm.Session{}).Count(&total).Error; err != nil {

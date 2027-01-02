@@ -203,6 +203,7 @@ type GrowthClassStatRow struct {
 	Media     int64  `gorm:"column:media"`
 }
 
+// StatsByClass filters and groups logs once, then joins the totals onto every live class.
 func (r *GrowthRepo) StatsByClass(ctx context.Context, kindergartenID uint64, start, end time.Time) ([]GrowthClassStatRow, error) {
 	var rows []GrowthClassStatRow
 	err := r.db.WithContext(ctx).Raw(`
@@ -213,15 +214,20 @@ SELECT c.name AS class_name,
          WHERE ct.class_id = c.id AND ct.title = 'head' AND ct.deleted_at IS NULL
          ORDER BY ct.id ASC LIMIT 1
        ), '') AS teacher,
-       COUNT(DISTINCT g.id) AS logs,
-       COUNT(DISTINCT m.id) AS media
+       COALESCE(totals.logs, 0) AS logs,
+       COALESCE(totals.media, 0) AS media
 FROM classes c
-LEFT JOIN growth_daily_logs g ON g.class_id = c.id
-  AND g.kindergarten_id = ? AND g.deleted_at IS NULL
-  AND g.date >= ? AND g.date <= ?
-LEFT JOIN growth_media m ON m.log_id = g.id AND m.deleted_at IS NULL
+LEFT JOIN (
+    SELECT g.class_id,
+           COUNT(DISTINCT g.id) AS logs,
+           COUNT(m.id) AS media
+    FROM growth_daily_logs g
+    LEFT JOIN growth_media m ON m.log_id = g.id AND m.deleted_at IS NULL
+    WHERE g.kindergarten_id = ? AND g.deleted_at IS NULL
+      AND g.date >= ? AND g.date <= ?
+    GROUP BY g.class_id
+) totals ON totals.class_id = c.id
 WHERE c.kindergarten_id = ? AND c.deleted_at IS NULL
-GROUP BY c.id, c.name
 ORDER BY logs DESC, c.id ASC
 `, kindergartenID, start, end, kindergartenID).Scan(&rows).Error
 	return rows, err

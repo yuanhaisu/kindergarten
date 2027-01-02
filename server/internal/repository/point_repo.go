@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"kindergarten-server/internal/domain"
 )
@@ -138,6 +139,18 @@ func (r *PointRepo) ListTransactions(
 	return rows, total, err
 }
 
+// studentPointTransactionsRead 避免单孩查询合并索引时扫描大部分未删除流水。
+// 只排除软删索引参与合并，保留优化器对其他索引的选择。
+func (r *PointRepo) studentPointTransactionsRead(ctx context.Context, studentID uint64) *gorm.DB {
+	query := r.db.WithContext(ctx).Model(&domain.PointTransaction{}).Where("student_id = ?", studentID)
+	if query.Name() == "mysql" {
+		selectClause := query.Statement.Clauses["SELECT"]
+		selectClause.AfterNameExpression = clause.Expr{SQL: "/*+ NO_INDEX_MERGE(point_transactions idx_point_transactions_deleted_at) */"}
+		query.Statement.Clauses["SELECT"] = selectClause
+	}
+	return query
+}
+
 // ListStudentTransactions 单个学生的积分流水（家长端）。
 //
 // 不复用 ListTransactions：后者 INNER JOIN 班级，班级被软删时会把流水一起藏掉；
@@ -148,7 +161,7 @@ func (r *PointRepo) ListStudentTransactions(
 	typeEarn *bool,
 	offset, limit int,
 ) ([]domain.PointTransaction, int64, error) {
-	base := r.db.WithContext(ctx).Model(&domain.PointTransaction{}).Where("student_id = ?", studentID)
+	base := r.studentPointTransactionsRead(ctx, studentID)
 	if typeEarn != nil {
 		if *typeEarn {
 			base = base.Where("points > 0")
@@ -171,8 +184,8 @@ func (r *PointRepo) ListStudentTransactions(
 // SumEarnedPointsInRange 单个学生在区间内的正向积分合计（消耗不计入）。
 func (r *PointRepo) SumEarnedPointsInRange(ctx context.Context, studentID uint64, from, to time.Time) (int64, error) {
 	var sum int64
-	err := r.db.WithContext(ctx).Model(&domain.PointTransaction{}).
-		Where("student_id = ? AND points > 0 AND created_at >= ? AND created_at < ?", studentID, from, to).
+	err := r.studentPointTransactionsRead(ctx, studentID).
+		Where("points > 0 AND created_at >= ? AND created_at < ?", from, to).
 		Select("COALESCE(SUM(points), 0)").Scan(&sum).Error
 	return sum, err
 }

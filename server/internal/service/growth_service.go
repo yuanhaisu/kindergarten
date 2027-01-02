@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"gorm.io/gorm"
 
@@ -406,6 +407,26 @@ func growthExportDateRange(loc *time.Location, startDay, endDay time.Time) (from
 	return from, toExclusive
 }
 
+func truncateGrowthExportContent(content string) string {
+	const maxRunes = 5000
+	if len(content) <= maxRunes {
+		return content
+	}
+	runeCount := 0
+	for offset := range content {
+		if runeCount == maxRunes {
+			prefix := content[:offset]
+			// A rune conversion replaces each invalid byte when truncating.
+			if !utf8.ValidString(prefix) {
+				return string([]rune(prefix))
+			}
+			return prefix
+		}
+		runeCount++
+	}
+	return content
+}
+
 // ExportGrowthLogsXLSX 成长记录导出 xlsx（异步任务与同步导出可复用）。
 func (s *GrowthService) ExportGrowthLogsXLSX(
 	ctx context.Context,
@@ -447,11 +468,7 @@ func (s *GrowthService) ExportGrowthLogsXLSX(
 	for i, row := range rows {
 		r := i + 2
 		d := row.LogDate.In(loc).Format("2006-01-02")
-		content := row.Content
-		rs := []rune(content)
-		if len(rs) > 5000 {
-			content = string(rs[:5000])
-		}
+		content := truncateGrowthExportContent(row.Content)
 		ca := row.CreatedAt.In(loc).Format("2006-01-02 15:04")
 		vals := []interface{}{d, row.ClassName, content, row.Creator, ca}
 		for col, v := range vals {

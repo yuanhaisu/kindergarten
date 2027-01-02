@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { getConsentStatus } from '~/api/consent'
 import type { AuthUser, LoginResult } from '~/types/api'
 import { sameSession, sessionCookies, type SessionCookies } from '~/utils/sessionCookies'
 
@@ -89,7 +90,6 @@ export const useAuthStore = defineStore('auth', () => {
     if (!ownsSession()) return false
     if (!force && consentChecked.value) return !consentRequired.value
     const version = sessionVersion.value
-    const { getConsentStatus } = await import('~/api/consent')
     if (!ownsSession(version)) return false
     const status = await getConsentStatus()
     if (!ownsSession(version)) return false
