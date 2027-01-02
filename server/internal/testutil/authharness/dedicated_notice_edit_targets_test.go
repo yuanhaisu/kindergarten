@@ -35,6 +35,9 @@ func TestTeacherNoticeDetail_DedicatedEditTargetClassIDsHTTP(t *testing.T) {
 	}
 	sameName, removed := newClass(original.Name), newClass("历史接收班")
 	oldAssignment, removedAssignment := assign(g.teacherID, sameName), assign(g.teacherID, removed)
+	// Register class cleanup before the queue so drafts are removed first.
+	second := newClass("原接收班")
+	assign(g.teacherID, second)
 	queue := g.scheduledClass(g.teacher, g.child, g.parentID)
 	oid := uniqueOpenID("notice-targets-peer")
 	peerID := seedMember(t, h, g.app("teacher"), oid, memberRole{"teacher", g.kg}).ID
@@ -108,13 +111,28 @@ func TestTeacherNoticeDetail_DedicatedEditTargetClassIDsHTTP(t *testing.T) {
 		require.Nil(t, got.ClassIDs)
 		requireTargets(t, read(t, author, path), first)
 	})
+	t.Run("a mislabeled target cannot turn a draft into a partial or empty selection", func(t *testing.T) {
+		for _, targets := range [][]uint64{{first, second}, {second}} {
+			path := draft(t, targets...)
+			var id uint64
+			_, err := fmt.Sscanf(path, base+"/%d", &id)
+			require.NoError(t, err)
+			var target domain.NoticeTarget
+			require.NoError(t, h.DB.Where("notice_id = ? AND class_id = ?", id, second).First(&target).Error)
+			t.Cleanup(func() { h.HardDelete(t, &target, "id=?", target.ID) })
+			require.NoError(t, h.DB.Model(&target).Update("kindergarten_id", other.kg.ID).Error)
+			expectBusiness(t, h.Get(t, path, author), 500, nil)
+			require.NoError(t, h.DB.Model(&target).Update("kindergarten_id", g.kg.ID).Error)
+			requireTargets(t, read(t, author, path), targets...)
+		}
+	})
 	t.Run("cross-garden target cannot disclose a foreign class", func(t *testing.T) {
 		id := queue.create()
 		path := fmt.Sprintf("%s/%d", base, id)
 		target := &domain.NoticeTarget{NoticeID: id, ClassID: other.child.ClassID, KindergartenID: other.kg.ID}
 		require.NoError(t, h.DB.Create(target).Error)
 		t.Cleanup(func() { h.HardDelete(t, target, "id=?", target.ID) })
-		requireTargets(t, read(t, author, path), first)
+		expectBusiness(t, h.Get(t, path, author), 500, nil)
 		require.NoError(t, h.DB.Model(target).Update("kindergarten_id", g.kg.ID).Error)
 		expectBusiness(t, h.Get(t, path, author), 500, nil)
 		peerDetail := read(t, peer, path)

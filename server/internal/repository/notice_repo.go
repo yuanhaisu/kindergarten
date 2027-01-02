@@ -143,28 +143,38 @@ func (r *NoticeRepo) ListNoticeTargetClassIDs(ctx context.Context, noticeID uint
 	return ids, err
 }
 
-// ListNoticeEditClassIDs returns the stored targets, including classes that
-// are no longer selectable. A surviving class in another garden is corrupt.
+// ListNoticeEditClassIDs keeps deleted classes in the original selection.
+// Scope by notice, then validate every target. Filtering by the redundant
+// target tenant first could turn corrupt data into a partial or empty draft.
 func (r *NoticeRepo) ListNoticeEditClassIDs(ctx context.Context, kindergartenID, noticeID uint64) ([]uint64, error) {
 	var rows []struct {
-		ClassID             uint64
-		ClassKindergartenID *uint64
+		ClassID              *uint64
+		TargetKindergartenID *uint64
+		ClassKindergartenID  *uint64
 	}
-	err := r.db.WithContext(ctx).Table("notice_targets AS t").
-		Select("t.class_id, c.kindergarten_id AS class_kindergarten_id").
+	err := r.db.WithContext(ctx).Table("notices AS n").
+		Select("t.class_id, t.kindergarten_id AS target_kindergarten_id, c.kindergarten_id AS class_kindergarten_id").
+		Joins("LEFT JOIN notice_targets AS t ON t.notice_id = n.id AND t.deleted_at IS NULL").
 		Joins("LEFT JOIN classes AS c ON c.id = t.class_id").
-		Where("t.notice_id = ? AND t.kindergarten_id = ? AND t.deleted_at IS NULL", noticeID, kindergartenID).
+		Where("n.id = ? AND n.kindergarten_id = ? AND n.deleted_at IS NULL", noticeID, kindergartenID).
 		Order("t.class_id ASC").
 		Scan(&rows).Error
 	if err != nil {
 		return nil, err
 	}
+	if len(rows) == 0 {
+		return nil, gorm.ErrRecordNotFound
+	}
 	ids := make([]uint64, 0, len(rows))
 	for _, row := range rows {
-		if row.ClassKindergartenID != nil && *row.ClassKindergartenID != kindergartenID {
-			return nil, errors.New("notice target class belongs to another kindergarten")
+		if row.ClassID == nil { // A draft without any targets.
+			continue
 		}
-		ids = append(ids, row.ClassID)
+		if row.TargetKindergartenID == nil || *row.TargetKindergartenID != kindergartenID ||
+			(row.ClassKindergartenID != nil && *row.ClassKindergartenID != kindergartenID) {
+			return nil, errors.New("notice target belongs to another kindergarten")
+		}
+		ids = append(ids, *row.ClassID)
 	}
 	return ids, nil
 }
