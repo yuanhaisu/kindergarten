@@ -83,7 +83,7 @@ CI rollback 使用显式版本目标（`down-to 20/18/17/16/15`），不依赖�
 
 在同版本 MySQL 8 的隔离实例预演 32 → 33 → 32 → 33。上线前核实备份及恢复、长事务、索引构建所需的磁盘余量和在线变更日志空间，避开接送高峰。新增索引在约 70 万条合成接送记录上占用约 21 MiB。实际空间和构建时长按目标表及写入压力评估。
 
-升级和回退都显式要求 `ALGORITHM=INPLACE, LOCK=NONE`。建索引期间允许读写，开始和结束仍需要元数据锁。执行前检查长事务和锁等待，给迁移连接设置符合发布窗口的 `lock_wait_timeout`。在线算法不受支持、磁盘不足或等待超时时，保留当前状态和日志并复核后重试。
+升级和回退都显式要求 `ALGORITHM=INPLACE, LOCK=NONE`。建索引期间允许读写，开始和结束仍需要元数据锁。执行前检查长事务和锁等待。部署将 `MIGRATE_MYSQL_DSN` 传为迁移器的 `MYSQL_DSN`，在该连接串中设置符合发布窗口的有限 `lock_wait_timeout`。本机预演使用 `&lock_wait_timeout=5`，以同一连接串执行 `SELECT @@SESSION.lock_wait_timeout` 核对。在线算法不受支持、磁盘不足或等待超时时，保留当前状态和日志并复核后重试。
 
 升级后用 `dbcheck --query` 执行 `SHOW INDEX FROM pickup_records`，核对 `idx_pickup_records_student_date_active_type` 的 `Visible` 和列顺序，并复核老师概览、班级名单和园方按班翻页。由 33 回退至 32 时，`Down` 仅移除此索引。若索引已可见而迁移账本仍为 32，先核实列顺序、可见性、数据和日志，由数据库负责人确认恢复步骤后再重试。
 
