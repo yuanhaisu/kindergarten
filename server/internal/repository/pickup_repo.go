@@ -218,7 +218,7 @@ func (r *PickupRepo) ListRecords(
 		Joins("INNER JOIN classes AS c ON c.id = pr.class_id AND c.deleted_at IS NULL").
 		Joins("LEFT JOIN users AS u ON u.id = pr.operator_id").
 		Where("pr.kindergarten_id = ? AND pr.deleted_at IS NULL", kindergartenID).
-		Where("DATE(pr.date) = ?", day.Format("2006-01-02"))
+		Where("pr.date = ?", day.Format("2006-01-02"))
 	if classID != nil && *classID > 0 {
 		base = base.Where("pr.class_id = ?", *classID)
 	}
@@ -252,7 +252,7 @@ func (r *PickupRepo) ListAbnormalRecords(
 		Joins("LEFT JOIN users AS u ON u.id = pr.operator_id").
 		Where("pr.kindergarten_id = ? AND pr.is_abnormal = ? AND pr.deleted_at IS NULL", kindergartenID, true)
 	if day != nil {
-		base = base.Where("DATE(pr.date) = ?", day.Format("2006-01-02"))
+		base = base.Where("pr.date = ?", day.Format("2006-01-02"))
 	}
 	var total int64
 	if err := base.Session(&gorm.Session{}).Count(&total).Error; err != nil {
