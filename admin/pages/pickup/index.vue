@@ -410,6 +410,9 @@ interface OverdueRow {
 }
 const overdueList = ref<OverdueRow[]>([])
 const overduePage = ref(1)
+watch(selectedPickupDate, () => {
+  overduePage.value = 1
+}, { flush: 'sync' })
 const overduePageSize = 30
 const overduePageRows = computed(() => {
   const start = (overduePage.value - 1) * overduePageSize
@@ -419,7 +422,13 @@ const overdueByClass = ref<Array<{ class_id: number; class_name: string; count: 
 const overdueLoading = ref(false)
 const overdueLoadFailed = ref(false)
 const overdueSnapshot = ref<{ date: string; requestedOn: string } | null>(null)
-const notifyingStudentId = ref<number | null>(null)
+const reminderAction = ref<{ studentId: number; sessionVersion: number } | null>(null)
+const notifyingStudentId = computed(() => {
+  const action = reminderAction.value
+  return action?.sessionVersion === auth.sessionVersion ? action.studentId : null
+})
+// 路由重挂后仍需等待本次登录的核验/发送完成。共享状态只持有登录代次。
+const pendingReminderSession = useState<number | null>('pickup-overdue-reminder-pending-session', () => null)
 const permissions = usePermissionStore()
 const overdueSessionVersion = ref(auth.sessionVersion)
 const isOverdueSessionCurrent = computed(() => overdueSessionVersion.value === auth.sessionVersion)
@@ -432,7 +441,8 @@ watch(canManagePickup, () => { pickupPermissionVersion++ }, { flush: 'sync' })
 const canNotifyOverdue = computed(() =>
   activeTab.value === 'overdue' && isCurrentPickupDate.value && canManagePickup.value
   && overdueReady.value && overdueSnapshot.value?.requestedOn === selectedPickupDate.value
-  && overdueList.value.length > 0 && notifyingStudentId.value === null,
+  && overdueList.value.length > 0 && notifyingStudentId.value === null
+  && pendingReminderSession.value !== auth.sessionVersion,
 )
 let overdueRequest = 0
 let disposed = false
@@ -519,23 +529,37 @@ async function handleNotifyOne(row: OverdueRow) {
     && overdueReady.value && overdueSnapshot.value?.requestedOn === selectedDay
     && overdueRequest === request && overdueList.value === roster && roster.includes(row)
     && auth.ownsSession(sessionVersion)
+  function canContinueReminder() {
+    if (isCurrentReminder()) return true
+    if (!disposed && activeTab.value === 'overdue' && sessionVersion === auth.sessionVersion) {
+      ElMessage.warning(permissionVersion === pickupPermissionVersion
+        ? '滞留名单已更新，请重新确认。'
+        : '接送管理权限已变更，本次提醒未发送。')
+    }
+    return false
+  }
   if (!canNotifyOverdue.value || !isOverdueStudentId(studentId) || !isCurrentReminder()) return
 
-  notifyingStudentId.value = studentId
+  reminderAction.value = { studentId, sessionVersion }
+  let ownsPendingReminder = false
   try {
     await ElMessageBox.confirm(`确定为 ${row.name} 的家长发送站内提醒吗？`, '通知家长', {
       confirmButtonText: '通知',
       cancelButtonText: '取消',
       type: 'warning',
     })
-    if (!isCurrentReminder()) {
-      if (!disposed && activeTab.value === 'overdue' && sessionVersion === auth.sessionVersion) {
-        ElMessage.warning(permissionVersion === pickupPermissionVersion
-          ? '滞留名单已更新，请重新确认。'
-          : '接送管理权限已变更，本次提醒未发送。')
+    if (!canContinueReminder() || pendingReminderSession.value === sessionVersion) return
+    pendingReminderSession.value = sessionVersion
+    ownsPendingReminder = true
+    try {
+      await auth.fetchProfile()
+    } catch {
+      if (isCurrentReminder()) {
+        ElMessage.error('无法核对接送管理权限，本次提醒未发送，请重试。')
       }
       return
     }
+    if (!canContinueReminder()) return
     const result = await notifyPickupOverdue({ student_id: studentId })
     if (!isCurrentReminder()) return
     if (result?.student_id === studentId && result.notified === true
@@ -551,7 +575,10 @@ async function handleNotifyOne(row: OverdueRow) {
     const detail = e instanceof Error ? e.message : '通知请求失败'
     ElMessage.error(`${detail}，请核对站内消息后重试。`)
   } finally {
-    notifyingStudentId.value = null
+    if (ownsPendingReminder && pendingReminderSession.value === sessionVersion) {
+      pendingReminderSession.value = null
+    }
+    if (reminderAction.value?.sessionVersion === sessionVersion) reminderAction.value = null
   }
 }
 
@@ -563,7 +590,6 @@ function onTabChange(tabName: string | number) {
 }
 
 function onDateChange() {
-  overduePage.value = 1
   loadOv()
   // 级联刷新当前可见表格，避免日期切换后其他 Tab 仍显示旧数据
   if (activeTab.value === 'records') loadRecords()
