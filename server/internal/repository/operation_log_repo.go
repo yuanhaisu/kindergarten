@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/pkg/pagination"
@@ -61,6 +62,13 @@ func (r *OperationLogRepo) ListForKindergarten(
 	}
 	if endExclusive != nil {
 		q = q.Where("created_at < ?", *endExclusive)
+	}
+
+	if q.Name() == "mysql" {
+		// The soft-delete index covers nearly all logs. Keep other index choices available for the scoped count.
+		selectClause := q.Statement.Clauses["SELECT"]
+		selectClause.AfterNameExpression = clause.Expr{SQL: "/*+ NO_INDEX_MERGE(operation_logs idx_operation_logs_deleted_at) */"}
+		q.Statement.Clauses["SELECT"] = selectClause
 	}
 
 	var total int64
