@@ -330,7 +330,7 @@ docker compose run --rm --pull never seedbase || exit 1
    - 每次预发放行前核实实际应用账号。候选 API 容器的 `staging --verify-database` 只读检查必须先通过。发现错误身份、额外权限或连接失败，停止并按[初始化 §7.1](staging-initialization.md)核对，不得临时借用迁移账号。
    - 已有站点先核实 `.current_tag`、旧镜像记录与管理端现有入口。旧版预检通过后，写库前还会核对 Compose 项目唯一 API 容器的状态，以及实际镜像 ID 与该摘要对应的本地镜像 ID。默认要求源容器正在运行，已停源须按 §1.3 明确指认。旧站无法提供一致记录或可恢复入口时，维持隔离并按 §1.3 处理。此处不要求故障源先通过就绪探测。
    - 在 32 版库上重复部署也要核对 00012 的 `clients.app_id` 全局唯一键、00013 的 `user_identities(app_id, open_id)` 和 `user_identities(user_id, app_id)` 两个唯一键及对应主键和字段。名称、完整列序或唯一性不符时，保留账本并先核对现有记录与迁移定义，停止自动发布。
-   - 将执行接送或平台审计索引迁移（33、34）时，批准作业前按 §2.0 核对锁等待配置和目标库。失败后核对账本与两个索引再决定是否重试。
+   - 将执行在线索引迁移（33–35）时，批准作业前按 §2.0 核对锁等待配置和目标库。失败后核对账本与目标索引再决定是否重试。
    - 执行迁移和基础种子（`seedbase`）。等 API 的 `/ready` 和运行镜像 ID 复查均通过后，再将已核验的静态内容移入版本目录、切换链接并登记版本。
    - 重试前逐环境核对版本记录和静态目录。已有成功记录、`admin/releases/<tag>` 或此次一并发布的 `website/releases/<tag>` 已存在时，即使镜像摘要相同也会在迁移前拒绝覆盖。保留失败现场，核对实际运行版本与恢复点。仅无记录且无上述残留的失败步骤可按原流程重试。已有版本的恢复走 §3，替换静态内容须使用新版本。不同版本可复用核准的镜像摘要。
    - 自动发布从尝试切换 API 起处理 HUP、INT 和 TERM。写入版本标记前中断时，只移除本次生成的未提交镜像记录，先恢复已开始切换的静态入口，再尝试恢复旧 API。标记与镜像记录均确认为本次提交后中断，保留新版本并人工复核。首次部署没有可回退 API，按 §1.3 优先停止已核实的本次候选，再恢复静态入口。脚本无法保证断电、强杀或并发人工改动下的恢复。遇到这些情况或恢复失败时，保持入口隔离，保留各站点版本、`.pending.*` 和日志，核对 API、静态链接、版本标记、镜像记录和数据库后再处置。
@@ -343,13 +343,13 @@ docker compose run --rm --pull never seedbase || exit 1
    ```
 4. 小程序：在微信后台用测试包验收 staging，正式包走审核后发布。
 
-### 2.0 接送与平台审计索引升级（00033–00034）
+### 2.0 在线索引升级（00033–00035）
 
-存量库将执行 33 或 34 时，批准对应环境的部署作业前，按[迁移说明](../../server/migrations/README.md#00034-平台审计日期检索索引)在同版本 MySQL 的隔离恢复副本预演，核对磁盘余量和在线变更日志空间。避开接送高峰。32 版库的一次 `deploy-up` 会顺序执行两步。索引使用 `LOCK=NONE`，开始和结束仍需要元数据锁，排队中的排他锁会阻塞后续读写。
+存量库将执行 33–35 中的迁移时，批准对应环境的部署作业前，按[迁移说明](../../server/migrations/README.md#00035-园方内容审核状态检索索引)在同版本 MySQL 的隔离恢复副本预演，核对磁盘余量和在线变更日志空间。避开接送和内容审核高峰。32 版库的一次 `deploy-up` 会依次执行 33、34、35。索引使用 `LOCK=NONE`，开始和结束仍需要元数据锁，排队中的排他锁会阻塞后续读写。
 
 在受保护的 `deploy.env` 中为 `MIGRATE_MYSQL_DSN` 添加 `&lock_wait_timeout=<秒数>`。根据预演和发布窗口确定上限。用发布将使用的同一迁移 DSN 建立新连接，执行下方第一条 SQL，核对目标库和会话实际值。仅在受控记录中登记库、会话上限和时间，避免输出连接串。上限按每次元数据锁申请分别计时，整体迁移可能更久。
 
-用具备元数据锁和事务可见性的只读监控会话连接同一目标库，先确认监测项已启用，再检查两张目标表和接送外键关联表。存在排队或长持锁事务时推迟并重查。权限或监测可见性不足时，由数据库负责人核对后再放行。
+用具备元数据锁和事务可见性的只读监控会话连接同一目标库，先确认监测项已启用，再检查目标索引所在表和接送外键关联表。存在排队或长持锁事务时推迟并重查。权限或监测可见性不足时，由数据库负责人核对后再放行。
 
 ```sql
 SELECT DATABASE() AS db_name, @@SESSION.lock_wait_timeout AS mdl_wait_seconds;
@@ -364,7 +364,7 @@ LEFT JOIN performance_schema.threads AS th ON th.THREAD_ID = ml.OWNER_THREAD_ID
 LEFT JOIN information_schema.innodb_trx AS trx ON trx.trx_mysql_thread_id = th.PROCESSLIST_ID
 WHERE ml.OBJECT_TYPE = 'TABLE'
   AND ml.OBJECT_SCHEMA = DATABASE()
-  AND ml.OBJECT_NAME IN ('pickup_records', 'students', 'users', 'platform_operation_logs')
+  AND ml.OBJECT_NAME IN ('pickup_records', 'students', 'users', 'platform_operation_logs', 'content_audits')
 ORDER BY ml.OBJECT_NAME, ml.LOCK_STATUS, trx.trx_started;
 ```
 
@@ -374,17 +374,19 @@ ORDER BY ml.OBJECT_NAME, ml.LOCK_STATUS, trx.trx_started;
 SELECT id, version_id, is_applied FROM goose_db_version ORDER BY id DESC;
 SHOW INDEX FROM pickup_records WHERE Key_name = 'idx_pickup_records_student_date_active_type';
 SHOW INDEX FROM platform_operation_logs WHERE Key_name = 'idx_platform_log_deleted_at_created_at';
+SHOW INDEX FROM content_audits WHERE Key_name = 'idx_content_audits_garden_status_created_at';
 ```
 
-| 最近已应用版本 | 接送索引 | 平台审计索引 | 恢复处理 |
-| --- | --- | --- | --- |
-| 32 | 无 | 无 | 确认 33 因元数据锁等待超时后，解除阻塞并复核窗口。重试执行 33 和 34。 |
-| 33 | 可见 | 无 | 确认 34 因元数据锁等待超时后，解除阻塞并复核窗口。重试只执行 34。 |
-| 34 | 可见 | 可见 | 核对两索引的列序，再按 §2 的失败阶段和现有版本记录决定是否重试作业。 |
+| 最近已应用版本 | 接送索引 | 平台审计索引 | 园方审核索引 | 恢复处理 |
+| --- | --- | --- | --- | --- |
+| 32 | 无 | 无 | 无 | 确认 33 因元数据锁等待超时后，解除阻塞并复核窗口。重试执行 33–35。 |
+| 33 | 可见 | 无 | 无 | 确认 34 因元数据锁等待超时后，解除阻塞并复核窗口。重试执行 34、35。 |
+| 34 | 可见 | 可见 | 无 | 确认 35 因元数据锁等待超时后，解除阻塞并复核窗口。重试执行 35。 |
+| 35 | 可见 | 可见 | 可见 | 核对索引列序，再按 §2 的失败阶段和现有版本记录决定是否重试作业。 |
 
-接送索引列顺序为 `student_id, date, deleted_at, type`，平台审计索引为 `deleted_at, created_at`。升级成功也要核对两者可见且列序正确。账本与结构不符、索引定义不符、在线算法不可用、空间不足或中断后状态不明时，保留现场并停止重试。由数据库负责人在隔离副本验证前向修复或恢复。禁止手工补写账本或为重跑直接删除索引。
+接送索引列顺序为 `student_id, date, deleted_at, type`，平台审计索引为 `deleted_at, created_at`，园方审核索引为 `kindergarten_id, deleted_at, status, created_at`。升级成功后也要核对三个索引的可见性和列序。账本与结构不符、索引定义不符、在线算法不可用、空间不足或中断后状态不明时，保留现场并停止重试。由数据库负责人在隔离副本验证前向修复或恢复。禁止手工补写账本或为重跑直接删除索引。
 
-本机 MySQL 8.0.46 对 33 和 34 分别用 1 秒和 3 秒上限从 32 开始演练。四次均报 1205，16 个排队读写在原事务仍持锁时恢复。四次解除阻塞后重试均到 34，复跑无迁移，两表各 256 条合成记录的校验和一致。另有一次模拟 34 版账本下索引缺失，`deploy-up` 报告无迁移可执行。目标环境仍须按实际容量和业务并发预演。
+以 34 为目标版本的历史预演在本机 MySQL 8.0.46 上从 32 开始，分别对 33 和 34 使用 1 秒、3 秒锁等待上限。四次均报 1205，16 个排队读写在原事务仍持锁时恢复。四次解除阻塞后重试均到 34，复跑无迁移，两表各 256 条合成记录的校验和一致。另有一次模拟 34 版账本下索引缺失，`deploy-up` 报告无迁移可执行。目标环境仍须按实际容量和业务并发预演。
 
 ## 2.1 隐私政策同意门禁上线（一次性）
 
