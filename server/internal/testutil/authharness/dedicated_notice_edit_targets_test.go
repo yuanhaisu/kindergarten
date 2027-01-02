@@ -1,14 +1,22 @@
 package authharness_test
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
+	"gorm.io/driver/mysql"
+	"gorm.io/gorm"
 
 	"kindergarten-server/internal/domain"
+	"kindergarten-server/internal/repository"
 	"kindergarten-server/internal/service"
+	"kindergarten-server/internal/testutil/authharness"
 )
 
 func TestTeacherNoticeDetail_DedicatedEditTargetClassIDsHTTP(t *testing.T) {
@@ -36,7 +44,8 @@ func TestTeacherNoticeDetail_DedicatedEditTargetClassIDsHTTP(t *testing.T) {
 	sameName, removed := newClass(original.Name), newClass("历史接收班")
 	oldAssignment, removedAssignment := assign(g.teacherID, sameName), assign(g.teacherID, removed)
 	// Register class cleanup before the queue so drafts are removed first.
-	second := newClass("原接收班")
+	const secondName = "原接收班"
+	second := newClass(secondName)
 	assign(g.teacherID, second)
 	queue := g.scheduledClass(g.teacher, g.child, g.parentID)
 	oid := uniqueOpenID("notice-targets-peer")
@@ -60,9 +69,15 @@ func TestTeacherNoticeDetail_DedicatedEditTargetClassIDsHTTP(t *testing.T) {
 		return fmt.Sprintf("%s/%d", base, result.ID)
 	}
 	type detail struct {
-		CanEdit    *bool           `json:"can_edit"`
-		ClassIDs   json.RawMessage `json:"class_ids"`
-		ClassNames []string        `json:"class_names"`
+		CanEdit     *bool                `json:"can_edit"`
+		ClassIDs    json.RawMessage      `json:"class_ids"`
+		ClassNames  []string             `json:"class_names"`
+		Title       string               `json:"title"`
+		Content     string               `json:"content"`
+		Status      *domain.NoticeStatus `json:"status"`
+		Attachments []struct {
+			FileName string `json:"file_name"`
+		} `json:"attachments"`
 	}
 	read := func(t *testing.T, token, path string) detail {
 		t.Helper()
@@ -85,6 +100,100 @@ func TestTeacherNoticeDetail_DedicatedEditTargetClassIDsHTTP(t *testing.T) {
 		got := read(t, author, path)
 		require.Equal(t, []string{original.Name}, got.ClassNames)
 		requireTargets(t, got, sameName)
+	})
+	t.Run("editable detail keeps one version across a concurrent save", func(t *testing.T) {
+		const (
+			oldTitle = "甲班活动"
+			oldBody  = "周一在甲班集合"
+			oldFile  = "class-a.jpg"
+			newTitle = "乙班活动"
+			newBody  = "周二在乙班集合"
+			newFile  = "class-b.jpg"
+		)
+		var draft struct{ ID uint64 }
+		expectBusiness(t, h.PostJSONWithToken(t, base, author, map[string]any{
+			"title": oldTitle, "content": oldBody, "status": domain.NoticeStatusDraft, "class_ids": []uint64{first},
+		}), 201, &draft)
+		require.NotZero(t, draft.ID)
+		path := fmt.Sprintf("%s/%d", base, draft.ID)
+		t.Cleanup(func() { h.HardDelete(t, &domain.NoticeAttachment{}, "notice_id=?", draft.ID) })
+		require.NoError(t, h.DB.Create(&domain.NoticeAttachment{
+			NoticeID: draft.ID, FileType: "image", FileName: oldFile, FileURL: oldFile,
+		}).Error)
+
+		// Put the writer on a separate pool so it can commit while the reader
+		// holds its connection and its read-only snapshot.
+		writer, err := gorm.Open(mysql.Open(h.TestDSN), &gorm.Config{Logger: h.DB.Logger})
+		require.NoError(t, err)
+		pool, err := writer.DB()
+		require.NoError(t, err)
+		t.Cleanup(func() { require.NoError(t, pool.Close()) })
+
+		type readVersionKey struct{}
+		ctx, cancel := context.WithTimeout(context.WithValue(t.Context(), readVersionKey{}, true), 15*time.Second)
+		defer cancel()
+		var fired bool
+		var writeErr error
+		const hook = "test:notice-detail-concurrent-save"
+		query := h.DB.Callback().Query()
+		require.NoError(t, query.After("gorm:query").Register(hook, func(q *gorm.DB) {
+			if q.Statement.Context.Value(readVersionKey{}) != true || fired || q.Error != nil || q.RowsAffected != 1 {
+				return
+			}
+			// Commit after the old body, class names and attachment have been read,
+			// but before the new class_ids query can select a different revision.
+			files, ok := q.Statement.Dest.(*[]domain.NoticeAttachment)
+			if !ok || len(*files) != 1 || (*files)[0].NoticeID != draft.ID || (*files)[0].FileName != oldFile {
+				return
+			}
+			fired = true
+			writeErr = writer.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+				repo := repository.NewNoticeRepo(tx)
+				affected, err := repo.UpdateNoticeFields(ctx, g.kg.ID, draft.ID, map[string]any{
+					"title": newTitle, "content": newBody, "class_id": second,
+				})
+				if err != nil {
+					return err
+				}
+				if affected != 1 {
+					return fmt.Errorf("concurrent edit updated %d notices, want 1", affected)
+				}
+				if err := repo.ReplaceNoticeTargets(ctx, g.kg.ID, draft.ID, []uint64{second}); err != nil {
+					return err
+				}
+				if err := repo.DeleteAttachmentsByNoticeID(ctx, draft.ID); err != nil {
+					return err
+				}
+				return repo.CreateAttachments(ctx, []domain.NoticeAttachment{
+					{NoticeID: draft.ID, FileType: "image", FileName: newFile, FileURL: newFile},
+				})
+			})
+		}))
+		t.Cleanup(func() { require.NoError(t, query.Remove(hook)) })
+
+		req := httptest.NewRequestWithContext(ctx, http.MethodGet, path, nil)
+		req.Header.Set("Authorization", "Bearer "+author)
+		res := httptest.NewRecorder()
+		h.Engine.ServeHTTP(res, req)
+		require.True(t, fired, "the edit must run after the first GET reads the old attachment")
+		require.NoError(t, writeErr, "the edit must commit before the first GET resumes")
+		var inFlight detail
+		expectBusiness(t, &authharness.Response{Status: res.Code, Body: res.Body.Bytes()}, http.StatusOK, &inFlight)
+		latest := read(t, author, path)
+
+		requireVersion := func(got detail, title, body, file, className string, classID uint64) {
+			t.Helper()
+			require.Equal(t, title, got.Title)
+			require.Equal(t, body, got.Content)
+			require.NotNil(t, got.Status)
+			require.Equal(t, domain.NoticeStatusDraft, *got.Status)
+			require.Len(t, got.Attachments, 1)
+			require.Equal(t, file, got.Attachments[0].FileName)
+			require.Equal(t, []string{className}, got.ClassNames)
+			requireTargets(t, got, classID)
+		}
+		requireVersion(latest, newTitle, newBody, newFile, secondName, second)
+		requireVersion(inFlight, oldTitle, oldBody, oldFile, original.Name, first)
 	})
 	t.Run("untargeted draft has an empty array", func(t *testing.T) {
 		got := read(t, author, draft(t))

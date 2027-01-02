@@ -926,6 +926,24 @@ func (s *TeacherPortalService) getVisibleNotice(ctx context.Context, tc *Teacher
 }
 
 func (s *TeacherPortalService) GetNotice(ctx context.Context, tc *TeacherPortalContext, id uint64) (map[string]any, error) {
+	// The editor can resubmit class_ids. Read them from the same revision
+	// as the body, status, displayed classes and attachments.
+	var detail map[string]any
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		reader := *s
+		reader.db = tx
+		reader.notices = s.notices.WithTx(tx)
+		var err error
+		detail, err = reader.noticeDetail(ctx, tc, id)
+		return err
+	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	return detail, nil
+}
+
+func (s *TeacherPortalService) noticeDetail(ctx context.Context, tc *TeacherPortalContext, id uint64) (map[string]any, error) {
 	n, err := s.getVisibleNotice(ctx, tc, id)
 	if err != nil {
 		return nil, err

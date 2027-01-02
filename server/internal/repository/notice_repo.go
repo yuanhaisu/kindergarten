@@ -41,6 +41,13 @@ func (r *NoticeRepo) WithBoundFamily(userID uint64, students []domain.Student) *
 // SubmissionDB exposes the active transaction to the attachment validator.
 func (r *NoticeRepo) SubmissionDB() *gorm.DB { return r.db }
 
+// WithTx keeps the caller's scope and guard while binding reads to tx.
+func (r *NoticeRepo) WithTx(tx *gorm.DB) *NoticeRepo {
+	scoped := *r
+	scoped.db = tx
+	return &scoped
+}
+
 func NewNoticeRepo(db *gorm.DB) *NoticeRepo {
 	return &NoticeRepo{db: db}
 }
