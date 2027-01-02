@@ -3406,6 +3406,7 @@ func readTaskCheckinSnapshotsInTx(
 	}
 	var checkins []domain.TaskCheckIn
 	if err := tx.WithContext(ctx).Model(&domain.TaskCheckIn{}).
+		Select("id", "task_id", "date", "created_at", "updated_at", "version", "response_id", "withdrawn_at").
 		Where("task_id IN ? AND student_id = ?", taskIDs, studentID).
 		Order("date DESC, id DESC, task_id ASC, created_at DESC").
 		Find(&checkins).Error; err != nil {
