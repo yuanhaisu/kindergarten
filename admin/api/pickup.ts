@@ -86,10 +86,12 @@ export function getPickupOverdueCount(params?: { date?: string }) {
   )
 }
 
-// 一键通知滞留儿童家长
-export function notifyPickupOverdue(body: { student_id?: number }) {
-  return useHttp().put<{ notified: number; student_id?: number }>(
-    '/admin/pickup/overdue/notify',
-    body,
-  )
+// 为当日一名滞留儿童的家长写入站内提醒。
+export function notifyPickupOverdue(body: { student_id: number }) {
+  return useHttp().post<{
+    student_id: number
+    notified: boolean
+    sent_count: number
+    notified_at: string
+  }>('/admin/pickup/overdue/notify', body, { noAdminAuthReplay: true })
 }
