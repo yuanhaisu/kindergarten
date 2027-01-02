@@ -221,6 +221,7 @@ func TestNoticeDraft_SharedScheduledPeerEdit(t *testing.T) {
 	detail, err := f.svcT.GetNotice(ctx, f.peerTC, id)
 	require.NoError(t, err)
 	require.NotContains(t, detail, "can_edit")
+	require.Equal(t, []uint64{f.classA}, detail["class_ids"])
 	_, err = f.svcT.UpdateNotice(ctx, f.peerTC, id, TeacherNoticeInput{
 		Title: "shared edit", Content: "revised", ClassIDs: []uint64{f.classA},
 	})

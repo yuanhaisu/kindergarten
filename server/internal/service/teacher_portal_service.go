@@ -926,6 +926,24 @@ func (s *TeacherPortalService) getVisibleNotice(ctx context.Context, tc *Teacher
 }
 
 func (s *TeacherPortalService) GetNotice(ctx context.Context, tc *TeacherPortalContext, id uint64) (map[string]any, error) {
+	// The editor can resubmit class_ids. Read them from the same revision
+	// as the body, status, displayed classes and attachments.
+	var detail map[string]any
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		reader := *s
+		reader.db = tx
+		reader.notices = s.notices.WithTx(tx)
+		var err error
+		detail, err = reader.noticeDetail(ctx, tc, id)
+		return err
+	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	return detail, nil
+}
+
+func (s *TeacherPortalService) noticeDetail(ctx context.Context, tc *TeacherPortalContext, id uint64) (map[string]any, error) {
 	n, err := s.getVisibleNotice(ctx, tc, id)
 	if err != nil {
 		return nil, err
@@ -985,8 +1003,16 @@ func (s *TeacherPortalService) GetNotice(ctx context.Context, tc *TeacherPortalC
 		"scheduled_at": formatOptionalTime(n.ScheduledAt),
 		"published_at": formatOptionalTime(n.PublishedAt), "created_at": n.CreatedAt.UTC().Format(time.RFC3339),
 	}
+	canEdit := checkTeacherNoticeEdit(n, tc.UserID, dedicated) == nil
 	if dedicated {
-		detail["can_edit"] = checkTeacherNoticeEdit(n, tc.UserID, dedicated) == nil
+		detail["can_edit"] = canEdit
+	}
+	if canEdit {
+		classIDs, err := s.notices.ListNoticeEditClassIDs(ctx, tc.KindergartenID, n.ID)
+		if err != nil {
+			return nil, err
+		}
+		detail["class_ids"] = classIDs
 	}
 	return detail, nil
 }
