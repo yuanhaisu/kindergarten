@@ -11,6 +11,35 @@ export function reportTaskRequestFailure(operation, failure) {
     Number.isInteger(failure?.code) ? failure.code : failure instanceof Error ? failure.name : "unknown")
 }
 
+// 明确的范围拒绝与临时网络异常分开处理。INVALID_SCOPE 包括任务编号或园所不符。
+export function isTaskAccessDenied(error) {
+  return [40300, 40400, "INVALID_SCOPE"].includes(error?.code)
+}
+
+export function watchTaskAccess(session, currentId, clearView) {
+  const version = session?.version
+  let active = true
+  const current = () => active && version === session?.version
+  const stop = session?.onTaskInvalidated(id => {
+    if (active && (!id || id === currentId())) {
+      active = false
+      clearView(id)
+    }
+  })
+  return {
+    current,
+    denied(error) {
+      if (!session || !current() || !isTaskAccessDenied(error)) return false
+      session.invalidateTask(currentId())
+      return true
+    },
+    dispose() {
+      active = false
+      stop?.()
+    }
+  }
+}
+
 export const RECORD_TASK_FIXED = Object.freeze({
   recognition_ritual: "sticker",
   allow_public: false,

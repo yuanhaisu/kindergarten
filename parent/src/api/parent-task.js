@@ -2,6 +2,7 @@ import { requestWithAuth } from "@/api/http"
 import { getCurrentStudentId, getSelectionRevision, syncCurrentStudentFromOverview } from "@/utils/currentStudent"
 import { getSessionVersion } from "@/utils/auth"
 import { fetchParentHomeOverview } from "@/api/parent-home"
+import { parentSession } from "@/utils/dedicatedSession.mjs"
 
 export function taskSelectionKey() {
   return [getSessionVersion(), getSelectionRevision(), getCurrentStudentId()].join("/")
@@ -17,6 +18,20 @@ export async function withStudentScope(fetcher, active = () => true) {
   let sid = getCurrentStudentId()
   function check() {
     if (!active() || key !== taskSelectionKey()) throw new Error("任务查看范围已变化")
+  }
+  if (parentSession) {
+    check()
+    // 不进入共享页的缺省选孩、学号加绑或换孩重试路径。不可访问的任务与撤回任务显示一致。
+    if (!sid || !parentSession.consented) throw { code: "INVALID_SCOPE", message: "请先确认孩子" }
+    try {
+      const result = await fetcher(sid)
+      check()
+      return { sid, key, result }
+    } catch (err) {
+      check()
+      if (err?.code === 40300 || err?.code === 40400) throw { code: 40400, message: "任务不可用" }
+      throw err
+    }
   }
   async function refresh() {
     // 仅首次无选择时允许补写。403 时按原孩子复核，撤权交由请求层回首页重选。

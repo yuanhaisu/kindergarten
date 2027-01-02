@@ -19,7 +19,7 @@ function setup(app) {
     request: req => calls.push(req),
     uploadFile: req => { calls.push(req) }
   }
-  const auth = load(app, "utils/auth", { uni, clearCurrentStudentId() {}, clearEntitlementCache() {} },
+  const auth = load(app, "utils/auth", { uni, parentSession: null, teacherSession: null, clearCurrentStudentId() {}, clearEntitlementCache() {} },
     "clearAuth,clearScopedCaches,getToken,getRefreshToken,setToken,setRefreshToken,setUser,getSessionVersion")
   auth.setToken("initial")
   auth.setRefreshToken("first")

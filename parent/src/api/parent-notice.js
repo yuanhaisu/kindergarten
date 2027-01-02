@@ -8,10 +8,11 @@ export function fetchNotices(params = {}) {
   })
 }
 
-export function fetchNoticeDetail(id) {
+export function fetchNoticeDetail(id, { silent = false } = {}) {
   return requestWithAuth({
     url: `/parent/notices/${id}`,
-    method: "GET"
+    method: "GET",
+    silent: silent === true
   })
 }
 

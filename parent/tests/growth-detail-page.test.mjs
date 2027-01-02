@@ -9,6 +9,7 @@ import { renderToString } from "@vue/server-renderer"
 
 import * as time from "../src/utils/time.js"
 import { relationLabel } from "../src/utils/relation.js"
+import { parentPageSession } from "./dedicated-fixture.mjs"
 
 const vueBindings = Object.fromEntries(
   Object.entries(vue).filter(([key]) => /^[A-Za-z_$][\w$]*$/.test(key))
@@ -175,6 +176,7 @@ function createGrowthDetailHarness(t, overrides = {}) {
 
   const detailFor = overrides.detail || baseDetail
   const fetchers = {
+    parentSession: null,
     fetchGrowthDetail: async (id, studentId) => {
       calls.push(["detail", id, studentId])
       detailVersion += 1
@@ -244,6 +246,92 @@ function createGrowthDetailHarness(t, overrides = {}) {
     setStudentId(value) { sid = value }
   }
 }
+
+for (const first of ["load", "show"]) {
+  test("成长详情未开通后重进，首屏两次授权交错只读一组内容 " + first, async t => {
+    const refresh = [deferred(), deferred()]
+    let state = "unpurchased"
+    let started = 0
+    const h = createGrowthDetailHarness(t, {
+      fetchers: {
+        parentSession: parentPageSession(),
+        getModuleAccess: () => ({ state }),
+        loadEntitlements: () => refresh[started++].promise
+      }
+    })
+    h.start()
+    h.show()
+    assert.equal(started, 2)
+    assert.equal(h.calls.length, 0)
+    state = "active"
+    refresh[first === "load" ? 0 : 1].resolve()
+    await flush()
+    refresh[first === "load" ? 1 : 0].resolve()
+    await flush()
+    assert.deepEqual(h.calls.map(([name]) => name), ["detail", "comments"])
+    assert.equal(h.api.hasLoaded.value, true)
+    assert.equal(h.api.loading.value, false)
+  })
+}
+
+test("成长详情未开通恢复时多个显示回调只发一次读取，重新停用后迟到结果不得还原", async t => {
+  const refresh = [deferred(), deferred()]
+  const result = deferred()
+  let state = "unpurchased"
+  let started = 0
+  let reads = 0
+  const h = createGrowthDetailHarness(t, {
+    fetchers: {
+      parentSession: parentPageSession(),
+      getModuleAccess: () => ({ state }),
+      loadEntitlements: () => refresh[started++]?.promise || Promise.resolve(),
+      fetchGrowthDetail: () => { reads++; return result.promise }
+    }
+  })
+  h.start()
+  refresh[0].resolve()
+  await flush()
+  h.show()
+  h.show()
+  state = "active"
+  await flush()
+  refresh[1].resolve()
+  await flush()
+  assert.equal(reads, 1)
+  assert.equal(h.calls.filter(([name]) => name === "comments").length, 1)
+  state = "unpurchased"
+  h.show()
+  await flush()
+  result.resolve({ data: baseDetail })
+  await flush()
+  assert.deepEqual(h.api.detail.value, {})
+  assert.deepEqual(h.api.comments.value, [])
+  assert.equal(h.api.hasLoaded.value, false)
+})
+
+test("专属断网清会话时立即撤下成长预览和评论，不等导航完成，迟到的换签不能恢复旧图", async t => {
+  const parentSession = parentPageSession()
+  const late = deferred()
+  let first = true
+  const h = createGrowthDetailHarness(t, { fetchers: {
+    parentSession, fetchGrowthDetail() {
+      if (!first) return late.promise
+      first = false
+      return { data: baseDetail }
+    }
+  } })
+  await h.load()
+  h.api.openPreview(0)
+  assert.equal(h.api.previewOpen.value, true)
+  const refresh = h.api.onMediaError()
+  parentSession.clear()
+  assert.equal(h.api.previewOpen.value, false)
+  assert.deepEqual(h.api.comments.value, [])
+  late.resolve({ data: baseDetail })
+  await refresh
+  assert.deepEqual(h.api.detail.value, {})
+  assert.doesNotMatch(await h.render(), /mine-1|乐乐|jpg|mp4/)
+})
 
 test("DnaPage 命名底部插槽位于全部默认内容之后，避免 mp-weixin 编译空页", () => {
   const page = descriptor.template.ast.children.find(
@@ -841,4 +929,56 @@ test("TC-NEW-ENT-0030 parent growth detail 四态转换保留 expired 历史并�
   assert.equal(harness.api.detail.value.content, baseDetail.content)
   assert.equal(harness.api.comments.value.length, 1)
   assert.equal(harness.api.canWrite.value, true)
+})
+
+for (const mode of ["active", "expired", "unpurchased", "shared"]) {
+  test(`成长评论仅专属版使用中性缺省署名和头像，保留回复目标与授权边界 ${mode}`, async t => {
+    const list = [{
+      id: 51, user: { nickname: "" }, content: "第一条历史评论", replies: [
+        { id: 52, user: null, content: "第一条历史回复" },
+        { id: 53, user: { nickname: "本园署名" }, content: "有效回复" }
+      ]
+    }]
+    const shared = mode === "shared"
+    const h = createGrowthDetailHarness(t, {
+      fetchers: { parentSession: shared ? null : parentPageSession() },
+      moduleState: shared ? "active" : mode,
+      canWrite: shared || mode === "active",
+      commentPage: () => ({ list, total: 3, root_total: 1, has_more: false })
+    })
+    await h.load()
+    const html = await h.render()
+    if (mode === "unpurchased") {
+      assert.match(html, /成长记录未开通/)
+      assert.doesNotMatch(html, /第一条历史|本园署名|评论者/)
+      return
+    }
+    assert.match(html, /第一条历史回复/)
+    const authors = Array.from(html.matchAll(/class="comment-author"[^>]*>([^<]*)</g), m => m[1])
+    assert.deepEqual(authors, shared ? ["家长", "家长", "本园署名"] : ["评论者", "评论者", "本园署名"])
+    const initials = Array.from(html.matchAll(/class="comment-avatar [^"]*"[^>]*>\s*<text[^>]*>([^<]*)</g), m => m[1])
+    assert.deepEqual(initials, shared ? ["家", "家", "本"] : ["评", "评", "本"])
+    if (!shared && mode === "active") {
+      h.api.startReply(list[0])
+      assert.deepEqual(h.api.replyTo.value, { id: 51, name: "这条评论" })
+    }
+    if (mode === "expired") assert.doesNotMatch(html, /class="reply-btn"/)
+  })
+}
+
+test("专属家长身份失效后拒绝来自旧评论节点的回复与输入", async t => {
+  const session = parentPageSession()
+  const h = createGrowthDetailHarness(t, { fetchers: { parentSession: session } })
+  await h.load()
+  const comment = commentPages[1].list[0]
+  h.api.startReply(comment)
+  h.api.onCommentInput({ detail: { value: "旧评论草稿" } })
+  assert.equal(h.api.commentText.value, "旧评论草稿")
+  assert.match(await h.render(), /回复中 · 乐乐妈妈/)
+  session.clear()
+  h.api.onCommentInput({ detail: { value: "迟到草稿" } })
+  h.api.startReply(comment)
+  assert.equal(h.api.replyTo.value, null)
+  assert.equal(h.api.commentText.value, "")
+  assert.doesNotMatch(await h.render(), /乐乐妈妈|旧评论草稿|comment-sheet|reply-btn/)
 })

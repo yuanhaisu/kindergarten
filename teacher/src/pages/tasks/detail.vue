@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from "vue"
-import { onLoad, onShow, onPullDownRefresh, onShareAppMessage } from "@dcloudio/uni-app"
+import { onLoad, onShow, onUnload, onPullDownRefresh, onShareAppMessage } from "@dcloudio/uni-app"
 import {
   fetchTeacherTaskDetail,
   fetchTeacherTaskCheckinHistory,
@@ -24,6 +24,7 @@ import {
   historyEventLabel,
   isRecordImageMedia,
   isRecordTask,
+  watchTaskAccess,
   isTaskActive,
   recordResponsePayload,
   reportTaskRequestFailure,
@@ -38,6 +39,8 @@ import {
 } from "@/utils/task-share.mjs"
 import designTokens from "../../../../shared-design-tokens/tokens.json"
 import PageShell from "@/components/PageShell.vue"
+import { teacherSession } from "@/utils/dedicatedSession.mjs"
+import { closeTeacherPreview, resolveTeacherPreview } from "@/utils/dedicatedPreview.mjs"
 
 const SHARE_PALETTE = taskSharePalette(designTokens)
 
@@ -92,6 +95,10 @@ const pendingGroups = computed(() => {
 })
 
 const hardError = computed(() => Boolean(loadError.value) && !hasLoaded.value)
+const denied = ref(false)
+const access = watchTaskAccess(teacherSession, () => taskId.value, clearDeniedTask)
+const canUseTask = access.current
+onUnload(access.dispose)
 const isInitialLoading = computed(() => !hasLoaded.value && !hardError.value)
 const isEmpty = computed(() => hasLoaded.value && !loadError.value && allRows.value.length === 0)
 const taskActive = computed(() => isTaskActive(task.value, today.value))
@@ -147,11 +154,12 @@ const unsubmittedCount = computed(() => statCount("unsubmitted_count"))
 const unsubmittedDisplay = computed(() => unsubmittedCount.value === null ? "暂不可用" : `${unsubmittedCount.value} 人`)
 
 async function loadTask() {
+  if (!canUseTask()) return false
   const seq = ++taskSeq
   loading.value = true
   try {
     const res = await fetchTeacherTaskDetail(taskId.value, {}, { silent: true })
-    if (seq !== taskSeq) return
+    if (seq !== taskSeq || !canUseTask()) return false
     const nextTask = res.data?.task || {}
     if (!isRecordTask(nextTask)) {
       legacyBlocked.value = true
@@ -179,7 +187,8 @@ async function loadTask() {
     if (posterChanged || pendingChanged) resetShareState()
     return true
   } catch (e) {
-    if (seq !== taskSeq) return false
+    // 同一页面并发的读取只取最新数据，但同一会话的明确拒绝须立即撤下内容。
+    if (access.denied(e) || seq !== taskSeq || !canUseTask()) return false
     reportTaskRequestFailure("detail", e)
     taskError.value = "任务详情加载失败"
     loadError.value = "任务详情加载失败"
@@ -198,6 +207,7 @@ async function loadClassInfo() {
       fetchTeacherClassInfo({ silent: true }),
       fetchTeacherClassList({ silent: true })
     ])
+    if (!canUseTask()) return
     const info = infoRes.data || {}
     const data = listRes.data || listRes
     const list = Array.isArray(data) ? data : (Array.isArray(data?.list) ? data.list : [])
@@ -217,9 +227,12 @@ async function loadClassInfo() {
 }
 
 async function refreshAll() {
+  if (!canUseTask()) return false
+  if (teacherSession) resetShareState()
   const loaded = await loadTask()
+  if (teacherSession && !loaded) return false
   void loadClassInfo().then(() => {
-    if (!shareLanding.value && task.value.id) return ensureSharePoster()
+    if (canUseTask() && !shareLanding.value && task.value.id) return ensureSharePoster()
     return null
   }).catch((e) => {
     console.warn("[tasks-detail] prepare share poster failed:", e?.message || e)
@@ -283,9 +296,27 @@ function currentSupplementsOf(row) {
   return list.map(visibleRecordResponse).filter(Boolean)
 }
 
-function previewMedia(row) {
-  if (!row.media_url) return
-  uni.previewImage({ urls: [row.media_url] })
+async function previewMedia(row) {
+  if (!canUseTask() || !row.media_url) return
+  if (!teacherSession) return uni.previewImage({ urls: [row.media_url] })
+  const objectId = taskId.value
+  const history = historyOpen.value && historyItems.value.includes(row)
+  const checkinId = historyRow.value?.id
+  const seq = history ? historySeq : taskSeq
+  try {
+    const url = await resolveTeacherPreview(teacherSession, {
+      kind:history ? "history" : "task", objectId, row, checkinId
+    }, () => history
+      ? fetchTeacherTaskCheckinHistory(objectId, checkinId, { page:historyPage.value, page_size:HISTORY_PAGE_SIZE }, { silent:true })
+      : fetchTeacherTaskDetail(objectId, {}, { silent:true }))
+    if (!canUseTask() || seq !== (history ? historySeq : taskSeq) ||
+        history && !historyOpen.value || taskId.value !== objectId) return
+    uni.previewImage({ urls:[url] })
+  } catch (e) {
+    if (!canUseTask()) return
+    if (access.denied(e)) return
+    if (seq === (history ? historySeq : taskSeq)) uni.showToast({ title:"图片暂不可用，请重新打开", icon:"none" })
+  }
 }
 
 function switchTab(next) {
@@ -310,7 +341,7 @@ const closedSuccess = ref("")
 const canGoNextPending = computed(() => closedMode.value === "respond" && !loadError.value && pendingRows.value.length > 0)
 
 function openComposer(row, mode = "respond") {
-  if (responding.value) return
+  if (!canUseTask() || responding.value) return
   composerRow.value = row
   composerMode.value = mode
   selectedSticker.value = ""
@@ -346,12 +377,13 @@ function selectSticker(key) {
 }
 
 function onResponseInput(e) {
+  if (!canUseTask() || !composerOpen.value || !composerRow.value) return
   responseContent.value = e.detail.value
   responseError.value = ""
 }
 
 async function submitResponse() {
-  if (responding.value || !composerRow.value) return
+  if (!canUseTask() || responding.value || !composerRow.value) return
   let payload
   try {
     payload = recordResponsePayload(selectedSticker.value, responseContent.value)
@@ -366,6 +398,7 @@ async function submitResponse() {
     const res = mode === "supplement"
       ? await supplementTeacherResponse(taskId.value, row.id, payload, { silent: true })
       : await respondTeacherTask(taskId.value, row.id, payload, { silent: true })
+    if (!canUseTask()) return
     const responseSnapshot = {
       id: Number(res.data?.id || 0),
       ritual: payload.ritual,
@@ -393,10 +426,13 @@ async function submitResponse() {
       row.response = responseSnapshot
     }
     await refreshAll()
+    if (!canUseTask()) return
     const updated = allRows.value.find((item) => Number(item.id) === Number(row.id))
     if (updated) closedRow.value = updated
   } catch (e) {
-    console.error("[tasks-detail] submit response failed:", e?.message || e)
+    if (!canUseTask()) return
+    if (access.denied(e)) return
+    reportTaskRequestFailure("response", e)
     responseError.value = e?.message || "回应失败，请重试"
   } finally {
     responding.value = false
@@ -412,6 +448,63 @@ const historyLoading = ref(false)
 const historyError = ref("")
 let historySeq = 0
 
+// 微信侧条件分支消失时会保留上一次提交的字段。三个区域都让渲染器
+// 收到空列表，连同旧任务、提交媒体和输入内容一起移除。
+const detailViews = computed(() => {
+  if (shareLanding.value || isInitialLoading.value || denied.value || hardError.value || legacyBlocked.value) return []
+  return [{
+    task: task.value,
+    className: className.value,
+    range: taskRange.value,
+    requirements: requirementsText.value,
+    closedRow: closedRow.value,
+    supplement: closedSupplement.value,
+    pendingGroups: tab.value === "pending" ? pendingGroups.value : [],
+    rows: rows.value
+  }]
+})
+const composerSheets = computed(() => !denied.value && composerOpen.value && composerRow.value ? [{
+  name: composerRow.value.student?.name || "幼儿",
+  content: responseContent.value,
+  error: responseError.value
+}] : [])
+const historySheets = computed(() => !denied.value && historyOpen.value && historyRow.value ? [{
+  name: historyRow.value.student?.name || "幼儿",
+  total: historyTotal.value,
+  items: historyLoading.value || historyError.value ? [] : historyItems.value,
+  error: historyError.value
+}] : [])
+
+function clearDeniedTask(id) {
+  denied.value = true
+  hasLoaded.value = false
+  loadError.value = "任务已删除或无权查看"
+  taskError.value = ""
+  legacyBlocked.value = false
+  className.value = ""
+  classParentCount.value = null
+  task.value = {}
+  stats.value = {}
+  rowsAvailable.value = false
+  allRows.value = []
+  historySeq++
+  historyOpen.value = false
+  historyLoading.value = false
+  historyError.value = ""
+  historyRow.value = null
+  historyItems.value = []
+  historyTotal.value = 0
+  historyPage.value = 1
+  responding.value = false
+  closeComposer()
+  responseContent.value = ""
+  responseError.value = ""
+  selectedSticker.value = ""
+  backToPending()
+  resetShareState()
+  if (id) closeTeacherPreview()
+}
+
 async function loadHistory(page) {
   if (!historyRow.value || page < 1 || page > historyPageCount.value) return
   const seq = ++historySeq
@@ -425,12 +518,12 @@ async function loadHistory(page) {
       { page, page_size: HISTORY_PAGE_SIZE },
       { silent: true }
     )
-    if (seq !== historySeq) return
+    if (seq !== historySeq || !canUseTask()) return
     historyItems.value = Array.isArray(res.data?.items) ? res.data.items : []
     historyTotal.value = Number(res.data?.total || 0)
   } catch (e) {
-    if (seq !== historySeq) return
-    console.error("[tasks-detail] load history failed:", e?.message || e)
+    if (access.denied(e) || seq !== historySeq || !canUseTask()) return
+    reportTaskRequestFailure("history", e)
     historyError.value = e?.message || "历史加载失败"
   } finally {
     if (seq === historySeq) historyLoading.value = false
@@ -438,6 +531,7 @@ async function loadHistory(page) {
 }
 
 function openHistory(row) {
+  if (!canUseTask()) return
   historyRow.value = row
   historyItems.value = []
   historyTotal.value = Number(row.history_total || 0)
@@ -455,7 +549,7 @@ function closeHistory() {
 const historyPageCount = computed(() => Math.max(1, Math.ceil(historyTotal.value / HISTORY_PAGE_SIZE)))
 
 function goEdit() {
-  if (!taskId.value) return
+  if (!canUseTask() || !taskId.value) return
   uni.navigateTo({ url: `/pages/tasks/create?id=${taskId.value}&from=10` })
 }
 
@@ -466,6 +560,7 @@ function goBack() {
 }
 
 function openParentTask() {
+  if (teacherSession) return
   if (shareBusy.value || !taskId.value) return
   let navigation
   try {
@@ -506,13 +601,17 @@ function resetShareState() {
 }
 
 async function ensureSharePoster() {
-  if (!taskId.value || shareLanding.value) throw new Error("当前页面没有可分享的任务")
+  if (!canUseTask() || !taskId.value || shareLanding.value) throw new Error("当前页面没有可分享的任务")
   const signature = shareSignature.value
   if (sharePoster.value && sharePosterSignature.value === signature) return sharePoster.value
   resetShareState()
   const generation = shareGeneration
   sharePosterPendingSignature = signature
+  const requestedId = taskId.value
+  const current = () => canUseTask() && generation === shareGeneration &&
+    (!teacherSession || (signature === shareSignature.value && taskId.value === requestedId))
   const promise = prepareTaskSharePoster({
+    current,
     taskId: taskId.value,
     task: task.value,
     className: className.value,
@@ -522,7 +621,7 @@ async function ensureSharePoster() {
     palette: SHARE_PALETTE,
     fetchShareCard: fetchTaskShareCard
   }).then((poster) => {
-    if (generation !== shareGeneration) throw new Error("分享状态已重置")
+    if (!current()) throw new Error("分享状态已重置")
     sharePoster.value = poster
     sharePosterSignature.value = signature
     uni.showShareMenu?.({ menus: ["shareAppMessage"] })
@@ -538,6 +637,10 @@ async function ensureSharePoster() {
 }
 
 onShareAppMessage(() => {
+  if (teacherSession) return buildTaskSharePayload({
+    taskId:taskId.value,
+    poster:sharePosterSignature.value === shareSignature.value ? sharePoster.value : null
+  })
   const payload = taskId.value > 0
     ? buildTaskSharePayload({
         taskId: taskId.value,
@@ -552,11 +655,12 @@ onShareAppMessage(() => {
   }
 })
 async function shareTaskCard() {
-  if (!taskId.value || shareBusy.value) return
+  if (!canUseTask() || !taskId.value || shareBusy.value) return
   shareBusy.value = true
   uni.showLoading({ title: "生成海报", mask: true })
   try {
     await saveTaskSharePoster({
+      current: canUseTask,
       taskId: taskId.value,
       task: task.value,
       className: className.value,
@@ -566,9 +670,10 @@ async function shareTaskCard() {
       palette: SHARE_PALETTE,
       fetchShareCard: fetchTaskShareCard
     })
-    uni.hideLoading()
+    if (!canUseTask()) return
     uni.showToast({ title: "海报已保存，家长扫码打开家长端", icon: "none" })
   } catch (e) {
+    if (!canUseTask()) return
     console.error("[tasks-detail] share failed:", e?.message || e)
     const message = e?.message || ""
     uni.showToast({
@@ -582,6 +687,10 @@ async function shareTaskCard() {
 }
 
 onLoad((opts) => {
+  if (teacherSession && (opts?.from === "share" || opts?.target_student_id != null || opts?.student_id != null)) {
+    loadError.value = "请重新打开本园的任务分享"
+    return
+  }
   taskId.value = Number(opts?.id || 0)
   fromPage.value = opts?.from || "09"
   shareLandingTargetId.value = Number(opts?.target_student_id || 0)
@@ -599,7 +708,7 @@ onLoad((opts) => {
   refreshAll()
 })
 onShow(() => {
-  if (shareLanding.value) return
+  if (!canUseTask() || shareLanding.value) return
   if (!taskId.value || (!hasLoaded.value && !loadError.value && !legacyBlocked.value)) return
   today.value = shanghaiTodayKey()
   closedRow.value = null
@@ -644,6 +753,11 @@ onPullDownRefresh(refreshAll)
         </view>
       </view>
 
+      <view v-else-if="denied" class="state-panel">
+        <text class="state-title">{{ loadError }}</text>
+        <view class="state-action" @click="goBack">返回任务列表</view>
+      </view>
+
       <view v-else-if="hardError" class="state-panel">
         <text class="state-title">提交记录加载失败</text>
         <text class="state-desc">网络异常，未获取到提交列表</text>
@@ -656,27 +770,27 @@ onPullDownRefresh(refreshAll)
         <view class="state-action" @click="goBack">返回任务列表</view>
       </view>
 
-      <template v-else>
-        <view v-if="task.id" class="hero">
+      <template v-for="(detail, detailIndex) in detailViews" :key="detailIndex">
+        <view v-if="detail.task.id" class="hero">
           <view class="hero-chips">
             <text class="chip" :class="taskActive ? 'chip-live' : 'chip-ended'">{{ taskActive ? "进行中" : "已结束" }}</text>
-            <text class="chip chip-frequency">{{ freqLabel(task.frequency) }}</text>
+            <text class="chip chip-frequency">{{ freqLabel(detail.task.frequency) }}</text>
             <text class="chip">{{ scopeLabel }}</text>
           </view>
-          <text class="hero-title">{{ task.title }}</text>
+          <text class="hero-title">{{ detail.task.title }}</text>
           <view class="hero-meta">
-            <text>{{ className || "本班" }}</text>
+            <text>{{ detail.className || "本班" }}</text>
             <text class="meta-dot">·</text>
-            <text>{{ taskRange }}</text>
+            <text>{{ detail.range }}</text>
           </view>
-          <text v-if="task.description" class="hero-desc">{{ task.description }}</text>
-          <view v-if="task.learning_link" class="hero-learning">
+          <text v-if="detail.task.description" class="hero-desc">{{ detail.task.description }}</text>
+          <view v-if="detail.task.learning_link" class="hero-learning">
             <text class="hero-learning-label">学习关联</text>
-            <text class="hero-learning-text">{{ task.learning_link }}</text>
+            <text class="hero-learning-text">{{ detail.task.learning_link }}</text>
           </view>
-          <view v-if="requirementsText" class="hero-requirements">
+          <view v-if="detail.requirements" class="hero-requirements">
             <text class="hero-learning-label">提交要求</text>
-            <text class="hero-learning-text">{{ requirementsText }}</text>
+            <text class="hero-learning-text">{{ detail.requirements }}</text>
           </view>
         </view>
         <view v-else-if="taskError" class="error-strip" @click="loadTask">任务详情加载失败，点击重试</view>
@@ -700,24 +814,24 @@ onPullDownRefresh(refreshAll)
           </view>
         </view>
 
-        <view v-if="closedRow" class="closed-card" id="closed-card">
+        <view v-if="detail.closedRow" class="closed-card" id="closed-card">
           <text class="closed-success">{{ closedSuccess }}</text>
           <template v-if="closedMode === 'supplement'">
             <text class="closed-copy">家长会在同一条回应下看到这条补充，不会单独收到消息。</text>
             <text class="supplement-badge">补充 +1</text>
             <view class="response-main">
-              <text class="response-sticker">{{ stickerGlyph(closedSupplement?.sticker_key) }}</text>
-              <text class="response-text">{{ stickerLabel(closedSupplement?.sticker_key) }}</text>
+              <text class="response-sticker">{{ stickerGlyph(detail.supplement?.sticker_key) }}</text>
+              <text class="response-text">{{ stickerLabel(detail.supplement?.sticker_key) }}</text>
             </view>
-            <text v-if="closedSupplement?.content" class="response-content">{{ closedSupplement.content }}</text>
+            <text v-if="detail.supplement?.content" class="response-content">{{ detail.supplement.content }}</text>
           </template>
           <template v-else>
             <text class="closed-copy">本条提交已关闭，家长会在家长端看到你的回应。</text>
             <view class="response-main">
-              <text class="response-sticker">{{ stickerGlyph(currentResponseOf(closedRow)?.sticker_key) }}</text>
-              <text class="response-text">{{ stickerLabel(currentResponseOf(closedRow)?.sticker_key) }}</text>
+              <text class="response-sticker">{{ stickerGlyph(currentResponseOf(detail.closedRow)?.sticker_key) }}</text>
+              <text class="response-text">{{ stickerLabel(currentResponseOf(detail.closedRow)?.sticker_key) }}</text>
             </view>
-            <text v-if="currentResponseOf(closedRow)?.content" class="response-content">{{ currentResponseOf(closedRow).content }}</text>
+            <text v-if="currentResponseOf(detail.closedRow)?.content" class="response-content">{{ currentResponseOf(detail.closedRow).content }}</text>
           </template>
           <view v-if="loadError" class="error-strip" @click="retryAll">{{ loadError }} · 回应已保存，点击重试刷新</view>
           <view class="closed-actions">
@@ -762,13 +876,13 @@ onPullDownRefresh(refreshAll)
             <view v-if="withdrawnRows.length" class="text-link" @click="showWithdrawn">查看撤回痕迹</view>
           </view>
 
-          <view v-else-if="rows.length === 0" class="state-panel">
+          <view v-else-if="detail.rows.length === 0" class="state-panel">
             <text class="state-title">当前分组暂无记录</text>
           </view>
 
           <template v-else>
             <view v-if="tab === 'pending'" class="queue-groups">
-              <view v-for="group in pendingGroups" :key="group.key" class="queue-group">
+              <view v-for="group in detail.pendingGroups" :key="group.key" class="queue-group">
                 <view class="group-head">
                   <text class="group-title">{{ group.label }}</text>
                   <text class="group-count">{{ group.rows.length }} 条</text>
@@ -807,7 +921,7 @@ onPullDownRefresh(refreshAll)
             </view>
 
             <view v-else class="checkin-list">
-              <view v-for="row in rows" :key="row.id" class="checkin">
+              <view v-for="row in detail.rows" :key="row.id" class="checkin">
                 <view class="checkin-head">
                   <view class="avatar"><text>{{ initialOf(row.student?.name) }}</text></view>
                   <view class="who">
@@ -868,7 +982,7 @@ onPullDownRefresh(refreshAll)
         </template>
         </template>
 
-        <view v-if="task.id" class="settings">
+        <view v-if="detail.task.id" class="settings">
           <view class="settings-cell" @click="goEdit">
             <text class="settings-label">编辑任务</text>
             <text class="settings-value">{{ structureLocked ? "有提交，结构已锁定" : "查看任务设置" }}</text>
@@ -888,13 +1002,13 @@ onPullDownRefresh(refreshAll)
       </template>
     </view>
 
-    <view v-if="composerOpen" class="sheet-layer">
+    <view v-for="(composer, composerIndex) in composerSheets" :key="composerIndex" class="sheet-layer">
       <view class="sheet-mask" @click="closeComposer" @touchmove.stop.prevent />
       <view class="sheet">
         <view class="sheet-grab" />
         <view class="sheet-head">
           <view>
-            <text class="sheet-title">{{ composerMode === "supplement" ? "补充回应" : `回应${composerRow?.student?.name || "幼儿"}` }}</text>
+            <text class="sheet-title">{{ composerMode === "supplement" ? "补充回应" : `回应${composer.name}` }}</text>
             <text class="sheet-sub">贴纸 + 文字 · 文字最多 100 字</text>
           </view>
           <view class="sheet-close" @click="closeComposer">×</view>
@@ -914,15 +1028,15 @@ onPullDownRefresh(refreshAll)
           </view>
           <textarea
             class="response-input"
-            :value="responseContent"
+            :value="composer.content"
             maxlength="100"
             placeholder="写一句具体的话（选填）"
             @input="onResponseInput"
           />
           <view class="input-meta">
-            <text v-if="responseError" class="form-error">{{ responseError }}</text>
+            <text v-if="composer.error" class="form-error">{{ composer.error }}</text>
             <text v-else class="form-hint">{{ composerMode === "supplement" ? "补充回应不发通知" : "回应后会通知家长" }}</text>
-            <text class="counter">{{ responseContent.length }}/100</text>
+            <text class="counter">{{ composer.content.length }}/100</text>
           </view>
         </view>
         <view class="sheet-footer">
@@ -939,23 +1053,23 @@ onPullDownRefresh(refreshAll)
       </view>
     </view>
 
-    <view v-if="historyOpen" class="sheet-layer">
+    <view v-for="(sheet, sheetIndex) in historySheets" :key="sheetIndex" class="sheet-layer">
       <view class="sheet-mask" @click="closeHistory" @touchmove.stop.prevent />
       <view class="sheet is-history">
         <view class="sheet-grab" />
         <view class="sheet-head">
           <view>
             <text class="sheet-title">版本历史</text>
-            <text class="sheet-sub">{{ historyRow?.student?.name || "幼儿" }} · 共 {{ historyTotal }} 条</text>
+            <text class="sheet-sub">{{ sheet.name }} · 共 {{ sheet.total }} 条</text>
           </view>
           <view class="sheet-close" @click="closeHistory">×</view>
         </view>
         <scroll-view scroll-y class="history-body">
           <view v-if="historyLoading" class="history-state">历史加载中…</view>
-          <view v-else-if="historyError" class="history-state is-error" @click="loadHistory(historyPage)">{{ historyError }}，点击重试</view>
+          <view v-else-if="sheet.error" class="history-state is-error" @click="loadHistory(historyPage)">{{ sheet.error }}，点击重试</view>
           <view v-else-if="historyItems.length === 0" class="history-state">暂无历史</view>
           <template v-else>
-            <view v-for="item in historyItems" :key="item.id" class="history-item">
+            <view v-for="item in sheet.items" :key="item.id" class="history-item">
             <view class="history-head">
               <text class="history-version">版本 {{ item.version }}</text>
               <text class="history-event">{{ historyEventLabel(item.event_type) }}</text>

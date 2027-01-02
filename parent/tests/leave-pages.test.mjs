@@ -185,6 +185,7 @@ function createHarness(t, page, overrides = {}) {
   const handlers = {}
   const uniState = installUni(t, overrides.uni)
   const fetchers = {
+    parentSession: null,
     ensureLogin: async () => { uniState.calls.push(["ensureLogin"]) },
     fetchLeaves: async (params) => {
       uniState.calls.push(["fetchLeaves", params])
@@ -214,6 +215,7 @@ function createHarness(t, page, overrides = {}) {
   const bindings = {
     ...vueBindings,
     onLoad(handler) { handlers.load = handler },
+    onUnload(handler) { handlers.unload = handler },
     onShow(handler) { handlers.show = handler },
     onPullDownRefresh(handler) { handlers.pull = handler },
     ...fetchers
@@ -389,6 +391,37 @@ test("10 缺失或非法 id 显示返回列表动作，不发起无效重试", a
       assert.equal(fetches, 0)
     })
   }
+})
+
+test("专属请假凭证保存先重取签名，下载中身份变化不能写入本地相册", async (t) => {
+  const parentSession = {
+    version: 1,
+    onMediaInvalidated() { return () => {} },
+    checkMedia(version) { if (parentSession.version !== version) throw { code: "SESSION_CHANGED" } }
+  }
+  let fetched = 0
+  const downloads = []
+  const h = createHarness(t, leaveDetailPage, {
+    fetchers: {
+      parentSession,
+      fetchLeaveDetail: async () => {
+        fetched++
+        return { data: makeDetail({ attachments: [{ id: 1, file_type: "image", file_url: "photo-" + fetched }] }) }
+      }
+    },
+    uni: {
+      downloadFile(options) {
+        downloads.push(options.url)
+        parentSession.version++
+        options.success({ statusCode: 200, tempFilePath: "/tmp/old" })
+      }
+    }
+  })
+  await h.load({ id: "101" })
+  h.api.openPreview(0)
+  await h.api.saveCurrentAttachment()
+  assert.deepEqual(downloads, ["photo-2"])
+  assert.equal(h.calls.some(([name]) => name === "saveImageToPhotosAlbum"), false)
 })
 
 test("10 默认态使用真实 attachments 渲染缩略图，点开可预览并保存", async (t) => {

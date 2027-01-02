@@ -3,6 +3,7 @@ import { computed, nextTick, ref } from "vue"
 import { onLoad, onShow, onHide, onUnload } from "@dcloudio/uni-app"
 import { getCurrentStudentId, setCurrentStudentId } from "@/utils/currentStudent"
 import { getToken } from "@/utils/auth"
+import { parentSession } from "@/utils/dedicatedSession.mjs"
 import { parseSceneTaskId } from "@/utils/taskScene"
 import { fetchParentHomeOverview, switchStudent } from "@/api/parent-home"
 import { ensureLogin } from "@/utils/login"
@@ -67,6 +68,7 @@ const retrying = ref(false)
 const loadError = ref("")
 const unbound = ref(false)
 const missing = ref(false)
+const wrongChildLink = ref(false)
 const hadUnreadResponse = ref(false)
 const hadUnreadSupplement = ref(false)
 
@@ -96,16 +98,24 @@ let hidden = false
 let pendingLoad = null
 let resumeMedia = null
 let displayedKey = taskSelectionKey()
+let sessionInvalidated = false
+let stopSessionInvalidation
+
+function clearPendingMedia() {
+  resumeMedia = null
+  if (uploading.value) {
+    uploading.value = false
+    uni.hideLoading()
+  }
+}
 
 function invalidateChildRequests() {
   requestGuard.invalidate()
-  resumeMedia = null
-  if (uploading.value) uni.hideLoading()
-  uploading.value = false
   submitting.value = false
   withdrawing.value = false
   historyLoading.value = false
   withdrawConfirm.value = false
+  clearPendingMedia()
 }
 
 function invalidateReadRequests() {
@@ -160,7 +170,8 @@ const feedbackTitle = computed(() => {
 })
 const canModify = computed(() => Boolean(detail.value.can_modify) && mode.value === "modify")
 const canWithdraw = computed(() => Boolean(detail.value.can_withdraw) && Boolean(currentCheckin.value) && !currentCheckin.value.withdrawn)
-const canSubmit = computed(() => !submitting.value && !uploading.value && !submissionError({
+const needsMediaChoice = computed(() => !mediaChanged.value && !formMediaPreview.value && originalMediaId.value > 0)
+const canSubmit = computed(() => !submitting.value && !uploading.value && !needsMediaChoice.value && !submissionError({
   content: formContent.value,
   mediaFileId: formMediaId.value
 }))
@@ -200,11 +211,13 @@ const viewState = computed(() => taskDetailDisplayState({
 }))
 const errorTitle = computed(() => {
   if (unbound.value) return "未绑定孩子信息"
+  if (wrongChildLink.value) return "请先确认要查看的孩子"
   if (missing.value) return "任务不存在或已撤回"
   return "任务加载失败"
 })
 const errorDesc = computed(() => {
   if (unbound.value) return "绑定孩子后即可查看和提交任务。"
+  if (wrongChildLink.value) return "请在首页选择孩子，再从任务列表打开。"
   if (missing.value) return "这个任务可能已被老师撤回，或链接已失效。"
   return "网络开了小差，请稍后再试。"
 })
@@ -246,6 +259,7 @@ function clearForm() {
 
 function resetForm() {
   applyTaskForm(resolveTaskForm({
+    dedicated: Boolean(config.dedicated),
     form: emptyTaskForm(),
     task: detail.value,
     mode: mode.value,
@@ -262,13 +276,14 @@ async function loadData(id, options = {}) {
   const preserveForm = Boolean(options.preserveForm)
   const seq = ++loadSeq
   const active = () => !hidden && seq === loadSeq
-  const key = getToken() && taskSelectionKey()
   const previousSid = currentSid.value
-  taskId.value = Number(id) || 0
   if (!keepView) loading.value = true
   loadError.value = ""
   missing.value = false
   try {
+    // 微信二次转译前让登录态快照与详情数据处于同一作用域。读取失败也要走 finally。
+    taskId.value = Number(id) || 0
+    const key = getToken() && taskSelectionKey()
     await ensureLogin()
     if (!active()) return
     if (key && key !== taskSelectionKey()) throw new Error("任务查看范围已变化")
@@ -325,6 +340,7 @@ async function loadData(id, options = {}) {
       withdrawConfirm.value = false
     }
     applyTaskForm(resolveTaskForm({
+      dedicated: Boolean(config.dedicated),
       form: readForm(),
       task: taskData,
       mode: submissionMode(taskData, businessDate.value),
@@ -403,8 +419,33 @@ function leaveDetail() {
   switchingChild.value = false
   retrying.value = false
 }
+
+function clearTaskDetail(sid) {
+  currentSid.value = sid
+  detail.value = {}
+  clearForm()
+}
+
+function invalidateDetailSession() {
+  sessionInvalidated = true
+  leaveDetail()
+  pendingLoad = null
+  clearTaskDetail(0)
+  childLabel.value = "当前孩子"
+  businessDate.value = ""
+  history.value = []
+  historyTotal.value = 0
+  historyPage.value = 0
+  historyExpanded.value = false
+  historyError.value = ""
+  hadUnreadResponse.value = false
+  hadUnreadSupplement.value = false
+  invalidateChildRequests()
+}
+
 onHide(leaveDetail)
 onUnload(() => {
+  stopSessionInvalidation?.()
   leaveDetail()
   invalidateChildRequests()
 })
@@ -463,6 +504,9 @@ function startEdit() {
 function cancelEdit() {
   editing.value = false
   resetForm()
+  if (!config.dedicated) return
+  requestGuard.invalidateKinds(["media-picker", "upload"])
+  clearPendingMedia()
 }
 
 async function uploadMedia(path) {
@@ -555,6 +599,12 @@ function removeMedia() {
 }
 
 function previewImage(url) {
+  if (config.dedicated) {
+    if (hidden || !currentSid.value || !detail.value.id || !getToken() || displayedKey !== taskSelectionKey()) return
+    // 重新显示时会更新查看范围，旧点击还必须属于本次加载的图片。
+    if (url !== currentCheckin.value?.media_url && url !== formMediaPreview.value &&
+        !historyRows.value.some(row => row.media_url === url)) return
+  }
   if (url) uni.previewImage({ urls: [url], current: url })
 }
 
@@ -695,8 +745,18 @@ function toggleHistory() {
 }
 
 onLoad((options) => {
-  linkedStudentId.value = Number(options?.student_id || 0)
+  if (config.dedicated) stopSessionInvalidation = parentSession?.onSessionInvalidated(invalidateDetailSession)
   currentSid.value = getCurrentStudentId() || 0
+  // 专属列表附带的孩子编号只用于核对。过期链接不能代选，也不能把当前孩子的另一份任务标为已读。
+  if (config.dedicated && options?.student_id !== undefined &&
+      (!currentSid.value || options.student_id !== String(currentSid.value))) {
+    wrongChildLink.value = true
+    loading.value = false
+    missing.value = true
+    loadError.value = "请先确认要查看的孩子"
+    return
+  }
+  linkedStudentId.value = config.dedicated ? 0 : Number(options?.student_id || 0)
   const id = Number(options?.id || 0) || parseSceneTaskId(options?.scene)
   if (!id) {
     loading.value = false
@@ -708,6 +768,7 @@ onLoad((options) => {
 })
 
 onShow(() => {
+  if (sessionInvalidated) return
   const resume = hidden && pendingLoad
   const changed = hidden && taskId.value && displayedKey !== taskSelectionKey()
   hidden = false
@@ -721,9 +782,7 @@ onShow(() => {
   }
   invalidateChildRequests()
   displayedKey = taskSelectionKey()
-  currentSid.value = getCurrentStudentId() || 0
-  detail.value = {}
-  clearForm()
+  clearTaskDetail(getCurrentStudentId() || 0)
   loadData(taskId.value)
 })
 </script>
@@ -929,7 +988,12 @@ onShow(() => {
               <text class="media-loading-text">上传中…</text>
             </view>
           </view>
-          <view class="media-copy">
+          <view v-if="needsMediaChoice" class="media-copy">
+            <text class="media-title" role="alert">原照片暂时无法显示</text>
+            <text class="media-note">请添加新照片，或移除原照片后再提交</text>
+            <DnaButton type="ghost" size="md" :block="false" :disabled="uploading || submitting" @click="removeMedia">移除原照片</DnaButton>
+          </view>
+          <view v-else class="media-copy">
             <text class="media-title">照片（可选）</text>
             <text class="media-note">最多 1 张</text>
           </view>

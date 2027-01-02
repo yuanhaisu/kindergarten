@@ -12,6 +12,7 @@ import { computed, ref } from "vue"
 import { onLoad } from "@dcloudio/uni-app"
 import { ensureLogin } from "@/utils/login"
 import { clearAuth } from "@/utils/auth"
+import { parentSession } from "@/utils/dedicatedSession.mjs"
 import { fetchSettings, normalizeSettings, updateSettings } from "@/api/parent-settings"
 import { logout } from "@/api/parent-user"
 import DnaPage from "@/dna/DnaPage.vue"
@@ -60,7 +61,8 @@ async function loadData() {
     await ensureLogin()
     const res = await fetchSettings()
     settings.value = normalizeSettings(res?.data)
-    shareChildren.value = Array.isArray(res?.data?.class_share) ? res.data.class_share : []
+    const children = Array.isArray(res?.data?.class_share) ? res.data.class_share : []
+    shareChildren.value = parentSession ? children.filter(child => child.student_id === parentSession.studentId) : children
     loadError.value = ""
     hasLoaded.value = true
   } catch (err) {
@@ -166,7 +168,8 @@ function confirmLogout() {
 
 async function handleLogout() {
   if (loggingOut.value) return
-  if (!(await confirmLogout())) return
+  const version = parentSession?.version
+  if (!(await confirmLogout()) || version !== parentSession?.version) return
 
   loggingOut.value = true
   let synced = true
@@ -177,18 +180,26 @@ async function handleLogout() {
     synced = false
     console.warn("[settings] logout failed:", err?.message || err)
   }
+  if (version !== parentSession?.version) {
+    loggingOut.value = false
+    return
+  }
   clearAuth()
-  uni.reLaunch({
-    url: "/pages/auth/login",
-    complete() {
-      if (!synced) {
-        // 导航会结束当前 toast，等登录页接管后再提示，避免提示被吞掉。
-        setTimeout(() => {
-          uni.showToast({ title: "已清除本地登录，请重新登录", icon: "none" })
-        }, 400)
-      }
-    }
-  })
+  const signedOutVersion = parentSession?.version
+  function notifyIfUnsynced() {
+    if (synced) return
+    // 延后提示，避免导航吞掉 toast。新会话已经开始时不再打扰。
+    setTimeout(() => {
+      if (signedOutVersion !== parentSession?.version) return
+      uni.showToast({ title: "已清除本地登录，请重新登录", icon: "none" })
+    }, 400)
+  }
+  if (parentSession) {
+    parentSession.redirectToAuth(uni)
+    notifyIfUnsynced()
+  } else {
+    uni.reLaunch({ url: "/pages/auth/login", complete: notifyIfUnsynced })
+  }
 }
 
 const disclosure = ref("")

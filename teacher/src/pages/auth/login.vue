@@ -1,8 +1,13 @@
 <script setup>
 import { computed, ref } from "vue"
-import { onLoad } from "@dcloudio/uni-app"
-import { bindPhoneLogin, hasTeacherRole, toLoginError, UNBOUND_LOGIN_ERROR } from "@/utils/login"
+import { onLoad, onUnload } from "@dcloudio/uni-app"
+import { bindPhoneLogin, hasTeacherRole, getLoginConflict, silentLogin, toLoginError, UNBOUND_LOGIN_ERROR, watchInviteRecovery } from "@/utils/login"
 import { getUser } from "@/utils/auth"
+import { getConsentStatus } from "@/api/consent"
+import { bindInvite, fetchParentTarget } from "@/api/auth"
+import { teacherSession } from "@/utils/dedicatedSession.mjs"
+import { school } from "@/utils/dedicatedBrand.mjs"
+import { createTeacherGate, parentNavigation } from "@/utils/dedicatedGate.mjs"
 import config from "@/config/env"
 import BrandBlock from "@/components/BrandBlock.vue"
 
@@ -15,13 +20,108 @@ const submitting = ref(false)
 const agreed = ref(false)
 // 内联错误态 { title, detail }；null 表示无错误
 const loginError = ref(null)
+const gate = teacherSession && createTeacherGate(teacherSession, { silentLogin, getConsentStatus, bindInvite })
+const stage = ref("login")
+let disposed = false
+let sharedAttempt = 0
+const unwatchInvite = !teacherSession && watchInviteRecovery(conflict => {
+  sharedAttempt++
+  submitting.value = false
+  agreed.value = false
+  if (conflict) return showFailure(conflict)
+  stage.value = "login"
+  loginError.value = null
+})
+onUnload(() => {
+  disposed = true
+  if (unwatchInvite) unwatchInvite()
+  gate?.dispose()
+})
 
 // 一颗按钮承载三态文案：空闲 / 登录中 / 失败后重试
 const buttonLabel = computed(() => {
+  if (stage.value === "relay") return submitting.value ? "正在核对入口…" : "打开本园家长端"
+  if (stage.value === "invalid") return "返回本园登录"
+  if (stage.value === "timeout") return "重试本次绑定"
+  if (stage.value === "policy") return submitting.value ? "正在重新核对…" : "重新核对本园身份"
   if (submitting.value) return "登录中..."
   if (loginError.value) return "重新登录"
   return "微信授权登录"
 })
+
+const hints = {
+  invalid: { title:"入口无效", detail:"请重新打开本园的邀请或分享链接" },
+  invite: UNBOUND_LOGIN_ERROR,
+  timeout: { title:"绑定结果待确认", detail:"可使用刚才的邀请重新核对" },
+  policy: { title:"协议版本已更新", detail:"请重新核对本园身份，再阅读并确认新版协议" }
+}
+
+function showFailure(error) {
+  if (disposed || error?.code === "SESSION_CHANGED") return
+  if (teacherSession && error?.code === 40300) {
+    stage.value = "blocked"
+    loginError.value = {
+      title: "本园老师端暂不可用",
+      detail: "请更新小程序后从本园入口重新打开。如仍无法登录，请联系园方管理员。"
+    }
+    return
+  }
+  if (error?.code === 40900) stage.value = "conflict"
+  else if (error?.code === "INVALID_APP") stage.value = "wrongApp"
+  else stage.value = "login"
+  loginError.value = toLoginError(teacherSession ? { code:error?.code } : error)
+}
+
+async function openSchool() {
+  submitting.value = true
+  loginError.value = null
+  try {
+    let result
+    if (stage.value === "timeout") result = await gate.retry()
+    else if (stage.value === "policy") result = await gate.recheckPolicy()
+    else result = await gate.open()
+    if (disposed) return
+    stage.value = result.stage
+    if (result.stage === "policy") agreed.value = false
+    if (result.stage === "ready" || result.stage === "consent") {
+      const version = teacherSession.version
+      const failed = () => {
+        if (disposed || teacherSession.version !== version) return
+        stage.value = "login"
+        loginError.value = { title:"页面未打开", detail:"请重新登录后继续" }
+      }
+      try {
+        uni.reLaunch({ url:result.url || "/pages/auth/consent", fail:failed })?.catch?.(failed)
+      } catch {
+        failed()
+      }
+      return
+    }
+    loginError.value = hints[result.stage] || null
+  } catch (err) {
+    showFailure(err)
+  } finally {
+    submitting.value = false
+  }
+}
+
+async function openParent() {
+  const version = teacherSession.version
+  submitting.value = true
+  loginError.value = null
+  try {
+    const target = await parentNavigation(teacherSession, fetchParentTarget)
+    if (disposed || teacherSession.version !== version) return
+    await new Promise((resolve,reject) => {
+      wx.navigateToMiniProgram({ ...target, success:resolve, fail:reject })?.then?.(resolve,reject)
+    })
+  } catch {
+    if (disposed || teacherSession.version !== version) return
+    loginError.value = { title:"本园家长端暂不可用", detail:"请稍后重试或联系园方管理员" }
+  } finally {
+    submitting.value = false
+  }
+}
 
 function toggleAgreed() {
   if (submitting.value) return
@@ -41,17 +141,29 @@ function copyPolicy(type) {
 
 async function handleWxLogin() {
   if (submitting.value) return
+  if (["conflict","wrongApp","blocked","invite"].includes(stage.value)) return
+  if (stage.value === "relay") return openParent()
+  if (stage.value === "invalid") {
+    teacherSession.clear()
+    stage.value = "login"
+    loginError.value = null
+    return
+  }
+  if (stage.value === "timeout" || stage.value === "policy") return openSchool()
   if (!agreed.value) {
     uni.showToast({ title: "请先阅读并同意用户协议和隐私政策", icon: "none" })
     return
   }
 
+  if (teacherSession) return openSchool()
+  const attempt = ++sharedAttempt
   // 重试前先清掉上一轮错误条，避免「登录中」与旧错误同屏
   loginError.value = null
   submitting.value = true
 
   try {
     const data = await bindPhoneLogin()
+    if (disposed || sharedAttempt !== attempt) return
     // #168：登录只拿到待绑定 token；没有邀请码就没有教师角色，不能进工作台。
     if (!hasTeacherRole(data?.user)) {
       loginError.value = UNBOUND_LOGIN_ERROR
@@ -67,13 +179,20 @@ async function handleWxLogin() {
   } catch (err) {
     // 不再用 toast —— 1.5 秒就消失，失败原因读不到。
     // 改渲染成卡片内常驻错误条，按钮切「重新登录」。
-    loginError.value = toLoginError(err)
+    if (sharedAttempt === attempt) showFailure(err)
   } finally {
-    submitting.value = false
+    if (sharedAttempt === attempt) submitting.value = false
   }
 }
 
 onLoad(() => {
+  if (teacherSession) {
+    if (teacherSession.takeAutomatic() || teacherSession.token || teacherSession.entry.taskId ||
+        teacherSession.entry.invalid) return openSchool()
+    return
+  }
+  const conflict = getLoginConflict()
+  if (conflict) return showFailure(conflict)
   // 已绑定才直接进工作台；待绑定 token 要留在登录页完成邀请码绑定（#168）。
   if (hasTeacherRole(getUser())) {
     uni.reLaunch({ url: "/pages/index/index" })
@@ -86,10 +205,15 @@ onLoad(() => {
     <!-- 品牌区两端共用（BrandBlock），柔光只在本页作为背景装饰 -->
     <view class="hero">
       <view class="hero-halo" />
-      <view class="hero-brand"><BrandBlock /></view>
+      <view v-if="school" class="hero-brand school-brand">
+        <image class="school-logo" :src="school.logo" :style="{ borderColor: school.color }" mode="aspectFit" />
+        <text class="school-name">{{ school.name }}</text>
+      </view>
+      <view v-else class="hero-brand"><BrandBlock /></view>
     </view>
 
     <view class="login-card">
+      <text v-if="stage === 'relay'" class="relay-copy">老师分享了亲子任务。请在本园家长端确认身份后查看。</text>
       <!-- 失败态：卡片内常驻错误条，文案按 toLoginError 的分支切换 -->
       <view v-if="loginError" class="error-strip" role="alert">
         <text class="error-title">{{ loginError.title }}</text>
@@ -97,6 +221,7 @@ onLoad(() => {
       </view>
 
       <button
+        v-if="!['conflict','wrongApp','blocked','invite','ready','consent'].includes(stage)"
         class="login-btn"
         :class="{ 'is-loading': submitting }"
         :disabled="submitting"
@@ -109,7 +234,7 @@ onLoad(() => {
 
       <!-- 主动勾选：整行可点（88rpx 命中区）。老师端不支持 web-view，
            协议名点击后复制官网链接到浏览器打开。 -->
-      <view class="agree-row" :class="{ 'is-loading': submitting }" @click="toggleAgreed">
+      <view v-if="stage === 'login'" class="agree-row" :class="{ 'is-loading': submitting }" @click="toggleAgreed">
         <view class="agree-box" :class="{ 'is-checked': agreed }">
           <text class="agree-check">{{ ICON_CHECK }}</text>
         </view>
@@ -122,11 +247,41 @@ onLoad(() => {
       </view>
     </view>
 
-    <text class="footnote">仅对幼儿园老师开放，需园方统一开通账号</text>
+    <text v-if="stage !== 'relay' && stage !== 'invalid'" class="footnote">仅对幼儿园老师开放，需园方统一开通账号</text>
   </view>
 </template>
 
 <style scoped lang="scss">
+.school-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: $spacing-md;
+}
+
+.school-logo {
+  width: 160rpx;
+  height: 160rpx;
+  border: 4rpx solid;
+  border-radius: $border-radius-full;
+  background: $color-bg-card;
+}
+
+.school-name {
+  max-width: 100%;
+  font-size: $typography-font-size-3xl;
+  font-weight: $typography-font-weight-bold;
+  color: $color-text-primary;
+  text-align: center;
+  word-break: break-all;
+}
+
+.relay-copy {
+  font-size: $typography-font-size-md;
+  line-height: 1.6;
+  color: $color-text-body;
+}
+
 .page {
   box-sizing: border-box;
   display: flex;

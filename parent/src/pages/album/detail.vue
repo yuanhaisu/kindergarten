@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from "vue"
-import { onLoad, onShow } from "@dcloudio/uni-app"
+import { onLoad, onShow, onUnload } from "@dcloudio/uni-app"
 import { ensureLogin } from "@/utils/login"
 import { fetchParentClassAlbum } from "@/api/parent-class-album"
 import { fetchStudents } from "@/api/parent-student"
@@ -8,6 +8,7 @@ import { getCurrentStudentId } from "@/utils/currentStudent"
 import { parseRequestedStudentId, resolveMediaStudentId } from "@/utils/mediaStudent.mjs"
 import { formatDateLabel } from "@/utils/time"
 import { createMediaErrorHandler } from "@/utils/mediaRefresh"
+import { parentSession } from "@/utils/dedicatedSession.mjs"
 import DnaPage from "@/dna/DnaPage.vue"
 import DnaButton from "@/dna/DnaButton.vue"
 import DnaStateBlock from "@/dna/DnaStateBlock.vue"
@@ -19,6 +20,8 @@ const ICON = {
 }
 
 const albumId = ref(0)
+const albumOnly = !!parentSession?.albumReadOnly
+const pageVersion = parentSession?.version
 const requestedStudentId = ref(null)
 const currentStudentId = ref(null)
 const scope = ref("mine")
@@ -51,6 +54,7 @@ const onMediaError = createMediaErrorHandler(async (photo) => {
 })
 
 async function loadData() {
+  if (pageVersion !== parentSession?.version) return
   const seq = ++loadSeq
   loading.value = true
   loadError.value = ""
@@ -64,10 +68,11 @@ async function loadData() {
   }
   try {
     await ensureLogin()
+    if (seq !== loadSeq) return
     const studentsRes = await fetchStudents()
     if (seq !== loadSeq) return
     students.value = Array.isArray(studentsRes.data?.list) ? studentsRes.data.list : []
-    const resolved = resolveMediaStudentId(requestedStudentId.value, students.value, getCurrentStudentId())
+    const resolved = resolveMediaStudentId(requestedStudentId.value, students.value, getCurrentStudentId(), parentSession)
     if (resolved.error) childError.value = resolved.error
     const activeId = resolved.id
     if (!activeId) {
@@ -105,6 +110,13 @@ async function handleRetry() {
 }
 
 function chooseChild() {
+  if (albumOnly) {
+    if (pageVersion !== parentSession.version) return
+    parentSession.forgetStudent()
+    parentSession.beginEntry({})
+    parentSession.redirectToAuth(uni)
+    return
+  }
   uni.switchTab({ url: "/pages/profile/index" })
 }
 
@@ -133,6 +145,13 @@ async function refreshPhotoSignature(photo) {
     return photos.value[index]
   } catch (err) {
     if (seq !== loadSeq) return
+    if (parentSession) {
+      // 无法重新确认访问权（含整册撤回）时，不能继续展示上次签发的缩略图。
+      closePreview()
+      album.value = null
+      loadError.value = "暂时无法确认照片查看权限，请重试"
+      return
+    }
     console.warn("[class-album-detail] signature refresh failed:", err?.message || err)
     mediaError.value = "图片暂时无法加载，请重试"
   } finally {
@@ -146,7 +165,7 @@ function goBack() {
     uni.navigateBack()
     return
   }
-  uni.reLaunch({ url: "/pages/album/index" })
+  uni.reLaunch({ url: parentSession?.albumEntry || "/pages/album/index" })
 }
 
 function openPreview(index) {
@@ -238,6 +257,7 @@ function saveToAlbum(filePath) {
 }
 
 function reportPhotoSave(photo) {
+  if (parentSession) return
   if (typeof uni.reportAnalytics !== "function") return
   try {
     uni.reportAnalytics("album_photo_save", {
@@ -251,6 +271,7 @@ function reportPhotoSave(photo) {
 }
 
 async function saveCurrent() {
+  const version = parentSession?.version
   const photo = currentPhoto.value
   if (!photo || refreshing.value || saving.value || mediaError.value) return
   saving.value = true
@@ -261,18 +282,22 @@ async function saveCurrent() {
       promptOpenSetting()
       return
     }
+    parentSession?.checkMedia(version)
     const fresh = await refreshPhotoSignature(photo)
     if (!fresh || !preview.value.open) {
       uni.hideLoading()
       return
     }
+    parentSession?.checkMedia(version)
     const filePath = await downloadImage(fresh.file_url || fresh.thumb_url)
+    parentSession?.checkMedia(version)
     await saveToAlbum(filePath)
     uni.hideLoading()
     uni.showToast({ title: "已保存到相册", icon: "success" })
     reportPhotoSave(photo)
   } catch (err) {
     uni.hideLoading()
+    if (err?.code === "SESSION_CHANGED") return
     if (err?.code === "auth") promptOpenSetting()
     else if (err?.code === "cancel") uni.showToast({ title: "已取消保存", icon: "none" })
     else if (err?.code === "download") uni.showToast({ title: "下载失败，请检查网络", icon: "none" })
@@ -290,11 +315,20 @@ onShow(() => {
   hasLoaded.value = false
   loadData()
 })
+const stopMedia = parentSession?.onMediaInvalidated(() => {
+  loadSeq++
+  closePreview()
+  album.value = null
+  students.value = []
+  currentStudentId.value = null
+  albumId.value = 0
+})
+onUnload(() => stopMedia?.())
 
 onLoad((query) => {
   albumId.value = Number(query?.id) || 0
   requestedStudentId.value = parseRequestedStudentId(query?.student_id)
-  scope.value = query?.scope === "all" ? "all" : "mine"
+  scope.value = !albumOnly && query?.scope === "all" ? "all" : "mine"
   if (requestedStudentId.value === -1) {
     hasLoaded.value = true
     loading.value = false
@@ -307,6 +341,7 @@ onLoad((query) => {
 
 <template>
   <DnaPage max-width="430px" bottom-space="0rpx" flush-top>
+    <text v-if="albumOnly" class="page-note">班级相册 · 只读</text>
     <view v-if="loading && !hasLoaded" class="page-skeleton" aria-label="正在加载相册详情">
       <view class="sk sk-title" />
       <view class="sk sk-meta" />
@@ -351,7 +386,7 @@ onLoad((query) => {
           <image class="photo-image" :src="photo.thumb_url || photo.file_url" mode="aspectFill" @error="onMediaError(photo)" />
         </button>
       </view>
-      <text class="page-note">点开照片可保存原图</text>
+      <text class="page-note">{{ albumOnly ? "可逐张保存原图，已保存的副本无法远程收回" : "点开照片可保存原图" }}</text>
     </view>
 
     <view v-if="preview.open" class="viewer" @touchmove.stop.prevent>

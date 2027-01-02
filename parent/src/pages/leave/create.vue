@@ -6,8 +6,10 @@
  * （三处红字 + 底栏「还需填写」），不发请求也不弹 toast。
  * 请假类型不作为阻断项：后端 leave_type 缺省落 other。
  */
-import { computed, ref } from "vue"
-import { onLoad } from "@dcloudio/uni-app"
+import { computed, readonly, ref } from "vue"
+import { onLoad, onUnload } from "@dcloudio/uni-app"
+import { parentSession } from "@/utils/dedicatedSession.mjs"
+import { bindParentDraft } from "@/utils/dedicatedDraft.mjs"
 import { ensureLogin } from "@/utils/login"
 import { fetchParentHomeOverview } from "@/api/parent-home"
 import { getCurrentStudentId, syncCurrentStudentFromOverview } from "@/utils/currentStudent"
@@ -42,7 +44,7 @@ const todayStr = todayKey()
 const loading = ref(true)
 const loadError = ref("")
 const child = ref({ id: 0, name: "", class_name: "" })
-const form = ref({
+const emptyForm = () => ({
   student_id: 0,
   leave_type: "",
   reason: "",
@@ -50,6 +52,7 @@ const form = ref({
   end_date: "",
   emergency_contact: { name: "", phone: "" }
 })
+const form = ref(emptyForm())
 const optionalOpen = ref(false)
 const photos = ref([])
 const attempted = ref(false)
@@ -58,6 +61,32 @@ const submitted = ref(false)
 const submitFailed = ref(false)
 
 let photoSeq = 0
+let uploadKey = null
+let pendingPicker = null
+function finishUpload(key) {
+  if (!key || (parentSession && uploadKey !== key)) return
+  uploadKey = null
+  uni.hideLoading()
+}
+
+// 专属页自行承接错误，避免旧请求在下一页弹出全局提示。
+const draftFeedback = parentSession ? { silent: true } : undefined
+const draftClosed = ref(false)
+const draftActive = bindParentDraft(parentSession, onUnload, () => {
+  draftClosed.value = true
+  pendingPicker = null
+  sheetOpen.value = false
+  sheetPending.value = ""
+  submitFailed.value = false
+  submitting.value = false
+  photos.value = []
+  child.value = { id: 0, name: "", class_name: "" }
+  // 旧原生输入可能在页面撤下后才更新 v-model，空表单不再接收更新。
+  form.value = readonly(emptyForm())
+  loading.value = false
+  loadError.value = "当前身份或孩子已变更"
+  finishUpload(uploadKey)
+})
 
 const missing = computed(() => {
   const list = []
@@ -159,7 +188,7 @@ const calendarCells = computed(() => {
 })
 
 function selectType(key) {
-  if (submitting.value || loading.value) return
+  if (draftClosed.value || submitting.value || loading.value) return
   form.value.leave_type = key
 }
 
@@ -182,6 +211,7 @@ function closeSheet() {
 }
 
 function moveMonth(delta) {
+  if (draftClosed.value) return
   if (delta < 0 && prevMonthDisabled.value) return
   const next = new Date(sheetYear.value, sheetMonth.value + delta, 1)
   sheetYear.value = next.getFullYear()
@@ -190,12 +220,12 @@ function moveMonth(delta) {
 }
 
 function pickDate(cell) {
-  if (!cell || cell.blank || cell.disabled) return
+  if (draftClosed.value || !cell || cell.blank || cell.disabled) return
   sheetPending.value = cell.dateStr
 }
 
 function confirmSheet() {
-  if (sheetConfirmDisabled.value) return
+  if (draftClosed.value || sheetConfirmDisabled.value) return
   const picked = sheetPending.value
   if (sheetField.value === "start") {
     form.value.start_date = picked
@@ -211,14 +241,16 @@ function confirmSheet() {
 
 // ---- 孩子信息 -------------------------------------------------
 async function loadChild() {
+  if (draftClosed.value) return
   loading.value = true
   loadError.value = ""
   try {
     await ensureLogin()
-    const res = await fetchParentHomeOverview(getCurrentStudentId() || undefined)
-    syncCurrentStudentFromOverview(res.data)
+    if (!draftActive()) throw new Error("当前身份或孩子已变更")
+    const res = await fetchParentHomeOverview(getCurrentStudentId() || undefined, draftFeedback)
     const stu = res.data?.current_student
-    if (!stu?.id) throw new Error("未获取到孩子信息")
+    if (!stu?.id || !draftActive(stu.id)) throw new Error("未获取到孩子信息")
+    syncCurrentStudentFromOverview(res.data)
     child.value = {
       id: stu.id,
       name: stu.name || "",
@@ -226,6 +258,7 @@ async function loadChild() {
     }
     form.value.student_id = stu.id
   } catch (err) {
+    if (draftClosed.value) return
     console.warn("[leave-create] load child failed:", err?.message || err)
     loadError.value = "孩子信息加载失败"
   } finally {
@@ -272,9 +305,11 @@ function photoName(file, index) {
 }
 
 async function runUpload(key) {
+  if (!draftActive(form.value.student_id)) return
   const photo = photos.value.find(p => p.key === key)
   if (!photo || !photo.localPath) return
   photos.value = photos.value.map(p => (p.key === key ? { ...p, status: "uploading" } : p))
+  uploadKey = key
   uni.showLoading({ title: "上传中", mask: true })
   try {
     // 上传走 http.js：401 会静默续期并重放一次，不再手工拼 Authorization / 解包络。
@@ -284,6 +319,7 @@ async function runUpload(key) {
       formData: { biz_type: "leave" },
       silent: true
     })
+    if (!draftActive(form.value.student_id)) return
     const data = res.data || {}
     if (!data.file_url) {
       photos.value = photos.value.map(p => (p.key === key ? { ...p, status: "failed" } : p))
@@ -303,25 +339,37 @@ async function runUpload(key) {
     )
     uni.showToast({ title: "照片已上传", icon: "success" })
   } catch (err) {
+    if (!draftActive(form.value.student_id)) return
     photos.value = photos.value.map(p => (p.key === key ? { ...p, status: "failed" } : p))
     // 服务端包络的 message 更具体；网络/本地失败沿用页面原文案。
     const message = typeof err?.code === "number" && err.code !== 0 && err.message ? err.message : "照片上传失败"
     uni.showToast({ title: message, icon: "none" })
   } finally {
-    uni.hideLoading()
+    finishUpload(key)
   }
 }
 
 function addPhotos() {
+  if (!draftActive(form.value.student_id)) return
   if (submitting.value || loading.value || photos.value.length >= MAX_PHOTOS) return
-  uni.chooseImage({
+  if (parentSession && (pendingPicker || submitted.value || uploadKey)) return
+  // 原生选择器可能先触发 onShow 再返回选图结果。仅允许本次选择结束等待。
+  const finishPicker = () => {
+    if (!parentSession) return true
+    if (pendingPicker !== finishPicker || !draftActive(form.value.student_id)) return false
+    pendingPicker = null
+    return true
+  }
+  if (parentSession) pendingPicker = finishPicker
+  const options = {
     count: MAX_PHOTOS - photos.value.length,
     sizeType: ["compressed"],
     sourceType: ["album", "camera"],
     success: async res => {
+      if (!finishPicker()) return
       const files = res.tempFiles || []
       for (let i = 0; i < files.length; i += 1) {
-        if (photos.value.length >= MAX_PHOTOS) break
+        if (!draftActive(form.value.student_id) || photos.value.length >= MAX_PHOTOS) break
         const file = files[i]
         const path = file?.path || res.tempFilePaths?.[i] || ""
         if (!path) continue
@@ -344,11 +392,19 @@ function addPhotos() {
       }
     },
     fail: err => {
+      if (!finishPicker()) return
       // 用户主动取消不提示。
       if (String(err?.errMsg || "").includes("cancel")) return
+      if (parentSession) console.warn("[leave-create] chooseImage failed")
       uni.showToast({ title: "选择照片失败", icon: "none" })
     }
-  })
+  }
+  try {
+    uni.chooseImage(options)
+  } catch (err) {
+    if (!parentSession) throw err
+    options.fail(err)
+  }
 }
 
 function removePhoto(key) {
@@ -357,7 +413,7 @@ function removePhoto(key) {
 }
 
 function retryPhoto(key) {
-  if (submitting.value) return
+  if (submitting.value || pendingPicker || (parentSession && (uploadKey || submitted.value))) return
   const photo = photos.value.find(p => p.key === key)
   // 上传中的照片不重复发起；只有失败的才允许重试。
   if (!photo || photo.status !== "failed") return
@@ -388,6 +444,7 @@ function backToList() {
 }
 
 async function handleSubmit(isRetry = false) {
+  if (!draftActive(form.value.student_id) || pendingPicker || (parentSession && uploadKey)) return
   attempted.value = true
   if (loading.value || loadError.value || submitting.value || submitted.value) return
   // 校验失败只留在页面上：不发请求、不弹 toast（设计稿「点击不提交」）。
@@ -425,15 +482,17 @@ async function handleSubmit(isRetry = false) {
       phone: form.value.emergency_contact.phone.trim()
     }
     if (contact.name || contact.phone) payload.emergency_contact = contact
-    await createLeave(payload)
+    await createLeave(payload, draftFeedback)
+    if (!draftActive(payload.student_id)) return
     // 成功后到自动返回之间仍有 800ms，锁住按钮避免重复提交。
     submitted.value = true
     uni.showToast({ title: isRetry ? "已重新提交" : "提交成功", icon: "success" })
     setTimeout(() => {
       // 成功后用列表替换创建页：无论从列表还是已取消详情进入，都回到请假记录。
-      backToList()
+      if (draftActive(payload.student_id)) backToList()
     }, 800)
   } catch (err) {
+    if (!draftActive(form.value.student_id)) return
     console.warn("[leave-create] submit failed:", err?.message || err)
     // 表单内容不丢，底栏上方挂常驻失败条 + 重试。
     submitFailed.value = true
@@ -498,9 +557,9 @@ onLoad(options => {
       v-else-if="loadError"
       state="error"
       :title="loadError"
-      description="请检查网络后重试，或返回重新进入"
-      action-text="重试"
-      @action="loadChild"
+      :description="draftClosed ? '请返回列表重新填写' : '请检查网络后重试，或返回重新进入'"
+      :action-text="draftClosed ? '返回列表' : '重试'"
+      @action="draftClosed ? backToList() : loadChild()"
     />
 
     <template v-else>
@@ -699,7 +758,7 @@ onLoad(options => {
     </template>
 
     <template #bottom>
-      <view class="submit-dock">
+      <view v-if="!draftClosed" class="submit-dock">
         <view v-if="submitFailed" class="failure-bar" @click="retrySubmit">
           <image class="failure-icon" src="/static/icons/dna/icon-error.svg" mode="aspectFit" />
           <text class="failure-text">提交失败，请重试</text>

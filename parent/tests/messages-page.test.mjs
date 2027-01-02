@@ -102,6 +102,7 @@ function createHarness(t, overrides = {}) {
   })
 
   const fetchers = {
+    parentSession: null,
     ensureLogin: async () => { calls.push(["ensureLogin"]) },
     getToken: () => "token",
     rememberPendingRoute: (path) => calls.push(["rememberPendingRoute", path]),
@@ -170,6 +171,24 @@ function createHarness(t, overrides = {}) {
     currentSid: () => currentSid
   }
 }
+
+test("专属收件箱不从链接选孩，切换时整页重新加载且不预先写入新孩子", async t => {
+  const changes = []
+  let current
+  const h = createHarness(t, { initialSid: 7, fetchers: {
+    parentSession: { studentId: 7 },
+    switchSchoolStudent: async (id, url, active) => { current = active; changes.push([id, url]) }
+  } })
+  await h.load({ student_id: "8" })
+  assert.equal(h.api.currentStudentId.value, 7)
+  assert.ok(h.calls.some(([method, params]) => method === "fetchMessages" && params.student_id === 7))
+  await h.api.handleSwitchStudent({ id: 8 })
+  assert.deepEqual(changes, [[8, "/pages/messages/index"]])
+  assert.ok(current())
+  h.hide()
+  assert.equal(current(), false)
+  assert.equal(h.calls.some(([method, id]) => method === "setCurrentStudentId" && id === 8), false)
+})
 
 test("default：列表与未读请求都带当前孩子，unknown 不渲染", async (t) => {
   const harness = createHarness(t, {
@@ -1116,6 +1135,127 @@ test("filter 与全部已读：筛选只影响展示，写操作仍带当前孩�
     name === "markAllMessagesRead" && params.student_id === 7 && body.scope === "all"
   ))
 })
+
+function createColdInbox(t, { students = STUDENTS, fetchers } = {}) {
+  let session = null
+  let login = deferred()
+  const h = createHarness(t, { initialSid: null, students, fetchers: {
+    getToken: () => session?.token || "",
+    ensureLogin: async () => session?.token ? true : login.promise,
+    ...fetchers
+  } })
+  return {
+    ...h,
+    finishLogin(currentToken = "first") {
+      session = { token: currentToken }
+      h.changeSession()
+      login.resolve({ token: "first" })
+    },
+    failLogin() {
+      session = null
+      login.reject(new Error("offline"))
+      login = deferred()
+    }
+  }
+}
+
+test("冷启动静默登录后明确目标不在名单，返回仍须重验该孩子且不能代选唯一同胞", async t => {
+  const students = [STUDENTS[0]]
+  const h = createColdInbox(t, { students })
+  await h.load({ student_id: "8" })
+  h.finishLogin()
+  await flush()
+  assert.match(await h.render(), /无权查看该孩子的消息/)
+  h.hide()
+  await h.show()
+  assert.equal(h.calls.filter(([name]) => name === "fetchStudents").length, 2)
+  assert.equal(h.currentSid(), null)
+  assert.match(await h.render(), /无权查看该孩子的消息/)
+  assert.equal(h.calls.some(([name]) => ["fetchMessages", "fetchUnreadCount", "setCurrentStudentId"].includes(name)), false)
+
+  h.hide()
+  students.push(STUDENTS[1])
+  await h.show()
+  assert.equal(h.currentSid(), 8)
+  assert.match(await h.render(), /孩子 8 的消息 2/)
+})
+
+for (const step of ["login-error", "login-in-background", "roster-in-background", "roster-error"]) {
+  test("冷启动静默登录或名单异常后恢复仍复核链接目标 " + step, async t => {
+    const firstRoster = deferred()
+    let requests = 0
+    const h = createColdInbox(t, { fetchers: {
+      fetchStudents: async () => {
+        if (++requests === 1) {
+          if (step === "roster-in-background") return firstRoster.promise
+          if (step === "roster-error") throw new Error("offline")
+        }
+        return { data: { list: [STUDENTS[0]] } }
+      }
+    } })
+    await h.load({ student_id: "8" })
+    if (step === "login-error") {
+      h.failLogin()
+      await flush()
+      assert.match(await h.render(), /消息加载失败/)
+      assert.equal(requests, 0)
+      h.hide()
+      await h.show()
+    }
+    if (step === "login-in-background") h.hide()
+    h.finishLogin()
+    await flush()
+    if (step === "roster-error") assert.match(await h.render(), /消息加载失败/)
+    if (step === "login-in-background") assert.equal(requests, 0)
+    else h.hide()
+    await h.show()
+    firstRoster.resolve({ data: { list: STUDENTS } })
+    await flush()
+    assert.equal(requests, step === "login-in-background" ? 1 : 2)
+    assert.equal(h.currentSid(), null)
+    assert.match(await h.render(), /无权查看该孩子的消息/)
+    assert.equal(h.calls.some(([name]) => ["fetchMessages", "fetchUnreadCount", "setCurrentStudentId"].includes(name)), false)
+  })
+}
+
+test("冷启动静默登录完成时同步回前台，待确认的切换不能在下次返回时生效", async t => {
+  const switching = deferred()
+  const h = createColdInbox(t, { students: [STUDENTS[0]], fetchers: {
+    switchStudent: () => switching.promise
+  } })
+  await h.load({ student_id: "8" })
+  h.hide()
+  h.finishLogin()
+  await h.show()
+  assert.match(await h.render(), /无权查看该孩子的消息/)
+  const selecting = h.api.handleSwitchStudent(STUDENTS[0])
+  h.hide()
+  await h.show()
+  switching.resolve({ data: { current_student: STUDENTS[0] } })
+  await selecting
+  assert.equal(h.currentSid(), null)
+  assert.match(await h.render(), /无权查看该孩子的消息/)
+  assert.equal(h.calls.some(([name]) => ["fetchMessages", "fetchUnreadCount", "setCurrentStudentId"].includes(name)), false)
+})
+
+for (const mode of ["other-account", "new-session", "new-choice", "choice-cleared"]) {
+  test("冷启动静默登录在途换号、切园或改选不能提交旧入口 " + mode, async t => {
+    const h = createColdInbox(t)
+    await h.load({ student_id: "8" })
+    h.finishLogin(mode === "other-account" ? "other" : "first")
+    if (mode === "new-session") h.changeSession()
+    if (mode === "new-choice" || mode === "choice-cleared") h.setSid(7)
+    if (mode === "choice-cleared") h.setSid(null)
+    await flush()
+    assert.equal(h.calls.some(([name]) => ["fetchStudents", "fetchMessages", "fetchUnreadCount", "setCurrentStudentId"].includes(name)), false)
+
+    h.hide()
+    await h.show()
+    assert.equal(h.currentSid(), mode === "new-choice" ? 7 : null)
+    assert.equal(h.api.needsChildSelection.value, mode !== "new-choice")
+    assert.doesNotMatch(await h.render(), /孩子 8 的消息/)
+  })
+}
 
 for (const mode of ["page-choice", "explicit-link", "interrupted-switch"]) {
   test("明确选择后隐藏，名单仅剩另一人也要本人重选 " + mode, async t => {

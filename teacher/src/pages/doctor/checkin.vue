@@ -2,6 +2,7 @@
 import { computed, reactive, ref } from "vue"
 import { onLoad } from "@dcloudio/uni-app"
 import { ensureLogin } from "@/utils/login"
+import { teacherSession } from "@/utils/dedicatedSession.mjs"
 import {
   fetchHealthQueue,
   submitHealthBatch,
@@ -272,6 +273,7 @@ function toggleIsolation(id) {
 }
 
 async function capturePhoto(pickupRecordId, category) {
+  const version = teacherSession?.version
   if (submittingBatch.value) return
   const key = `${pickupRecordId}:${category}`
   if (uploading[key]) return
@@ -280,6 +282,7 @@ async function capturePhoto(pickupRecordId, category) {
     count: 1,
     sourceType: ["camera"],
     success: async (res) => {
+      if (teacherSession && version !== teacherSession.version) return
       const filePath = res.tempFilePaths && res.tempFilePaths[0]
       if (!filePath) return
       uploading[key] = true

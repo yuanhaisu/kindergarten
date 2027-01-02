@@ -1,0 +1,27 @@
+{
+  "status": "candidate",
+  "sourceCommit": "e0bb25c4aaecd7962757efb2d1d68e6e733fd6a5",
+  "baselineCommit": "9fdef9313648beee97e414d038e03896bcf3dc54",
+  "upgradeDigest": "f14b2955ddaa4f925f9dd4f649a567804e6f596b8fba369d539c9bc2acb5d2b1",
+  "pages": {
+    "teacher/10-tasks-detail": "任务提交和历史记录的单图预览随页面关闭。撤销当前任务访问后关闭。页面返回、关闭以及另一次点击均使旧取图失效。",
+    "teacher/23-notice-index": "通知图片沿用当前可见范围，只在当前页面内打开。失去会话、详情关闭或页面隐藏时撤下。重新打开同一通知不能接收上次的取图结果。"
+  },
+  "inputs": {
+    "scripts/dedicated-miniapps/DmpImagePreview.vue": "d2cf3b104b97ef900137ba9e034e3df71ec47536e7052b52d3418bc17015b926",
+    "scripts/dedicated-miniapps/page-guard.test.mjs": "9cf683047a27dda83dc925e3c18be557b7f793e538842dc8d6bf15971633f6bb",
+    "scripts/dedicated-miniapps/page-session.test.mjs": "199e50ecf38fb29e4f96426d3f2e54288a1d353b5875371a662a47fa46f68aa4"
+  },
+  "support": {
+    "scripts/dedicated-miniapps/page-guard.mjs": {
+      "before": "0ad45db4a2a49f4c633c3af47659c01c061c5f207826741d170f10b1700cc794",
+      "current": "a90a6f9a78d3a46cbde0daaada88eb6f492f969520b82412c44cfe6fdafa97e0",
+      "reason": "仅向专属临时副本注入受控组件。核对四页五处单图入口。家长任务的三种缩略图绑定渲染代次，提交撤下后旧事件不再读图，换孩清理原生页面中的旧图与地址。未核对的新调用须先中止构建。"
+    },
+    "scripts/dedicated-miniapps/page-session.mjs": {
+      "before": "4a6a90eed285259b7091ca45ee01a219be37411390be7465d53765df7b42a521",
+      "current": "a10ee8c144ad880ba99b6bc3d806e5dc5a2ea568007960c55fad35bf8086f458",
+      "reason": "切换孩子或离开页面时撤下预览。家长任务仅在当前孩子的详情成功载入后接受新点击。老师端与班级墙仍固定原版本。在请求前记录本次点击。未授权、页面曾隐藏、详情已关闭、点击已被替代的应答均不能弹图。"
+    }
+  }
+}

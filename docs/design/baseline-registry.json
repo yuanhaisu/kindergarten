@@ -493,6 +493,328 @@
       "targets": {
         "kindergarten-admin/teachers/index": "同一组带班只换顺序时，保存昵称不再写入旧带班。换班、增减或更换职务仍按明确选择提交。"
       }
+    },
+    {
+      "version": "parent-dmp-runtime-1228",
+      "snapshot": "parent-dmp-runtime-1228",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "parent/01-home": "专属入口核对本园与当前家庭。首次多孩先选择，恢复时先复核权限。",
+        "parent/02-login": "登录页识别园名和端别，错误入口不回落到共享园。",
+        "parent/04-consent": "同意与会话和本园绑定，失效后不接收前一次请求的结果。",
+        "parent/07-notice-detail": "专属通知按所选孩子进入，附件下载需再次核对身份。",
+        "parent/10-leave-detail": "保存附件时校验当前孩子，离开后不能继续沿用旧结果。",
+        "parent/11-growth": "断网与撤权场景在离开前清除可见成长内容。",
+        "parent/12-growth-detail": "详情限定当前孩子，过期请求不能替换新内容。",
+        "parent/13-growth-album": "按当前孩子重查可见图片，保留毕业家庭的班级相册独立入口。",
+        "parent/15-album-index": "区分在读与只读范围，不从链接改写选中的孩子。",
+        "parent/16-album-detail": "按当前孩子获取相册，旧选择的图片与保存请求失效。",
+        "parent/22-tasks-detail": "保护登录态读取和重试。两园开发者工具已验证首页打开详情、加载概览、正确已读及清空未提交的编辑。",
+        "parent/29-settings": "共享同意以当前孩子为单位，专属页不显示跨园操作。",
+        "parent/30-messages": "冷登录拒绝无权目标后不切至唯一同胞。专属入口继续按现行会话选择。"
+      }
+    },
+    {
+      "version": "teacher-dmp-runtime-1228",
+      "snapshot": "teacher-dmp-runtime-1228",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "teacher/pages/auth/login": "核实本园名称与入口，错误应用及停用状态不能进入工作台。",
+        "teacher/pages/auth/consent": "使用本园同意流程，过期响应不得切换账号。",
+        "teacher/02-home-feed": "工作台只接收当前园的会话和请求结果。",
+        "teacher/03-notice-create": "复核发布所依赖的本园身份和班级，权限变化后不得沿用旧操作。",
+        "teacher/04-checkin": "仅允许当前园有效老师处理出入园场景。",
+        "teacher/08-notice-index": "通知读取按本园会话，旧响应不得恢复已失效的操作。",
+        "teacher/09-tasks-index": "恢复页面时重新确认授权，拒绝后不显示旧列表。",
+        "teacher/10-tasks-detail": "分享前校验同园目标。错园、停用或撤权时阻止业务分享。",
+        "teacher/10a-tasks-create": "核对当前名单和编辑权限，已失权时不恢复旧草稿。",
+        "teacher/pages/messages/index": "在本园会话中读取消息，撤权后清空失效上下文。",
+        "teacher/pages/album/index": "原生预览在授权变化时尝试关闭，设备留存仍待真机复核。",
+        "teacher/pages/more/index": "专属模式限制共享入口，保留可用的本园工具。",
+        "teacher/pages/profile/index": "个人页保留本园身份和退出入口，限制共享切换。"
+      }
+    },
+    {
+      "version": "parent-growth-access-1228",
+      "snapshot": "parent-growth-access-1228",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "parent/11-growth": "撤销查看权限时同时清空成长内容、重置筛选和停用相册入口。重新确认权限后才能恢复。",
+        "parent/11-growth:empty": "无记录且有权时保留班级相册入口。已到末页且无筛选结果时不再提示上拉。"
+      }
+    },
+    {
+      "version": "parent-growth-clear-1228",
+      "snapshot": "parent-growth-clear-1228",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "parent/11-growth": "当前孩子或权限失效后清空渲染层记录、标题、网格和预览。重新核对后才展示所选孩子。",
+        "parent/11-growth:empty": "无访问权限时清空渲染数据并停用相册入口。已授权的筛选空态保留正确导航与末页提示。"
+      }
+    },
+    {
+      "version": "teacher-dmp-task-recovery-1229",
+      "snapshot": "teacher-dmp-task-recovery-1229",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "teacher/pages/auth/login": "覆盖登录跳转失败和恢复，失败时不自动重放原操作。",
+        "teacher/pages/auth/consent": "会话失效时重查身份，跳转失败由本次会话处理。",
+        "teacher/09-tasks-index": "两园模拟器核实离线与身份更换后清空旧任务和班级，正常搜索与返回不受影响。",
+        "teacher/10-tasks-detail": "旧标题、幼儿姓名、图文提交和迟到输入在撤权后不能留在页面数据中。",
+        "teacher/10a-tasks-create": "失效后清空草稿和选人状态，正常的未保存返回仍可用。"
+      }
+    },
+    {
+      "version": "parent-dmp-detail-recovery-1229",
+      "snapshot": "parent-dmp-detail-recovery-1229",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "parent/04-consent": "核对过期会话跳转失败时的恢复，不能继续使用旧家庭状态。",
+        "parent/07-notice-detail": "在两园模拟器核实离线与身份变化后撤下通知附件，失效下载不能继续保存。",
+        "parent/10-leave-detail": "核对当前孩子与会话变动，清除失效的请假内容和附件。",
+        "parent/10-leave-detail:cancelled": "在两园模拟器核对已撤销详情的离线、迟到响应和恢复。"
+      }
+    },
+    {
+      "version": "teacher-dmp-growth-session-1229",
+      "snapshot": "teacher-dmp-growth-session-1229",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "teacher/07-growth-detail": "专属评论的身份来源缺失时使用中性称呼。两园复核离线、预览、失效草稿及旧分页回调。"
+      }
+    },
+    {
+      "version": "parent-dmp-growth-session-1229",
+      "snapshot": "parent-dmp-growth-session-1229",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "parent/12-growth-detail": "无身份资料的评论与回复采用中性称呼。两园核对失效、离线和重试时的页面数据及分页响应。"
+      }
+    },
+    {
+      "version": "parent-dmp-task-link-1229",
+      "snapshot": "parent-dmp-task-link-1229",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "parent/22-tasks-detail": "核对已选孩子与任务入口，不为不匹配的旧链接加载详情或标读。原图缺失时须明确补图或移除。",
+        "parent/11-growth": "按当前孩子读取成长列表，切换或失去访问权时移除旧列表。",
+        "parent/12-growth-detail": "评论缺少身份时显示中性署名。重新开通后首屏读取只发一组，访问结束后撤下正文、预览和评论。"
+      }
+    },
+    {
+      "version": "teacher-dmp-notice-author-1229",
+      "snapshot": "teacher-dmp-notice-author-1229",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "teacher/03-notice-create": "编辑前核实来源与权限。图片换签仅刷新未删除的原图，保留文字和新增项。",
+        "teacher/03a-notice-preview": "预览确认只提交已核实的原通知与预览内容。改稿后必须再次预览。",
+        "teacher/03b-notice-templates": "复核模板选择和返回编辑的交互，模板不授予原通知编辑权限。",
+        "teacher/08-notice-index": "进入草稿或定时通知先读本次详情，不能沿用上一次授权。",
+        "teacher/08a-notice-detail": "仅在原作者可编辑时提供编辑动作，已发布和无权限时不提供。",
+        "teacher/08b-notice-receipts": "复核回执计数、返回和迟到响应，编辑预览不更新读数。",
+        "teacher/07-growth-detail": "显示中性缺省署名，撤销访问后清除记录、评论及媒体。"
+      }
+    },
+    {
+      "version": "parent-dmp-expiry-1229",
+      "snapshot": "parent-dmp-expiry-1229",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "parent/15-album-index": "在读与留存家庭的相册页结束登录后只提供本园重新登录，原图列表不保留。",
+        "parent/15-album-index:empty": "空相册退出与普通相册使用同一登录恢复流程，不能沿用旧孩子。",
+        "parent/16-album-detail": "会话失效时撤下原图与预览。跳转失败后允许重新登录。",
+        "parent/22-tasks-detail": "只允许在当前孩子、当前任务和当前页面仍有效时预览本次加载的媒体。",
+        "parent/29-settings": "本地退出优先清空旧会话。服务端未确认时提示重新登录，迟到的提示不影响新会话。"
+      }
+    },
+    {
+      "version": "teacher-dmp-expiry-1229",
+      "snapshot": "teacher-dmp-expiry-1229",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "teacher/pages/profile/index": "专属园退出统一回到本端登录。跳转失败时撤下旧内容，允许重试，保留共享端原返回路径。"
+      }
+    },
+    {
+      "version": "parent-dmp-task-choice-1230",
+      "snapshot": "parent-dmp-task-choice-1230",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "parent/02-login": "分享任务仅列同园在读孩子。相册旧选择在任务内暂停。选人被拒后复核身份与名单，已绑定会话失效后重登必须手选，不代替家长选择剩余同胞。",
+        "parent/22-tasks-detail": "选择前不读取任务。会话未失效时保留原任务，切换请求不自动重放。另开入口、退出或会话失效后不允许旧结果恢复原任务。"
+      }
+    },
+    {
+      "version": "teacher-dmp-forward-1230",
+      "snapshot": "teacher-dmp-forward-1230",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "teacher/10-tasks-detail": "已有海报也要重新核对当前任务与配对。超时、换账号、任务变更或撤权时不再转发任务编号。",
+        "teacher/10a-tasks-create": "发布成功页保留通用预览。仅使用当前表单和有效老师会话本次核对通过的任务入口。"
+      }
+    },
+    {
+      "version": "parent-dmp-preview-1231",
+      "snapshot": "parent-dmp-preview-1231",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "parent/02-login": "旧相册身份热开任务先重验并保留入口。退出选择后下发空名单，拦住迟到的应答和点击。",
+        "parent/22-tasks-detail": "专属包的任务图片只在本次孩子、任务和登录范围内展示。换孩时撤下旧详情与图片地址，只有新详情就绪后才能点开，不响应旧画面的点击。",
+        "parent/pages/tasks/wall": "班级墙仍处于隐藏状态。只复核不可用转向和专属预览保护代码，不计作已打开班级墙或看过图片。"
+      }
+    },
+    {
+      "version": "teacher-dmp-preview-1231",
+      "snapshot": "teacher-dmp-preview-1231",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "teacher/08-notice-index": "保留地址复核。专属页内预览在隐藏和失效时卸载。关闭、重新打开或切换通知后，忽略迟到的签名响应。",
+        "teacher/10-tasks-detail": "保留提交和历史访问复核。任务被拒绝时关闭预览，离页或再次点击后丢弃上一轮图片响应。"
+      }
+    },
+    {
+      "version": "parent-dmp-notice-recheck-1231",
+      "snapshot": "parent-dmp-notice-recheck-1231",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "parent/07-notice-detail": "专属包离页即撤下正文和预览，回前台重新核对可见范围。等在途确认结束后再读回执，旧图片事件无效，只有保存按钮本身响应保存。"
+      }
+    },
+    {
+      "version": "teacher-dmp-notice-recheck-1231",
+      "snapshot": "teacher-dmp-notice-recheck-1231",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "teacher/08-notice-index": "专属老师端每次打开通知都重新核对本次请求和当前会话。切换通知、重试或重开同一条后，旧响应不能改变正文、附件、回执或编辑入口。"
+      }
+    },
+    {
+      "version": "parent-dmp-edit-drafts-1231",
+      "snapshot": "parent-dmp-edit-drafts-1231",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "parent/09-leave-create": "专属包离开或身份失效时关闭日历并清理草稿。旧选图、上传、提交的回调不能干扰新表单。",
+        "parent/09-leave-create:error": "当前草稿保留选图失败和重试。旧草稿的失败不在新页面提示。",
+        "parent/20-pickup-authorized-create": "选择照片和上传头像都只属于当前草稿。返回后重新新建，旧图和错误提示不能进入新表单。",
+        "parent/22-tasks-detail": "取消修改或离页后，旧图片不得进入下一次编辑。身份失效时关闭原编辑区，保存只使用本次选择。"
+      }
+    },
+    {
+      "version": "parent-dmp-input-close-1231",
+      "snapshot": "parent-dmp-input-close-1231",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "parent/09-leave-create": "保留草稿失效时清理日期和图片的行为。失效时收起提交区，原生输入迟到也不能恢复旧事由和紧急联系人。",
+        "parent/09-leave-create:error": "仅当前表单允许继续输入和重试。失效表单不保留旧值和提交入口。",
+        "parent/20-pickup-authorized-create": "失效后不再接受原生输入。重新打开时无旧姓名、联系方式、证件号、关系、期限或头像。"
+      }
+    },
+    {
+      "version": "parent-dmp-task-reentry-1231",
+      "snapshot": "parent-dmp-task-reentry-1231",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "parent/02-login": "有效任务从后台进入时核实当前身份和名单。原选择仅相册时，仍由家长主动选定在读孩子。",
+        "parent/04-consent": "换码后以新身份确认协议。未完成同意前不进入任务。",
+        "parent/15-album-index": "普通入口保留合法的只读选择。任务入口不沿用相册选择，纯相册家庭不能进入任务。",
+        "parent/22-tasks-detail": "当前身份选定在读孩子后再读取目标任务，按实际孩子标读。新入口和断网均撤销上个目标。"
+      }
+    },
+    {
+      "version": "teacher-dmp-notice-create-return-1231",
+      "snapshot": "teacher-dmp-notice-create-return-1231",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "teacher/03-notice-create": "专属老师成功提交通知后只从原编辑页返回。重新登录、离开或重开同一路由时，不显示旧提示或退掉新页面。"
+      }
+    },
+    {
+      "version": "teacher-dmp-notice-picker-0101",
+      "snapshot": "teacher-dmp-notice-picker-0101",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "teacher/03-notice-create": "专属老师在通知编辑页选图后退出或重开，旧选图结果不再发起上传。原页仍在且会话有效时保留正常选图。"
+      }
+    },
+    {
+      "version": "parent-dmp-policy-renewal-0101",
+      "snapshot": "parent-dmp-policy-renewal-0101",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "parent/02-login": "旧会话确认协议换版后至多换码一次，按新身份重读协议和名单。换人不携带原账号的通知、任务和孩子。",
+        "parent/04-consent": "同意后由登录页按凭证版本重新核对。未勾齐不提交，版本仍不一致时不能进入业务页。"
+      }
+    },
+    {
+      "version": "parent-dmp-conflict-recovery-0101",
+      "snapshot": "parent-dmp-conflict-recovery-0101",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "parent/02-login": "身份冲突后保留核实提示。普通回前台和恢复网络不换码。园方纠正后，家长通过有效的新入口重新核对身份、协议与孩子关系。"
+      }
+    },
+    {
+      "version": "teacher-dmp-login-recovery-0101",
+      "snapshot": "teacher-dmp-login-recovery-0101",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "teacher/pages/auth/login": "共享老师收到新邀请后只能手动登录。专属老师遇到协议换版后可清理旧身份，重新核对并由本人同意新版。"
+      }
+    },
+    {
+      "version": "parent-dmp-login-recovery-0101",
+      "snapshot": "parent-dmp-login-recovery-0101",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "parent/02-login": "共享家长在原登录页主动重新核对微信身份。普通唤醒不重试，离场后不接纳旧请求的结果。"
+      }
+    },
+    {
+      "version": "teacher-dmp-notice-targets-0102",
+      "snapshot": "teacher-dmp-notice-targets-0102",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "teacher/03-notice-create": "按原班级编号恢复通知接收范围。同名班或空白班名显示编号，名单核对失败后可重试，核实前不能提交。"
+      }
+    },
+    {
+      "version": "parent-dmp-warm-resume-0102",
+      "snapshot": "parent-dmp-warm-resume-0102",
+      "status": "candidate",
+      "note": "docs/design-changes/2026-12-28-dmp-runtime.md",
+      "targets": {
+        "parent/09-leave-create": "专属家长普通回前台时仍核对当前关系。身份与权限有效时保留原请假表单，权限撤回时清理。",
+        "parent/20-pickup-authorized-create": "普通回前台不重放上次打开任务的参数。身份与权限有效时保留当前接送人草稿。",
+        "parent/22-tasks-detail": "普通回前台不凭旧入口重新打开任务。新扫码或分享入口仍须核实园所与孩子。"
+      }
     }
   ]
 }

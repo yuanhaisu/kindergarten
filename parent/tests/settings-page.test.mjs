@@ -1,4 +1,5 @@
 import test from "node:test"
+import { parentForegroundSession } from "./dedicated-fixture.mjs"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
@@ -71,6 +72,7 @@ function createSettingsHarness(t, overrides = {}) {
   }
   const bindings = {
     ...vueBindings,
+    parentSession: null,
     onLoad(handler) { loadHandler = handler },
     ensureLogin: async () => {},
     clearAuth: () => {},
@@ -96,6 +98,76 @@ function createSettingsHarness(t, overrides = {}) {
     load: async () => { loadHandler?.(); await flush() }
   }
 }
+
+test("专属设置退出后平台跳转失败，先显式重试再回前台，不重新退出", async t => {
+  const { parentSession, foreground } = parentForegroundSession([{ id: 7 }])
+  let calls = 0
+  const h = createSettingsHarness(t, { bindings: {
+    parentSession, clearAuth: () => parentSession.clear(), logout: async () => { calls++ }
+  } })
+  uni.showModal = opts => opts.success({ confirm: true })
+  const routes = []
+  uni.reLaunch = o => {
+    routes.push(o.url)
+    if (routes.length < 3) o.fail?.()
+    o.complete?.()
+  }
+  await h.api.handleLogout()
+  assert.equal(parentSession.token, "")
+  assert.equal(parentSession.retryAuthRedirect(uni), true)
+  await foreground()
+  await foreground()
+  assert.deepEqual(routes, Array(3).fill("/pages/auth/login"))
+  assert.equal(calls, 1)
+  assert.equal(parentSession.takeAutomaticLogin(), false)
+})
+
+test("专属设置退出同步失败的迟到提示不打扰新登录", async t => {
+  const { parentSession } = parentForegroundSession([{ id: 7 }])
+  const h = createSettingsHarness(t, { bindings: {
+    parentSession, clearAuth: () => parentSession.clear(), logout: async () => { throw new Error("offline") }
+  } })
+  uni.showModal = opts => opts.success({ confirm: true })
+  uni.reLaunch = o => o.complete()
+  let remind
+  t.mock.method(globalThis, "setTimeout", fn => { remind = fn })
+  await h.api.handleLogout()
+  parentSession.acceptLogin({ token: "new", refresh_token: "next", user: { id: 6, roles: [] } })
+  remind()
+  assert.deepEqual(h.toasts, [])
+})
+
+test("共享设置退出继续回登录页，平台完成后才提示同步失败", async t => {
+  const h = createSettingsHarness(t, { bindings: { logout: async () => { throw new Error("offline") } } })
+  uni.showModal = opts => opts.success({ confirm: true })
+  let launch
+  uni.reLaunch = o => { launch = o }
+  t.mock.method(globalThis, "setTimeout", fn => fn())
+  await h.api.handleLogout()
+  assert.equal(launch.url, "/pages/auth/login")
+  assert.deepEqual(h.toasts, [])
+  launch.complete()
+  assert.equal(h.toasts[0].title, "已清除本地登录，请重新登录")
+})
+
+test("专属退出结果迟到时保留新登录身份", async t => {
+  const parentSession = { version: 1 }
+  const h = createSettingsHarness(t, { bindings: {
+    parentSession, logout: async () => { parentSession.version++ },
+    clearAuth() { assert.fail("不能清除新会话") }
+  } })
+  globalThis.uni.showModal = opts => opts.success({ confirm: true })
+  await h.api.handleLogout()
+})
+
+test("专属班内共享仅展示当前已选择孩子的授权", async (t) => {
+  const h = createSettingsHarness(t, {
+    settings: { ...SETTINGS, class_share: [{ student_id: 7 }, { student_id: 8 }] },
+    bindings: { parentSession: { studentId: 8 } }
+  })
+  await h.load()
+  assert.deepEqual(h.api.shareChildren.value.map(item => item.student_id), [8])
+})
 
 test("园所通知是独立分类，关闭时只提交 notice_push", async (t) => {
   const h = createSettingsHarness(t)

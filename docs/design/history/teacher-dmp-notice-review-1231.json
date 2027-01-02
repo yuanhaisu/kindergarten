@@ -1,0 +1,33 @@
+{
+  "status": "candidate",
+  "sourceCommit": "dae01d5ae862e1420320ad9920f262b90342a7b9",
+  "baselineCommit": "272acf9f0abe5ad8321f9fc9edaaa344cdfb0fb0",
+  "reviewDigest": "e975d704c7828a7210cdb6f1ceca9df6437b7016449fd236b9386aefe9bfc04e",
+  "previewDigest": "1af9bdb50b75c5017dcbcdef03ccdd1f55986a9ab8ed05c5cc93d58518211707",
+  "consentDigest": "f02e7ab8bc398b01a7ec25e0fc53109f31768209202b6e6c49c387e347111058",
+  "pages": {
+    "teacher/23-notice-index": {
+      "source": "teacher/src/pages/notice/index.vue",
+      "before": {
+        "sha256": "89b0ea3ff26a39b34090ff8489d9be2ad9e4d99883a9ec5a8664230e9ba9c0d9",
+        "depsSha": "dd242d09e6a80448fc1807c6d8a353e35e47e15e770308003cba97a38c8ded0d"
+      },
+      "current": {
+        "sha256": "d4c117c7a6d8506c58c01f8d4cb01995ec749e3b93f9d3f0ae02b768688939aa",
+        "depsSha": "1d8eb49d24bd14bca9f42f264425f60e66a302f7c408dfb041e1eac7519a5a30"
+      },
+      "modules": [
+        "teacher/src/utils/dedicatedPreview.mjs",
+        "teacher/src/utils/dedicatedSession.mjs",
+        "teacher/src/utils/entitlement-cache.mjs",
+        "teacher/src/utils/inviteScene.mjs",
+        "teacher/src/utils/notice-receipts.mjs"
+      ],
+      "reason": "专属老师端每次打开或重试通知详情时核对本次请求、会话和通知编号。关闭后打开另一条或重开同一条时，旧成功、旧失败和旧深链都不能恢复正文、附件、回执面板或编辑权限。"
+    }
+  },
+  "inputs": {
+    "teacher/tests/notice-lifecycle.test.mjs": "c11e3e02d19bd2cb1e8cd7ee7158bdfad0f337cd0c0e7a055fb6919d62b0f90e"
+  },
+  "verification": "本机页面用例复核关页换条、同条重开与重试、详情编号不匹配、会话失效及深链迟到。正式设计门禁和真机验收按原流程执行。"
+}

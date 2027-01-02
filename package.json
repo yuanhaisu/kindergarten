@@ -3,6 +3,7 @@
     "design:open": "node scripts/ensure-open-design.mjs",
     "design:review": "node scripts/dna-run/index.mjs",
     "design:pr": "node scripts/design-pr.mjs",
+    "design:preflight": "npm run design:pr && node --test scripts/design-sync.test.mjs docs/design-previews/2026-11-13-parent-dna-opendesign/_shared/lib/cdp.test.mjs",
     "design:pr:test": "node --test scripts/design-failure-summary.test.mjs scripts/design-policy-input.test.mjs scripts/design-pr.test.mjs scripts/visual-review.test.mjs scripts/dna-run/replay.test.mjs",
     "design:release": "node scripts/design-release.mjs",
     "design:compare": "node scripts/dna-run/compare.mjs",

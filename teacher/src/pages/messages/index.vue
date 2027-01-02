@@ -3,6 +3,7 @@ import { computed, ref } from "vue"
 import { onLoad } from "@dcloudio/uni-app"
 import BottomNav from "@/components/BottomNav.vue"
 import PageShell from "@/components/PageShell.vue"
+import { teacherSession } from "@/utils/dedicatedSession.mjs"
 import {
   fetchTeacherMessages,
   markAllTeacherMessagesRead,
@@ -16,6 +17,15 @@ import {
 } from "@/utils/messages"
 
 const PAGE_SIZE = 100
+const pageVersion = teacherSession?.version
+
+function currentInbox() {
+  if (!teacherSession) return true
+  try {
+    teacherSession.requireReady(pageVersion)
+    return true
+  } catch { return false }
+}
 // 契约单页上限 100。分段计数与「全部已读」都要全量口径，所以一次取完而不是只取第一页。
 // 硬上限 10×100=1000 条；超出后分段计数/底栏角标可能不完整（见 self-review known_gaps）。
 const MAX_PAGES = 10
@@ -120,6 +130,7 @@ function switchSegment(key) {
 }
 
 function openMessage(item) {
+  if (!currentInbox() || teacherSession && (!Number.isSafeInteger(item.id) || item.id < 1)) return
   if (!item.isRead) {
     // 先本地置读再跳转：返回列表时不应再出现未读点。
     // 契约要求「点开即读」，失败也不回滚（设计稿明确），只记录日志。
@@ -130,7 +141,7 @@ function openMessage(item) {
     })
   }
   if (item.type === "notice") {
-    uni.navigateTo({ url: "/pages/notice/index" })
+    uni.navigateTo({ url: teacherSession ? "/pages/notice/index?id=" + item.id + "&view=detail" : "/pages/notice/index" })
     return
   }
   if (item.type === "leave") {
@@ -142,7 +153,7 @@ function openMessage(item) {
 }
 
 async function markAllRead() {
-  if (!canMarkAll.value || markingAll.value) return
+  if (!currentInbox() || !canMarkAll.value || markingAll.value) return
   markingAll.value = true
   try {
     await markAllTeacherMessagesRead({ silent: true })

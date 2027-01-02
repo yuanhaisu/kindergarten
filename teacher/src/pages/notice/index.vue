@@ -2,6 +2,8 @@
 import { computed, ref } from "vue"
 import { onLoad, onShow, onPullDownRefresh, onReachBottom } from "@dcloudio/uni-app"
 import StateBlock from "@/components/StateBlock.vue"
+import { teacherSession } from "@/utils/dedicatedSession.mjs"
+import { resolveTeacherPreview } from "@/utils/dedicatedPreview.mjs"
 import {
   fetchTeacherNotices,
   fetchTeacherNotice,
@@ -218,6 +220,7 @@ const detailVisible = ref(false)
 const detailLoading = ref(false)
 const detailError = ref("")
 const detail = ref(null)
+let detailSeq = 0
 
 const detailStats = computed(() => {
   const source = detail.value || {}
@@ -266,6 +269,11 @@ const canReadStatus = computed(() => {
 })
 const isDraft = computed(() => Number(detail.value?.status) === 0)
 const isScheduled = computed(() => Number(detail.value?.status) === 1)
+// 同班可见定时通知。专属端需要本次详情明确确认作者权限，不能从列表行或状态推断。
+const canEditNotice = computed(() =>
+  !detailLoading.value && !detailError.value && (isDraft.value || isScheduled.value) &&
+  (!teacherSession || detail.value?.can_edit === true)
+)
 
 // ---- 08b 回执 overlay ----
 
@@ -625,17 +633,33 @@ async function openDetail(item) {
   if (!item?.id) return
   resetReceiptState()
   detailVisible.value = true
+  detail.value = item
+  return loadDetail(item.id, item)
+}
+
+function isCurrentDetailRequest(seq, version, id) {
+  return !teacherSession || (
+    seq === detailSeq && version === teacherSession.version && detailVisible.value &&
+    Number(detail.value?.id) === Number(id)
+  )
+}
+
+async function loadDetail(id, fallback) {
+  const seq = teacherSession ? ++detailSeq : 0
+  const version = teacherSession?.version
   detailLoading.value = true
   detailError.value = ""
-  detail.value = item
 
   try {
-    const res = await fetchTeacherNotice(item.id)
-    detail.value = res.data || res || item
+    const res = await fetchTeacherNotice(id)
+    if (!isCurrentDetailRequest(seq, version, id)) return
+    const data = res.data || res
+    if (teacherSession && Number(data?.id) !== Number(id)) throw new Error("通知详情加载失败")
+    detail.value = fallback ? data || fallback : data
   } catch (err) {
-    detailError.value = err?.message || "通知详情加载失败"
+    if (isCurrentDetailRequest(seq, version, id)) detailError.value = err?.message || "通知详情加载失败"
   } finally {
-    detailLoading.value = false
+    if (isCurrentDetailRequest(seq, version, id)) detailLoading.value = false
   }
 }
 
@@ -656,24 +680,14 @@ function closeDetail() {
 
 function editNotice() {
   const id = detail.value?.id
-  if (!id) return
+  if (!id || !canEditNotice.value) return
   dismissDetail()
   uni.navigateTo({ url: `/pages/notice/create?id=${id}` })
 }
 
 async function reloadDetail() {
   if (!detail.value?.id) return
-  const id = detail.value.id
-  detailLoading.value = true
-  detailError.value = ""
-  try {
-    const res = await fetchTeacherNotice(id)
-    detail.value = res.data || res
-  } catch (err) {
-    detailError.value = err?.message || "通知详情加载失败"
-  } finally {
-    detailLoading.value = false
-  }
+  return loadDetail(detail.value.id)
 }
 
 // 回执名单的家长关系：guardian 是旧版遗留码（共享枚举没有它），映射为「监护人」；
@@ -693,9 +707,20 @@ function formatFileSize(value) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
-function previewAttachment(file) {
-  const url = file?.file_url
+async function previewAttachment(file) {
+  let url = file?.file_url
   if (!url) return
+  if (teacherSession) {
+    const objectId = detail.value?.id
+    const version = teacherSession.version
+    try {
+      url = await resolveTeacherPreview(teacherSession, { kind:"notice", objectId, row:file }, () => fetchTeacherNotice(objectId))
+      if (teacherSession.version !== version || !detailVisible.value || detail.value?.id !== objectId) return
+    } catch {
+      if (version === teacherSession.version) uni.showToast({title:"图片暂不可用，请重新打开",icon:"none"})
+      return
+    }
+  }
   uni.previewImage({ urls: [url], current: url })
 }
 
@@ -705,7 +730,11 @@ async function openNoticeDeepLink(options) {
   const id = Number(options?.id)
   if (!Number.isSafeInteger(id) || id <= 0) return
   receiptFrom.value = options?.from === "02" ? "02" : ""
-  await openDetail({ id })
+  const pending = openDetail({ id })
+  const seq = detailSeq
+  const version = teacherSession?.version
+  await pending
+  if (!isCurrentDetailRequest(seq, version, id)) return
   if (detailError.value || Number(detail.value?.id) !== id || options?.view === "detail") return
   const tab = options?.tab === "unconfirmed" && detail.value.need_confirm ? "unconfirmed" : "unread"
   openReceipts(tab)
@@ -968,11 +997,11 @@ onReachBottom(loadMore)
           <text class="sheet-note">仅统计小程序内已读和确认，班级群转发不计数。</text>
         </view>
       </scroll-view>
-      <view v-if="!detailLoading && !detailError && (isDraft || isScheduled || canReadStatus || Number(detail?.status) === 2)" class="sheet-actions">
-        <view v-if="isDraft" class="sheet-btn is-primary" @click="editNotice">
+      <view v-if="!detailLoading && !detailError && (canEditNotice || canReadStatus || Number(detail?.status) === 2)" class="sheet-actions">
+        <view v-if="canEditNotice && isDraft" class="sheet-btn is-primary" @click="editNotice">
           <text>继续编辑</text>
         </view>
-        <view v-if="isScheduled" class="sheet-btn is-primary" @click="editNotice">
+        <view v-if="canEditNotice && isScheduled" class="sheet-btn is-primary" @click="editNotice">
           <text>编辑定时</text>
         </view>
         <view v-if="Number(detail?.status) === 2" class="sheet-btn is-primary" @click="openShare">

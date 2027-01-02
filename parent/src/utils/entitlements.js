@@ -1,4 +1,5 @@
 import { fetchEntitlements } from "@/api/entitlements"
+import { parentSession } from "./dedicatedSession.mjs"
 import {
   ENTITLEMENT_CACHE_KEY as CACHE_KEY,
   ENTITLEMENT_CACHE_AT_KEY as CACHE_AT_KEY,
@@ -30,7 +31,7 @@ let latestSuccessfulGeneration = 0
 
 function readCache() {
   try {
-    return uni.getStorageSync(CACHE_KEY) || null
+    return (parentSession?.cache || uni).getStorageSync(CACHE_KEY) || null
   } catch {
     return null
   }
@@ -38,7 +39,7 @@ function readCache() {
 
 function readCacheAt() {
   try {
-    return Number(uni.getStorageSync(CACHE_AT_KEY)) || 0
+    return Number((parentSession?.cache || uni).getStorageSync(CACHE_AT_KEY)) || 0
   } catch {
     return 0
   }
@@ -52,8 +53,9 @@ function isCacheFresh() {
 
 function writeCache(data) {
   try {
-    uni.setStorageSync(CACHE_KEY, data)
-    uni.setStorageSync(CACHE_AT_KEY, Date.now())
+    const storage = parentSession?.cache || uni
+    storage.setStorageSync(CACHE_KEY, data)
+    storage.setStorageSync(CACHE_AT_KEY, Date.now())
   } catch {
     // 存储失败不影响本次使用
   }

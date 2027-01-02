@@ -9,6 +9,8 @@ import { renderToString } from "@vue/server-renderer"
 
 import * as time from "../src/utils/time.js"
 import * as relation from "../src/utils/relation.js"
+import { createTeacherSession } from "../src/utils/dedicatedSession.mjs"
+import { app as teacherApp, login as teacherLogin } from "./helpers/dedicated.mjs"
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const vueBindings = Object.fromEntries(
@@ -150,7 +152,13 @@ function loadGrowthCreate({
   }
 }
 
-function loadGrowthDetail({ state = { value: "active" }, fetchLog, fetchComments, createComment } = {}) {
+function makeGrowthSession() {
+  const session = createTeacherSession(teacherApp, () => ({ envVersion: "develop", appId: teacherApp.app_id }))
+  session.accept(teacherLogin(true))
+  return session
+}
+
+function loadGrowthDetail({ teacherSession = null, fetchStudents, state = { value: "active" }, fetchLog, fetchComments, createComment } = {}) {
   const calls = []
   const navigations = []
   const toasts = []
@@ -165,6 +173,7 @@ function loadGrowthDetail({ state = { value: "active" }, fetchLog, fetchComments
     ...relation,
     ...entitlementBindings(state, calls, boundary),
     ensureLogin: async () => calls.push(["login"]),
+    teacherSession,
     fetchTeacherGrowthLog: fetchLog || noopAsync,
     fetchTeacherGrowthComments: fetchComments || (async () => ({ data: { list: [], total: 0, root_total: 0, has_more: false } })),
     createTeacherGrowthComment: createComment || noopAsync,
@@ -175,7 +184,7 @@ function loadGrowthDetail({ state = { value: "active" }, fetchLog, fetchComments
     applyClassRoster: noopAsync,
     likeTeacherGrowthComment: noopAsync,
     unlikeTeacherGrowthComment: noopAsync,
-    fetchTeacherClassStudents: async () => ({ data: { list: [] } }),
+    fetchTeacherClassStudents: fetchStudents || (async () => ({ data: { list: [] } })),
     fetchTeacherAchievements: noopAsync,
     grantAchievement: noopAsync,
     createMediaErrorHandler: (reload) => reload,
@@ -1350,4 +1359,86 @@ test("成长提交待审时不提示已发布，再写一条后恢复免审结�
   await page.api.submit()
   assert.match(await page.render(), /已发布/)
   page.unload()
+})
+
+for (const mode of ["active", "expired", "unpurchased", "shared"]) {
+  test(`成长评论仅专属版使用中性缺省署名和头像，保留回复目标与授权边界 ${mode}`, async () => {
+    const list = [{
+      id: 51, user: { nickname: "" }, content: "第一条历史评论", replies: [
+        { id: 52, user: null, content: "第一条历史回复" },
+        { id: 53, user: { nickname: "本园署名" }, content: "有效回复" }
+      ]
+    }]
+    const page = loadGrowthDetail({
+      teacherSession: mode === "shared" ? null : makeGrowthSession(),
+      state: { value: mode === "shared" ? "active" : mode },
+      fetchLog: async () => ({ data: { id: 1, content: "正文", media: [], comments_count: 3 } }),
+      fetchComments: async () => ({ data: { list, total: 3, root_total: 1, has_more: false } })
+    })
+    page.load({ id: "1" })
+    await settle()
+    const html = await page.render()
+    if (mode === "unpurchased") {
+      assert.match(html, /成长记录未开通/)
+      assert.doesNotMatch(html, /第一条历史|本园署名|评论者/)
+      return
+    }
+    const shared = mode === "shared"
+    assert.match(html, /第一条历史回复/)
+    assert.match(html, /class="reply-name"[^>]*>本园署名</)
+    assert.match(html, shared ? /class="comment-name"[^>]*>家长</ : /class="comment-name"[^>]*>评论者</)
+    assert.match(html, shared ? /class="reply-name"[^>]*>老师</ : /class="reply-name"[^>]*>评论者</)
+    assert.match(html, shared ? /class="comment-avatar"[^>]*>家</ : /class="comment-avatar"[^>]*>评</)
+    if (!shared && mode === "active") {
+      page.api.startReply(list[0])
+      assert.deepEqual(page.api.replyTo.value, { id: 51, name: "这条评论" })
+      page.api.startReply(list[0].replies[1])
+      assert.deepEqual(page.api.replyTo.value, { id: 53, name: "本园署名" })
+    }
+    if (mode === "expired") assert.doesNotMatch(html, /class="comment-actions"/)
+  })
+}
+
+test("专属老师身份失效立即清除成长详情、草稿和回复，迟到的评论与学生列表不恢复", async () => {
+  const session = makeGrowthSession()
+  const more = deferred()
+  const roster = deferred()
+  const comment = { id: 22, user: { nickname: "测试署名" }, content: "原评论" }
+  let reads = 0
+  const h = loadGrowthDetail({
+    teacherSession: session,
+    fetchStudents: () => roster.promise,
+    fetchLog: async () => ({ data: { id: 3, content: "原成长正文", media: [], comments_count: 2 } }),
+    fetchComments: async () => ++reads === 1
+      ? { data: { list: [comment], root_total: 2, total: 2, has_more: true } }
+      : more.promise
+  })
+  h.load({ id: "3" })
+  await settle()
+  h.api.startReply(comment)
+  h.api.onCommentInput({ detail: { value: "原评论草稿" } })
+  assert.equal(h.api.commentText.value, "原评论草稿")
+  const before = await h.render()
+  assert.match(before, /原成长正文/)
+  assert.match(before, /回复 测试署名/)
+  const pending = h.api.loadMoreComments()
+  await settle()
+  assert.equal(reads, 2)
+  session.clear()
+  assert.doesNotMatch(await h.render(), /原成长正文|原评论|测试署名|comment-actions|comment-bar/)
+  h.api.onCommentInput({ detail: { value: "迟到草稿" } })
+  assert.equal(h.api.commentText.value, "")
+  assert.equal(h.api.replyTo.value, null)
+  more.resolve({ data: { list: [{ ...comment, id: 23 }], total: 2, root_total: 2 } })
+  roster.resolve({ data: { list: [{ student_id: 5, name: "原学生" }] } })
+  await pending
+  await h.show()
+  await settle()
+  h.api.startReply(comment)
+  assert.equal(h.api.replyTo.value, null)
+  assert.deepEqual(h.api.students.value, [])
+  assert.deepEqual(h.api.comments.value, [])
+  assert.equal(reads, 2)
+  assert.doesNotMatch(await h.render(), /原成长正文|原学生|原评论|测试署名|comment-actions|comment-bar/)
+  h.unload()
 })

@@ -1,4 +1,5 @@
 import config from "@/config/env"
+import { parentSession } from "@/utils/dedicatedSession.mjs"
 import { rawRequest, requestWithAuth, switchKindergartenSession } from "@/api/http"
 
 export function wxCodeLogin({ code, encryptedData, iv }) {
@@ -7,7 +8,7 @@ export function wxCodeLogin({ code, encryptedData, iv }) {
     method: "POST",
     data: {
       // 客户端身份（#163/#175）：后端按 app_id 查客户端注册表决定角色与作用域。
-      app_id: config.appId,
+      ...(parentSession ? parentSession.loginIdentity() : { app_id: config.appId }),
       code,
       role: "parent",
       encrypted_data: encryptedData,
@@ -34,7 +35,8 @@ export function bindParentPhone(wxPhoneCode, { publicCode = "", kindergartenId =
   // 目标园所只用于校验「该园已录入此手机号」和绑定后的初始落点（#167）。
   // 不带时服务端按手机号在全部共用园所中查找，所以两者都可选。
   if (publicCode) data.public_code = publicCode
-  if (kindergartenId) data.kindergarten_id = kindergartenId
+  if (parentSession) data.kindergarten_id = parentSession.loginIdentity().kindergarten_id
+  else if (kindergartenId) data.kindergarten_id = kindergartenId
   return requestWithAuth({
     url: "/common/user/bind-parent-phone",
     method: "POST",

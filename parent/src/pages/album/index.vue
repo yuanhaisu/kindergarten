@@ -5,19 +5,24 @@ import { ensureLogin } from "@/utils/login"
 import { getModuleAccess, hasModule, loadEntitlements, watchModuleBoundary } from "@/utils/entitlements"
 import { fetchParentClassAlbums } from "@/api/parent-class-album"
 import { fetchStudents } from "@/api/parent-student"
+import { logout } from "@/api/parent-user"
 import { getCurrentStudentId } from "@/utils/currentStudent"
 import { parseRequestedStudentId, resolveMediaStudentId } from "@/utils/mediaStudent.mjs"
 import { formatDateLabel } from "@/utils/time"
 import { createMediaErrorHandler } from "@/utils/mediaRefresh"
+import { parentSession } from "@/utils/dedicatedSession.mjs"
 import DnaPage from "@/dna/DnaPage.vue"
 import DnaButton from "@/dna/DnaButton.vue"
 import DnaStateBlock from "@/dna/DnaStateBlock.vue"
 
 const PAGE_SIZE = 20
+const albumOnly = !!parentSession?.albumReadOnly
+const pageVersion = parentSession?.version
+const signingOut = ref(false)
 const albums = ref([])
 const scope = ref("mine")
 function selectScope(value) {
-  if (scope.value === value || loading.value) return
+  if (albumOnly || scope.value === value || loading.value) return
   scope.value = value
   albums.value = []
   hasLoaded.value = false
@@ -46,7 +51,7 @@ const moduleState = computed(() => {
   entVersion.value
   return getModuleAccess("album").state
 })
-const readOnly = computed(() => moduleState.value === "expired")
+const readOnly = computed(() => !albumOnly && moduleState.value === "expired")
 const featured = computed(() => albums.value[0] || null)
 const restAlbums = computed(() => albums.value.slice(1))
 const hasMore = computed(() => hasLoaded.value && !exhausted.value && albums.value.length < total.value)
@@ -79,6 +84,7 @@ function fetchPage(page) {
 }
 
 async function loadAlbums(options = {}) {
+  if (pageVersion !== parentSession?.version) return
   const skeleton = options.skeleton !== false
   const seq = ++loadSeq
   if (skeleton) {
@@ -91,10 +97,11 @@ async function loadAlbums(options = {}) {
   childError.value = ""
   try {
     await ensureLogin()
-    await loadEntitlements(Boolean(options.forceEntitlements))
+    if (seq !== loadSeq) return
+    if (!albumOnly) await loadEntitlements(Boolean(options.forceEntitlements))
     entVersion.value += 1
     if (seq !== loadSeq) return
-    if (!hasModule("album")) {
+    if (!albumOnly && !hasModule("album")) {
       locked.value = true
       albums.value = []
       total.value = 0
@@ -106,7 +113,7 @@ async function loadAlbums(options = {}) {
     const studentsRes = await fetchStudents()
     if (seq !== loadSeq) return
     students.value = Array.isArray(studentsRes.data?.list) ? studentsRes.data.list : []
-    const resolved = resolveMediaStudentId(requestedStudentId.value, students.value, getCurrentStudentId())
+    const resolved = resolveMediaStudentId(requestedStudentId.value, students.value, getCurrentStudentId(), parentSession)
     if (resolved.error) childError.value = resolved.error
     const activeId = resolved.id
     if (!activeId) {
@@ -118,7 +125,7 @@ async function loadAlbums(options = {}) {
     // 相册链接只指定本页的查看对象，不能替代主动切换。
     currentStudentId.value = activeId
     const selected = students.value.find((item) => Number(item.id) === activeId)
-    className.value = selected?.class_name || "班级"
+    className.value = albumOnly ? selected?.name || "班级相册" : selected?.class_name || "班级"
 
     const res = await fetchPage(1)
     if (seq !== loadSeq) return
@@ -153,10 +160,37 @@ async function handleRetry() {
 }
 
 function chooseChild() {
+  if (albumOnly) {
+    if (signingOut.value || pageVersion !== parentSession.version) return
+    parentSession.forgetStudent()
+    parentSession.beginEntry({})
+    parentSession.redirectToAuth(uni)
+    return
+  }
   uni.switchTab({ url: "/pages/profile/index" })
 }
 
+async function signOut() {
+  if (!albumOnly || signingOut.value || pageVersion !== parentSession.version) return
+  signingOut.value = true
+  const confirmed = await new Promise(resolve => uni.showModal({
+    title: "退出登录", content: "退出后需重新微信授权登录。",
+    success: res => resolve(!!res.confirm), fail: () => resolve(false)
+  }))
+  if (confirmed && pageVersion === parentSession.version) {
+    try { await logout() } catch {
+      if (pageVersion === parentSession.version) uni.showToast({ title: "未能同步退出，已清除本地登录", icon: "none" })
+    }
+    if (pageVersion === parentSession.version) {
+      parentSession.clear()
+      parentSession.redirectToAuth(uni)
+    }
+  }
+  signingOut.value = false
+}
+
 function goHome() {
+  if (albumOnly) return handleRetry()
   uni.switchTab({ url: "/pages/index/index" })
 }
 
@@ -223,9 +257,20 @@ onShow(() => {
 
 onPullDownRefresh(() => loadAlbums({ skeleton: false, forceEntitlements: true }))
 onReachBottom(loadMore)
-onUnload(() => boundaryWatch?.stop())
+const stopMedia = parentSession?.onMediaInvalidated(() => {
+  loadSeq++
+  albums.value = []
+  students.value = []
+  total.value = 0
+  className.value = "班级"
+  currentStudentId.value = null
+})
+onUnload(() => {
+  stopMedia?.()
+  boundaryWatch?.stop()
+})
 
-boundaryWatch = watchModuleBoundary("album", () => {
+if (!albumOnly) boundaryWatch = watchModuleBoundary("album", () => {
   entVersion.value += 1
   loadAlbums({ skeleton: false, forceEntitlements: true })
 })
@@ -233,6 +278,13 @@ boundaryWatch = watchModuleBoundary("album", () => {
 
 <template>
   <DnaPage max-width="430px" bottom-space="0rpx" flush-top>
+    <view v-if="albumOnly" class="readonly-banner">
+      <text class="readonly-title">班级相册 · 只读</text>
+      <view class="account-actions">
+        <DnaButton v-if="students.length > 1" size="sm" type="secondary" :block="false" :disabled="signingOut" pill @click="chooseChild">切换孩子</DnaButton>
+        <DnaButton size="sm" type="ghost" :block="false" :disabled="signingOut" @click="signOut">退出登录</DnaButton>
+      </view>
+    </view>
     <view v-if="locked" class="locked-state">
       <DnaStateBlock
         state="empty"
@@ -265,8 +317,8 @@ boundaryWatch = watchModuleBoundary("album", () => {
       state="empty"
       title="还没有相册"
       action-size="md"
-      description="老师上传照片后会显示在这里"
-      action-text="回到首页"
+      :description="albumOnly ? className + '暂时没有可查看的班级相册' : '老师上传照片后会显示在这里'"
+      :action-text="albumOnly ? '重新加载' : '回到首页'"
       @action="goHome"
     />
 
@@ -276,7 +328,7 @@ boundaryWatch = watchModuleBoundary("album", () => {
         <text class="page-sub">共 {{ total }} 个相册</text>
       </view>
 
-      <view class="photo-filter">
+      <view v-if="!albumOnly" class="photo-filter">
         <button :class="{ active: scope === 'mine' }" :aria-pressed="scope === 'mine'" @click="selectScope('mine')">我的孩子</button>
         <button :class="{ active: scope === 'all' }" :aria-pressed="scope === 'all'" @click="selectScope('all')">含班内共享</button>
       </view>
@@ -441,6 +493,13 @@ $album-hairline: 1rpx;
   color: $color-identity-dna-pine;
   font-size: $typography-font-size-md;
   font-weight: $typography-font-weight-semibold;
+}
+
+.account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-md;
+  align-items: center;
 }
 
 .readonly-copy {

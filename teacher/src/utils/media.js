@@ -1,3 +1,5 @@
+import { teacherSession } from "./dedicatedSession.mjs"
+
 /**
  * 选图统一入口（相册上传与成长记录共用）。
  *
@@ -6,12 +8,16 @@
  * 各页做 20MB 预检。
  */
 export function pickImages({ count = 1 } = {}) {
+  const version = teacherSession?.version
   return new Promise(resolve => {
     uni.chooseImage({
       count,
       sizeType: ["compressed", "original"],
       sourceType: ["album", "camera"],
       success(res) {
+        if (teacherSession) {
+          try { teacherSession.requireReady(version) } catch { return resolve([]) }
+        }
         const paths = res.tempFilePaths || []
         const files = res.tempFiles || []
         resolve(paths.map((path, index) => ({ path, size: Number(files[index]?.size || 0) })))

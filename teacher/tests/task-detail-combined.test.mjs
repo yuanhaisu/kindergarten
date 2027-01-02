@@ -9,6 +9,9 @@ import * as vue from "vue"
 import * as time from "../src/utils/time.js"
 import * as tasks from "../src/utils/tasks.js"
 import * as taskRecord from "../src/utils/task-record.mjs"
+import { closeTeacherPreview } from "../src/utils/dedicatedPreview.mjs"
+import { createTeacherSession } from "../src/utils/dedicatedSession.mjs"
+import { app as schoolApp } from "./helpers/dedicated.mjs"
 import { taskSharePalette, buildParentTaskNavigation, buildTaskSharePayload } from "../src/utils/task-share.mjs"
 
 const vueBindings = Object.fromEntries(
@@ -119,6 +122,7 @@ const recordTask = {
 function createDetailHarness(t, overrides = {}) {
   let loadHandler
   let showHandler
+  let unloadHandler
   let shareHandler
   const previousUni = globalThis.uni
   const previousWx = globalThis.wx
@@ -156,17 +160,21 @@ function createDetailHarness(t, overrides = {}) {
     designTokens,
     taskSharePalette,
     buildParentTaskNavigation,
-    buildTaskSharePayload,
+    teacherSession: overrides.session || (overrides.schoolShare ? createTeacherSession(schoolApp) : null),
+    closeTeacherPreview,
+    resolveTeacherPreview: overrides.resolveTeacherPreview,
+    buildTaskSharePayload: overrides.schoolShare || buildTaskSharePayload,
     onLoad(handler) { loadHandler = handler },
+    onUnload(handler) { unloadHandler = handler },
     onShow(handler) { showHandler = handler },
     onPullDownRefresh() {},
     onShareAppMessage(handler) { shareHandler = handler },
     fetchTeacherTaskDetail: overrides.fetchTeacherTaskDetail || (async () => ({ data: {} })),
-    fetchTeacherTaskCheckinHistory: async () => ({ data: { list: [], total: 0 } }),
+    fetchTeacherTaskCheckinHistory: overrides.fetchTeacherTaskCheckinHistory || (async () => ({ data: { list: [], total: 0 } })),
     respondTeacherTask: overrides.respondTeacherTask || (async () => ({})),
     supplementTeacherResponse: overrides.supplementTeacherResponse || (async () => ({})),
     fetchTaskShareCard: overrides.fetchTaskShareCard || (async () => ({})),
-    fetchTeacherClassInfo: async () => ({ data: { id: 1, name: "小一班" } }),
+    fetchTeacherClassInfo: overrides.fetchTeacherClassInfo || (async () => ({ data: { id: 1, name: "小一班" } })),
     fetchTeacherClassList: async () => ({ data: [{ class_id: 1, class_name: "小一班", parent_count: 28 }] }),
     prepareTaskSharePoster: overrides.prepareTaskSharePoster || (async () => ({
       filePath: "/tmp/task-share/task-7-poster.png",
@@ -202,7 +210,7 @@ function createDetailHarness(t, overrides = {}) {
     await flush()
     await vue.nextTick()
   }
-  t.after(() => app.unmount())
+  t.after(() => { unloadHandler?.(); app.unmount() })
   return {
     api,
     root,
@@ -215,6 +223,7 @@ function createDetailHarness(t, overrides = {}) {
     navigation,
     load: (options) => loadHandler(options),
     show: () => showHandler?.(),
+    unload: () => unloadHandler?.(),
     share: () => shareHandler()
   }
 }
@@ -474,6 +483,203 @@ for (const [label, status, endDate, allowLate, active] of [
   })
 }
 
+const familyTask = () => ({ data:{
+  task:recordTask, stats:{ total_students:3 },
+  checkins:{ list:[{ id:70, student_id:9, student:{ name:"测试幼儿" }, content:"家庭提交",
+    media_type:"image", media_url:"private.jpg", media_file_id:17, version:2, history_total:6 }] }
+} })
+
+test("专属详情收到已删除任务的拒绝后撤下家庭提交、历史及缩略图，迟到的历史翻页不得恢复", async t => {
+  let deleted = false
+  const late = Promise.withResolvers()
+  const h = createDetailHarness(t, {
+    schoolShare: input => input,
+    fetchTeacherTaskDetail: async () => {
+      if (deleted) throw {code:40400, message:"PRIVATE"}
+      return familyTask()
+    },
+    fetchTeacherTaskCheckinHistory: async (_task, _row, {page}) => page === 1 ? {data:{
+      items:[{id:71, version:1, content:"历史提交", media_type:"image", media_url:"history.jpg"}], total:6
+    }} : late.promise
+  })
+  h.load({id:"7"})
+  await flush()
+  await h.click(h.find(node => hasClass(node,"text-action") && nodeText(node) === "查看历史")[0])
+  assert.match(h.text(), /家庭提交.*历史提交/)
+  assert.equal(h.find(node => node.tag === "image").length, 2)
+  const pending = h.api.loadHistory(2)
+  deleted = true
+  h.show()
+  await flush()
+  assert.match(h.text(), /任务已删除或无权查看/)
+  late.resolve({data:{items:[{id:72,content:"迟到历史"}],total:6}})
+  await pending
+  assert.doesNotMatch(h.text(), /测试幼儿|家庭提交|历史提交|迟到历史|每日阅读|PRIVATE|显示上次结果|编辑任务/)
+  assert.equal(h.find(node => node.tag === "image").length, 0)
+  assert.deepEqual(h.api.historyItems.value, [])
+  assert.equal(h.api.historyRow.value, null)
+  assert.deepEqual(h.api.stats.value, {})
+  assert.equal(h.share().poster, null)
+  assert.equal(h.shareMenus.at(-1).method, "hide")
+})
+
+test("专属并发刷新中任一次同任务的明确拒绝立即生效，后到的成功不能复活旧记录", async t => {
+  const denied = Promise.withResolvers()
+  const late = Promise.withResolvers()
+  const replies = [familyTask(), denied.promise, late.promise]
+  const h = createDetailHarness(t,{
+    schoolShare: input => input,
+    fetchTeacherTaskDetail: () => replies.shift()
+  })
+  h.load({id:"7"})
+  await flush()
+  const first = h.api.refreshAll()
+  const second = h.api.refreshAll()
+  denied.reject({code:40400})
+  await first
+  assert.deepEqual(h.api.allRows.value, [])
+  late.resolve(familyTask())
+  await second
+  assert.match(h.text(), /任务已删除或无权查看/)
+  assert.deepEqual(h.api.allRows.value, [])
+})
+
+test("专属任务回应期间刷新被拒后，旧回应、班级和分享结果不会写回或再次刷新", async t => {
+  const response = Promise.withResolvers()
+  const info = Promise.withResolvers()
+  let reads = 0
+  const h = createDetailHarness(t, {
+    schoolShare: input => input,
+    fetchTeacherTaskDetail: async () => {
+      if (++reads === 2) throw {code:40300}
+      return familyTask()
+    },
+    fetchTeacherClassInfo: () => info.promise,
+    respondTeacherTask: () => response.promise
+  })
+  h.load({id:"7"})
+  await flush()
+  await h.click(h.find(node => hasClass(node,"primary-action"))[0])
+  await h.click(h.find(node => hasClass(node,"sticker-option"))[0])
+  const pending = h.api.submitResponse()
+  await h.api.refreshAll()
+  assert.match(h.text(), /任务已删除或无权查看/)
+  response.resolve({data:{id:11}})
+  info.resolve({data:{name:"旧班级"}})
+  await pending
+  h.show()
+  await flush()
+  assert.equal(reads, 2)
+  assert.equal(h.api.closedRow.value, null)
+  assert.equal(h.api.composerRow.value, null)
+  assert.equal(h.api.sharePoster.value, null)
+  assert.equal(h.shareMenus.at(-1).method, "hide")
+  assert.deepEqual(h.toasts, [])
+  assert.doesNotMatch(h.text(), /旧班级|测试幼儿|家庭提交|回应已提交/)
+})
+
+for (const action of ["历史", "预览", "回应"]) {
+  test(`专属${action}被拒时立即撤下任务，待返回的旧详情和海报不得覆盖`, async t => {
+    const detail = Promise.withResolvers()
+    const poster = Promise.withResolvers()
+    const reject = async () => { throw {code:40300, message:"PRIVATE"} }
+    let reads = 0
+    const h = createDetailHarness(t, {
+      schoolShare: input => input,
+      fetchTeacherTaskDetail: async () => ++reads === 1 ? familyTask() : detail.promise,
+      prepareTaskSharePoster: () => poster.promise,
+      fetchTeacherTaskCheckinHistory: reject,
+      resolveTeacherPreview: reject,
+      respondTeacherTask: reject
+    })
+    let closeCalls = 0
+    globalThis.wx.closePreviewImage = () => { closeCalls++ }
+    h.load({id:"7"})
+    await flush()
+    const refresh = h.api.refreshAll()
+    const row = h.api.allRows.value[0]
+    if (action === "历史") h.api.openHistory(row)
+    if (action === "预览") await h.api.previewMedia(row)
+    if (action === "回应") {
+      h.api.openComposer(row)
+      h.api.selectSticker("heart")
+      await h.api.submitResponse()
+    }
+    await flush()
+    assert.match(h.text(), /任务已删除或无权查看/)
+    assert.equal(closeCalls, 1)
+    detail.resolve(familyTask())
+    poster.resolve({filePath:"old.png"})
+    await refresh
+    await flush()
+    assert.doesNotMatch(h.text(), /PRIVATE|家庭提交|历史加载|回应已提交/)
+    assert.deepEqual(h.api.allRows.value, [])
+    assert.equal(h.api.historyOpen.value, false)
+    assert.equal(h.api.composerOpen.value, false)
+    assert.equal(h.api.sharePoster.value, null)
+    assert.equal(h.shareMenus.at(-1).method, "hide")
+  })
+}
+
+test("编辑页拒绝同步撤下栈内同一任务的详情，换会话清空其他任务，卸载后禁止迟到海报", async t => {
+  const session = createTeacherSession(schoolApp)
+  const h = createDetailHarness(t,{session, schoolShare: input => input, fetchTeacherTaskDetail: familyTask})
+  h.load({id:"7"})
+  await flush()
+  session.invalidateTask(8)
+  assert.equal(h.api.allRows.value.length, 1)
+  session.invalidateTask(7)
+  assert.equal(h.api.allRows.value.length, 0)
+  assert.equal(h.api.sharePoster.value, null)
+  const current = createDetailHarness(t,{session, schoolShare: input => input, fetchTeacherTaskDetail: familyTask})
+  current.load({id:"7"})
+  await flush()
+  session.clear()
+  assert.equal(current.api.allRows.value.length, 0)
+  const poster = Promise.withResolvers()
+  const stale = createDetailHarness(t,{session, schoolShare: input => input,
+    fetchTeacherTaskDetail: familyTask, prepareTaskSharePoster: () => poster.promise})
+  stale.load({id:"7"})
+  await flush()
+  stale.unload()
+  poster.resolve({filePath:"old.png"})
+  await flush()
+  assert.equal(stale.api.sharePoster.value, null)
+  assert.equal(stale.shareMenus.at(-1).method, "hide")
+})
+
+test("10 专属分享不使用共享转发路径、任务标题和微信页面截图", async t => {
+  const preview = { title:"亲子任务", path:"/pages/auth/login?id=7", imageUrl:"/static/images/task-share-cover.png" }
+  const inputs = []
+  let current
+  const h = createDetailHarness(t,{
+    prepareTaskSharePoster: async options => { current = options.current; return { filePath:"prepared.png" } },
+    schoolShare: input => { inputs.push(input); return preview },
+    fetchTeacherTaskDetail: async () => ({ data:{ task:recordTask, stats:{}, checkins:{list:[]} } })
+  })
+  h.load({id:"7"})
+  await flush()
+  const poster = await h.api.ensureSharePoster()
+  assert.deepEqual(h.share(),preview)
+  assert.deepEqual(inputs,[{taskId:7,poster}])
+  assert.equal(current(),true)
+  h.api.task.value = { ...h.api.task.value, title:"另一个版本" }
+  assert.equal(current(),false)
+  h.show()
+  assert.equal(h.api.sharePoster.value,null)
+})
+
+test("10 专属版拒绝携带幼儿标识的共享旧入口", async t => {
+  const h = createDetailHarness(t,{
+    schoolShare: () => ({}),
+    fetchTeacherTaskDetail: async () => assert.fail("legacy")
+  })
+  h.load({ id:"7", from:"share", target_student_id:"9" })
+  assert.equal(h.api.shareLanding.value,false)
+  assert.equal(h.api.shareLandingTargetId.value,0)
+  assert.equal(h.miniProgramNavigation.length,0)
+})
+
 test("原生分享 payload 使用合成海报并打开老师端分享落地页", async (t) => {
   const harness = createDetailHarness(t, {
     fetchTeacherTaskDetail: async () => ({
@@ -574,5 +780,64 @@ test("生产详情渲染结果不暴露 G9 名单、邀请提醒、批量、语�
   assert.doesNotMatch(harness.text(), /未提交名单|邀请|提醒|多选|全选|批量回应|部分失败|语音转文字|结束任务|撤回任务|老师已阅/)
   for (const selector of ["missing-layer", "batch-layer", "withdraw-layer", "end-layer"]) {
     assert.equal(harness.find((node) => node.props?.id === selector).length, 0)
+  }
+})
+
+test("专属任务撤权会提交空的详情、历史和回应渲染列表，迟到输入不能留下草稿", async t => {
+  const session = createTeacherSession(schoolApp)
+  const h = createDetailHarness(t, {
+    session, schoolShare: input => input, fetchTeacherTaskDetail: familyTask,
+    fetchTeacherTaskCheckinHistory: async () => ({data:{
+      items:[{id:71, version:1, content:"仅本人历史", media_type:"image", media_url:"history.jpg"}], total:1
+    }})
+  })
+  h.load({id:"7"})
+  await flush()
+  const page = h.api
+  assert.equal(page.detailViews.value.length, 1)
+  const [detail] = page.detailViews.value
+  assert.equal(detail.task.title, recordTask.title)
+  assert.equal(detail.className, "小一班")
+  assert.equal(detail.pendingGroups[0].rows[0].content, "家庭提交")
+  assert.match(h.text(), /家庭提交/)
+  const row = page.allRows.value[0]
+  page.openHistory(row)
+  await flush()
+  assert.equal(page.historySheets.value[0].items[0].content, "仅本人历史")
+  page.closeHistory()
+  assert.deepEqual(page.historySheets.value, [])
+  page.openComposer(row)
+  page.onResponseInput({detail:{value:"仅本人回应"}})
+  await flush()
+  assert.equal(page.composerSheets.value[0].content, "仅本人回应")
+  assert.equal(page.composerSheets.value[0].name, "测试幼儿")
+  session.invalidateTask(7)
+  page.onResponseInput({detail:{value:"迟到文字"}})
+  await flush()
+  for (const group of [page.detailViews, page.composerSheets, page.historySheets]) assert.deepEqual(group.value, [])
+  assert.equal(page.responseContent.value, "")
+  assert.doesNotMatch(h.text(), /仅本人|迟到文字|小一班|家庭提交|测试幼儿/)
+  assert.match(h.text(), /任务已删除或无权查看/)
+})
+
+test("专属任务历史打开时撤权，模板直接消费可清空的列表", async t => {
+  const session = createTeacherSession(schoolApp)
+  const h = createDetailHarness(t,{
+    session, schoolShare:input => input, fetchTeacherTaskDetail:familyTask,
+    fetchTeacherTaskCheckinHistory: async () => ({data:{items:[{id:42,content:"旧记录"}],total:1}})
+  })
+  h.load({id:"7"})
+  await flush()
+  h.api.openHistory(h.api.allRows.value[0])
+  await flush()
+  assert.match(h.text(), /旧记录/)
+  session.clear()
+  await flush()
+  assert.deepEqual(h.api.historySheets.value, [])
+  assert.equal(h.api.historyItems.value.length, 0)
+  assert.doesNotMatch(h.text(), /旧记录|测试幼儿/)
+  // Web 渲染器会移除旧 DOM，小程序还需向页面明确传递空数组。
+  for (const key of ["detailViews", "composerSheets", "historySheets"]) {
+    assert.ok(descriptor.template.content.includes(' in ' + key + '"'))
   }
 })

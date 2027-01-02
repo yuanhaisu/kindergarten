@@ -187,7 +187,7 @@ function createDetailHarness(t, task, options = {}) {
     switchStudent: async () => ({}),
     ensureLogin: async () => {},
     uploadFile: async () => ({ data: {} }),
-    config: { uploadURL: "https://upload.example.com" },
+    config: { uploadURL: "https://upload.example.com", dedicated: options.dedicated },
     formatCommentTime: time.formatCommentTime,
     formatDateLabel: time.formatDateLabel,
     formatRecordTime: time.formatRecordTime,
@@ -582,4 +582,18 @@ test("sticker-only 主回应、补充回应与历史快照渲染真实贴纸，�
   assert.match(unknownHtml, />贴纸</)
   assert.doesNotMatch(unknownHtml, /⭐|🌟/)
   assert.ok(!unknownHtml.includes(star))
+})
+
+test("撤回记录只有原图编号时，可以选择换图或明确移除", async (t) => {
+  const { api, render } = createDetailHarness(t, {
+    ...baseTask,
+    current_checkin: { ...submittedCheckin, version: 2, withdrawn: true, media_file_id: 31, media_url: "" }
+  }, { dedicated: true })
+  await api.loadData(7)
+  const html = await render()
+  assert.match(html, /原照片暂时无法显示/)
+  assert.match(html, /添加新照片/)
+  assert.match(html, /移除原照片<\//)
+  api.removeMedia()
+  assert.doesNotMatch(await render(), /原照片暂时无法显示|移除原照片/)
 })

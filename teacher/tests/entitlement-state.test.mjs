@@ -153,6 +153,7 @@ function loadEntitlementLoader(initialCache = null) {
   const requests = []
   const factory = new Function(
     "uni",
+    "teacherSession",
     "fetchEntitlements",
     "entitlementCacheEpoch",
     "CACHE_KEY",
@@ -164,6 +165,7 @@ function loadEntitlementLoader(initialCache = null) {
       getStorageSync(key) { return storage.get(key) },
       setStorageSync(key, value) { storage.set(key, value) }
     },
+    null,
     () => {
       let resolve
       let reject

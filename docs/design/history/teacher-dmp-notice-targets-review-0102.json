@@ -1,0 +1,163 @@
+{
+  "status": "candidate",
+  "sourceCommit": "f2ceeb74b9ebe74e688804db0f615b9eeed1532a",
+  "baselineCommit": "63cb47494255bcbae240974c31163a514b03648d",
+  "noticePickerDigest": "ec2e6fee6ead95211647e071bfe98a230723f930bff81e9ec04cdb92c5f43c4f",
+  "loginReviewDigest": "55a10b16ed3ea682e44f110ca2fada8feb4b6a408bf56c86773a8bc67b588610",
+  "snapshots": {
+    "before": {
+      "file": "docs/design/history/teacher-dmp-login-recovery-0101.json",
+      "sha256": "ad44b35fb553dcde249df722c30980ad2fc454d2acc61593e192dfc1ad7d0332"
+    },
+    "current": {
+      "file": "docs/design/history/teacher-dmp-notice-targets-0102.json",
+      "sha256": "b2c8ea4870396cb53479d43e8ec28a8963a6471927253e71889a48c7f23f7015"
+    }
+  },
+  "pages": {
+    "teacher/03-notice-create": {
+      "source": "teacher/src/pages/notice/create.vue",
+      "before": {
+        "sha256": "f3b3430d5b3a038a1169bd6dbfe81daf814e32d6f4a85d86bb6e02206cbf8285",
+        "depsSha": "b32fed0b53a8d2a5d55f6d98ea4f13cbae923c88985e5746528c4d164c897ab0"
+      },
+      "current": {
+        "sha256": "7e3010c4b7209104a5809e769ab99dd0dedc163fd3e8cb3a02c5786e02bf6c9d",
+        "depsSha": "54f2a70240f48414db5089e3962dd1b284d9394822779f3920243a88669e6fa0"
+      },
+      "modules": [
+        "teacher/src/utils/dedicatedPreview.mjs",
+        "teacher/src/utils/dedicatedSession.mjs",
+        "teacher/src/utils/entitlement-cache.mjs",
+        "teacher/src/utils/inviteScene.mjs"
+      ],
+      "reason": "编辑通知按原班级 ID 恢复接收范围，同名或空白班名仍可通过编号区分。详情和名单核对失败时保留重试入口，并阻止提交未核实的接收范围。草稿、预览和确认发布使用已核对的班级 ID。"
+    }
+  },
+  "inputs": {
+    "teacher/tests/dedicated-notice-attachments.test.mjs": {
+      "before": "819d3c0ad98f82ff47caa43db390bf1ff23c879e3df4d1bcb63d3a30e0814bff",
+      "current": "033912743a5a8f8dc5bd7de0b7bfc5ca7702a838f3d4e7308ee6068d5c23be82",
+      "reverse": [
+        {
+          "start": 30,
+          "remove": 3,
+          "oldLines": [
+            "function* controls(node, name) {",
+            "  if (node?.props?.class?.split(\" \").includes(name)) yield node",
+            "  for (const child of Array.isArray(node?.children) ? node.children : []) yield* controls(child, name)"
+          ]
+        },
+        {
+          "start": 39,
+          "remove": 15,
+          "oldLines": [
+            "async function noticeEditor({ dedicated = true, upload = async path => ({ file_url: path }) } = {}) {"
+          ]
+        },
+        {
+          "start": 58,
+          "remove": 1,
+          "oldLines": [
+            "  const pickers = [], uploads = [], toasts = []"
+          ]
+        },
+        {
+          "start": 81,
+          "remove": 1,
+          "oldLines": [
+            "        requestWithAuth: async () => ({ data: { list: [{ class_id: 1, class_name: \"测试班\" }] } })"
+          ]
+        },
+        {
+          "start": 85,
+          "remove": 13,
+          "oldLines": [
+            "        fetchTeacherNotice: async id => ({",
+            "          data: { id, status: 0, can_edit: true, title: \"测试通知\", content: \"测试正文\", class_names: [\"测试班\"] }",
+            "        }),"
+          ]
+        },
+        {
+          "start": 114,
+          "remove": 4,
+          "oldLines": [
+            "    const elements = name => [...controls(render({}, [], modules, bindings), name)]",
+            "    function click(name) {",
+            "      const handler = elements(name)[0]?.props?.onClick"
+          ]
+        },
+        {
+          "start": 122,
+          "remove": 3,
+          "oldLines": [
+            "      hooks, click,"
+          ]
+        },
+        {
+          "start": 130,
+          "remove": 1,
+          "oldLines": [
+            "  return { open, page: await open(101), session, pages, pickers, uploads, toasts }"
+          ]
+        },
+        {
+          "start": 132,
+          "remove": 234,
+          "oldLines": []
+        }
+      ]
+    },
+    "teacher/tests/notice-lifecycle.test.mjs": {
+      "before": "a1146725d794e6b29849b1be267b372de158396b680b2bc1cb9efb836c95ea5a",
+      "current": "1001b5bed3964dbb39eb5493bc1241ac93ad527f4c682373ac5ecc0f16cdc0c3",
+      "reverse": [
+        {
+          "start": 77,
+          "remove": 1,
+          "oldLines": []
+        },
+        {
+          "start": 1297,
+          "remove": 1,
+          "oldLines": [
+            "      return { data: { id: 204, status: 1, can_edit: true, title: \"我的通知\", content: \"原内容\", class_names: [\"小一班\"] } }"
+          ]
+        },
+        {
+          "start": 1367,
+          "remove": 1,
+          "oldLines": [
+            "        id: 205, status: 0, title: \"原通知\", content: \"原文\", class_names: [\"小一班\"]"
+          ]
+        },
+        {
+          "start": 1388,
+          "remove": 1,
+          "oldLines": [
+            "      id: 204, status: 0, can_edit: true, title: \"旧标题\", content: \"旧正文\", class_names: [\"小一班\"],"
+          ]
+        },
+        {
+          "start": 1434,
+          "remove": 1,
+          "oldLines": [
+            "    id: 204, status: 0, can_edit: true, title: \"旧标题\", content: \"旧正文\", class_names: [\"小一班\"],"
+          ]
+        },
+        {
+          "start": 1514,
+          "remove": 1,
+          "oldLines": [
+            "      id: 204, status: 0, can_edit: true, title: \"旧标题\", content: \"旧正文\", class_names: [\"小一班\"],"
+          ]
+        }
+      ]
+    }
+  },
+  "verification": [
+    "编译表单回归覆盖同名班、空白班名、接收范围失败后的重试、权限撤回、陈旧响应以及草稿、预览和确认发布的一致性。",
+    "本地老师端聚焦回归通过 108 项，其中编译表单 31 项，含本轮新增 21 项。",
+    "小程序构建、视觉复核、正式设计门禁和真机验收分别按实际版本登记。"
+  ]
+}

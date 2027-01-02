@@ -1,11 +1,12 @@
 <script setup>
 import { computed, ref } from "vue"
-import { onLoad, onShow } from "@dcloudio/uni-app"
+import { onLoad, onShow, onUnload } from "@dcloudio/uni-app"
 import { fetchTeacherTasks } from "@/api/teacher-tasks"
 import { fetchTeacherClassInfo, fetchTeacherClassList } from "@/api/teacher-class"
 import { formatDateLabel, shanghaiTodayKey } from "@/utils/time"
 import { freqLabel } from "@/utils/tasks"
-import { isRecordTask, isTaskActive, reportTaskRequestFailure } from "@/utils/task-record.mjs"
+import { isRecordTask, isTaskAccessDenied, isTaskActive, reportTaskRequestFailure } from "@/utils/task-record.mjs"
+import { teacherSession } from "@/utils/dedicatedSession.mjs"
 import PageShell from "@/components/PageShell.vue"
 
 const FILTERS = [
@@ -26,7 +27,28 @@ const loadedFilter = ref("")
 const today = ref(shanghaiTodayKey())
 const classInfo = ref({})
 const classList = ref([])
+const sessionExpired = ref(false)
 let loadSeq = 0
+let classSeq = 0
+let refreshClass = false
+
+// 栈内详情或编辑页已获知撤权，返回列表时须重新读取统计和任务，不能闪回上次结果。
+function clearList() {
+  loadSeq++
+  classSeq++
+  classInfo.value = {}
+  classList.value = []
+  refreshClass = true
+  taskList.value = []
+  stats.value = {}
+  hasLoaded.value = false
+  loading.value = false
+  loadError.value = ""
+}
+if (teacherSession) onUnload(teacherSession.onTaskInvalidated(id => {
+  if (!id) sessionExpired.value = true
+  clearList()
+}))
 
 const counts = computed(() => ({
   all: validCount(stats.value?.all),
@@ -52,6 +74,9 @@ const viewState = computed(() => {
   return "normal"
 })
 const showSummary = computed(() => hasLoaded.value && !hardError.value && !isAllEmpty.value)
+// 微信的条件分支消失时不清除旧字段。撤权时显式提交空数组，覆盖统计与任务卡。
+const summaryViews = computed(() => showSummary.value ? [{ counts: counts.value, pending: summaryPending.value }] : [])
+const listViews = computed(() => viewState.value === "normal" ? [taskList.value] : [])
 const className = computed(() => classInfo.value?.name || "本班")
 const currentClass = computed(() => classList.value.find((item) =>
   Number(item.class_id) === Number(classInfo.value?.id || 0) ||
@@ -63,13 +88,19 @@ const classSubtitle = computed(() => parentCount.value === null
   : `${className.value} · ${parentCount.value} 位家长`)
 
 async function loadClassInfo() {
+  if (sessionExpired.value) return
+  refreshClass = false
+  const seq = ++classSeq
   const infoRequest = fetchTeacherClassInfo({ silent: true })
-    .then((res) => { classInfo.value = res.data || {} })
+    .then((res) => {
+      if (seq === classSeq) classInfo.value = res.data || {}
+    })
     .catch((e) => {
       console.warn("[tasks-index] load class failed:", e?.message || e)
     })
   const listRequest = fetchTeacherClassList({ silent: true })
     .then((res) => {
+      if (seq !== classSeq) return
       const data = res.data || res
       classList.value = Array.isArray(data) ? data : (Array.isArray(data?.list) ? data.list : [])
     })
@@ -80,6 +111,7 @@ async function loadClassInfo() {
 }
 
 async function loadTasks() {
+  if (sessionExpired.value) return
   const seq = ++loadSeq
   const requestedFilter = filter.value
   loading.value = true
@@ -96,10 +128,12 @@ async function loadTasks() {
     today.value = res.data?.business_date || shanghaiTodayKey()
     hasLoaded.value = true
     loadError.value = ""
+    if (refreshClass) void loadClassInfo()
     return true
   } catch (e) {
     if (seq !== loadSeq) return
-    reportTaskRequestFailure("list", e)
+    if (teacherSession && isTaskAccessDenied(e)) clearList()
+    else reportTaskRequestFailure("list", e)
     loadError.value = "任务加载失败"
   } finally {
     if (seq === loadSeq) loading.value = false
@@ -216,10 +250,12 @@ function transferLabel(task) {
 }
 
 function goDetail(id) {
+  if (sessionExpired.value) return
   uni.navigateTo({ url: `/pages/tasks/detail?from=09&id=${id}` })
 }
 
 function goCreate() {
+  if (sessionExpired.value) return
   uni.navigateTo({ url: "/pages/tasks/create?from=09" })
 }
 
@@ -234,29 +270,31 @@ onShow(loadTasks)
         <view class="head-copy">
           <text class="page-title">{{ classSubtitle }}</text>
         </view>
-        <button class="create-btn" aria-label="新建任务" @click="goCreate">
+        <button v-if="!sessionExpired" class="create-btn" aria-label="新建任务" @click="goCreate">
           <image class="plus" src="/static/icons/dna/task-add.svg" mode="aspectFit" aria-hidden="true" />
         </button>
       </view>
 
-      <view v-if="showSummary" class="summary">
-        <text>共 {{ counts.all ?? "暂不可用" }} 个任务</text>
-        <text class="summary-dot">·</text>
-        <text class="summary-pending">{{ summaryPending ?? "暂不可用" }} 条待回应</text>
-      </view>
-
-      <view v-if="showSummary" class="filters">
-        <view
-          v-for="item in FILTERS"
-          :key="item.key"
-          class="filter"
-          :class="{ 'is-active': filter === item.key }"
-          @click="selectFilter(item.key)"
-        >
-          <text class="filter-label">{{ item.label }}</text>
-          <text class="filter-count">{{ counts[item.key] ?? "暂不可用" }}</text>
+      <template v-for="(summary, summaryIndex) in summaryViews" :key="summaryIndex">
+        <view class="summary">
+          <text>共 {{ summary.counts.all ?? "暂不可用" }} 个任务</text>
+          <text class="summary-dot">·</text>
+          <text class="summary-pending">{{ summary.pending ?? "暂不可用" }} 条待回应</text>
         </view>
-      </view>
+
+        <view class="filters">
+          <view
+            v-for="item in FILTERS"
+            :key="item.key"
+            class="filter"
+            :class="{ 'is-active': filter === item.key }"
+            @click="selectFilter(item.key)"
+          >
+            <text class="filter-label">{{ item.label }}</text>
+            <text class="filter-count">{{ summary.counts[item.key] ?? "暂不可用" }}</text>
+          </view>
+        </view>
+      </template>
 
       <view v-if="viewState === 'loading'" class="skeleton-list">
         <view v-for="i in 3" :key="i" class="skeleton-card">
@@ -279,12 +317,12 @@ onShow(loadTasks)
         <view class="state-action" @click="goCreate">新建任务</view>
       </view>
 
-      <view v-else class="task-list">
+      <view v-for="(items, listIndex) in listViews" :key="listIndex" class="task-list">
         <view v-if="loadError" class="error-strip" @click="handleRetry">
           {{ loadError }} · 显示上次结果，点击重试
         </view>
         <button
-          v-for="task in taskList"
+          v-for="task in items"
           :key="task.id"
           class="task-card"
           @click="goDetail(task.id)"

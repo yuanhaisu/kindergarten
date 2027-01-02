@@ -18,6 +18,7 @@ import DnaCard from "@/dna/DnaCard.vue"
 import DnaButton from "@/dna/DnaButton.vue"
 import DnaStateBlock from "@/dna/DnaStateBlock.vue"
 import { createMediaErrorHandler } from "@/utils/mediaRefresh"
+import { parentSession } from "@/utils/dedicatedSession.mjs"
 const onMediaError = createMediaErrorHandler(() => (logId.value ? refreshDetailMedia() : undefined))
 
 const logId = ref(0)
@@ -37,9 +38,10 @@ const moduleState = computed(() => {
   entVersion.value
   return getModuleAccess("growth").state
 })
+const accessEnded = ref(false)
 const canWrite = computed(() => {
   entVersion.value
-  return canWriteModule("growth")
+  return !accessEnded.value && canWriteModule("growth")
 })
 const readOnly = computed(() => moduleState.value === "expired")
 const unavailable = computed(() => moduleState.value === "unpurchased")
@@ -68,6 +70,7 @@ function clearRestrictedContent() {
 }
 
 function syncEntitlementView() {
+  if (accessEnded.value) return
   entVersion.value += 1
   if (unavailable.value) clearRestrictedContent()
   boundaryWatch.restart()
@@ -100,7 +103,7 @@ function returnToGrowth() {
 }
 
 const canRetry = computed(() => isValidGrowthId(logId.value))
-const locked = computed(() => unavailable.value || isInitialLoading.value || showError.value)
+const locked = computed(() => accessEnded.value || unavailable.value || isInitialLoading.value || showError.value)
 
 const creatorName = computed(() => detail.value.creator?.nickname || "老师")
 const recordClock = computed(() => formatClock(detail.value.created_at))
@@ -169,7 +172,9 @@ async function ensureCurrentStudent() {
   if (myStudentId.value) return
   try {
     const res = await fetchParentHomeOverview(null)
+    if (accessEnded.value) return
     syncCurrentStudentFromOverview(res.data)
+    if (accessEnded.value) return
     myStudentId.value = getCurrentStudentId()
   } catch (err) {
     // 自愈失败不阻断浏览：退化为看全部
@@ -185,6 +190,7 @@ async function loadData(id, { refreshEntitlements = true } = {}) {
     if (refreshEntitlements) {
       await loadEntitlements(true).finally(syncEntitlementView)
     }
+    if (seq !== loadSeq) return
     if (unavailable.value) {
       clearRestrictedContent()
       return
@@ -373,6 +379,11 @@ function startReply(comment) {
   inputFocused.value = true
 }
 
+function onCommentInput(event) {
+  if (locked.value || !canWriteModule("growth")) return
+  commentText.value = event.detail.value
+}
+
 function cancelReply() {
   replyTo.value = null
 }
@@ -415,8 +426,14 @@ function relationText(user) {
   return studentName && !nickname.includes(studentName) ? `${studentName}的${label}` : label
 }
 
+// 专属版隐去作者资料后，评论和回复都不推断身份。
+function commentName(user) {
+  const name = String(user?.nickname || "")
+  return parentSession ? name.trim() || "评论者" : name || "家长"
+}
+
 function commentAvatarText(user) {
-  return String(user?.nickname || "家长").slice(0, 1)
+  return commentName(user).slice(0, 1)
 }
 
 function commentAvatarTone(user) {
@@ -457,6 +474,7 @@ function onPreviewChange(e) {
 }
 
 onLoad((opts) => {
+  if (accessEnded.value) return
   uni.setNavigationBarTitle({ title: "成长时光" })
   const id = Number(opts?.id)
   if (!isValidGrowthId(id)) {
@@ -469,16 +487,56 @@ onLoad((opts) => {
 })
 
 onShow(() => {
+  if (accessEnded.value) return
   const wasUnavailable = unavailable.value
   loadEntitlements(true).finally(() => {
     syncEntitlementView()
-    if (wasUnavailable && !unavailable.value && logId.value) {
+    // 首次 onLoad 和 onShow 都会核验授权。已有读取在途或已经恢复时，不再重复读取详情和评论。
+    if (wasUnavailable && !unavailable.value && logId.value && !loading.value && !hasLoaded.value) {
       loadData(logId.value, { refreshEntitlements: false })
     }
   })
 })
 
-onUnload(() => boundaryWatch.stop())
+const stopMedia = parentSession?.onMediaInvalidated(() => {
+  accessEnded.value = true
+  boundaryWatch.stop()
+  clearRestrictedContent()
+  logId.value = 0
+  myStudentId.value = null
+})
+onUnload(() => {
+  stopMedia?.()
+  boundaryWatch.stop()
+})
+
+// 微信只合并本次渲染提交的数据。离开授权范围时必须交付空数组，连同隐藏的旧字段一起撤下。
+const recordViews = computed(() => accessEnded.value || !hasLoaded.value || unavailable.value || showError.value ? [] : [{
+  heroPhoto: heroPhoto.value,
+  recordClock: recordClock.value,
+  myStudentId: myStudentId.value,
+  detail: detail.value,
+  creatorName: creatorName.value,
+  recordOverline: recordOverline.value,
+  dayStatus: dayStatus.value,
+  tags: tags.value,
+  allMedia: allMedia.value,
+  galleryPhotos: galleryPhotos.value,
+  videos: videos.value,
+  commentCount: commentCount.value,
+  comments: comments.value
+}])
+const composerViews = computed(() => !composerOpen.value || !canWrite.value ? [] : [{
+  replyTo: replyTo.value,
+  commentText: commentText.value
+}])
+const previewViews = computed(() => !previewOpen.value || accessEnded.value ? [] : [{
+  previewImages: previewImages.value
+}])
+const actionViews = computed(() => !hasLoaded.value || showError.value || unavailable.value || accessEnded.value ? [] : [{
+  detail: detail.value,
+  commentCount: commentCount.value
+}])
 </script>
 
 <template>
@@ -524,7 +582,7 @@ onUnload(() => boundaryWatch.stop())
 
     <!-- ===== 未开通：不保留已加载的受限正文、媒体或评论 ===== -->
     <DnaStateBlock
-      v-else-if="unavailable"
+      v-else-if="unavailable && !accessEnded"
       class="detail-state"
       state="empty"
       title="成长记录未开通"
@@ -543,17 +601,26 @@ onUnload(() => boundaryWatch.stop())
     />
 
     <!-- ===== 正常 ===== -->
-    <template v-else>
+    <DnaStateBlock
+      v-if="accessEnded"
+      class="detail-state"
+      state="empty"
+      title="当前记录已关闭"
+      description="请重新确认孩子和查看权限"
+      action-text="返回成长时光"
+      @action="returnToGrowth"
+    />
+    <template v-for="(card, cardIndex) in recordViews" :key="cardIndex">
       <view v-if="readOnly" class="entitlement-notice">
         <text class="entitlement-notice-title">成长记录已到期</text>
         <text class="entitlement-notice-copy">历史内容仍可查看，暂不可点赞或评论，请联系园所管理员续费。</text>
       </view>
-      <view v-if="heroPhoto" class="hero-photo" @click="openPreview(0)">
-        <image @error="onMediaError" class="hero-photo-img" :src="heroPhoto.thumb_url || heroPhoto.file_url" mode="aspectFill" />
-        <view v-if="recordClock" class="hero-meta">
-          <text>{{ recordClock }}</text>
+      <view v-if="card.heroPhoto" class="hero-photo" @click="openPreview(0)">
+        <image @error="onMediaError" class="hero-photo-img" :src="card.heroPhoto.thumb_url || card.heroPhoto.file_url" mode="aspectFill" />
+        <view v-if="card.recordClock" class="hero-meta">
+          <text>{{ card.recordClock }}</text>
         </view>
-        <view v-if="myStudentId && isMyPhoto(heroPhoto)" class="photo-mine">
+        <view v-if="card.myStudentId && isMyPhoto(card.heroPhoto)" class="photo-mine">
           <view class="photo-mine-dot" />
           <text>我的孩子</text>
         </view>
@@ -564,25 +631,25 @@ onUnload(() => boundaryWatch.stop())
         <view class="author-row">
           <view class="author-avatar">
             <image @error="onMediaError"
-              v-if="detail.creator?.avatar"
+              v-if="card.detail.creator?.avatar"
               class="author-avatar-img"
-              :src="detail.creator.avatar"
+              :src="card.detail.creator.avatar"
               mode="aspectFill"
             />
-            <text v-else class="author-avatar-initial">{{ creatorName.slice(0, 1) }}</text>
+            <text v-else class="author-avatar-initial">{{ card.creatorName.slice(0, 1) }}</text>
           </view>
           <view class="author-copy">
-            <text class="record-overline">{{ recordOverline }}</text>
-            <text v-if="!heroPhoto && recordClock" class="record-clock">{{ recordClock }}</text>
+            <text class="record-overline">{{ card.recordOverline }}</text>
+            <text v-if="!card.heroPhoto && card.recordClock" class="record-clock">{{ card.recordClock }}</text>
           </view>
-          <view v-if="detail.badge" class="award" :class="'award--' + badgeKind(detail.badge)">
+          <view v-if="card.detail.badge" class="award" :class="'award--' + badgeKind(card.detail.badge)">
             <image class="award-icon" src="/static/icons/dna/icon-medal.svg" mode="aspectFit" />
-            <text class="award-name">{{ detail.badge.name }}</text>
+            <text class="award-name">{{ card.detail.badge.name }}</text>
           </view>
         </view>
 
-        <view v-if="dayStatus.length" class="day-status">
-          <view v-for="st in dayStatus" :key="st.key" class="day-cell">
+        <view v-if="card.dayStatus.length" class="day-status">
+          <view v-for="st in card.dayStatus" :key="st.key" class="day-cell">
             <text class="day-label">{{ st.label }}</text>
             <text class="day-value">{{ st.value }}</text>
           </view>
@@ -591,15 +658,15 @@ onUnload(() => boundaryWatch.stop())
 
       <!-- 正文 + 标签 + 照片 -->
       <view class="record-card">
-        <text v-if="detail.content" class="record-copy">{{ detail.content }}</text>
+        <text v-if="card.detail.content" class="record-copy">{{ card.detail.content }}</text>
 
-        <view v-if="tags.length" class="tag-list">
-          <view v-for="tag in tags" :key="tag" class="tag">
+        <view v-if="card.tags.length" class="tag-list">
+          <view v-for="tag in card.tags" :key="tag" class="tag">
             <text>{{ tag }}</text>
           </view>
         </view>
 
-        <view v-if="allMedia.length" class="media-block">
+        <view v-if="card.allMedia.length" class="media-block">
           <view v-if="canFilter" class="filter-group">
             <view
               class="filter-chip"
@@ -613,26 +680,26 @@ onUnload(() => boundaryWatch.stop())
               :class="{ 'is-active': !onlyMine }"
               @click="onlyMine = false"
             >
-              看全部（{{ allMedia.length }}）
+              看全部（{{ card.allMedia.length }}）
             </view>
           </view>
 
-          <view v-if="galleryPhotos.length" class="photo-grid gallery-grid">
+          <view v-if="card.galleryPhotos.length" class="photo-grid gallery-grid">
             <view
-              v-for="(m, idx) in galleryPhotos"
+              v-for="(m, idx) in card.galleryPhotos"
               :key="m.id"
               class="photo-cell gallery-cell"
               @click="openPreview(idx + 1)"
             >
               <image @error="onMediaError" class="photo-img" :src="m.thumb_url || m.file_url" mode="aspectFill" />
-              <view v-if="myStudentId && isMyPhoto(m)" class="photo-mine">
+              <view v-if="card.myStudentId && isMyPhoto(m)" class="photo-mine">
                 <view class="photo-mine-dot" />
                 <text>我的孩子</text>
               </view>
             </view>
           </view>
 
-          <view v-for="m in videos" :key="'v' + m.id" class="video-block">
+          <view v-for="m in card.videos" :key="'v' + m.id" class="video-block">
             <video
               class="video-item"
               :src="m.file_url"
@@ -640,7 +707,7 @@ onUnload(() => boundaryWatch.stop())
               controls
               object-fit="contain"
             />
-            <view v-if="myStudentId && isMyPhoto(m)" class="video-mine">
+            <view v-if="card.myStudentId && isMyPhoto(m)" class="video-mine">
               <view class="photo-mine-dot" />
               <text>我的孩子</text>
             </view>
@@ -650,15 +717,15 @@ onUnload(() => boundaryWatch.stop())
           <view v-if="mediaEmpty" class="media-empty">
             <text class="media-empty-text">这些照片里暂时没有拍到您的孩子</text>
             <view class="media-empty-btn" @click="onlyMine = false">
-              查看全部照片（{{ allMedia.length }}）
+              查看全部照片（{{ card.allMedia.length }}）
             </view>
           </view>
         </view>
 
         <!-- 相关孩子：仅发给指定学生的记录有值 -->
-        <view v-if="detail.related_students?.length" class="related-row">
-          <text class="related-label">相关孩子（{{ detail.related_students.length }}人）</text>
-          <text v-for="s in detail.related_students" :key="s.id" class="related-name">{{ s.name }}</text>
+        <view v-if="card.detail.related_students?.length" class="related-row">
+          <text class="related-label">相关孩子（{{ card.detail.related_students.length }}人）</text>
+          <text v-for="s in card.detail.related_students" :key="s.id" class="related-name">{{ s.name }}</text>
         </view>
       </view>
 
@@ -666,11 +733,11 @@ onUnload(() => boundaryWatch.stop())
       <DnaCard class="comments-card">
         <view class="comments-heading">
           <text class="comments-title">家人的回应</text>
-          <text class="comments-count">{{ commentCount }} 条</text>
+          <text class="comments-count">{{ card.commentCount }} 条</text>
         </view>
 
         <DnaStateBlock
-          v-if="comments.length === 0"
+          v-if="card.comments.length === 0"
           class="detail-state"
           state="empty"
           title="还没有评论"
@@ -680,14 +747,14 @@ onUnload(() => boundaryWatch.stop())
         />
 
         <view v-else class="comment-list">
-          <view v-for="c in comments" :key="c.id" class="comment">
+          <view v-for="c in card.comments" :key="c.id" class="comment">
             <view class="comment-avatar" :class="'comment-avatar--' + commentAvatarTone(c.user)">
               <image v-if="c.user?.avatar" class="comment-avatar-img" :src="c.user.avatar" mode="aspectFill" />
               <text v-else>{{ commentAvatarText(c.user) }}</text>
             </view>
             <view class="comment-body">
               <view class="comment-head">
-                <text class="comment-author">{{ c.user?.nickname || "家长" }}</text>
+                <text class="comment-author">{{ commentName(c.user) }}</text>
                 <text v-if="relationText(c.user)" class="relation-tag">{{ relationText(c.user) }}</text>
                 <text class="comment-time">{{ formatCommentTime(c.created_at) }}</text>
               </view>
@@ -705,7 +772,7 @@ onUnload(() => boundaryWatch.stop())
                   </view>
                   <view class="comment-body">
                     <view class="comment-head">
-                      <text class="comment-author">{{ r.user?.nickname || "家长" }}</text>
+                      <text class="comment-author">{{ commentName(r.user) }}</text>
                       <text v-if="relationText(r.user)" class="relation-tag">{{ relationText(r.user) }}</text>
                       <text class="comment-time">{{ formatCommentTime(r.created_at) }}</text>
                     </view>
@@ -728,7 +795,7 @@ onUnload(() => boundaryWatch.stop())
     </template>
 
     <!-- 评论底部 Sheet -->
-    <view v-if="composerOpen && canWrite" class="comment-sheet">
+    <view v-for="(composer, composerIndex) in composerViews" :key="composerIndex" class="comment-sheet">
       <view class="sheet-scrim" @click="closeComposer" />
       <view class="sheet-panel comment-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="comment-sheet-title">
         <view class="sheet-handle" aria-hidden="true" />
@@ -738,12 +805,13 @@ onUnload(() => boundaryWatch.stop())
             <image class="sheet-close-icon" src="/static/icons/dna/icon-close.svg" mode="aspectFit" />
           </view>
         </view>
-        <view v-if="replyTo" class="reply-strip">
-          <text class="reply-context">回复中 · {{ replyTo.name }}</text>
+        <view v-if="composer.replyTo" class="reply-strip">
+          <text class="reply-context">回复中 · {{ composer.replyTo.name }}</text>
           <view class="cancel-reply" @click="cancelReply">取消</view>
         </view>
         <textarea
-          v-model="commentText"
+          :value="composer.commentText"
+          @input="onCommentInput"
           class="composer-input"
           :focus="inputFocused"
           :disabled="locked"
@@ -760,13 +828,13 @@ onUnload(() => boundaryWatch.stop())
     </view>
 
     <!-- 照片弹层：当前筛选结果内翻页 -->
-    <view v-if="previewOpen" class="photo-sheet">
+    <view v-for="(preview, sheetIndex) in previewViews" :key="sheetIndex" class="photo-sheet">
       <view class="sheet-scrim" @click="closePreview" />
       <view class="sheet-panel">
         <view class="sheet-head">
           <view class="sheet-heading">
             <text class="sheet-title">照片预览</text>
-            <text class="preview-count">第 {{ previewIndex + 1 }} 张 / 共 {{ previewImages.length }} 张</text>
+            <text class="preview-count">第 {{ previewIndex + 1 }} 张 / 共 {{ preview.previewImages.length }} 张</text>
           </view>
           <view class="sheet-close" @click="closePreview">
             <image class="sheet-close-icon" src="/static/icons/dna/icon-close.svg" mode="aspectFit" />
@@ -774,12 +842,12 @@ onUnload(() => boundaryWatch.stop())
         </view>
 
         <swiper class="preview-swiper" :current="previewIndex" @change="onPreviewChange">
-          <swiper-item v-for="m in previewImages" :key="m.id">
+          <swiper-item v-for="m in preview.previewImages" :key="m.id">
             <image @error="onMediaError" class="preview-img" :src="m.file_url || m.thumb_url" mode="aspectFit" />
           </swiper-item>
         </swiper>
 
-        <view v-if="previewImages.length > 1" class="preview-nav">
+        <view v-if="preview.previewImages.length > 1" class="preview-nav">
           <view
             class="preview-nav-btn"
             :class="{ 'is-disabled': previewIndex === 0 }"
@@ -792,9 +860,9 @@ onUnload(() => boundaryWatch.stop())
           </view>
           <view
             class="preview-nav-btn"
-            :class="{ 'is-disabled': previewIndex === previewImages.length - 1 }"
+            :class="{ 'is-disabled': previewIndex === preview.previewImages.length - 1 }"
             role="button"
-            :aria-disabled="previewIndex === previewImages.length - 1"
+            :aria-disabled="previewIndex === preview.previewImages.length - 1"
             @click="stepPreview(1)"
           >
             <text>下一张</text>
@@ -806,23 +874,23 @@ onUnload(() => boundaryWatch.stop())
 
     <!-- 固定动作条：点赞与评论都沿用服务端权威状态 -->
     <template #bottom>
-      <view v-if="hasLoaded && !showError && !unavailable" class="action-bar">
+      <view v-for="(bar, barIndex) in actionViews" :key="barIndex" class="action-bar">
         <button
           class="action"
-          :class="{ 'is-liked': detail.is_liked, 'is-pending': likePending }"
+          :class="{ 'is-liked': bar.detail.is_liked, 'is-pending': likePending }"
           :disabled="locked || !canWrite || likePending"
-          :aria-pressed="detail.is_liked"
+          :aria-pressed="bar.detail.is_liked"
           @click="handleLike"
         >
-          <image class="action-icon" :src="detail.is_liked ? '/static/icons/dna/icon-heart-fill.svg' : '/static/icons/dna/icon-heart.svg'" mode="aspectFit" />
-          <text class="action-label">{{ readOnly ? "仅可查看" : (detail.is_liked ? "已赞" : "点赞") }}</text>
-          <text class="action-count">{{ detail.likes_count || 0 }}</text>
+          <image class="action-icon" :src="bar.detail.is_liked ? '/static/icons/dna/icon-heart-fill.svg' : '/static/icons/dna/icon-heart.svg'" mode="aspectFit" />
+          <text class="action-label">{{ readOnly ? "仅可查看" : (bar.detail.is_liked ? "已赞" : "点赞") }}</text>
+          <text class="action-count">{{ bar.detail.likes_count || 0 }}</text>
         </button>
         <view class="action-divider" aria-hidden="true" />
         <button class="action" :disabled="locked || !canWrite" @click="focusInput">
           <image class="action-icon" src="/static/icons/dna/icon-comment.svg" mode="aspectFit" />
           <text class="action-label">{{ readOnly ? "仅可查看" : "评论" }}</text>
-          <text class="action-count">{{ commentCount }}</text>
+          <text class="action-count">{{ bar.commentCount }}</text>
         </button>
       </view>
     </template>

@@ -7,6 +7,7 @@ import { compileScript, compileTemplate, parse } from "@vue/compiler-sfc"
 import * as vue from "vue"
 import { renderToString } from "@vue/server-renderer"
 
+import { bindParentDraft } from "../src/utils/dedicatedDraft.mjs"
 import * as time from "../src/utils/time.js"
 import { LEAVE_STATUS, LEAVE_TYPES, leaveStatusLabel, leaveStatusTitle, leaveStatusTone, leaveTypeLabel } from "../src/utils/leave.js"
 import { createMediaErrorHandler } from "../src/utils/mediaRefresh.js"
@@ -192,6 +193,9 @@ function createLeaveHarness(t, overrides = {
     onLoad(handler) { loadHandler = handler },
     ...time,
     LEAVE_TYPES,
+    bindParentDraft,
+    parentSession: null,
+    onUnload() {},
     createMediaErrorHandler,
     config: { uploadURL: "/common/upload" },
     DnaPage,
@@ -220,6 +224,10 @@ function createLeaveHarness(t, overrides = {
       await loadHandler?.(options)
       await flush()
     },
+    cancelSelection() {
+      assert.ok(chooseOptions)
+      chooseOptions.fail({ errMsg: "chooseImage:fail cancel" })
+    },
     choose: async (files) => {
       assert.ok(chooseOptions, "chooseImage must be opened first")
       await chooseOptions.success({
@@ -230,6 +238,266 @@ function createLeaveHarness(t, overrides = {
     }
   }
 }
+
+test("专属请假选图遇到身份更新，第一张返回后不再继续第二张", async t => {
+  const first = deferred()
+  const sent = []
+  const session = { version: 1, studentId: 7, consented: true, bound: true, onMediaInvalidated: () => () => {} }
+  const h = createLeaveHarness(t, { fetchers: {
+    parentSession: session,
+    uploadFile: async ({ filePath }) => {
+      sent.push(filePath)
+      return first.promise
+    }
+  } })
+  await h.load()
+  h.api.addPhotos()
+  const picking = h.choose([{ path: "first.jpg" }, { path: "second.jpg" }])
+  await flush()
+  assert.deepEqual(sent, ["first.jpg"])
+  session.version++
+  first.reject(Object.assign(new Error("当前页面已失效"), { code: "SESSION_CHANGED" }))
+  await picking
+  assert.deepEqual(sent, ["first.jpg"])
+  assert.deepEqual(h.toasts, [])
+})
+
+function dedicatedLeaveHarness(t, fetchers = {}) {
+  let retire, unload
+  const parentSession = {
+    version: 1, studentId: 7, consented: true, bound: true,
+    onMediaInvalidated(callback) {
+      retire = callback
+      return () => { retire = null }
+    }
+  }
+  const h = createLeaveHarness(t, {
+    fetchers: { ...fetchers, parentSession, onUnload(fn) { unload = fn } }
+  })
+  return {
+    ...h,
+    leave() { unload() },
+    changeStudent(id) {
+      parentSession.version++
+      retire?.()
+      parentSession.studentId = id
+    }
+  }
+}
+
+test("专属请假换孩后，迟到的原生输入不再写回事由或紧急联系人", async t => {
+  const h = dedicatedLeaveHarness(t)
+  await h.load()
+  fillValidForm(h.api)
+  assert.ok(h.api.form.value.reason)
+  h.changeStudent(8)
+  // 模拟失效后才送到的 textarea 和嵌套 input 更新。
+  h.api.form.value.reason = "迟到的事由"
+  h.api.form.value.emergency_contact.name = "迟到的姓名"
+  h.api.form.value.emergency_contact.phone = "123"
+  assert.equal(h.api.form.value.reason, "")
+  assert.deepEqual(h.api.form.value.emergency_contact, { name: "", phone: "" })
+  assert.doesNotMatch(await h.render(), /迟到的事由|迟到的姓名/)
+})
+
+test("专属请假挑选照片失败可重试，只有本页非取消错误留下不含原文的诊断", async t => {
+  const h = dedicatedLeaveHarness(t)
+  await h.load()
+  const warn = t.mock.method(console, "warn", () => {})
+  const choose = uni.chooseImage
+  h.api.addPhotos()
+  h.cancelSelection()
+  assert.equal(warn.mock.callCount(), 0)
+  assert.deepEqual(h.toasts, [])
+  uni.chooseImage = () => { throw new Error("local-private-path") }
+  h.api.addPhotos()
+  assert.equal(h.toasts[0].title, "选择照片失败")
+  assert.equal(warn.mock.callCount(), 1)
+  assert.doesNotMatch(JSON.stringify(warn.mock.calls[0].arguments), /local-private-path/)
+  uni.chooseImage = choose
+  h.api.addPhotos()
+  await h.choose([{ path: "retry.jpg" }])
+  assert.equal(h.api.photos.value[0].status, "done")
+})
+
+test("专属请假由当前页承接加载与提交失败提示，普通离页不触发全局反馈", async t => {
+  const requests = []
+  const late = deferred()
+  const h = dedicatedLeaveHarness(t, {
+    fetchParentHomeOverview(sid, options) {
+      requests.push(["load", sid, options])
+      return { data: { current_student: { id: sid } } }
+    },
+    createLeave(payload, options) {
+      requests.push(["create", payload.student_id, options])
+      return late.promise
+    }
+  })
+  await h.load()
+  fillValidForm(h.api)
+  const sent = h.api.handleSubmit()
+  h.leave()
+  late.reject(new Error("模拟迟到失败"))
+  await sent
+  assert.deepEqual(requests, [["load", 7, { silent: true }], ["create", 7, { silent: true }]])
+  assert.equal(h.api.submitFailed.value, false)
+  assert.deepEqual(h.toasts, [])
+  assert.equal(h.timers.length, 0)
+})
+
+test("专属请假换孩撤下日期弹层和提交失败操作，迟到的日期事件不能恢复草稿", async t => {
+  const h = dedicatedLeaveHarness(t, {
+    createLeave: async () => { throw new Error("模拟提交失败") }
+  })
+  await h.load()
+  fillValidForm(h.api)
+  await h.api.handleSubmit()
+  h.api.openSheet("start")
+  const picked = { dateStr: "2099-05-17" }
+  h.api.pickDate(picked)
+  const before = await h.render()
+  assert.match(before, /sheet-layer/)
+  assert.match(before, /failure-bar/)
+  assert.equal(h.api.sheetPending.value, picked.dateStr)
+
+  h.changeStudent(8)
+  const after = await h.render()
+  assert.match(after, /返回列表/)
+  assert.doesNotMatch(after, /sheet-layer|failure-bar|submit-dock|重试提交|提交申请/)
+  assert.equal(h.api.sheetPending.value, "")
+  h.api.pickDate(picked)
+  h.api.confirmSheet()
+  h.api.selectType("sick")
+  assert.equal(h.api.sheetPending.value, "")
+  assert.equal(h.api.form.value.start_date, "")
+  assert.equal(h.api.form.value.leave_type, "")
+})
+
+test("专属请假换孩后清除旧表单，切回同一孩子也不再弹选图或提交", async t => {
+  const h = dedicatedLeaveHarness(t)
+  await h.load()
+  fillValidForm(h.api)
+  h.api.addPhotos()
+  await h.choose([{ path: "done.jpg" }])
+  assert.equal(h.api.photos.value[0].status, "done")
+  h.toasts.length = 0
+  h.changeStudent(8)
+  h.changeStudent(7)
+  h.api.addPhotos()
+  await h.api.handleSubmit()
+  assert.equal(h.calls.filter(([name]) => name === "createLeave").length, 0)
+  assert.equal(h.calls.filter(([name]) => name === "chooseImage").length, 1)
+  assert.equal(h.api.photos.value.length, 0)
+  assert.equal(h.api.form.value.reason, "")
+  assert.deepEqual(h.toasts, [])
+  assert.doesNotMatch(await h.render(), /家中有事|王磊|乐乐|done\.jpg/)
+})
+
+test("专属请假离页即释放本页上传提示，迟到的完成不能撤下后页提示", async t => {
+  const first = deferred()
+  const h = dedicatedLeaveHarness(t, { uploadFile: () => first.promise })
+  await h.load()
+  h.api.addPhotos()
+  const picking = h.choose([{ path: "leaving.jpg" }])
+  await flush()
+  assert.deepEqual(h.loadingCalls.map(([name]) => name), ["show"])
+  h.leave()
+  assert.deepEqual(h.loadingCalls.map(([name]) => name), ["show", "hide"])
+  first.resolve({ data: { file_url: "proof.jpg" } })
+  await picking
+  assert.deepEqual(h.loadingCalls.map(([name]) => name), ["show", "hide"])
+  assert.deepEqual(h.toasts, [])
+  assert.equal(h.api.photos.value.length, 0)
+})
+
+test("专属请假不回填换孩前尚未返回的概览", async t => {
+  const response = deferred()
+  const h = dedicatedLeaveHarness(t, { fetchParentHomeOverview: () => response.promise })
+  await h.load()
+  h.changeStudent(8)
+  response.resolve({ data: { current_student: { id: 7, name: "原孩子" } } })
+  await flush()
+  assert.equal(h.api.child.value.id, 0)
+  assert.equal(h.api.form.value.student_id, 0)
+  assert.doesNotMatch(await h.render(), /原孩子/)
+})
+
+test("专属请假提交中切换身份，不显示旧成功或安排旧跳转", async t => {
+  const response = deferred()
+  const h = dedicatedLeaveHarness(t, { createLeave: () => response.promise })
+  await h.load()
+  fillValidForm(h.api)
+  const sent = h.api.handleSubmit()
+  assert.equal(h.api.submitting.value, true)
+  h.changeStudent(8)
+  response.resolve({ data: { id: 42 } })
+  await sent
+  assert.deepEqual(h.toasts, [])
+  assert.equal(h.timers.length, 0)
+  assert.equal(h.api.submitted.value, false)
+})
+
+test("专属请假提交成功离页，再到 800ms 时不能跳走新页面", async t => {
+  const h = dedicatedLeaveHarness(t)
+  await h.load()
+  fillValidForm(h.api)
+  await h.api.handleSubmit()
+  assert.equal(h.timers.length, 1)
+  assert.equal(h.timers[0].delay, 800)
+  h.leave()
+  h.timers[0].handler()
+  assert.deepEqual(h.navigations, [])
+})
+
+test("专属请假选择照片期间不能抢先提交，取消后可继续填写", async t => {
+  const h = dedicatedLeaveHarness(t)
+  await h.load()
+  fillValidForm(h.api)
+  h.api.addPhotos()
+  await h.api.handleSubmit()
+  assert.equal(h.calls.filter(([name]) => name === "createLeave").length, 0)
+  h.cancelSelection()
+  assert.deepEqual(h.toasts, [])
+  await h.api.handleSubmit()
+  assert.equal(h.calls.filter(([name]) => name === "createLeave").length, 1)
+  assert.equal(h.api.submitted.value, true)
+})
+
+test("专属请假正常上传两张，首张重试成功后按选择顺序提交", async t => {
+  const sent = []
+  const h = dedicatedLeaveHarness(t, {
+    uploadFile: async ({ filePath }) => {
+      sent.push(filePath)
+      if (sent.length === 1) throw new Error("临时失败")
+      return { data: { file_url: "https://media.example.invalid/" + filePath } }
+    }
+  })
+  await h.load()
+  fillValidForm(h.api)
+  h.api.addPhotos()
+  await h.choose([{ path: "one.jpg" }, { path: "two.jpg" }])
+  assert.deepEqual(h.api.photos.value.map(p => p.status), ["failed", "done"])
+  h.api.retryPhoto(h.api.photos.value[0].key)
+  await flush()
+  assert.deepEqual(sent, ["one.jpg", "two.jpg", "one.jpg"])
+  await h.api.handleSubmit()
+  const posts = h.calls.filter(([name]) => name === "createLeave")
+  assert.equal(posts.length, 1)
+  assert.deepEqual(posts[0][1].attachments.map(p => p.file_url),
+    ["https://media.example.invalid/one.jpg", "https://media.example.invalid/two.jpg"])
+  h.timers[0].handler()
+  assert.equal(h.navigations[0][1].url, "/pages/leave/index")
+})
+
+test("专属请假选图返回前离页，不发起任何上传", async t => {
+  const h = dedicatedLeaveHarness(t)
+  await h.load()
+  h.api.addPhotos()
+  h.leave()
+  await h.choose([{ path: "gone.jpg" }])
+  assert.equal(h.calls.filter(([name]) => name === "uploadFile").length, 0)
+  assert.deepEqual(h.toasts, [])
+})
 
 function createLeaveDetailHarness(t, overrides = {}) {
   let loadHandler
@@ -260,6 +528,7 @@ function createLeaveDetailHarness(t, overrides = {}) {
     created_at: "2026-12-04T02:00:00Z"
   }
   const fetchers = {
+    parentSession: null, // 共享版详情页与实际会话模块保持一致
     fetchLeaveDetail: async () => ({ data: cancelledLeave }),
     cancelLeave: async () => ({ data: {} }),
     ...time,

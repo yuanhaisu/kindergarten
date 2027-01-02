@@ -1,13 +1,17 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from "vue"
-import { onLoad } from "@dcloudio/uni-app"
+import { onHide, onLoad, onShow, onUnload } from "@dcloudio/uni-app"
+import StateBlock from "@/components/StateBlock.vue"
 import { createTeacherNotice, fetchTeacherNotice, fetchTeacherNoticeTemplates, previewTeacherNotice, updateTeacherNotice, uploadNoticeAttachment } from "@/api/teacher-notices"
 import { requestWithAuth } from "@/api/http"
 import { NOTICE_CATEGORIES, noticeCategoryLabel } from "@/utils/notice"
 import { createMediaErrorHandler } from "@/utils/mediaRefresh"
-const onMediaError = createMediaErrorHandler(() => ((editingId.value ? loadNotice(editingId.value) : undefined)))
+import { teacherSession } from "@/utils/dedicatedSession.mjs"
+const editorVersion = teacherSession?.version
+const onMediaError = createMediaErrorHandler(refreshNoticeAttachments)
 
 const MAX_ATTACHMENTS = 9
+const PREVIEW_CHANGED = "通知已修改，请重新预览"
 // 与契约「单张 ≤20MB」同口径；上传通道也会拦，这里先拦一次避免白传。
 const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
 // 定时时间统一按东八区提交（后端只认带时区的 RFC3339）。
@@ -30,6 +34,11 @@ const submitMode = ref<"draft" | "publish">("publish")
 const editingId = ref(0)
 const loadingNotice = ref(false)
 const isEditing = computed(() => editingId.value > 0)
+// 等详情确认可以编辑后再开放表单。专属旧入口可能带着其他老师的定时通知编号。
+const editVerified = ref(false)
+const editProblem = ref("")
+const editRetryable = ref(false)
+const editBlocked = computed(() => isEditing.value && !editVerified.value)
 const attempted = ref(false)
 const showClassSheet = ref(false)
 const showTemplateSheet = ref(false)
@@ -38,7 +47,9 @@ const previewLoading = ref(false)
 const previewError = ref("")
 const publishFailed = ref(false)
 const previewData = ref<any>(null)
-const classError = ref("")
+type NoticePreview = { id: number, payload: ReturnType<typeof noticePayload> }
+let previewedNotice: NoticePreview | null = null
+const classListError = ref("")
 const classLoading = ref(false)
 const templatesLoading = ref(false)
 const templatesError = ref("")
@@ -54,6 +65,19 @@ const form = ref({
 })
 
 const classList = ref<any[]>([])
+const availableClassIds = computed(() => new Set(classList.value.map(c => c.class_id)))
+const classError = computed(() => {
+  if (classListError.value) return classListError.value
+  if (form.value.class_ids.some(id => !availableClassIds.value.has(id))) {
+    return "原接收班级不在名单中，点击重试"
+  }
+  return ""
+})
+const classBlocksDraft = computed(() => {
+  // 旧通知必须先确认原范围和当前名单。全新且尚未选班的草稿没有需要恢复的接收人。
+  const needsVerification = isEditing.value || form.value.class_ids.length > 0
+  return needsVerification && (classLoading.value || Boolean(classError.value))
+})
 // 家长人数来自 /teacher/class/list 的 parent_count；旧接口或计数失败时字段缺失/null，
 // 此处统一归一成 null，页面回退为只显示班级名，不把 null 渲染成「0 位家长」。
 function parentCountOf(c: any): number | null {
@@ -73,6 +97,17 @@ const currentClassLabel = computed(() => {
     .filter((c) => form.value.class_ids.includes(c.class_id))
     .map((c) => c.class_name)
   return names.length ? `${names.join("、")}全体家长` : "请选择班级"
+})
+const previewClassLabel = computed(() => {
+  // 接口的展示班名没有编号。同名班在确认前仍须能分辨。
+  if (classList.value.some(c => c.showNumber && form.value.class_ids.includes(c.class_id))) {
+    return currentClassLabel.value
+  }
+  const names = previewData.value?.class_names
+  if (Array.isArray(names) && names.length > 0 && names.every(name => typeof name === "string" && name.trim())) {
+    return names.join("、")
+  }
+  return currentClassLabel.value
 })
 const categoryLabel = computed(() => noticeCategoryLabel(form.value.category) || "其他")
 const scheduledDate = computed(() => (form.value.scheduled_at || "").split(" ")[0] || "")
@@ -102,7 +137,7 @@ const uploadingCount = computed(() => form.value.attachments.filter((a) => a.sta
 const failedCount = computed(() => form.value.attachments.filter((a) => a.status === "failed").length)
 const attachmentBlocked = computed(() => uploadingCount.value > 0 || failedCount.value > 0)
 const canSubmit = computed(() => {
-  if (loadingNotice.value || classLoading.value || classError.value || attachmentBlocked.value) return false
+  if (editBlocked.value || loadingNotice.value || classLoading.value || classError.value || attachmentBlocked.value) return false
   if (!form.value.title.trim() || !form.value.content.trim()) return false
   if (form.value.class_ids.length === 0) return false
   if (form.value.scheduled_enabled && !form.value.scheduled_at) return false
@@ -110,14 +145,14 @@ const canSubmit = computed(() => {
 })
 // 草稿允许缺标题、缺正文、缺班级：只要标题或正文其一非空即可保存。
 const canSaveDraft = computed(() => {
-  if (loadingNotice.value || attachmentBlocked.value) return false
+  if (editBlocked.value || loadingNotice.value || classBlocksDraft.value || attachmentBlocked.value) return false
   return Boolean(form.value.title.trim() || form.value.content.trim())
 })
 const dockSummary = computed(() => {
   if (submitting.value) return submitMode.value === "draft" ? "正在保存草稿，请稍候" : "已确认，正在提交通知，请勿重复操作"
   if (loadingNotice.value) return "通知加载中，请稍候"
   if (classLoading.value) return "正在加载班级信息…"
-  if (classError.value) return "班级信息未加载，暂不能发布"
+  if (classError.value) return classBlocksDraft.value ? "核对接收班级后可保存或发布" : "核对接收班级后可发布"
   if (uploadingCount.value > 0) return "图片上传中，完成后可发布"
   if (failedCount.value > 0) return "有图片上传失败，请重试或删除"
   if (!form.value.title.trim() && !form.value.content.trim()) return "发布需填写标题和正文，存草稿只需填一项"
@@ -126,6 +161,7 @@ const dockSummary = computed(() => {
   if (form.value.class_ids.length === 0) return "还差接收班级"
   if (form.value.scheduled_enabled && !form.value.scheduled_at) return "还差发送时间"
   if (publishFailed.value) return "发布失败，内容已保留。请重新预览并确认"
+  if (previewError.value === PREVIEW_CHANGED) return PREVIEW_CHANGED
   if (previewError.value) return "预览失败，请检查网络后重新预览"
   return `${currentClassLabel.value} · 预览并确认后提交${form.value.scheduled_enabled ? "定时通知" : ""}`
 })
@@ -145,80 +181,171 @@ const previewDesc = computed(() => {
 })
 
 function toggleClass(classId: number) {
+  if (!editorCurrent() || classLoading.value || classError.value || !availableClassIds.value.has(classId)) return
   const i = form.value.class_ids.indexOf(classId)
   if (i >= 0) form.value.class_ids.splice(i, 1)
   else form.value.class_ids.push(classId)
   previewData.value = null
 }
 
-async function loadClassList() {
+function validClassIds(ids: unknown): ids is number[] {
+  return Array.isArray(ids) &&
+    ids.every(id => Number.isSafeInteger(id) && id > 0) &&
+    new Set(ids).size === ids.length
+}
+
+async function loadClassList(initial = false) {
+  if (classLoading.value || !editorCurrent()) return
   classLoading.value = true
-  classError.value = ""
+  const id = editingId.value
+  const current = () => editorCurrent() && id === editingId.value
   try {
     const res: any = await requestWithAuth({ url: "/teacher/class/list", method: "GET" })
-    const data = res.data || res
-    const raw = Array.isArray(data) ? data : (data.list || [])
-    classList.value = raw.map((c) => ({ ...c, class_id: Number(c.class_id) }))
-    // 编辑模式等详情返回后再按 class_names 映射，避免默认选中第一个班。
-    if (!isEditing.value && classList.value.length > 0 && form.value.class_ids.length === 0) {
-      form.value.class_ids = [Number(classList.value[0].class_id)]
+    if (!current()) return
+    const data = res?.data ?? res
+    const raw = Array.isArray(data) ? data : data?.list
+    if (!Array.isArray(raw)) throw new Error("班级列表响应无效")
+    const nameCounts = new Map<string, number>()
+    const names = raw.map(c => typeof c?.class_name === "string" ? c.class_name.trim() : "")
+    for (const name of names) nameCounts.set(name, (nameCounts.get(name) || 0) + 1)
+    const classes = raw.map((c, index) => {
+      const rawId = c?.class_id
+      const classId = typeof rawId === "string" && /^[1-9]\d*$/.test(rawId) ? Number(rawId) : rawId
+      const name = names[index]
+      const showNumber = !name || (nameCounts.get(name) || 0) > 1
+      return {
+        ...c,
+        class_id: classId,
+        showNumber,
+        class_name: showNumber ? `${name || "未命名班级"}（编号 ${classId}）` : name,
+      }
+    })
+    if (!validClassIds(classes.map(c => c.class_id))) {
+      throw new Error("班级列表含无效或重复班级")
+    }
+    classList.value = classes
+    classListError.value = ""
+    // 编辑模式由通知详情恢复原班级，不能默认选中第一个班。
+    if (initial && !isEditing.value && classes.length > 0 && form.value.class_ids.length === 0) {
+      form.value.class_ids = [classes[0].class_id]
     }
   } catch (e) {
+    if (!current()) return
     console.error("loadClassList failed", e)
-    classError.value = "班级列表加载失败，点击重试"
+    classListError.value = "班级列表加载失败，点击重试"
   } finally {
-    classLoading.value = false
+    if (current()) classLoading.value = false
+  }
+}
+
+function leaveEditor() {
+  if (getCurrentPages().length > 1) uni.navigateBack()
+  else uni.reLaunch({ url: "/pages/notice/index" })
+}
+
+function blockNoticeEdit() {
+  editVerified.value = false
+  editProblem.value = "这条通知暂时无法编辑，请返回通知列表查看"
+  editRetryable.value = false
+  showPreview.value = false
+  previewData.value = null
+  previewedNotice = null
+}
+
+function canEditNotice(id: number, notice: any) {
+  return notice?.id === id && notice?.can_edit === true && [0, 1].includes(Number(notice.status))
+}
+
+function attachmentPath(url: string) {
+  return url.split("?", 1)[0]
+}
+
+// 图片换签与首次回填分开。只替换仍在表单中的同一张原图的地址，
+// 不能按服务器列表的位置恢复已删除的图，或覆盖上传中的本地项。
+async function refreshNoticeAttachments() {
+  const id = editingId.value
+  if (!id || !editVerified.value || !form.value.attachments.some(item => !item.local_path)) return
+  const current = () => id === editingId.value && editorVersion === teacherSession?.version && editVerified.value
+  try {
+    const res: any = await fetchTeacherNotice(id)
+    if (!current()) return
+    const notice = res.data || res
+    if (teacherSession && !canEditNotice(id, notice)) return blockNoticeEdit()
+    if (Number(notice?.id) !== id || ![0, 1].includes(Number(notice.status)) || !Array.isArray(notice.attachments)) return
+    const urls = new Map<string, string>()
+    for (const item of notice.attachments) {
+      const url = item?.file_url
+      if (typeof url !== "string") continue
+      const path = attachmentPath(url)
+      if (path) urls.set(path, url)
+    }
+    for (const item of form.value.attachments) {
+      if (item.local_path || !item.file_url) continue
+      const url = urls.get(attachmentPath(item.file_url))
+      if (url) item.file_url = url
+    }
+  } catch (e) {
+    if (!current()) return
+    if (teacherSession && [40100, 40300, 40400].includes(e?.code)) return blockNoticeEdit()
+    uni.showToast({ title: "图片加载失败，请稍后重试", icon: "none" })
   }
 }
 
 async function loadNotice(id: number) {
+  if (loadingNotice.value || !editBlocked.value || id !== editingId.value || !editorCurrent()) return
   loadingNotice.value = true
+  editProblem.value = ""
+  editRetryable.value = false
+  const current = () => editorCurrent() && id === editingId.value
   try {
     const res: any = await fetchTeacherNotice(id)
+    if (!current()) return
     const notice = res.data || res
     const noticeStatus = Number(notice?.status)
+    if (teacherSession && !canEditNotice(id, notice)) return blockNoticeEdit()
+    if (Number(notice?.id) !== id) throw new Error("返回的通知与当前编辑项不一致")
     // 只有草稿（0）与定时（1）可编辑；已发布/已撤回必须走撤回
     if (noticeStatus !== 0 && noticeStatus !== 1) {
       uni.showToast({ title: "仅草稿或定时通知可编辑", icon: "none" })
-      setTimeout(() => uni.navigateBack(), 600)
+      setTimeout(() => { if (current()) uni.navigateBack() }, 600)
       return
     }
 
-    form.value.category = notice.category || "homework"
-    form.value.title = notice.title || ""
-    form.value.content = notice.content || ""
-    form.value.need_confirm = notice.need_confirm === true
-    form.value.scheduled_enabled = noticeStatus === 1 && Boolean(notice.scheduled_at)
-    form.value.scheduled_at = noticeStatus === 1 ? fromRFC3339ToDisplay(notice.scheduled_at) : ""
-    // 详情返回的附件与提交入参同形；回填后编辑可增删（整体替换）。
-    form.value.attachments = (notice.attachments || [])
-      .map((item) => ({
-        file_url: item?.file_url || "",
-        file_type: item?.file_type || "image",
-        file_name: item?.file_name || "",
-        file_size: Number(item?.file_size || 0),
-        status: "done" as const,
-        progress: 100,
-      }))
-      .filter((item) => item.file_url)
-
-    // 详情契约只回 class_names，没有 class_ids；按名称映射回任教班级。
-    const names = Array.isArray(notice.class_names) ? notice.class_names : []
-    const ids = []
-    const missing = []
-    names.forEach((name) => {
-      const matched = classList.value.find((c) => c.class_name === name)
-      if (matched) ids.push(Number(matched.class_id))
-      else missing.push(name)
-    })
-    form.value.class_ids = ids
-    if (missing.length) {
-      uni.showToast({ title: "部分接收班级未匹配，请重新选择", icon: "none" })
+    const ids = notice.class_ids
+    const hasClassNames = Array.isArray(notice.class_names) && notice.class_names.length > 0
+    if (!validClassIds(ids) || (ids.length === 0 && (noticeStatus === 1 || hasClassNames))) {
+      editProblem.value = "原接收班级无法确认，请重试"
+      editRetryable.value = true
+      return
     }
-  } catch (e) {
-    uni.showToast({ title: e?.message || "通知加载失败", icon: "none" })
+
+    // 正文、班级和附件来自同一次已经核对的详情。
+    form.value = {
+      category: notice.category || "homework",
+      title: notice.title || "",
+      content: notice.content || "",
+      need_confirm: notice.need_confirm === true,
+      scheduled_enabled: noticeStatus === 1 && Boolean(notice.scheduled_at),
+      scheduled_at: noticeStatus === 1 ? fromRFC3339ToDisplay(notice.scheduled_at) : "",
+      class_ids: [...ids],
+      attachments: (notice.attachments || [])
+        .map((item) => ({
+          file_url: item?.file_url || "",
+          file_type: item?.file_type || "image",
+          file_name: item?.file_name || "",
+          file_size: Number(item?.file_size || 0),
+          status: "done" as const,
+          progress: 100,
+        }))
+        .filter((item) => item.file_url),
+    }
+    editVerified.value = true
+  } catch {
+    if (!current()) return
+    editProblem.value = "通知加载失败，请重试"
+    editRetryable.value = true
   } finally {
-    loadingNotice.value = false
+    if (current()) loadingNotice.value = false
   }
 }
 
@@ -249,16 +376,17 @@ function enqueueUpload(filePath: string, size: number) {
 }
 
 function startUpload(item: NoticeAttachment) {
-  if (!item.local_path) return
+  if (!item.local_path || !canAttach()) return
   item.status = "uploading"
   item.progress = 0
   uploadNoticeAttachment(item.local_path, (progress) => {
     // http.js 的进度回调透传的是 0–100 的数值，不是 UploadTask 的事件对象
-    if (typeof progress === "number") {
+    if (editorCurrent() && typeof progress === "number") {
       item.progress = Math.max(0, Math.min(100, progress))
     }
   })
     .then((res) => {
+      if (!editorCurrent()) return
       const data = res?.data || res || {}
       if (!data.file_url) throw new Error("上传返回缺少地址")
       item.file_url = data.file_url
@@ -270,11 +398,18 @@ function startUpload(item: NoticeAttachment) {
     })
     .catch(() => {
       // 失败保留占位图，用户可重试或删除；不让它静默消失。
-      item.status = "failed"
+      if (editorCurrent()) item.status = "failed"
     })
 }
 
+// 原生选图可能先隐藏编辑页。回调可以在页面重新显示前到达，但不能交给另一个页面。
+function canAttach() {
+  return !teacherSession || (editorCurrent() && !editBlocked.value && !submitting.value)
+}
+
 function addAttachment() {
+  if (!canAttach() || hidden) return
+  const owner = teacherSession ? getCurrentPages().slice(-1)[0] : undefined
   const remain = MAX_ATTACHMENTS - form.value.attachments.length
   if (remain <= 0) {
     uni.showToast({ title: `最多上传 ${MAX_ATTACHMENTS} 张图片`, icon: "none" })
@@ -283,6 +418,7 @@ function addAttachment() {
   uni.chooseImage({
     count: remain,
     success(res) {
+      if (!canAttach() || (teacherSession && (!owner || getCurrentPages().slice(-1)[0] !== owner))) return
       const picked = (res.tempFiles || []).map((f) => ({ path: f.path, size: Number(f.size || 0) }))
       const files = picked.length
         ? picked
@@ -298,11 +434,13 @@ function addAttachment() {
   })
 }
 function retryUpload(i: number) {
+  if (!canAttach() || hidden) return
   const item = form.value.attachments[i]
   if (!item || item.status !== "failed") return
   startUpload(item)
 }
 function removeAttachment(i: number) {
+  if (!canAttach() || hidden) return
   form.value.attachments.splice(i, 1)
 }
 
@@ -352,7 +490,7 @@ function fromRFC3339ToDisplay(iso: string) {
 }
 
 function openClassSheet() {
-  if (classLoading.value) return
+  if (!editorCurrent() || editBlocked.value || classLoading.value || loadingNotice.value) return
   if (classError.value) {
     loadClassList()
     return
@@ -401,14 +539,20 @@ onLoad((options) => {
 })
 
 onMounted(async () => {
-  await Promise.all([loadClassList(), loadTemplates()])
-  if (editingId.value) await loadNotice(editingId.value)
+  await Promise.all([
+    loadClassList(true),
+    loadTemplates(),
+    editingId.value ? loadNotice(editingId.value) : undefined,
+  ])
 })
 
 // 发布/定时：标题、正文、接收班级齐全；定时还需未来时间。
 function validatePublish() {
+  if (!editorCurrent()) return "会话已切换，请重新打开通知"
+  if (editBlocked.value) return editProblem.value || "通知加载中，请稍候"
   if (loadingNotice.value) return "通知加载中，请稍候"
-  if (classError.value) return "班级信息未加载，请先重试"
+  if (classLoading.value) return "正在加载班级信息，请稍候"
+  if (classError.value) return classError.value
   if (uploadingCount.value > 0) return "图片上传中，请稍候"
   if (failedCount.value > 0) return "有图片上传失败，请重试或删除"
   if (!form.value.title.trim()) return "请输入通知标题"
@@ -423,7 +567,10 @@ function validatePublish() {
 
 // 存草稿：标题或正文其一即可，班级可空。
 function validateDraft() {
+  if (!editorCurrent()) return "会话已切换，请重新打开通知"
+  if (editBlocked.value) return editProblem.value || "通知加载中，请稍候"
   if (loadingNotice.value) return "通知加载中，请稍候"
+  if (classBlocksDraft.value) return classLoading.value ? "正在加载班级信息，请稍候" : classError.value
   if (uploadingCount.value > 0) return "图片上传中，请稍候"
   if (failedCount.value > 0) return "有图片上传失败，请重试或删除"
   if (!form.value.title.trim() && !form.value.content.trim()) return "请至少填写标题或正文"
@@ -445,6 +592,7 @@ function noticePayload(mode: "draft" | "publish") {
   const status = mode === "draft" ? 0 : (form.value.scheduled_enabled ? 1 : 2)
   return {
     ...form.value,
+    class_ids: [...form.value.class_ids],
     status,
     // 只有定时才带时间；其余状态由后端清空，避免草稿残留旧定时。
     scheduled_at: status === 1 ? toRFC3339(form.value.scheduled_at) : null,
@@ -452,7 +600,20 @@ function noticePayload(mode: "draft" | "publish") {
   }
 }
 
+// 换签只改变同一文件的查询参数。其他任何表单变化都要重新核对预览。
+function previewMatchesForm(preview: NoticePreview) {
+  if (editBlocked.value || !editorCurrent() || classLoading.value || classError.value || preview.id !== editingId.value) return false
+  const comparable = (payload: NoticePreview["payload"]) =>
+    JSON.stringify(payload, (key, value) => key === "file_url" ? attachmentPath(value) : value)
+  if (!attachmentBlocked.value && comparable(preview.payload) === comparable(noticePayload("publish"))) return true
+  previewData.value = null
+  previewError.value = PREVIEW_CHANGED
+  uni.showToast({ title: previewError.value, icon: "none" })
+  return false
+}
+
 async function onPublishClick() {
+  if (!editorCurrent()) return
   attempted.value = true
   if (loadingNotice.value || previewLoading.value || submitting.value) return
   const msg = validatePublish()
@@ -464,11 +625,18 @@ async function onPublishClick() {
   previewLoading.value = true
   publishFailed.value = false
   previewError.value = ""
+  previewedNotice = null
   try {
-    const res: any = await previewTeacherNotice(noticePayload("publish"))
+    const preview = { id: editingId.value, payload: noticePayload("publish") }
+    const res: any = await previewTeacherNotice(
+      teacherSession && preview.id ? { ...preview.payload, notice_id: preview.id } : preview.payload
+    )
+    if (!previewMatchesForm(preview)) return
+    previewedNotice = preview
     previewData.value = res.data || res || {}
     showPreview.value = true
   } catch (e) {
+    if (!editorCurrent()) return
     previewError.value = e?.message || "预览加载失败，请稍后重试"
     uni.showToast({ title: previewError.value, icon: "none" })
   } finally {
@@ -479,33 +647,78 @@ async function onPublishClick() {
 function closePreview() {
   if (previewLoading.value || submitting.value) return
   showPreview.value = false
+  previewedNotice = null
 }
 
 function onSaveDraft() {
-  if (submitting.value || previewLoading.value) return
+  if (!editorCurrent() || submitting.value || previewLoading.value) return
   const msg = validateDraft()
   if (msg) {
     uni.showToast({ title: msg, icon: "none" })
     return
   }
-  submit("draft")
+  submit(noticePayload("draft"))
 }
 
 async function confirmPreviewPublish() {
-  if (!showPreview.value || previewLoading.value || submitting.value) return
-  showPreview.value = false
-  await submit("publish")
+  if (!showPreview.value || previewLoading.value || submitting.value || !previewedNotice) return
+  const preview = previewedNotice
+  closePreview()
+  if (previewMatchesForm(preview)) await submit(preview.payload)
 }
 
-// mode=draft → status 0；mode=publish → 开了定时 status 1，否则 status 2。
-async function submit(mode: "draft" | "publish") {
-  if (loadingNotice.value || submitting.value) {
-    return
+// 只有发起提交的专属编辑页可以完成返回。同一路由也可能是另一次打开的新页面。
+let disposed = false
+let hidden = false
+let returnTimer: ReturnType<typeof setTimeout> | undefined
+let deferredReturn: (() => void) | undefined
+
+function disposeEditor() {
+  disposed = true
+  clearTimeout(returnTimer)
+  deferredReturn = undefined
+}
+
+const stopListening = teacherSession?.onSessionInvalidated?.(disposeEditor)
+onUnload(() => {
+  disposeEditor()
+  stopListening?.()
+})
+if (stopListening) {
+  onHide(() => { hidden = true })
+  onShow(() => {
+    hidden = false
+    deferredReturn?.()
+  })
+}
+
+function editorCurrent() {
+  return !disposed && editorVersion === teacherSession?.version
+}
+
+// 发布只提交已预览的快照，图片换签不改变老师确认的请求。
+async function submit(payload: ReturnType<typeof noticePayload>) {
+  if (loadingNotice.value || submitting.value || !editorCurrent() || hidden) return
+  const owner = teacherSession ? getCurrentPages().slice(-1)[0] : undefined
+  function ownsTop(pages: ReturnType<typeof getCurrentPages>) {
+    return !teacherSession || (!hidden && !!owner && pages[pages.length - 1] === owner)
   }
+  function finishReturn() {
+    if (!editorCurrent()) return
+    const pages = getCurrentPages()
+    if (!ownsTop(pages)) {
+      // 已保存的编辑页被盖住时保持防重锁，回到该页再退出。
+      deferredReturn = finishReturn
+      return
+    }
+    deferredReturn = undefined
+    if (pages.length > 1) uni.navigateBack()
+    else uni.reLaunch({ url: "/pages/index/index" })
+  }
+  const status = payload.status
+  const mode = status === 0 ? "draft" : "publish"
   const msg = mode === "draft" ? validateDraft() : validatePublish()
   if (msg) { uni.showToast({ title: msg, icon: "none" }); return }
-  const payload = noticePayload(mode)
-  const status = payload.status
   submitMode.value = mode
   publishFailed.value = false
   submitting.value = true
@@ -514,17 +727,17 @@ async function submit(mode: "draft" | "publish") {
     const result = isEditing.value
       ? await updateTeacherNotice(editingId.value, payload)
       : await createTeacherNotice(payload)
+    if (!editorCurrent()) return
     const savedStatus = Number(result?.data?.status ?? result?.status ?? status)
     const doneText = savedStatus === 4 ? "已提交审核"
       : savedStatus === 0 ? "草稿已保存" : (savedStatus === 1 ? "已设置定时发送" : "已发布")
-    uni.showToast({ title: doneText, icon: "success" })
     succeeded = true
-    setTimeout(() => {
-        const pages = getCurrentPages()
-        pages.length > 1 ? uni.navigateBack() : uni.reLaunch({ url: "/pages/index/index" })
-      }, 600)
+    returnTimer = setTimeout(finishReturn, 600)
+    if (!teacherSession || ownsTop(getCurrentPages())) uni.showToast({ title: doneText, icon: "success" })
   } catch (e) {
+    if (!editorCurrent()) return
     publishFailed.value = mode === "publish"
+    if (teacherSession && !ownsTop(getCurrentPages())) return
     uni.showToast({ title: e?.message || (status === 0 ? "草稿保存失败" : "发布失败"), icon: "none" })
   } finally {
     // 成功后保持“发布中/保存中”直到 600ms 后的返回，避免这段时间内重复提交。
@@ -534,7 +747,19 @@ async function submit(mode: "draft" | "publish") {
 </script>
 
 <template>
-  <view class="page">
+  <view v-if="editBlocked" class="page">
+    <StateBlock
+      :loading="!editProblem"
+      loading-text="正在核对通知…"
+      :error="editProblem"
+      :retryable="editRetryable"
+      @retry="loadNotice(editingId)"
+    />
+    <view v-if="editProblem" class="dock">
+      <button class="publish-btn" @click="leaveEditor">返回通知列表</button>
+    </view>
+  </view>
+  <view v-else class="page">
     <scroll-view v-show="!showPreview && !showTemplateSheet && !submitting" class="body" scroll-y>
       <view class="content">
         <!-- 快捷填写 -->
@@ -826,7 +1051,7 @@ async function submit(mode: "draft" | "publish") {
               />
             </view>
             <text class="preview-meta">
-              {{ (previewData?.class_names || []).join("、") || currentClassLabel }}
+              {{ previewClassLabel }}
             </text>
           </view>
           <text class="tpl-hint">{{ previewDesc }}</text>

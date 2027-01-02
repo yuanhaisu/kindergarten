@@ -18,6 +18,7 @@ function createLoginHarness(t, overrides = {}) {
   }
   const bindings = {
     uni,
+    parentSession: null,
     wxCodeLogin: async () => ({}),
     getConsentStatus: async () => {
       calls.push(["getConsentStatus"])

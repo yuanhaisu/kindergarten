@@ -3,6 +3,7 @@ import { computed, ref } from "vue"
 import { onLoad } from "@dcloudio/uni-app"
 import { getUser } from "@/utils/auth"
 import { ensureLogin } from "@/utils/login"
+import { school } from "@/utils/dedicatedBrand.mjs"
 import { hasModule, loadEntitlements } from "@/utils/entitlements"
 import { goTab } from "@/utils/nav"
 import PageShell from "@/components/PageShell.vue"
@@ -62,7 +63,7 @@ const GROUPS = [
       { title: "班级日历", desc: "班级活动与安排", icon: ICONS.calendar, path: "/pages/calendar/index" },
       { title: "请假审批", desc: "处理家长请假申请", icon: ICONS.approval, path: "/pages/leave/index" },
       { title: "亲子任务", desc: "发布与查看亲子任务", icon: ICONS.family, path: "/pages/tasks/index" },
-      { title: "我的园所", desc: "查看并切换当前园所", icon: ICONS.building, path: "/pages/kindergartens/index" }
+      ...(school ? [] : [{ title: "我的园所", desc: "查看并切换当前园所", icon: ICONS.building, path: "/pages/kindergartens/index" }])
     ]
   },
   {
@@ -120,6 +121,7 @@ function retryLoad() {
 }
 
 function go(path) {
+  if (school && path.startsWith("/pages/kindergartens/")) return
   uni.navigateTo({ url: path })
 }
 

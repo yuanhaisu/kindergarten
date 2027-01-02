@@ -6,8 +6,9 @@
  * 当前凭证签名，不重建整页或丢失当前图片索引。
  */
 import { computed, ref } from "vue"
-import { onLoad } from "@dcloudio/uni-app"
+import { onLoad, onUnload } from "@dcloudio/uni-app"
 import { fetchLeaveDetail, cancelLeave } from "@/api/parent-leave"
+import { parentSession } from "@/utils/dedicatedSession.mjs"
 import {
   formatCommentTime,
   formatMonthDayWeekday,
@@ -45,6 +46,40 @@ const previewError = ref(false)
 const refreshingAttachment = ref(false)
 const savingAttachment = ref(false)
 let loadSeq = 0
+const pageVersion = parentSession?.version
+let disposed = false
+
+function current(seq = loadSeq) {
+  return !disposed && seq === loadSeq && pageVersion === parentSession?.version
+}
+
+function finishSave() {
+  if (!savingAttachment.value) return
+  savingAttachment.value = false
+  uni.hideLoading()
+}
+
+function clearDetail() {
+  loadSeq++
+  closePreview()
+  detail.value = {}
+  loading.value = false
+  loadError.value = "请假详情加载失败，请检查网络后重试。"
+  finishSave()
+}
+
+if (parentSession) {
+  function dispose() {
+    disposed = true
+    leaveId.value = 0
+    clearDetail()
+  }
+  const stopMedia = parentSession.onMediaInvalidated(dispose)
+  onUnload(() => {
+    stopMedia()
+    dispose()
+  })
+}
 
 const status = computed(() => Number(detail.value.status))
 const canRetryDetail = computed(() => Number.isSafeInteger(leaveId.value) && leaveId.value > 0)
@@ -122,7 +157,12 @@ const currentAttachment = computed(() => attachments.value[previewIndex.value] |
 const canPrev = computed(() => previewIndex.value > 0)
 const canNext = computed(() => previewIndex.value < attachments.value.length - 1)
 
+// 微信只合并本次提交的键。关闭时显式提交空数组，清掉隐藏分支中的旧凭证。
+const detailViews = computed(() => loading.value || loadError.value ? [] : [detail.value])
+const previews = computed(() => previewOpen.value && currentAttachment.value ? [currentAttachment.value] : [])
+
 async function loadData(id, options = {}) {
+  if (!current()) return
   const keepView = Boolean(options.keepView)
   const seq = ++loadSeq
   if (!keepView) {
@@ -131,11 +171,12 @@ async function loadData(id, options = {}) {
   }
   try {
     const res = await fetchLeaveDetail(id)
-    if (seq !== loadSeq) return
+    if (!current(seq)) return
+    if (parentSession && Number(res.data?.id) !== id) throw new Error("LEAVE_CONTEXT_MISMATCH")
     detail.value = res.data || {}
     loadError.value = ""
   } catch (err) {
-    if (seq !== loadSeq) return
+    if (!current(seq)) return
     console.warn("[leave-detail] load failed:", err?.message || err)
     detail.value = {}
     loadError.value = "请假详情加载失败，请检查网络后重试。"
@@ -149,7 +190,7 @@ async function handleRetry() {
   retrying.value = true
   await loadData(leaveId.value, { keepView: true })
   retrying.value = false
-  if (!loadError.value) uni.showToast({ title: "请假详情已重新加载", icon: "none" })
+  if (current() && !loadError.value) uni.showToast({ title: "请假详情已重新加载", icon: "none" })
 }
 
 function handleErrorAction() {
@@ -158,21 +199,25 @@ function handleErrorAction() {
 }
 
 function handleCancel() {
-  if (cancelling.value || !canRevoke.value) return
+  const seq = loadSeq
+  if (!current(seq) || cancelling.value || !canRevoke.value) return
   uni.showModal({
     title: "确认撤回",
     content: "撤回后审批会立即终止，如需请假要重新提交。",
     confirmText: "确认撤回",
     cancelText: "暂不撤回",
     success: async res => {
-      if (!res.confirm) return
+      if (!res.confirm || !current(seq) || cancelling.value || !canRevoke.value) return
       cancelling.value = true
       try {
         await cancelLeave(leaveId.value)
+        if (!current(seq)) return
         // 接口未返回 reviewer 快照，这里也不需要伪造审批信息。
         detail.value = { ...detail.value, status: LEAVE_STATUS.CANCELLED, status_label: "已取消" }
         uni.showToast({ title: "已取消", icon: "success" })
       } catch (err) {
+        if (!current(seq)) return
+        if (parentSession && [40300, 40400].includes(Number(err?.code))) clearDetail()
         // 失败保持待审批；http 层已把后端原因 toast 出来，按钮恢复可点。
         console.warn("[leave-detail] cancel failed:", err?.message || err)
       } finally {
@@ -230,21 +275,33 @@ function onAttachmentError() {
 }
 
 async function refreshAttachmentSignature() {
+  const seq = loadSeq
   const attachment = currentAttachment.value
-  if (!attachment?.id || !leaveId.value || refreshingAttachment.value) return
+  if (!current(seq) || !attachment?.id || !leaveId.value || refreshingAttachment.value) return
   refreshingAttachment.value = true
   try {
     const res = await fetchLeaveDetail(leaveId.value)
+    if (!current(seq)) return
+    if (parentSession && Number(res.data?.id) !== leaveId.value) throw new Error("LEAVE_CONTEXT_MISMATCH")
     const fresh = (Array.isArray(res.data?.attachments) ? res.data.attachments : []).find(
       item => Number(item.id) === Number(attachment.id)
     )
-    if (!fresh?.file_url) throw new Error("ATTACHMENT_NO_LONGER_VISIBLE")
+    if (!String(fresh?.file_url || "").trim()) throw new Error("ATTACHMENT_NO_LONGER_VISIBLE")
+    if (parentSession) {
+      detail.value = { ...detail.value, attachments: res.data.attachments }
+      previewIndex.value = attachments.value.findIndex(item => Number(item.id) === Number(attachment.id))
+      previewError.value = false
+      return fresh
+    }
     const nextAttachments = attachments.value.map(item =>
       Number(item.id) === Number(attachment.id) ? { ...item, ...fresh } : item
     )
     detail.value = { ...detail.value, attachments: nextAttachments }
     previewError.value = false
+    return fresh
   } catch (err) {
+    if (!current(seq)) return
+    if (parentSession) return clearDetail()
     console.warn("[leave-detail] attachment refresh failed:", err?.message || err)
     previewError.value = true
   } finally {
@@ -307,8 +364,10 @@ function saveToAlbum(filePath) {
 }
 
 async function saveCurrentAttachment() {
+  const seq = loadSeq
+  const version = parentSession?.version
   const attachment = currentAttachment.value
-  if (!attachment || savingAttachment.value || previewError.value) return
+  if (!current(seq) || !attachment || savingAttachment.value || refreshingAttachment.value || previewError.value) return
   const url = String(attachment.file_url || "").trim()
   if (!url) {
     uni.showToast({ title: "图片地址无效", icon: "none" })
@@ -317,27 +376,39 @@ async function saveCurrentAttachment() {
   savingAttachment.value = true
   uni.showLoading({ title: "保存中…", mask: true })
   try {
-    if (!(await getSaveAuth())) {
-      uni.hideLoading()
+    const allowed = await getSaveAuth()
+    if (!current(seq)) return
+    if (!allowed) {
+      finishSave()
       promptOpenSetting()
       return
     }
-    const filePath = await downloadImage(url)
+    parentSession?.checkMedia(version)
+    const fresh = parentSession ? await refreshAttachmentSignature() : attachment
+    if (!current(seq)) return
+    if (!fresh?.file_url || fresh.id !== attachment.id) throw { code: "download" }
+    parentSession?.checkMedia(version)
+    const filePath = await downloadImage(fresh.file_url)
+    if (!current(seq)) return
+    parentSession?.checkMedia(version)
     await saveToAlbum(filePath)
-    uni.hideLoading()
+    if (!current(seq)) return
+    finishSave()
     uni.showToast({ title: "已保存到相册", icon: "success" })
   } catch (err) {
-    uni.hideLoading()
+    if (!current(seq) || err?.code === "SESSION_CHANGED") return
+    finishSave()
     if (err?.code === "auth") promptOpenSetting()
     else if (err?.code === "cancel") uni.showToast({ title: "已取消保存", icon: "none" })
     else if (err?.code === "download") uni.showToast({ title: "下载失败，请检查网络", icon: "none" })
     else uni.showToast({ title: "保存失败，请稍后再试", icon: "none" })
   } finally {
-    savingAttachment.value = false
+    if (seq === loadSeq) finishSave()
   }
 }
 
 onLoad(options => {
+  if (!current()) return
   leaveId.value = 0
   const rawID = String(options?.id ?? "").trim()
   const id = Number(rawID)
@@ -382,7 +453,7 @@ onLoad(options => {
       @action="handleErrorAction"
     />
 
-    <view v-else class="detail-body">
+    <view v-for="record in detailViews" :key="record.id" class="detail-body">
       <text class="record-heading">{{ recordHeading }}</text>
 
       <DnaCard :padded="false" variant="soft">
@@ -507,7 +578,7 @@ onLoad(options => {
       </view>
     </view>
 
-    <view v-if="previewOpen" class="viewer" :style="{ top: viewerTop + 'px' }" @touchmove.stop.prevent>
+    <view v-for="photo in previews" :key="photo.id" class="viewer" :style="{ top: viewerTop + 'px' }" @touchmove.stop.prevent>
       <view class="viewer-scrim" @click="closePreview" />
       <view class="viewer-top">
         <text class="viewer-title">就医凭证</text>
@@ -518,9 +589,9 @@ onLoad(options => {
 
       <view class="viewer-stage">
         <image
-          v-if="currentAttachment && !previewError"
+          v-if="!previewError"
           class="viewer-image"
-          :src="currentAttachment.file_url"
+          :src="photo.file_url"
           mode="aspectFit"
           @error="onAttachmentError"
         />

@@ -3,6 +3,9 @@ import { computed, ref } from "vue"
 import { onLoad, onReady, onShow, onHide, onPullDownRefresh, onUnload } from "@dcloudio/uni-app"
 import { fetchParentHomeOverview, fetchHomeFeeds, switchStudent } from "@/api/parent-home"
 import { ensureLogin } from "@/utils/login"
+import { parentSession } from "@/utils/dedicatedSession.mjs"
+import { school } from "@/utils/dedicatedBrand.mjs"
+import { switchSchoolStudent } from "@/utils/schoolStudent"
 import {
   getCurrentStudentId,
   getSelectionRevision,
@@ -35,6 +38,8 @@ import DnaCard from "@/dna/DnaCard.vue"
 import DnaButton from "@/dna/DnaButton.vue"
 import DnaStateBlock from "@/dna/DnaStateBlock.vue"
 import { createMediaErrorHandler } from "@/utils/mediaRefresh"
+// 冷启动首页先于登录页渲染。专属包未通过当前微信身份校验时不写原生标题。
+const verifiedHomeBrand = ref(null)
 const onMediaError = createMediaErrorHandler(() => (loadHome()))
 
 const needBindPhone = ref(false)
@@ -43,6 +48,7 @@ const needBindPhone = ref(false)
 const needBindChild = ref(false)
 const bindingPhone = ref(false)
 const bindPhoneErr = ref("")
+const bindBlocked = ref(false)
 // 园所入口码（#167/#176）：扫码 scene 为 kg_<public_code>，暂存由 App.vue 在
 // 登录前完成；首页消费后：已是成员 → 自动切到该园，不是成员 → 绑定引导。
 // 没有入口码就走无 scene 绑定，由服务端按手机号在全部共用园所中匹配。
@@ -295,6 +301,11 @@ function deferHomeFailure(error) {
 
 async function loadHome(options) {
   if (unloaded || hidden) return
+  if (parentSession && (!parentSession.consented || !parentSession.studentId || parentSession.albumReadOnly)) {
+    clearHomeContent()
+    uni.stopPullDownRefresh()
+    return
+  }
   const preserveError = Boolean(options && options.preserveError)
   const targetId = options?.studentId
   const seq = ++loadSeq
@@ -320,8 +331,8 @@ async function loadHome(options) {
     scope = homeScope()
     if (displayedScope && displayedScope !== scope) clearHomeContent()
     requestedId = targetId || getCurrentStudentId()
-    const reselect = homeReselectionRequired()
-    if (!requestedId && !reselect && !options?.recovered) initialOwner = owner()
+    const reselect = !parentSession && homeReselectionRequired()
+    if (!parentSession && !requestedId && !reselect && !options?.recovered) initialOwner = owner()
     if (!targetId && reselect) {
       await loadStudentChoices(seq, true)
       return
@@ -344,7 +355,7 @@ async function loadHome(options) {
     const sid = overviewRes.data?.current_student?.id
     if (!Number.isSafeInteger(sid) || sid <= 0) throw new Error("首页没有有效选择")
     if (requestedId && sid !== requestedId) {
-      if (targetId) throw new Error("概览与选择不一致")
+      if (parentSession || targetId) throw new Error("概览与选择不一致")
       // 旧版服务可能返回首孩。不能写回错误选择，也不能按返回的孩子再取动态。
       await loadStudentChoices(seq, true)
       return
@@ -352,12 +363,17 @@ async function loadHome(options) {
     requestedId = sid
     const feedsRes = earlyFeeds || await readFeeds(sid)
     if (!isCurrentHome(seq, scope)) return recoverInitialSelection()
-    overview.value = overviewRes.data || {}
+    const next = overviewRes.data || {}
+    const choices = parentSession ? await parentSession.studentChoices(next.students, fetchStudents) : next.students
+    if (!isCurrentHome(seq, scope)) return recoverInitialSelection()
+    overview.value = parentSession ? { ...next, students: choices } : next
     recoveryStudents.value = []
     todayTask.value = overviewRes.data?.today_summary?.today_task || null
-    setHomeReselectionRequired(false)
-    if (targetId) setCurrentStudentId(targetId)
-    else syncCurrentStudentFromOverview(overviewRes.data)
+    if (!parentSession) {
+      setHomeReselectionRequired(false)
+      if (targetId) setCurrentStudentId(targetId)
+      else syncCurrentStudentFromOverview(overviewRes.data)
+    }
     displayedScope = homeScope()
     feeds.value = feedsRes.data?.list || []
     loadError.value = ""
@@ -370,6 +386,11 @@ async function loadHome(options) {
     const msg = err?.message || ""
     const code = Number(err?.code ?? err?.statusCode)
     // 不把原始错误直接丢给家长；同时保留 console 线索，失败不是静默的。
+    if (parentSession || code === 40900) {
+      clearHomeContent()
+      loadError.value = code === 40900 ? "请联系园所管理员核实微信身份" : "首页数据加载失败"
+      return
+    }
     console.warn("[parent-home] load failed:", msg || err)
     if (code === 40302) {
       // 待绑定 token 是确定的手机号门禁，不需要额外请求孩子列表。
@@ -532,7 +553,7 @@ async function cancelEntryBind() {
 }
 
 async function handleGetPhoneNumber(e) {
-  if (!showPhoneGuide.value || bindingPhone.value || resolvingEntry.value || unloaded) return
+  if (parentSession || bindBlocked.value || !showPhoneGuide.value || bindingPhone.value || resolvingEntry.value || unloaded) return
   const entry = scannedEntry
   if (!sameEntry(entry)) return
   if (!e.detail.code) {
@@ -578,7 +599,9 @@ async function handleGetPhoneNumber(e) {
       await loadHome()
     }
   } catch (err) {
-    bindPhoneErr.value = toPhoneBindError(err).message
+    const issue = toPhoneBindError(err)
+    bindBlocked.value = issue.kind === "identity-conflict"
+    bindPhoneErr.value = issue.message
   } finally {
     bindingPhone.value = false
     if (resumeAfterBind && !unloaded && !hidden) {
@@ -589,6 +612,7 @@ async function handleGetPhoneNumber(e) {
 }
 
 function goBindChild() {
+  if (parentSession) return
   uni.navigateTo({ url: "/pages/auth/bind" })
 }
 
@@ -596,6 +620,21 @@ async function handleSwitchStudent(student) {
   if (hidden || unloaded || switching.value || !Number.isSafeInteger(student?.id) || student.id <= 0 || student.id === currentStudent.value.id) return
   if (!displayedScope || !isCurrentHome(loadSeq, displayedScope)) return
   if (![...students.value, ...recoveryStudents.value].some(item => item.id === student.id)) return
+  if (parentSession) {
+    switching.value = true
+    const seq = loadSeq
+    const scope = displayedScope
+    const active = () => !hidden && !unloaded && isCurrentHome(seq, scope)
+    try {
+      await switchSchoolStudent(student.id, "/pages/index/index", active)
+    } catch (err) {
+      if (!active() || err?.code === "SESSION_CHANGED") return
+      uni.showToast({ title: "切换孩子失败，请重新核对", icon: "none" })
+    } finally {
+      if (loadSeq === seq) switching.value = false
+    }
+    return
+  }
   await loadHome({ studentId: student.id })
 }
 
@@ -647,11 +686,14 @@ function formatTime(ts) {
 // onShow：tabBar 页 switchTab 切回来不会重跑 onLoad，从详情返回也要刷新。
 // 扫码入口也在这里消费：热启动由 App.onShow 写入暂存后，本页 onShow 紧随其后，
 // 因此「已在首页时被扫码唤起」同样能落园。
-onReady(syncHomeSelectionBar)
+onReady(() => {
+  if (!parentSession) syncHomeSelectionBar()
+})
 async function resumeHome() {
   if (unloaded) return
   hidden = false
   resumeAfterBind = false
+  if (parentSession) return loadHome()
   syncHomeSelectionBar()
   if (bindingPhone.value) {
     resumeAfterBind = true
@@ -681,6 +723,17 @@ onHide(() => {
 // 扫任务分享码落到首页时（码的 page 可能是首页），scene 里带 t=<task_id>。
 // 园所码 kg_<public_code> 统一由 App.vue 在登录前捕获（#176），这里不再解析。
 onLoad((options) => {
+  if (parentSession) {
+    try {
+      parentSession.loginIdentity()
+    } catch {
+      // 登录入口统一展示错包提示，不在此处退回共享入口。
+      return
+    }
+    verifiedHomeBrand.value = school
+    uni.setNavigationBarTitle?.({ title: school.name })
+    return
+  }
   entryPublicCode.value = String(options?.public_code || "").trim()
   const taskId = parseSceneTaskId(options?.scene)
   if (taskId) uni.navigateTo({ url: `/pages/tasks/detail?id=${taskId}` })
@@ -697,6 +750,10 @@ onUnload(() => {
 <template>
   <DnaPage bottom-space="180rpx" max-width="430px">
     <view class="home-head">
+      <view v-if="verifiedHomeBrand" class="school-brand">
+        <image class="school-logo" :style="{ borderColor: verifiedHomeBrand.color }" :src="verifiedHomeBrand.logo" mode="aspectFit" />
+        <text>{{ verifiedHomeBrand.name }}</text>
+      </view>
       <text class="page-overline">{{ pageOverline }}</text>
       <text class="page-title">{{ showGuide ? "你好，家长" : greeting }}</text>
     </view>
@@ -735,7 +792,7 @@ onUnload(() => {
     </template>
 
     <!-- ===== 未绑定手机号 / 扫码进入非成员园：内联绑定引导 ===== -->
-    <DnaCard v-if="showPhoneGuide" variant="soft" custom-class="bind-card">
+    <DnaCard v-if="!school && showPhoneGuide" variant="soft" custom-class="bind-card">
       <view class="bind-icon-orb">
         <image class="bind-icon" src="/static/icons/dna/pine/icon-profile.svg" mode="aspectFit" />
       </view>
@@ -745,7 +802,7 @@ onUnload(() => {
       <button
         class="bind-phone-btn"
         open-type="getPhoneNumber"
-        :disabled="bindingPhone || resolvingEntry"
+        :disabled="bindingPhone || bindBlocked || resolvingEntry"
         :loading="bindingPhone"
         @getphonenumber="handleGetPhoneNumber"
       >
@@ -760,7 +817,7 @@ onUnload(() => {
     </DnaCard>
 
     <!-- ===== 手机号已绑定但还没有孩子：去 03 绑孩子 ===== -->
-    <DnaCard v-else-if="showChildGuide" variant="soft" custom-class="bind-card">
+    <DnaCard v-else-if="!school && showChildGuide" variant="soft" custom-class="bind-card">
       <view class="bind-icon-orb">
         <image class="bind-icon" src="/static/icons/dna/pine/icon-profile.svg" mode="aspectFit" />
       </view>
@@ -810,7 +867,7 @@ onUnload(() => {
             :aria-pressed="stu.id === currentStudent.id"
             @click="handleSwitchStudent(stu)"
           >
-            <text class="child-pill-name">{{ stu.name }}</text>
+            <text class="child-pill-name">{{ stu.name }}{{ stu.album_read_only ? " · 班级相册只读" : "" }}</text>
           </view>
         </view>
 
@@ -926,6 +983,25 @@ onUnload(() => {
 .home-tab-inset {
   height: calc(120rpx + env(safe-area-inset-bottom));
   background: $color-identity-dna-bone;
+}
+
+.school-brand {
+  display: flex;
+  align-items: center;
+  gap: $spacing-sm;
+  margin-bottom: $spacing-md;
+  color: $color-identity-dna-pine;
+  font-size: $typography-font-size-base;
+  overflow-wrap: anywhere;
+}
+
+.school-logo {
+  flex: none;
+  width: 56rpx;
+  height: 56rpx;
+  border: 3rpx solid $color-identity-dna-hair;
+  border-radius: $border-radius-full;
+  background: $color-identity-dna-card;
 }
 
 .home-head {

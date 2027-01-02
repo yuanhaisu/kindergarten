@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from "vue"
-import { onLoad, onShow, onShareAppMessage } from "@dcloudio/uni-app"
+import { onLoad, onShow, onUnload, onShareAppMessage } from "@dcloudio/uni-app"
 import {
   createTeacherTask,
   updateTeacherTask,
@@ -12,6 +12,7 @@ import { addDays, formatDateLabel, shanghaiTodayKey } from "@/utils/time"
 import { FREQ_OPTIONS, freqLabel } from "@/utils/tasks"
 import {
   canSubmitTaskForm,
+  watchTaskAccess,
   isRecordTask,
   lockedFieldsForTask,
   taskCreatePayload,
@@ -26,6 +27,7 @@ import {
 } from "@/utils/task-share.mjs"
 import designTokens from "../../../../shared-design-tokens/tokens.json"
 import PageShell from "@/components/PageShell.vue"
+import { teacherSession } from "@/utils/dedicatedSession.mjs"
 
 const SHARE_PALETTE = taskSharePalette(designTokens)
 
@@ -63,6 +65,32 @@ function defaultForm() {
   }
 }
 const form = ref(defaultForm())
+const denied = ref(false)
+const access = watchTaskAccess(teacherSession, () => createdId.value || editingId.value, clearDeniedTask)
+const canUseTask = access.current
+onUnload(access.dispose)
+
+function clearDeniedTask() {
+  denied.value = true
+  loading.value = false
+  loadError.value = "任务已删除或无权查看"
+  form.value = defaultForm()
+  task.value = {}
+  stats.value = {}
+  classInfo.value = {}
+  classParentCount.value = null
+  students.value = []
+  studentsLoaded.value = false
+  studentsLoading.value = false
+  studentsError.value = ""
+  studentQuery.value = ""
+  pickerOpen.value = false
+  submitError.value = ""
+  submitting.value = false
+  succeeded.value = false
+  createdId.value = 0
+  resetShareState()
+}
 
 const isEditing = computed(() => editingId.value > 0)
 const className = computed(() => classInfo.value?.name || "本班")
@@ -121,7 +149,7 @@ const filteredStudents = computed(() => {
   return students.value.filter((student) => String(student.name || "").includes(query))
 })
 const canSubmit = computed(
-  () => !loading.value && !submitting.value && !succeeded.value && !submitError.value && canSubmitTaskForm(
+  () => canUseTask() && !loadError.value && !loading.value && !submitting.value && !succeeded.value && !submitError.value && canSubmitTaskForm(
     form.value,
     isFieldLocked("target_student_id") ? true : Boolean(selectedStudent.value),
     { existingTargetID: isEditing.value ? task.value?.target_student_id || 0 : 0 }
@@ -159,6 +187,25 @@ const successCopy = computed(() => {
   }
   return target ? `已发布到家长端，转发给${target}家长后家长会看到` : "已发布到家长端，转发到班级群后家长会看到"
 })
+// 表单、底栏与名单分别向微信提交空数组，避免隐藏后仍保留上次的输入和幼儿信息。
+const editorViews = computed(() => {
+  if (denied.value || loading.value || (loadError.value && !succeeded.value)) return []
+  return [{
+    form: form.value,
+    targetName: targetStudentName.value,
+    scope: scopeSummary.value,
+    success: successCopy.value
+  }]
+})
+const dockViews = computed(() => denied.value || loading.value || loadError.value ? [] : [{
+  error: submitError.value,
+  scope: scopeSummary.value
+}])
+const pickerSheets = computed(() => !denied.value && pickerOpen.value ? [{
+  query: studentQuery.value,
+  students: filteredStudents.value
+}] : [])
+
 const shareSignature = computed(() => JSON.stringify([
   createdId.value || editingId.value,
   form.value.title,
@@ -191,6 +238,7 @@ async function loadClassInfo() {
       fetchTeacherClassInfo({ silent: true }),
       fetchTeacherClassList({ silent: true })
     ])
+    if (!canUseTask()) return
     const info = infoRes.data || {}
     const data = listRes.data || listRes
     const list = Array.isArray(data) ? data : (Array.isArray(data?.list) ? data.list : [])
@@ -215,17 +263,19 @@ async function loadClassInfo() {
 }
 
 async function loadStudents() {
-  if (studentsLoading.value) return
+  if (!canUseTask() || studentsLoading.value) return
   studentsLoading.value = true
   studentsLoaded.value = false
   studentsError.value = ""
   try {
     const res = await fetchTeacherClassStudents({}, { silent: true })
+    if (!canUseTask()) return
     const list = Array.isArray(res.data?.list) ? res.data.list : []
     students.value = list
     studentsError.value = ""
     studentsLoaded.value = true
   } catch (e) {
+    if (!canUseTask()) return
     reportTaskRequestFailure("roster", e)
     students.value = []
     studentsError.value = "班级学生加载失败"
@@ -235,10 +285,12 @@ async function loadStudents() {
 }
 
 async function loadEdit() {
+  if (!canUseTask() || loading.value) return
   loading.value = true
   loadError.value = ""
   try {
     const res = await fetchTeacherTaskDetail(editingId.value, {}, { silent: true })
+    if (!canUseTask()) return
     const nextTask = res.data?.task || {}
     if (!isRecordTask(nextTask)) {
       loadError.value = "历史任务暂不在此编辑"
@@ -259,21 +311,33 @@ async function loadEdit() {
       allow_late_submission: nextTask.allow_late_submission === true
     }
   } catch (e) {
-    console.error("[tasks-create] load edit failed:", e?.message || e)
+    if (!canUseTask()) return
+    if (access.denied(e)) return
+    reportTaskRequestFailure("edit", e)
     loadError.value = e?.message || "任务加载失败"
   } finally {
     loading.value = false
   }
 }
 
+function onFormInput(field, event) {
+  if (!canUseTask() || isFieldLocked(field)) return
+  form.value[field] = event.detail.value
+}
+
+function onStudentQuery(event) {
+  if (!canUseTask() || !pickerOpen.value) return
+  studentQuery.value = event.detail.value
+}
+
 function selectScope(target) {
-  if (isFieldLocked("target_student_id")) return
+  if (!canUseTask() || isFieldLocked("target_student_id")) return
   form.value.target_student_id = Number(target || 0)
   pickerOpen.value = false
 }
 
 function openPicker() {
-  if (isFieldLocked("target_student_id")) return
+  if (!canUseTask() || isFieldLocked("target_student_id")) return
   if (studentsLoading.value) {
     uni.showToast({ title: "学生名单加载中，请稍候", icon: "none" })
     return
@@ -325,7 +389,7 @@ function dismissSubmitError() {
 }
 
 async function submitTask() {
-  if (!canSubmit.value) return
+  if (!canUseTask() || !canSubmit.value) return
   if (form.value.end_date < form.value.start_date) {
     submitError.value = "结束日期不能早于开始日期"
     return
@@ -340,6 +404,7 @@ async function submitTask() {
     const res = isEditing.value
       ? await updateTeacherTask(editingId.value, payload, { silent: true })
       : await createTeacherTask(payload, { silent: true })
+    if (!canUseTask()) return
     createdId.value = Number(res.data?.id || editingId.value || 0)
     succeeded.value = true
     void ensureSharePoster().catch((e) => {
@@ -348,6 +413,8 @@ async function submitTask() {
     const failed = Number(res.data?.notify_failed_count || 0)
     uni.showToast({ title: failed ? `已保存，${failed} 位家长未收到通知` : isEditing.value ? "已保存" : "已创建", icon: failed ? "none" : "success" })
   } catch (e) {
+    if (!canUseTask()) return
+    if (isEditing.value && access.denied(e)) return
     reportTaskRequestFailure("save", e)
     submitError.value = /^request:fail\b/.test(e?.errMsg || "")
       ? "网络中断，请先检查任务列表，避免重复提交"
@@ -421,13 +488,16 @@ function resetShareState() {
 
 async function ensureSharePoster() {
   const id = createdId.value || editingId.value
-  if (!id) throw new Error("请先保存任务")
+  if (!canUseTask() || !id) throw new Error("请先保存任务")
   const signature = shareSignature.value
   if (sharePoster.value && sharePosterSignature.value === signature) return sharePoster.value
   resetShareState()
   const generation = shareGeneration
   sharePosterPendingSignature = signature
+  const current = () => canUseTask() && generation === shareGeneration &&
+    (!teacherSession || signature === shareSignature.value)
   const promise = prepareTaskSharePoster({
+    current,
     taskId: id,
     task: shareTask.value,
     className: className.value,
@@ -437,7 +507,7 @@ async function ensureSharePoster() {
     palette: SHARE_PALETTE,
     fetchShareCard: fetchTaskShareCard
   }).then((poster) => {
-    if (generation !== shareGeneration) throw new Error("分享状态已重置")
+    if (!current()) throw new Error("分享状态已重置")
     sharePoster.value = poster
     sharePosterSignature.value = signature
     uni.showShareMenu?.({ menus: ["shareAppMessage"] })
@@ -454,6 +524,10 @@ async function ensureSharePoster() {
 
 onShareAppMessage(() => {
   const id = createdId.value || editingId.value
+  if (teacherSession) return buildTaskSharePayload({
+    taskId:id,
+    poster:sharePosterSignature.value === shareSignature.value ? sharePoster.value : null
+  })
   const payload = id > 0
     ? buildTaskSharePayload({
         taskId: id,
@@ -469,11 +543,13 @@ onShareAppMessage(() => {
 })
 async function shareCreated() {
   const id = createdId.value || editingId.value
-  if (!id || shareBusy.value) return
+  if (!canUseTask() || !id || shareBusy.value) return
+  const current = () => canUseTask() && succeeded.value && id === createdId.value
   shareBusy.value = true
   uni.showLoading({ title: "生成海报", mask: true })
   try {
     await saveTaskSharePoster({
+      current,
       taskId: id,
       task: shareTask.value,
       className: className.value,
@@ -483,9 +559,10 @@ async function shareCreated() {
       palette: SHARE_PALETTE,
       fetchShareCard: fetchTaskShareCard
     })
-    uni.hideLoading()
+    if (!current()) return
     uni.showToast({ title: "海报已保存，家长扫码打开家长端", icon: "none" })
   } catch (e) {
+    if (!current()) return
     console.error("[tasks-create] share failed:", e?.message || e)
     uni.showToast({
       title: e?.stage === "generate" ? e?.message || "生成小程序码失败" : /auth|deny/i.test(e?.message || "") ? "请允许保存到相册后重试" : "保存海报失败，请重试",
@@ -506,7 +583,21 @@ onLoad((opts) => {
   if (editingId.value) loadEdit()
 })
 
-onShow(() => {
+onShow(async () => {
+  if (!canUseTask()) return
+  const id = createdId.value || editingId.value
+  if (teacherSession && id && (succeeded.value || task.value.id)) {
+    resetShareState()
+    // 回到前台只核对可见性，避免用服务端的旧值覆盖未保存的修改。
+    try {
+      await fetchTeacherTaskDetail(id, {}, { silent: true })
+    } catch (e) {
+      if (id === (createdId.value || editingId.value)) access.denied(e)
+      return
+    }
+    if (canUseTask() && succeeded.value && id === createdId.value) void ensureSharePoster().catch(() => {})
+    return
+  }
   const pendingChanged = sharePosterPromise && sharePosterPendingSignature !== shareSignature.value
   if (!succeeded.value || pendingChanged || (sharePoster.value && sharePosterSignature.value !== shareSignature.value)) {
     resetShareState()
@@ -533,10 +624,11 @@ onShow(() => {
       <view v-else-if="loadError && !succeeded" class="state-panel">
         <text class="state-title">暂时无法编辑</text>
         <text class="state-desc">{{ loadError }}</text>
-        <view class="state-action" @click="loadEdit">重试</view>
+        <view v-if="denied" class="state-action" @click="goList">返回任务列表</view>
+        <view v-else class="state-action" @click="loadEdit">重试</view>
       </view>
 
-      <template v-else>
+      <template v-for="(editor, editorIndex) in editorViews" :key="editorIndex">
         <view v-if="lockMessage" class="lock-banner">
           <text class="lock-title">结构已锁定</text>
           <text class="lock-copy">{{ lockMessage }}</text>
@@ -549,10 +641,11 @@ onShow(() => {
             <view class="field-head">
               <text class="field-label">任务标题 <text class="required">必填</text></text>
               <text v-if="isFieldLocked('title')" class="lock-tag">已锁定</text>
-              <text v-else class="counter">{{ form.title.length }}/40</text>
+              <text v-else class="counter">{{ editor.form.title.length }}/40</text>
             </view>
             <input
-              v-model="form.title"
+              :value="editor.form.title"
+              @input="onFormInput('title', $event)"
               class="text-input"
               :disabled="isFieldLocked('title')"
               maxlength="40"
@@ -563,10 +656,11 @@ onShow(() => {
           <view class="field">
             <view class="field-head">
               <text class="field-label">任务说明</text>
-              <text class="counter">{{ form.description.length }}/200</text>
+              <text class="counter">{{ editor.form.description.length }}/200</text>
             </view>
             <textarea
-              v-model="form.description"
+              :value="editor.form.description"
+              @input="onFormInput('description', $event)"
               class="text-area"
               maxlength="200"
               placeholder="如：每天陪孩子读 10 分钟绘本"
@@ -576,10 +670,11 @@ onShow(() => {
           <view class="field">
             <view class="field-head">
               <text class="field-label">提交要求</text>
-              <text class="counter">{{ form.requirements.length }}/60</text>
+              <text class="counter">{{ editor.form.requirements.length }}/60</text>
             </view>
             <textarea
-              v-model="form.requirements"
+              :value="editor.form.requirements"
+              @input="onFormInput('requirements', $event)"
               class="text-area is-compact"
               maxlength="60"
               placeholder="每行一条，如：记录一句话或传一张照片"
@@ -590,10 +685,11 @@ onShow(() => {
             <view class="field-head">
               <text class="field-label">和幼儿园学习的关系 <text class="required">必填</text></text>
               <text v-if="isFieldLocked('learning_link')" class="lock-tag">已锁定</text>
-              <text v-else class="counter">{{ form.learning_link.length }}/80</text>
+              <text v-else class="counter">{{ editor.form.learning_link.length }}/80</text>
             </view>
             <input
-              v-model="form.learning_link"
+              :value="editor.form.learning_link"
+              @input="onFormInput('learning_link', $event)"
               class="text-input"
               :disabled="isFieldLocked('learning_link')"
               maxlength="80"
@@ -613,18 +709,18 @@ onShow(() => {
             <view class="segment">
               <view
                 class="seg"
-                :class="{ 'is-on': Number(form.target_student_id) === 0 }"
+                :class="{ 'is-on': Number(editor.form.target_student_id) === 0 }"
                 @click="selectScope(0)"
               >全班</view>
               <view
                 class="seg"
-                :class="{ 'is-on': Number(form.target_student_id) > 0 }"
+                :class="{ 'is-on': Number(editor.form.target_student_id) > 0 }"
                 @click="openPicker"
               >个别幼儿</view>
             </view>
-            <view v-if="Number(form.target_student_id) > 0" class="student-trigger" @click="openPicker">
+            <view v-if="Number(editor.form.target_student_id) > 0" class="student-trigger" @click="openPicker">
               <view class="student-copy">
-                <text class="student-name">{{ targetStudentName || "请选择幼儿" }}</text>
+                <text class="student-name">{{ editor.targetName || "请选择幼儿" }}</text>
                 <text class="student-note">{{ studentNote }}</text>
               </view>
               <text class="chev">›</text>
@@ -642,7 +738,7 @@ onShow(() => {
                 v-for="item in FREQ_OPTIONS"
                 :key="item.value"
                 class="seg"
-                :class="{ 'is-on': form.frequency === item.value }"
+                :class="{ 'is-on': editor.form.frequency === item.value }"
                 @click="selectFrequency(item.value)"
               >{{ item.label }}</view>
             </view>
@@ -654,16 +750,16 @@ onShow(() => {
               <text v-if="isFieldLocked('start_date') || isFieldLocked('end_date')" class="lock-tag">已锁定</text>
             </view>
             <view class="date-row">
-              <picker mode="date" :value="form.start_date" :disabled="isFieldLocked('start_date')" @change="onStartDate">
+              <picker mode="date" :value="editor.form.start_date" :disabled="isFieldLocked('start_date')" @change="onStartDate">
                 <view class="date-cell">
                   <text class="date-cap">开始</text>
-                  <text class="date-value">{{ formatDateLabel(form.start_date) || "选择日期" }}</text>
+                  <text class="date-value">{{ formatDateLabel(editor.form.start_date) || "选择日期" }}</text>
                 </view>
               </picker>
-              <picker mode="date" :value="form.end_date" :disabled="isFieldLocked('end_date')" @change="onEndDate">
+              <picker mode="date" :value="editor.form.end_date" :disabled="isFieldLocked('end_date')" @change="onEndDate">
                 <view class="date-cell">
                   <text class="date-cap">结束</text>
-                  <text class="date-value">{{ formatDateLabel(form.end_date) || "选择日期" }}</text>
+                  <text class="date-value">{{ formatDateLabel(editor.form.end_date) || "选择日期" }}</text>
                 </view>
               </picker>
             </view>
@@ -672,17 +768,17 @@ onShow(() => {
           <view class="late-row">
             <view class="late-copy">
               <text class="field-label">截止后允许补交</text>
-              <text class="fixed-note">{{ form.allow_late_submission ? "截止后家长仍可补交，直到管理端结束任务" : "截止后不可补交，任务到期自动结束" }}</text>
+              <text class="fixed-note">{{ editor.form.allow_late_submission ? "截止后家长仍可补交，直到管理端结束任务" : "截止后不可补交，任务到期自动结束" }}</text>
             </view>
             <view class="segment late-segment" :class="{ 'is-disabled': lateLocked }">
               <view
                 class="seg"
-                :class="{ 'is-on': !form.allow_late_submission }"
+                :class="{ 'is-on': !editor.form.allow_late_submission }"
                 @click="toggleLateSubmission(false)"
               >不允许</view>
               <view
                 class="seg"
-                :class="{ 'is-on': form.allow_late_submission }"
+                :class="{ 'is-on': editor.form.allow_late_submission }"
                 @click="toggleLateSubmission(true)"
               >允许</view>
             </view>
@@ -702,11 +798,11 @@ onShow(() => {
 
         <view v-if="succeeded" class="success-card">
           <text class="success-title">{{ isEditing ? "任务已更新" : "任务已创建" }}</text>
-          <text class="success-copy">{{ successCopy }}</text>
+          <text class="success-copy">{{ editor.success }}</text>
           <view class="success-summary">
-            <text class="success-task-title">{{ form.title }}</text>
-            <text class="success-meta">{{ scopeSummary }} · {{ formatDateLabel(form.start_date) }}–{{ formatDateLabel(form.end_date) }}</text>
-            <text v-if="form.description" class="success-desc">{{ form.description }}</text>
+            <text class="success-task-title">{{ editor.form.title }}</text>
+            <text class="success-meta">{{ editor.scope }} · {{ formatDateLabel(editor.form.start_date) }}–{{ formatDateLabel(editor.form.end_date) }}</text>
+            <text v-if="editor.form.description" class="success-desc">{{ editor.form.description }}</text>
             <text class="success-type">记录型</text>
           </view>
           <view class="success-actions">
@@ -719,26 +815,28 @@ onShow(() => {
     </view>
 
     <template #bottom>
-      <view v-if="submitError && !loading && !loadError" class="dock">
-        <view class="dock-copy" role="alert">
-          <text class="error-strip">{{ submitError }}</text>
-          <text class="dock-hint">填写内容已保留，检查后可重新提交</text>
-        </view>
-        <button class="dismiss-error" @click="dismissSubmitError">返回检查</button>
-      </view>
-      <view v-else-if="!loading && !loadError" class="dock">
-        <view class="dock-copy">
-          <text class="dock-summary">{{ succeeded ? (isEditing ? "修改已保存" : "任务已创建") : scopeSummary }}</text>
-          <text class="dock-hint">{{ succeeded ? "转发给家长，或保存海报" : dockHint }}</text>
-        </view>
-        <view v-if="!succeeded" class="dock-btn" :class="{ 'is-disabled': !canSubmit }" @click="submitTask">
-          {{ submitLabel }}
-        </view>
-        <view v-else class="dock-btn" @click="createAnother">{{ isEditing ? "继续编辑" : "再建一个" }}</view>
+      <view v-for="(dock, dockIndex) in dockViews" :key="dockIndex" class="dock">
+        <template v-if="dock.error">
+          <view class="dock-copy" role="alert">
+            <text class="error-strip">{{ dock.error }}</text>
+            <text class="dock-hint">填写内容已保留，检查后可重新提交</text>
+          </view>
+          <button class="dismiss-error" @click="dismissSubmitError">返回检查</button>
+        </template>
+        <template v-else>
+          <view class="dock-copy">
+            <text class="dock-summary">{{ succeeded ? (isEditing ? "修改已保存" : "任务已创建") : dock.scope }}</text>
+            <text class="dock-hint">{{ succeeded ? "转发给家长，或保存海报" : dockHint }}</text>
+          </view>
+          <view v-if="!succeeded" class="dock-btn" :class="{ 'is-disabled': !canSubmit }" @click="submitTask">
+            {{ submitLabel }}
+          </view>
+          <view v-else class="dock-btn" @click="createAnother">{{ isEditing ? "继续编辑" : "再建一个" }}</view>
+        </template>
       </view>
     </template>
 
-    <view v-if="pickerOpen" class="sheet-layer">
+    <view v-for="(sheet, sheetIndex) in pickerSheets" :key="sheetIndex" class="sheet-layer">
       <view class="sheet-mask" @click="pickerOpen = false" @touchmove.stop.prevent />
       <view class="sheet">
         <view class="sheet-grab" />
@@ -750,11 +848,11 @@ onShow(() => {
           <view class="sheet-close" @click="pickerOpen = false">×</view>
         </view>
         <view class="picker-search">
-          <input v-model="studentQuery" class="text-input" placeholder="搜索幼儿姓名" />
+          <input :value="sheet.query" class="text-input" placeholder="搜索幼儿姓名" @input="onStudentQuery" />
         </view>
         <scroll-view scroll-y class="picker-list">
           <view
-            v-for="student in filteredStudents"
+            v-for="student in sheet.students"
             :key="student.student_id"
             class="picker-option"
             :class="{ 'is-selected': Number(form.target_student_id) === Number(student.student_id) }"
@@ -764,7 +862,7 @@ onShow(() => {
             <text class="picker-name">{{ student.name }}</text>
             <text v-if="Number(form.target_student_id) === Number(student.student_id)" class="picker-check">✓</text>
           </view>
-          <view v-if="filteredStudents.length === 0" class="picker-empty">没有匹配的幼儿</view>
+          <view v-if="sheet.students.length === 0" class="picker-empty">没有匹配的幼儿</view>
         </scroll-view>
       </view>
     </view>

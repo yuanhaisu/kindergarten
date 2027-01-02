@@ -1,0 +1,64 @@
+{
+  "status": "candidate",
+  "baselineCommit": "35f1cf02c24d85607a07eea0552d3091e64410b5",
+  "sourceCommit": "6adb84b36564d5bf2db2149d81aceb714301d58c",
+  "reviewDigest": "e975d704c7828a7210cdb6f1ceca9df6437b7016449fd236b9386aefe9bfc04e",
+  "snapshots": {
+    "priorCandidate": {
+      "file": "docs/design/history/teacher-dmp-notice-picker-0101.json",
+      "sha256": "28922e358f1c900ea626bfa0eb91d1f83b24fa811e9c24ff5b86db52fcece025"
+    },
+    "baselineSha256": "9a1d9da27cc027ec749241fc9bcf8c76b5804d0b9537c10f720e4682d32e4081",
+    "current": {
+      "file": "docs/design/history/teacher-dmp-login-recovery-0101.json",
+      "sha256": "ad44b35fb553dcde249df722c30980ad2fc454d2acc61593e192dfc1ad7d0332"
+    }
+  },
+  "pages": {
+    "teacher/02-login": {
+      "source": "teacher/src/pages/auth/login.vue",
+      "before": {
+        "sha256": "84fb8527c4ad7883809c2373b43c91ef7724447430be6fa788cfde331fdd8339",
+        "depsSha": "193a41a6b90f718975e88eafbdafd6ec614dd1d985949bc2888990ec53ce1d67"
+      },
+      "current": {
+        "sha256": "c97f887e033599e83fde8ddf49e03daf911877ada4ded883cc5e48acdf216318",
+        "depsSha": "d27ea097a8137db7e0996aa1f9b4a4918a12dd083f06db33940ac28bf861fd47"
+      },
+      "modules": [
+        "teacher/src/utils/dedicatedBrand.mjs",
+        "teacher/src/utils/dedicatedGate.mjs",
+        "teacher/src/utils/dedicatedPreview.mjs",
+        "teacher/src/utils/dedicatedSession.mjs",
+        "teacher/src/utils/entitlement-cache.mjs",
+        "teacher/src/utils/inviteScene.mjs"
+      ],
+      "reason": "专属老师协议换版后可在登录页主动重新核对本园身份。共享邀请冲突后仅有效的新热启动邀请可恢复手动登录。"
+    }
+  },
+  "app": {
+    "source": "teacher/src/App.vue",
+    "before": "842219efbff50ac475a8c32150e59a42b660d9966746f4ffb0ca98550b0ecb2d",
+    "current": "d5e6e5a400af0125e4480601532c04965a01c21f413d4e5383e5a58cbfa848be"
+  },
+  "support": {
+    "teacher/src/utils/dedicatedGate.mjs": {
+      "before": "bb81d61dd44cc76dac4078a2114a94e8cf780df2afd734c83a36757ffb825d6b",
+      "current": "9e2c97082658278ccb90d3caa644a97fbd43cf5749d78ecc46e2ec800b9e6040"
+    },
+    "teacher/src/utils/login.js": {
+      "before": "ba0f72c0da69234eed2582c66c84b7cfd2160b9e1ec947ac070055d701c14a36",
+      "current": "af3528b2e49710ec189c4dcb1dd833ea2d8229c0ebd435a3b85ecad7bd7906ab"
+    }
+  },
+  "inputs": {
+    "teacher/tests/dedicated-invite-conflict.test.mjs": "bf8b1bf5f0b9bd0afe3f043434acac83a1fda50ab7e7bb4ebe746dbbaec51987",
+    "teacher/tests/dedicated-root.test.mjs": "beb37db175f25c554e81bad17d39fc6def95afcdd991de9d496a8e9a27791d97",
+    "teacher/tests/dedicated-shared.test.mjs": "51a1e2bcf8ad38f93d6cc6e1d07007999ecaa0ff600867cc4b5600118079aea9"
+  },
+  "verification": [
+    "合成流程覆盖共享邀请只从新的热启动邀请恢复手动登录、旧响应退出及共享微信冲突的负例。",
+    "合成流程覆盖专属协议换版后从原登录页主动核对，进入同意页独立勾选新版，旧邀请和失效会话结果不被接纳。",
+    "构建、视觉复核、正式设计门禁和真机验收待按实际版本核对。"
+  ]
+}

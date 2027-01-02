@@ -1,0 +1,31 @@
+{
+  "status": "candidate",
+  "sourceCommit": "133068a2a0604c0d40155394032019903f5ece10",
+  "baselineCommit": "cb72e9181a01338a7a38a5a2281adbcaf1fcf87a",
+  "reviewDigest": "e975d704c7828a7210cdb6f1ceca9df6437b7016449fd236b9386aefe9bfc04e",
+  "noticeDigest": "9eb6030035de53aea72136e8d2ab706d30c51793039e5ba29b27f96cae4b53b2",
+  "pages": {
+    "teacher/03-notice-create": {
+      "source": "teacher/src/pages/notice/create.vue",
+      "before": {
+        "sha256": "1ccfe4e673a7beea69a05fc61cfb49e7c92f5b893f0bd39fe3ef9cf16831e973",
+        "depsSha": "0d59d01c898216d398bba542c1f8d8b1cd773b638b68fbaee5511002e7e45ac4"
+      },
+      "current": {
+        "sha256": "32ae3bbebfeb8d16a63aad55ae244d4976cc32d8373e7c6f7efc67a4f761d782",
+        "depsSha": "0d4a20cf6373430b9844df12bfd1b235f2bd8948d43f79e3315b56a05d4b504b"
+      },
+      "modules": [
+        "teacher/src/utils/dedicatedPreview.mjs",
+        "teacher/src/utils/dedicatedSession.mjs",
+        "teacher/src/utils/entitlement-cache.mjs",
+        "teacher/src/utils/inviteScene.mjs"
+      ],
+      "reason": "专属老师端提交完成后的延迟返回须核对当前页面和会话，离开原页面或会话失效时，旧操作不能触发返回。"
+    }
+  },
+  "inputs": {
+    "teacher/tests/dedicated-notice-return.test.mjs": "5c89700dce97f52a33f5e991e6129b1cfb05365346fb657400dceaedb3ebbcc4"
+  },
+  "verification": "记录固定源码、原模板和样式、页面指纹、依赖与回归测试输入。页面生命周期实测、正式设计门禁和真机结果分别登记。"
+}

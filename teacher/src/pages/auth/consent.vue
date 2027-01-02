@@ -5,9 +5,11 @@
  * 页面不在 tabBar；同意后用 reLaunch 回工作台（老师端没有 switchTab 场景）。
  */
 import { computed, ref } from "vue"
-import { onLoad } from "@dcloudio/uni-app"
+import { onLoad, onUnload } from "@dcloudio/uni-app"
 import { getConsentStatus, recordConsent } from "@/api/consent"
 import { clearAuth } from "@/utils/auth"
+import { teacherSession } from "@/utils/dedicatedSession.mjs"
+import { school } from "@/utils/dedicatedBrand.mjs"
 import config from "@/config/env"
 
 const ICON = {
@@ -15,52 +17,78 @@ const ICON = {
 }
 
 const status = ref({ policy_version: "", consented: false })
-const loading = ref(true)
+const loading = ref(false)
 const submitting = ref(false)
+const navigationState = ref("")
 const agreed = ref(false)
 const error = ref("")
 const copied = ref(false)
+const version = teacherSession?.version
+let disposed = false
+let submissionAttempt = 0
+const current = () => !disposed && version === teacherSession?.version
+onUnload(() => { disposed = true })
 
 const versionLabel = computed(() =>
   status.value.policy_version ? `版本 ${status.value.policy_version}` : ""
 )
+const actionsLocked = computed(() => !!teacherSession && (submitting.value || navigationState.value !== ""))
+const submitDisabled = computed(() => loading.value || submitting.value || actionsLocked.value)
+const reloadDisabled = computed(() => loading.value || submitting.value || navigationState.value === "pending")
 
 async function loadStatus() {
+  if (!current() || reloadDisabled.value) return
+  status.value = { policy_version: "", consented: false }
+  agreed.value = false
   loading.value = true
   error.value = ""
   try {
-    const res = await getConsentStatus()
-    status.value = res.data || {}
-    if (status.value.consented) goHome()
-  } catch (e) {
-    error.value = e?.message || "读取政策状态失败，请稍后重试"
+    const { data } = await getConsentStatus()
+    if (!current()) return
+    if (!data?.policy_version || typeof data.consented !== "boolean") {
+      error.value = "无法核实协议版本，请重新读取"
+      return
+    }
+    if (teacherSession && data.policy_version !== teacherSession.policy) {
+      error.value = "协议已更新，请从本园入口重新打开老师端"
+      return
+    }
+    if (data.consented) return goHome()
+    navigationState.value = ""
+    status.value = data
+  } catch {
+    if (current()) error.value = "读取协议状态失败，请检查网络后重试"
   } finally {
     loading.value = false
   }
 }
 
-onLoad(() => {
-  loadStatus()
-})
+onLoad(loadStatus)
 
 async function submit() {
-  if (loading.value || submitting.value) return
+  if (!current() || submitDisabled.value || !status.value.policy_version) return
+  if (teacherSession && status.value.policy_version !== teacherSession.policy) return
   if (!agreed.value) {
     uni.showToast({ title: "请先勾选同意", icon: "none" })
     return
   }
+  if (teacherSession) submissionAttempt++
   submitting.value = true
   error.value = ""
   try {
     await recordConsent(status.value.policy_version)
+    if (!current()) return
+    if (teacherSession) navigationState.value = "pending"
     uni.showToast({ title: "已同意", icon: "success" })
     setTimeout(goHome, 600)
   } catch (e) {
+    if (!current()) return
     if (e?.code === 40030) {
+      submitting.value = false
       await loadStatus()
-      uni.showToast({ title: "政策已更新，请重新阅读", icon: "none" })
+      if (current() && status.value.policy_version) uni.showToast({ title: "政策已更新，请重新阅读", icon: "none" })
     } else {
-      error.value = e?.message || "提交失败，请重试"
+      error.value = teacherSession ? "提交失败，请重试" : e?.message || "提交失败，请重试"
     }
   } finally {
     submitting.value = false
@@ -68,19 +96,44 @@ async function submit() {
 }
 
 function goHome() {
+  if (!current()) return
+  if (teacherSession) {
+    navigationState.value = "pending"
+    // 同意已经生效，不允许因导航失败重复提交。只重新核实协议状态。
+    const failed = () => {
+      if (!current()) return
+      navigationState.value = "failed"
+      status.value = { policy_version: "", consented: false }
+      agreed.value = false
+      error.value = "暂时无法返回，请重新读取协议"
+    }
+    try {
+      uni.reLaunch({ url:"/pages/auth/login", fail:failed })?.catch?.(failed)
+    } catch {
+      failed()
+    }
+    return
+  }
   // 老师端没有 tabBar，不存在 switchTab 场景。
   uni.reLaunch({ url: "/pages/index/index" })
 }
 
+function toggleAgreed() {
+  if (!actionsLocked.value) agreed.value = !agreed.value
+}
+
 function decline() {
+  if (actionsLocked.value) return
+  const attempt = submissionAttempt
   uni.showModal({
     title: "暂不同意",
     content: "不同意隐私政策将无法使用老师端。",
     confirmText: "退出登录",
     success(res) {
-      if (!res.confirm) return
+      if (!res.confirm || !current() || actionsLocked.value || attempt !== submissionAttempt) return
       clearAuth()
-      uni.reLaunch({ url: "/pages/auth/login" })
+      if (teacherSession) teacherSession.redirectToAuth(uni)
+      else uni.reLaunch({ url: "/pages/auth/login" })
     }
   })
 }
@@ -105,7 +158,7 @@ function copyPolicy(type) {
         <text v-if="versionLabel" class="version">{{ versionLabel }}</text>
       </view>
 
-      <text class="lead">在使用养成星球老师端前，请阅读并同意以下内容。</text>
+      <text class="lead">在使用{{ school ? school.name : "养成星球老师端" }}前，请阅读并同意以下内容。</text>
 
       <view class="points">
         <view class="point">
@@ -130,14 +183,18 @@ function copyPolicy(type) {
 
       <view v-if="error" class="error" role="alert">{{ error }}</view>
 
-      <view class="agree-row" @click="agreed = !agreed">
+      <button v-if="!status.policy_version" class="btn" :disabled="reloadDisabled" @click="loadStatus">
+        {{ loading ? "正在读取协议…" : "重新读取协议" }}
+      </button>
+
+      <view v-if="status.policy_version" class="agree-row" @click="toggleAgreed">
         <view class="agree-box" :class="{ 'is-checked': agreed }">
           <text class="agree-check">{{ ICON.check }}</text>
         </view>
         <text class="agree-text">我已阅读并同意《用户协议》和《隐私政策》</text>
       </view>
 
-      <button class="btn" :disabled="submitting || loading" @click="submit">
+      <button v-if="status.policy_version" class="btn" :disabled="submitDisabled" @click="submit">
         {{ submitting ? "提交中..." : "同意并继续" }}
       </button>
       <text class="decline" @click="decline">暂不同意</text>

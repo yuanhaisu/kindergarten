@@ -11,6 +11,8 @@ import {
   setUser
 } from "@/utils/auth"
 import { rememberPendingRoute } from "@/utils/pendingRoute"
+import { parentSession } from "@/utils/dedicatedSession.mjs"
+import { prepareParentRequest, checkParentResponse } from "@/utils/dedicatedRequest.mjs"
 
 const SUCCESS_CODE = 0
 const LOGIN_URL = "/pages/auth/login"
@@ -70,6 +72,7 @@ function normalizeResponse(body) {
 }
 
 function redirectToLogin() {
+  if (config.dedicated) return parentSession.redirectToAuth(uni)
   if (redirecting) return
   redirecting = true
   uni.reLaunch({
@@ -82,6 +85,7 @@ function redirectToLogin() {
 
 // 403 + 40301：未同意当前隐私政策。跳到阻断页，不弹全局错误。
 function redirectToConsent() {
+  if (config.dedicated) return parentSession.redirectToAuth(uni, true)
   if (consentRedirecting) return
   consentRedirecting = true
   uni.reLaunch({
@@ -108,6 +112,8 @@ function authError(err) {
 function failToLogin(err, tokenUsed) {
   const current = getToken()
   if (current && current !== tokenUsed) return authError(err)
+  // 401 也可能发生在名单加载或选人确认时。已绑定会话失效后，即使仅剩一人仍须重选。
+  if (config.dedicated && parentSession?.bound) parentSession.forgetStudent()
   clearAuth()
   // 登录页自己不能成为回跳目标，否则登录成功后又被送回登录页。
   const path = currentRoutePath()
@@ -192,6 +198,7 @@ function recoverSession(tokenUsed, version) {
 // 切换园所（#169）：用目标园重新签发 access + refresh，旧 refresh 由服务端原子消费。
 // 成功后清掉跟随园所的本地缓存并落盘新会话；返回的错误码 401 才代表会话失效。
 export function switchKindergartenSession(kindergartenID) {
+  if (config.dedicated) return Promise.reject({ code: 40300, message: "请从本园入口使用" })
   const version = getSessionVersion()
   if (switchPromise && switchVersion === version) return switchPromise
   switchVersion = version
@@ -288,9 +295,14 @@ function requireHomeSelection(refreshHome = false) {
 // replay: 已完成一次刷新的重放；重放再 401 不再续期，直接按失败处理，防止循环。
 function request({ url, method = "GET", data, header = {}, auth = false, silent = false, deferConsentRedirect = false, reselect = false, homeRecovery = false, globalReadId, canReplay }, replay = false) {
   return new Promise((resolve, reject) => {
+    if (config.dedicated) {
+      const scoped = prepareParentRequest(parentSession, { url, method, data, auth })
+      url = scoped.url
+      data = scoped.data
+    }
     const version = getSessionVersion()
     const token = auth ? getToken() : ""
-    const scoped = auth && (url.startsWith("/parent/") || url.startsWith("/common/messages"))
+    const scoped = !config.dedicated && auth && (url.startsWith("/parent/") || url.startsWith("/common/messages"))
     const revision = () => scoped && uni.getStorageSync?.("parent_reselection_revision")
     const sentRevision = revision()
     // “我的”等页面也会请求当前概览。迟到的拒绝不能把刚切换的孩子再次清空。
@@ -339,8 +351,11 @@ function request({ url, method = "GET", data, header = {}, auth = false, silent 
         }
         const body = normalizeResponse(res.data)
 
-        if (res.statusCode === 401) {
-          // 只有带 token 的请求才续期；rawRequest（登录/刷新）保持原行为：立即回登录页。
+        if (res.statusCode === 401 || body.code === 40100) {
+          // 首次换码没有可恢复会话。交登录页显示，避免在登录页上重新打开自己。
+          if (url === "/auth/login/wechat") return reject(authError(body))
+          // 专属会话每次请求重验，失效后必须重新登录。共享版也不可重放一次性手机号授权。
+          if (config.dedicated || url === "/common/user/bind-parent-phone") return reject(failToLogin(body, token))
           if (auth) {
             if (replay) {
               reject(failToLogin(body, token))
@@ -369,6 +384,15 @@ function request({ url, method = "GET", data, header = {}, auth = false, silent 
         }
 
         if (res.statusCode >= 200 && res.statusCode < 300 && body.code === SUCCESS_CODE) {
+          if (config.dedicated) {
+            try { checkParentResponse(parentSession, { url, data }, body.data) }
+            catch (err) { return reject(err) }
+            // 同一孩子在读与相册只读之间发生变化时，不能沿用旧权限或改选同胞。
+            if (url === "/parent/students" && parentSession.studentId && !parentSession.matchesSelection(body.data?.list)) {
+              revokeSelection()
+              return reject(sessionChanged())
+            }
+          }
           resolve(body)
           return
         }
@@ -383,10 +407,21 @@ function request({ url, method = "GET", data, header = {}, auth = false, silent 
 
         // 未同意当前隐私政策：默认跳阻断页；消息页可延迟给页面渲染 consent-required 状态。
         if (res.statusCode === 403 && body.code === 40301) {
-          if (!deferConsentRedirect) redirectToConsent()
+          if (config.dedicated) {
+            parentSession.setConsent(false)
+            rememberPendingRoute(currentRoutePath())
+          }
+          if (config.dedicated || !deferConsentRedirect) redirectToConsent()
           // 调用方需要区分“已由请求层处理”的 403，避免页面再次 reLaunch。
           reject({ ...body, statusCode: res.statusCode })
           return
+        }
+
+        if (config.dedicated && auth && body.code === 40300 && parentSession.studentId &&
+            (url.startsWith("/parent/") || url.startsWith("/common/messages"))) {
+          // 名单本身已明确拒绝，不能被更早发出的业务复查合并或覆盖。
+          if (url === "/parent/students") revokeSelection()
+          else checkSelectionAfterDenial(version)
         }
 
         if (!silent) {
@@ -415,6 +450,30 @@ export function requestWithAuth(options) {
   return request({ ...options, auth: true })
 }
 
+// 先记住下次必须重选，再撤下整栈，避免跳转失败后仍展示旧孩子的内容。
+function revokeSelection() {
+  parentSession.forgetStudent()
+  clearAuth()
+  parentSession.redirectToAuth(uni, false, { afterViewUpdate: true })
+}
+
+// 拒绝可能只针对某条任务或某个模块。名单能确认原关系时保留会话，绝不重放原请求。
+let checkingVersion
+async function checkSelectionAfterDenial(version) {
+  if (checkingVersion === version) return
+  checkingVersion = version
+  try {
+    const res = await requestWithAuth({ url: "/parent/students", silent: true })
+    if (parentSession.matchesSelection(res.data?.list)) return
+  } catch {
+    // 无法确认关系时同样不保留旧选择。
+  } finally {
+    if (checkingVersion === version) checkingVersion = undefined
+  }
+  if (getSessionVersion() !== version) return
+  revokeSelection()
+}
+
 // 文件上传（multipart）：与 request() 共用 token 注入、单飞续期与错误归一化。
 // url 可传完整地址（config.uploadURL）或相对 /common/upload；成功判定同为 2xx + code===0。
 // silent 默认 true：上传点的 loading 与文案由调用方自己渲染。
@@ -436,6 +495,10 @@ function sendUpload({
     const version = getSessionVersion()
     const token = getToken()
     const target = /^https?:\/\//i.test(url || "") ? url : `${config.baseURL}${url}`
+    if (config.dedicated) {
+      if (target !== config.uploadURL) return reject({ code: "INVALID_SCOPE", message: "上传地址不匹配" })
+      prepareParentRequest(parentSession, { url: "/common/upload", method: "POST", auth: true })
+    }
     const task = uni.uploadFile({
       url: target,
       filePath,
@@ -455,8 +518,8 @@ function sendUpload({
         }
         body = normalizeResponse(body)
 
-        if (res.statusCode === 401) {
-          if (replay) {
+        if (res.statusCode === 401 || body.code === 40100) {
+          if (replay || config.dedicated) {
             reject(failToLogin(body, token))
             return
           }
@@ -471,8 +534,16 @@ function sendUpload({
           return
         }
         if (res.statusCode >= 200 && res.statusCode < 300 && body.code === SUCCESS_CODE) {
+          if (config.dedicated) {
+            try { parentSession.loginIdentity() }
+            catch (err) { return reject(err) }
+          }
           resolve(body)
           return
+        }
+        if (config.dedicated && body.code === 40301) {
+          parentSession.setConsent(false)
+          redirectToConsent()
         }
         if (!silent) {
           uni.showToast({ title: body.message || "上传失败", icon: "none" })
@@ -489,7 +560,14 @@ function sendUpload({
     })
     // 老基础库 / 非上传环境可能不返回 UploadTask，此时静默跳过进度，不影响上传本身
     if (typeof onProgressUpdate === "function" && task && typeof task.onProgressUpdate === "function") {
-      task.onProgressUpdate(({ progress }) => onProgressUpdate(progress))
+      task.onProgressUpdate(({ progress }) => {
+        if (getSessionVersion() !== version) return
+        if (config.dedicated) {
+          try { parentSession.loginIdentity() }
+          catch { return }
+        }
+        onProgressUpdate(progress)
+      })
     }
   })
 }

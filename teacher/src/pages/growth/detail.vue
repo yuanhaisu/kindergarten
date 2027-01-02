@@ -16,6 +16,7 @@ import {
 import { fetchTeacherClassStudents } from "@/api/teacher-class"
 import { fetchTeacherAchievements, grantAchievement } from "@/api/teacher-achievements"
 import { ensureLogin } from "@/utils/login"
+import { teacherSession } from "@/utils/dedicatedSession.mjs"
 import { canWriteModule, getModuleAccess, loadEntitlements, watchModuleBoundary } from "@/utils/entitlements"
 import { formatCommentTime, formatRecordTime } from "@/utils/time"
 import { relationLabel } from "@/utils/relation"
@@ -44,14 +45,15 @@ const moduleState = computed(() => {
   entVersion.value
   return getModuleAccess("growth").state
 })
+const accessEnded = ref(false)
 const canWrite = computed(() => {
   entVersion.value
-  return canWriteModule("growth")
+  return !accessEnded.value && canWriteModule("growth")
 })
 const readOnly = computed(() => moduleState.value === "expired")
 const unavailable = computed(() => moduleState.value === "unpurchased")
 // 徽章列表在 active/grace 可读；只有 active 能实际授予永久见证关联。
-const canGrant = computed(() => moduleState.value === "active")
+const canGrant = computed(() => !accessEnded.value && moduleState.value === "active")
 const achievementsAvailable = computed(() => moduleState.value === "active" || moduleState.value === "grace")
 let loadSeq = 0
 let commentSeq = 0
@@ -82,6 +84,10 @@ function clearRestrictedContent() {
   previewOpen.value = false
   previewIndex.value = 0
   grantOpen.value = false
+  grant.value = { achievement_id: null, student_ids: [], as_witness: true, granting: false }
+  likePending.clear()
+  presentIds.value = []
+  presentLoaded.value = false
   achievements.value = []
   failedMedia.value = new Set()
   aiTouched.value = false
@@ -92,6 +98,7 @@ function clearRestrictedContent() {
 }
 
 function syncEntitlementView() {
+  if (accessEnded.value) return
   entVersion.value += 1
   if (unavailable.value) clearRestrictedContent()
   boundaryWatch.restart()
@@ -114,7 +121,7 @@ const showCommentsRefreshError = computed(
 const showCommentsPendingRefresh = computed(
   () => !unavailable.value && publishedCommentPending.value && commentsLoading.value && !comments.value.length
 )
-const locked = computed(() => unavailable.value || isInitialLoading.value || showError.value)
+const locked = computed(() => accessEnded.value || unavailable.value || isInitialLoading.value || showError.value)
 
 const creatorName = computed(() => record.value.creator?.nickname || "老师")
 const creatorInitial = computed(() => String(creatorName.value).slice(0, 1) || "师")
@@ -143,9 +150,14 @@ const relatedCount = computed(() => record.value.related_students_count || relat
 const relatedShown = computed(() => relatedStudents.value.slice(0, 6))
 const relatedMore = computed(() => Math.max(0, relatedCount.value - relatedShown.value.length))
 
-function initialOf(user) {
+// 专属版会因授权范围变化隐去作者资料。不能从评论层级推断身份。
+function commentName(user, sharedFallback = "家长") {
   const name = String(user?.nickname || "")
-  return name ? name.slice(0, 1) : "家"
+  return teacherSession ? name.trim() || "评论者" : name || sharedFallback
+}
+
+function initialOf(user) {
+  return commentName(user).slice(0, 1)
 }
 
 function relationText(user) {
@@ -242,7 +254,7 @@ function stepPreview(delta) {
 const confirmingHigh = ref(false)
 
 async function confirmAllHigh() {
-  if (!canWriteModule("growth") || confirmingHigh.value) return
+  if (accessEnded.value || !canWriteModule("growth") || confirmingHigh.value) return
   confirmingHigh.value = true
   try {
     const res = await confirmHighSuggestions(record.value.id)
@@ -265,7 +277,7 @@ async function confirmAllHigh() {
 
 // 本地即时反馈 + 后台落库：确认 → 移入点名；拒绝 → 移除建议。失败则重取。
 async function reviewSuggestion(mediaItem, suggestion, action) {
-  if (!canWriteModule("growth")) return
+  if (accessEnded.value || !canWriteModule("growth")) return
   try {
     await reviewMediaSuggestion(mediaItem.id, suggestion.student_id, action)
     const target = media.value.find(item => item.id === mediaItem.id)
@@ -294,6 +306,7 @@ async function ensurePresent() {
   try {
     const date = String(record.value.date || "").slice(0, 10)
     const res = await fetchPresentStudents(date)
+    if (accessEnded.value) return
     presentIds.value = res.data?.list || []
   } catch (err) {
     // 名单失败不阻断浏览；点击「全班」仍由服务端兜底
@@ -302,7 +315,7 @@ async function ensurePresent() {
 }
 
 async function applyRoster(mediaItem) {
-  if (!canWriteModule("growth") || rosterBusyId.value) return
+  if (accessEnded.value || !canWriteModule("growth") || rosterBusyId.value) return
   rosterBusyId.value = mediaItem.id
   try {
     const res = await applyClassRoster(mediaItem.id)
@@ -376,6 +389,7 @@ function stopTaggingPoll() {
 }
 
 onUnload(() => {
+  stopPage?.()
   stopTaggingPoll()
   boundaryWatch.stop()
 })
@@ -396,10 +410,12 @@ const awardHint = computed(() => {
 })
 
 function selectAchievement(id) {
+  if (accessEnded.value) return
   grant.value.achievement_id = grant.value.achievement_id === id ? null : id
 }
 
 function toggleGrantStudent(id) {
+  if (accessEnded.value) return
   const list = grant.value.student_ids
   const index = list.indexOf(id)
   if (index >= 0) list.splice(index, 1)
@@ -469,7 +485,7 @@ function findComment(id) {
 // 评论赞：不做乐观翻转，以服务端返回的 liked / likes_count 为准。
 // 同一条评论在途时忽略后续点击（快速双击会并发两个请求，先返回的提示会误导）。
 async function toggleCommentLike(comment) {
-  if (!canWriteModule("growth") || likePending.has(comment.id)) return
+  if (accessEnded.value || !canWriteModule("growth") || likePending.has(comment.id)) return
   const seq = loadSeq
   likePending.add(comment.id)
   try {
@@ -494,6 +510,11 @@ async function toggleCommentLike(comment) {
 function startReply(comment) {
   if (locked.value || !canWriteModule("growth")) return
   replyTo.value = { id: comment.id, name: comment.user?.nickname || "这条评论" }
+}
+
+function onCommentInput(event) {
+  if (locked.value || !canWriteModule("growth")) return
+  commentText.value = event.detail.value
 }
 
 function cancelReply() {
@@ -622,7 +643,7 @@ async function refreshComments(focusId, focusIsRoot = false) {
 }
 
 async function submitComment() {
-  if (!canWriteModule("growth") || sendDisabled.value) return
+  if (accessEnded.value || !canWriteModule("growth") || sendDisabled.value) return
   const text = commentText.value.trim()
   if (!text) return
   const isRootComment = !replyTo.value
@@ -631,6 +652,7 @@ async function submitComment() {
   submitting.value = true
   try {
     const created = await createTeacherGrowthComment(recordId.value, text, parentId)
+    if (accessEnded.value) return
     // POST 已落库：即使随后刷新失败或页面代际变化，也必须先收敛输入，避免重复评论。
     commentText.value = ""
     replyTo.value = null
@@ -655,7 +677,9 @@ async function submitComment() {
 async function loadStudents() {
   try {
     await ensureLogin()
+    if (accessEnded.value) return
     const res = await fetchTeacherClassStudents()
+    if (accessEnded.value) return
     students.value = res.data?.list || []
   } catch (err) {
     console.warn("[growth-detail] load students failed:", err?.message || err)
@@ -671,10 +695,10 @@ async function loadAchievements() {
   const version = entVersion.value
   try {
     const res = await fetchTeacherAchievements({ silent: true })
-    if (version !== entVersion.value || !achievementsAvailable.value) return
+    if (accessEnded.value || version !== entVersion.value || !achievementsAvailable.value) return
     achievements.value = res.data?.list || []
   } catch (err) {
-    if (version !== entVersion.value || !achievementsAvailable.value) return
+    if (accessEnded.value || version !== entVersion.value || !achievementsAvailable.value) return
     // 徽章是可选动作；列表失败不阻断成长详情，也不重复弹全局 toast。
     console.warn("[growth-detail] load achievements failed:", err?.message || err)
   }
@@ -726,6 +750,7 @@ async function loadDetail(id, { refreshEntitlements = true } = {}) {
   loadError.value = ""
   try {
     await ensureLogin()
+    if (seq !== loadSeq || accessEnded.value) return
     if (refreshEntitlements) {
       await loadEntitlements(true).finally(() => {
         entitlementReady.value = true
@@ -757,7 +782,7 @@ async function handleRetry() {
 }
 
 function goEdit() {
-  if (!canWriteModule("growth")) return
+  if (accessEnded.value || !canWriteModule("growth")) return
   uni.navigateTo({ url: `/pages/growth/create?id=${record.value.id}` })
 }
 
@@ -765,7 +790,20 @@ function handleShare() {
   uni.showToast({ title: "点击右上角分享", icon: "none" })
 }
 
+const stopPage = teacherSession?.onSessionInvalidated(() => {
+  accessEnded.value = true
+  recordId.value = 0
+  students.value = []
+  clearRestrictedContent()
+  boundaryWatch.stop()
+})
+
+function returnToLogin() {
+  if (accessEnded.value) teacherSession?.redirectToAuth(uni)
+}
+
 onLoad(options => {
+  if (accessEnded.value) return
   const id = Number(options?.id)
   if (!id) {
     loading.value = false
@@ -781,11 +819,43 @@ onLoad(options => {
 // 首次 onShow 可能早于 onLoad 的授权校验完成；后续每次前台切换都强制刷新，
 // 未开通或首次加载失败后恢复 active 时，即使 hasLoaded=false 也必须重新取详情与评论。
 onShow(async () => {
-  if (!entitlementReady.value || !recordId.value) return
+  if (accessEnded.value || !entitlementReady.value || !recordId.value) return
   await loadEntitlements(true).finally(syncEntitlementView)
-  if (unavailable.value || loading.value) return
+  if (accessEnded.value || unavailable.value || loading.value) return
   await loadDetail(recordId.value, { refreshEntitlements: false })
 })
+
+// 微信只合并本次渲染提交的数据。离开授权范围时必须交付空数组，连同隐藏的旧字段一起撤下。
+const recordViews = computed(() => accessEnded.value || isInitialLoading.value || unavailable.value ? [] : [{
+  record: record.value,
+  creatorInitial: creatorInitial.value,
+  creatorName: creatorName.value,
+  recordTime: recordTime.value,
+  tags: tags.value,
+  paragraphs: paragraphs.value,
+  media: media.value,
+  highSuggestionCount: highSuggestionCount.value,
+  groupPhotos: groupPhotos.value,
+  aiGroups: aiGroups.value,
+  relatedStudents: relatedStudents.value,
+  relatedCount: relatedCount.value,
+  relatedShown: relatedShown.value,
+  relatedMore: relatedMore.value,
+  displayCommentTotal: displayCommentTotal.value,
+  achievements: achievements.value,
+  students: students.value,
+  awardHint: awardHint.value,
+  comments: comments.value,
+  commentsError: commentsError.value
+}])
+const composerViews = computed(() => !canWrite.value ? [] : [{
+  replyTo: replyTo.value,
+  commentText: commentText.value
+}])
+const previewViews = computed(() => !previewOpen.value || accessEnded.value ? [] : [{
+  media: media.value,
+  previewMeta: previewMeta.value
+}])
 </script>
 
 <template>
@@ -821,13 +891,17 @@ onShow(async () => {
       </view>
 
       <!-- 未开通：不保留已加载的受限正文、媒体或评论 -->
-      <view v-else-if="unavailable" class="unavailable-view">
+      <view v-else-if="unavailable && !accessEnded" class="unavailable-view">
         <view class="unavailable-icon"><text class="icon">&#xEE4B;</text></view>
         <text class="unavailable-title">成长记录未开通</text>
         <text class="unavailable-text">本园暂未开通成长记录功能，请联系园所管理员。</text>
       </view>
 
-      <template v-else>
+      <view v-if="accessEnded" class="error-view">
+        <text class="error-text">当前身份已失效，请重新登录</text>
+        <view class="retry-load-btn" @click="returnToLogin">重新登录</view>
+      </view>
+      <template v-for="(card, cardIndex) in recordViews" :key="cardIndex">
         <view v-if="showError" class="error-view">
           <view class="error-icon"><text>!</text></view>
           <text class="error-text">加载失败，请重试</text>
@@ -838,16 +912,16 @@ onShow(async () => {
           <view class="record-author">
             <view class="avatar">
               <image @error="onMediaError"
-                v-if="record.creator?.avatar"
+                v-if="card.record.creator?.avatar"
                 class="avatar-img"
-                :src="record.creator.avatar"
+                :src="card.record.creator.avatar"
                 mode="aspectFill"
               />
-              <text v-else>{{ creatorInitial }}</text>
+              <text v-else>{{ card.creatorInitial }}</text>
             </view>
             <view class="author-info">
-              <text class="author-name">{{ creatorName }}</text>
-              <text class="author-time">发布于 {{ recordTime }}</text>
+              <text class="author-name">{{ card.creatorName }}</text>
+              <text class="author-time">发布于 {{ card.recordTime }}</text>
             </view>
           </view>
 
@@ -856,27 +930,27 @@ onShow(async () => {
           </view>
 
           <!-- 表现标签标题 -->
-          <text v-if="tags.length" class="record-title">{{ tags.join(" · ") }}</text>
+          <text v-if="card.tags.length" class="record-title">{{ card.tags.join(" · ") }}</text>
 
           <!-- 正文多段 -->
-          <view v-if="paragraphs.length" class="record-body">
-            <text v-for="(paragraph, index) in paragraphs" :key="index" class="record-paragraph">{{ paragraph }}</text>
+          <view v-if="card.paragraphs.length" class="record-body">
+            <text v-for="(paragraph, index) in card.paragraphs" :key="index" class="record-paragraph">{{ paragraph }}</text>
           </view>
 
           <!-- 照片 -->
-          <view v-if="media.length" class="media-section">
+          <view v-if="card.media.length" class="media-section">
             <view class="media-head">
               <text class="section-title">照片</text>
-              <text class="section-count">{{ media.length }} 张</text>
+              <text class="section-count">{{ card.media.length }} 张</text>
             </view>
 
-            <view v-if="canWrite && highSuggestionCount" class="ai-banner">
-              <text class="ai-banner-text"><text class="ai-banner-strong">{{ highSuggestionCount }}</text> 条高置信建议</text>
+            <view v-if="canWrite && card.highSuggestionCount" class="ai-banner">
+              <text class="ai-banner-text"><text class="ai-banner-strong">{{ card.highSuggestionCount }}</text> 条高置信建议</text>
               <view class="ai-banner-btn" @click="confirmAllHigh">{{ confirmingHigh ? "确认中…" : "全部确认" }}</view>
             </view>
 
             <view class="media-grid">
-              <view v-for="(mediaItem, index) in media" :key="mediaItem.id || index" class="photo-cell">
+              <view v-for="(mediaItem, index) in card.media" :key="mediaItem.id || index" class="photo-cell">
                 <view v-if="!failedMedia.has(index)" class="photo-open" role="button" :aria-label="'预览第' + (index + 1) + '张照片'" @click="openPreview(index)">
                   <image
                     class="photo-img"
@@ -904,7 +978,7 @@ onShow(async () => {
 
             <!-- 大合影 · 一键全班（仅全班记录；名单口径由服务端定） -->
             <view
-              v-for="group in canWrite ? groupPhotos : []"
+              v-for="group in canWrite ? card.groupPhotos : []"
               :key="'group-' + group.media.id"
               class="group-photo-btn"
               :class="{ 'is-busy': rosterBusyId === group.media.id }"
@@ -919,7 +993,7 @@ onShow(async () => {
             </view>
 
             <!-- AI 识别建议：按张分组 -->
-            <view v-for="group in canWrite ? aiGroups : []" :key="'ai-' + group.media.id" class="ai-card">
+            <view v-for="group in canWrite ? card.aiGroups : []" :key="'ai-' + group.media.id" class="ai-card">
               <view class="ai-card-head">
                 <text class="ai-card-title">AI 识别建议</text>
                 <text class="ai-card-ref">第 {{ group.index + 1 }} 张</text>
@@ -943,10 +1017,10 @@ onShow(async () => {
           </view>
 
           <!-- 相关孩子（仅个体记录有值） -->
-          <view v-if="relatedStudents.length" class="related-section">
-            <text class="section-title">相关孩子<span class="section-count">（{{ relatedCount }}人）</span></text>
+          <view v-if="card.relatedStudents.length" class="related-section">
+            <text class="section-title">相关孩子<span class="section-count">（{{ card.relatedCount }}人）</span></text>
             <view class="kid-list">
-              <view v-for="student in relatedShown" :key="student.id" class="kid-pill">
+              <view v-for="student in card.relatedShown" :key="student.id" class="kid-pill">
                 <image @error="onMediaError"
                   v-if="student.avatar"
                   class="kid-avatar-img"
@@ -956,21 +1030,21 @@ onShow(async () => {
                 <view v-else class="kid-avatar">{{ String(student.name || "?").slice(0, 1) }}</view>
                 <text class="kid-name">{{ student.name }}</text>
               </view>
-              <view v-if="relatedMore" class="kid-pill kid-more">+{{ relatedMore }}</view>
+              <view v-if="card.relatedMore" class="kid-pill kid-more">+{{ card.relatedMore }}</view>
             </view>
           </view>
 
           <!-- 互动条 -->
           <view class="record-bar">
             <view class="record-stats">
-              <text class="stat">{{ record.likes_count || 0 }} 个点赞</text>
-              <text v-if="commentsLoaded" class="stat">{{ displayCommentTotal }} 条评论</text>
+              <text class="stat">{{ card.record.likes_count || 0 }} 个点赞</text>
+              <text v-if="commentsLoaded" class="stat">{{ card.displayCommentTotal }} 条评论</text>
             </view>
             <view class="record-actions">
               <view v-if="canWrite" class="action-btn" @click="goEdit">编辑</view>
               <view class="action-btn" @click="handleShare">分享</view>
               <view
-                v-if="canGrant && achievements.length"
+                v-if="canGrant && card.achievements.length"
                 class="action-btn award-trigger"
                 @click="grantOpen = !grantOpen"
               >{{ grantOpen ? "收起" : "授徽章" }}</view>
@@ -992,7 +1066,7 @@ onShow(async () => {
 
           <view class="badge-row">
             <view
-              v-for="achievement in achievements"
+              v-for="achievement in card.achievements"
               :key="achievement.id"
               class="badge-choice"
               :class="{ 'is-selected': grant.achievement_id === achievement.id }"
@@ -1005,16 +1079,16 @@ onShow(async () => {
 
           <template v-if="grant.achievement_id">
             <text class="field-label">授予给</text>
-            <view v-if="students.length" class="kid-choices">
+            <view v-if="card.students.length" class="kid-choices">
               <view
-                v-for="student in students"
+                v-for="student in card.students"
                 :key="student.student_id"
                 class="kid-choice"
                 :class="{ 'is-on': grant.student_ids.includes(student.student_id) }"
                 @click="toggleGrantStudent(student.student_id)"
               >{{ student.name }}</view>
             </view>
-            <text class="award-hint">{{ awardHint }}</text>
+            <text class="award-hint">{{ card.awardHint }}</text>
 
             <view class="witness-row" @click="grant.as_witness = !grant.as_witness">
               <view class="witness-box" :class="{ 'is-on': grant.as_witness }">
@@ -1030,11 +1104,11 @@ onShow(async () => {
         <!-- 家长评论 -->
         <view class="comments-card">
           <view class="comments-head">
-            <text class="section-title">家长评论<text v-if="commentsLoaded" class="section-count">（{{ displayCommentTotal }}条）</text></text>
+            <text class="section-title">家长评论<text v-if="commentsLoaded" class="section-count">（{{ card.displayCommentTotal }}条）</text></text>
           </view>
 
           <view v-if="showCommentsRefreshError" class="comment-state is-error">
-            <text class="comment-state-title">{{ commentsError }}</text>
+            <text class="comment-state-title">{{ card.commentsError }}</text>
             <text class="comment-state-copy">已保留已加载的评论，请重试刷新。</text>
             <view class="comment-state-retry" @click="retryComments">重试</view>
           </view>
@@ -1043,12 +1117,12 @@ onShow(async () => {
             <text>评论加载中…</text>
           </view>
           <view v-else-if="showCommentsError" class="comment-state is-error">
-            <text class="comment-state-title">{{ commentsError }}</text>
+            <text class="comment-state-title">{{ card.commentsError }}</text>
             <text class="comment-state-copy">评论暂不可用，请重试加载。</text>
             <view class="comment-state-retry" @click="retryComments">重试</view>
           </view>
-          <view v-else-if="comments.length" class="comment-list">
-            <view v-for="comment in comments" :key="comment.id" class="comment">
+          <view v-else-if="card.comments.length" class="comment-list">
+            <view v-for="comment in card.comments" :key="comment.id" class="comment">
               <image @error="onMediaError"
                 v-if="comment.user?.avatar"
                 class="comment-avatar-img"
@@ -1058,7 +1132,7 @@ onShow(async () => {
               <view v-else class="comment-avatar">{{ initialOf(comment.user) }}</view>
               <view class="comment-main">
                 <view class="comment-top">
-                  <text class="comment-name">{{ comment.user?.nickname || "家长" }}</text>
+                  <text class="comment-name">{{ commentName(comment.user) }}</text>
                   <text v-if="relationText(comment.user)" class="role-tag">{{ relationText(comment.user) }}</text>
                   <text class="comment-time">{{ formatCommentTime(comment.created_at) }}</text>
                 </view>
@@ -1075,7 +1149,7 @@ onShow(async () => {
                 <view v-if="comment.replies?.length" class="reply-thread">
                   <view v-for="reply in comment.replies" :key="reply.id" class="reply-card">
                     <view class="reply-head">
-                      <text class="reply-name">{{ reply.user?.nickname || "老师" }}</text>
+                      <text class="reply-name">{{ commentName(reply.user, '老师') }}</text>
                       <text v-if="relationText(reply.user)" class="role-tag">{{ relationText(reply.user) }}</text>
                       <text class="comment-time">{{ formatCommentTime(reply.created_at) }}</text>
                     </view>
@@ -1102,7 +1176,7 @@ onShow(async () => {
             <view class="comment-state-spinner" />
             <text>评论已发布，正在刷新…</text>
           </view>
-          <view v-else-if="!commentsError" class="comment-empty">
+          <view v-else-if="!card.commentsError" class="comment-empty">
             <view class="comment-empty-icon">
               <text class="icon">&#xeb51;</text>
             </view>
@@ -1115,23 +1189,24 @@ onShow(async () => {
 
     <!-- 固定评论栏 -->
     <template #bottom>
-      <view v-if="canWrite" class="comment-bar" :class="{ 'is-locked': locked }">
-        <view v-if="replyTo" class="reply-strip">
-          <text class="reply-context">回复 {{ replyTo.name }}</text>
+      <view v-for="(composer, composerIndex) in composerViews" :key="composerIndex" class="comment-bar" :class="{ 'is-locked': locked }">
+        <view v-if="composer.replyTo" class="reply-strip">
+          <text class="reply-context">回复 {{ composer.replyTo.name }}</text>
           <view class="cancel-reply" @click="cancelReply">取消</view>
         </view>
         <view v-if="commentsError" class="composer-error" role="status">
-          <text>{{ commentText.trim() ? "草稿已保留，重试成功后可发送" : "重试成功后可发表评论" }}</text>
+          <text>{{ composer.commentText.trim() ? "草稿已保留，重试成功后可发送" : "重试成功后可发表评论" }}</text>
           <button class="comment-state-retry" :disabled="commentsLoading" @click="retryComments">
             {{ commentsLoading ? "重试中…" : "重新加载" }}
           </button>
         </view>
         <view v-else-if="commentsLoading" class="composer-pending" role="status">
-          {{ commentText.trim() ? "草稿已保留，加载完成后可发送" : "加载完成后可发表评论" }}
+          {{ composer.commentText.trim() ? "草稿已保留，加载完成后可发送" : "加载完成后可发表评论" }}
         </view>
         <view v-else class="composer">
           <input
-            v-model="commentText"
+            :value="composer.commentText"
+            @input="onCommentInput"
             class="comment-input"
             type="text"
             :disabled="locked || commentsLoading"
@@ -1158,7 +1233,7 @@ onShow(async () => {
     </template>
 
     <!-- 照片预览（底部弹层） -->
-    <view v-if="previewOpen" class="preview-layer">
+    <view v-for="(preview, sheetIndex) in previewViews" :key="sheetIndex" class="preview-layer">
       <view class="preview-backdrop" @click="closePreview" />
       <view class="preview-sheet">
         <view class="preview-head">
@@ -1168,14 +1243,14 @@ onShow(async () => {
           </view>
         </view>
         <swiper class="preview-swiper" :current="previewIndex" @change="onPreviewChange">
-          <swiper-item v-for="(mediaItem, index) in media" :key="mediaItem.id || index">
+          <swiper-item v-for="(mediaItem, index) in preview.media" :key="mediaItem.id || index">
             <image @error="onMediaError" class="preview-img" :src="mediaItem.file_url || mediaItem.thumb_url" mode="aspectFit" />
           </swiper-item>
         </swiper>
-        <text class="preview-meta">{{ previewMeta }}</text>
-        <view v-if="media.length > 1" class="preview-nav">
+        <text class="preview-meta">{{ preview.previewMeta }}</text>
+        <view v-if="preview.media.length > 1" class="preview-nav">
           <view class="preview-nav-btn" :class="{ 'is-disabled': previewIndex === 0 }" @click="stepPreview(-1)">上一张</view>
-          <view class="preview-nav-btn" :class="{ 'is-disabled': previewIndex === media.length - 1 }" @click="stepPreview(1)">下一张</view>
+          <view class="preview-nav-btn" :class="{ 'is-disabled': previewIndex === preview.media.length - 1 }" @click="stepPreview(1)">下一张</view>
         </view>
       </view>
     </view>

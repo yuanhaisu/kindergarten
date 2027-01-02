@@ -1,3 +1,5 @@
+import { parentSession } from "./dedicatedSession.mjs"
+
 // 未登录 / 登录态失效时保留用户原本要去的站内路径，登录成功后回跳。
 //
 // 只保留小程序内部 `/pages/` 路径：消息的 action_path 与页面参数都可能来自服务端，
@@ -20,6 +22,7 @@ function isInternalPath(path) {
 }
 
 export function rememberPendingRoute(path) {
+  if (parentSession) return parentSession.entry.remember(path)
   if (!isInternalPath(path)) return
   try {
     uni.setStorageSync(KEY, path)
@@ -29,6 +32,7 @@ export function rememberPendingRoute(path) {
 }
 
 export function takePendingRoute() {
+  if (parentSession) return parentSession.entry.take()
   try {
     const path = uni.getStorageSync(KEY)
     uni.removeStorageSync(KEY)

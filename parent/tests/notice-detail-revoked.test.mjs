@@ -49,6 +49,7 @@ test("存量撤回通知只读展示，不标记已读也不显示确认栏", as
   let confirmCalls = 0
   const api = await loadSetup({
     ...vueBindings,
+    parentSession: null,
     onLoad(handler) { loadHandler = handler },
     fetchNoticeDetail: async () => ({ data: {
       id: 202,
