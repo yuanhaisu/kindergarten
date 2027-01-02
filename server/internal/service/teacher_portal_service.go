@@ -1477,6 +1477,13 @@ func (s *TeacherPortalService) DeleteNoticeTemplate(ctx context.Context, tc *Tea
 func (s *TeacherPortalService) ListLeaves(ctx context.Context, tc *TeacherPortalContext, status string, page, pageSize int) (map[string]any, error) {
 	q := parseTeacherPortalPage(page, pageSize)
 	db := s.db.WithContext(ctx).Model(&domain.LeaveRequest{}).Where("kindergarten_id = ? AND class_id = ?", tc.KindergartenID, tc.ClassID)
+	if db.Name() == "mysql" {
+		// 历史较长的班级可能触发索引合并，软删除索引会扫描绝大多数未删除申请。
+		// 排除它参与合并，保留园所与班级索引供优化器选择。
+		selectClause := db.Statement.Clauses["SELECT"]
+		selectClause.AfterNameExpression = clause.Expr{SQL: "/*+ NO_INDEX_MERGE(leave_requests idx_leave_requests_deleted_at) */"}
+		db.Statement.Clauses["SELECT"] = selectClause
+	}
 	switch status {
 	case "pending":
 		db = db.Where("status = ?", domain.LeaveStatusPending)
