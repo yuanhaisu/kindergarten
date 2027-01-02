@@ -40,7 +40,7 @@ func (r *MessageRepo) scopedMessageQuery(db *gorm.DB, userID uint64, scope domai
 	if useReadPlan {
 		// 标量子查询只执行一次。无合格关系时返回 NULL，仍在本条 SQL 内拒绝访问。
 		q = q.Where("(?) = 1", eligible.Limit(1))
-		if q.Dialector.Name() == "mysql" {
+		if q.Name() == "mysql" {
 			// 软删除索引的合并范围几乎覆盖全表。保留其他索引供优化器选择。
 			selectClause := q.Statement.Clauses["SELECT"]
 			selectClause.AfterNameExpression = clause.Expr{SQL: "/*+ NO_INDEX_MERGE(messages idx_messages_deleted_at) */"}
