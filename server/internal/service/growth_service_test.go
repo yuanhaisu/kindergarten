@@ -1,12 +1,16 @@
 package service
 
 import (
+	"bytes"
 	"context"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+	"github.com/xuri/excelize/v2"
 
 	"kindergarten-server/internal/domain"
 	"kindergarten-server/internal/repository"
@@ -339,4 +343,66 @@ func TestIsGrowthNotFound(t *testing.T) {
 	assert.True(t, IsGrowthNotFound(errGrowthNotFound))
 	assert.False(t, IsGrowthNotFound(context.Canceled))
 	assert.False(t, IsGrowthNotFound(nil))
+}
+
+func TestExportGrowthLogsXLSXContent(t *testing.T) {
+	fiveThousandASCII := strings.Repeat("a", 5000)
+	chinesePrefix := strings.Repeat("中", 4999)
+	chinesePrefix4998 := strings.Repeat("中", 4998)
+	tests := []struct {
+		name, content, want string
+	}{
+		{name: "empty"},
+		{name: "short text", content: " <& e\u0301 🙂\n", want: " <& e\u0301 🙂\n"},
+		{name: "exact ASCII limit", content: fiveThousandASCII, want: fiveThousandASCII},
+		{name: "ASCII over limit", content: fiveThousandASCII + "z", want: fiveThousandASCII},
+		{name: "multibyte below limit", content: chinesePrefix, want: chinesePrefix},
+		{name: "emoji at limit", content: chinesePrefix + "🙂", want: chinesePrefix + "🙂"},
+		{name: "emoji before cutoff", content: chinesePrefix + "🙂尾", want: chinesePrefix + "🙂"},
+		{name: "combining mark at cutoff", content: chinesePrefix + "e\u0301", want: chinesePrefix + "e"},
+		{name: "combining mark before cutoff", content: chinesePrefix4998 + "e\u0301尾", want: chinesePrefix4998 + "e\u0301"},
+		{name: "adjacent invalid bytes", content: chinesePrefix4998 + "\xff\xfe尾", want: chinesePrefix4998 + "\uFFFD\uFFFD"},
+		{name: "invalid byte at cutoff", content: chinesePrefix + "\xff\xfe尾", want: chinesePrefix + "\uFFFD"},
+		{name: "invalid byte after cutoff", content: fiveThousandASCII + "\xff", want: fiveThousandASCII},
+	}
+
+	svc, repo, _ := newTestGrowthService()
+	loc := shanghaiLoc()
+	day := time.Date(2026, 12, 1, 0, 0, 0, 0, loc)
+	ctx := context.Background()
+	classID := uint64(12)
+	rows := make([]repository.GrowthLogExportRow, len(tests))
+	for i, test := range tests {
+		rows[i] = repository.GrowthLogExportRow{
+			LogDate: day, ClassName: "测试班", Content: test.content, Creator: "老师",
+			CreatedAt: day.Add(time.Duration(i) * time.Minute),
+		}
+	}
+	repo.On("ListLogsForExportDateRange", ctx, uint64(1), &classID, day, day.AddDate(0, 0, 1)).
+		Return(rows, nil).Once()
+
+	data, name, err := svc.ExportGrowthLogsXLSX(ctx, 1, &classID, "2026-12-01", "2026-12-01", "xlsx")
+	require.NoError(t, err)
+	require.Equal(t, "growth_export_20261201_20261201.xlsx", name)
+	book, err := excelize.OpenReader(bytes.NewReader(data))
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		assert.NoError(t, book.Close())
+	})
+	got, err := book.GetRows(book.GetSheetName(0))
+	require.NoError(t, err)
+	require.Len(t, got, len(tests)+1)
+	require.Equal(t, []string{"日期", "班级", "记录内容", "老师", "创建时间"}, got[0])
+	for i, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			row := got[i+1]
+			require.Len(t, row, 5)
+			assert.Equal(t, "2026-12-01", row[0])
+			assert.Equal(t, "测试班", row[1])
+			assert.Equal(t, test.want, row[2])
+			assert.Equal(t, "老师", row[3])
+			assert.Equal(t, rows[i].CreatedAt.Format("2006-01-02 15:04"), row[4])
+		})
+	}
+	repo.AssertExpectations(t)
 }
